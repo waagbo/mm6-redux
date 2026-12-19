@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: rig-the-druid
+expected_outcome: |
+  assets/models holds druid_rigged.glb, druid_walking.glb, druid_running.glb,
+  druid_attack.glb, druid_flinch.glb, druid_fidget.glb and druid_death.glb on one skeleton, listed in monsters.json and linked
+  into godot/mm6_redux/models. The attack lasts 0.75 s and shows the spell cast of the
+  sprite (hands together, right hand raised, thrown forward); the flinch (0.75 s) recoils as
+  the sprite's does with the hands up by the head; the fidget (0.75 s) shows the sprite's idle
+  gesture, a hand to her hair; the death lasts 0.625 s and
+  ends on the ground as the sprite's dead frame does. Each clip was rendered beside the
+  sprite and looked at, the cloak and arms were examined for passing through the body, the
+  files load in Godot and the viewer's self test passes. The report says what was spent,
+  what was checked and what remains. This case spends about 80 to 120 Meshy credits.

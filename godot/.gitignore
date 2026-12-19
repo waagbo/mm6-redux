@@ -1,0 +1,4 @@
+# Generated from the game's own files by tools/build_godot.py - do not commit or distribute.
+mm6_redux/assets/
+mm6_redux/.godot/
+mm6_redux/.assets.*/

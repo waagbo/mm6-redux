@@ -1,0 +1,32 @@
+# The game itself: your own copy, never committed. `make init` unpacks it into game/
+# from the GOG installer and decodes it into extracted/.
+/game/
+/extracted/
+/assets/*.exe
+
+# Python
+/.venv/
+__pycache__/
+*.pyc
+
+# Godot: import cache, and everything the tools build from the game files
+# (make build / make hd). The upscaled textures and creature models these
+# read are kept in assets/ (Git LFS); the Godot folders only link to them.
+godot/mm6_redux/.godot/
+godot/mm6_redux/assets/
+godot/mm6_redux/.assets.*/
+godot/mm6_redux/terrain_hd/
+godot/mm6_redux/textures_bump/
+# textures Godot pulls out of the .glb files when it imports them
+godot/mm6_redux/models/*_[0-9].jpg*
+godot/mm6_redux/models/*_[0-9][0-9].jpg*
+godot/mm6_redux/models/*_Image_[0-9]*.jpg*
+
+# skill-creator eval workspaces (generated runs, hundreds of MB)
+/.claude/skills/*-workspace/
+/.claude/settings.local.json
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/

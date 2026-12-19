@@ -1,0 +1,945 @@
+extends Node3D
+## One map, built from res://assets/<map>/ (written by tools/build_godot.py).
+##
+## Most of the map is one static mesh.  Faces that can change - parts of doors,
+## switches whose texture is swapped, faces that start an event - are separate
+## pieces, each with its own mesh and collision shape, so they can be moved,
+## retextured and recognised when the player points at them.
+
+const Terrain := preload("res://terrain_hd.gd")
+const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+const S := 0.01             # game units -> metres
+const L_WORLD := 1          # solid geometry
+const L_GHOST := 2          # invisible faces that can only be pointed at
+const L_PLAYER := 4
+const L_TERRAIN := 8        # the outdoor ground alone, to ask how high it is
+const WATCH_RANGE := 30.0   # metres within which creatures turn towards the player
+
+# Filling spawn points, as the game's own routine does it (MM6.exe 0x455910).
+const TIER_ODDS := [[0, 0], [90, 8], [70, 20], [50, 30], [30, 40]]   # by strength setting: % A, % B; the rest is C
+const MAX_CREATURES := 500  # a group that would reach this is left out
+const SPREAD_INSIDE := 0.64 # metres from the spawn point to the 2nd, 3rd... creature of its group
+const SPREAD_OUTSIDE := 1.28
+const FLOOR_REACH := 10.24  # indoors a place counts only if its floor is this close in height
+const STEP := 0.3           # a floor this far above a creature's feet still counts as below it
+const SEA := -0.03
+
+var game: Node
+var map: String
+var info: Dictionary
+var inside := false
+var vars := {}              # this map's script variables
+var doors: Array = []
+var faces := {}             # face id -> {rec, tex, mesh, shape, area}
+var swapped := {}           # face id -> texture set by a script
+var animated: Array = []    # [sprite, [textures], [durations], frame, time left]
+var timers: Array = []      # [event id, interval, time left]
+var creatures: Array = []   # creatures shown as 3D models
+var population: Array = []  # every creature on the map: [record, where it stands]
+var populated := false      # false for the first moments on a map, until the creatures are put down
+var rng := RandomNumberGenerator.new()
+var sprite_swaps := {}       # decoration index -> [visible, sprite name] set by a script
+var _board_by_index := {}   # decoration index -> Sprite3D
+var sprite_count := 0       # creatures still shown as sprites
+
+## Show the upscaled textures of res://textures_hd (tools/hd_textures.py) where there is
+## one, instead of the enlarged originals of res://assets/textures.  Kept from map to map.
+static var hd_textures := false
+
+## Show the experimental ground of res://terrain_hd (tools/hd_terrain.py) on outdoor maps
+## that have one, instead of the game's own squares.  Kept from map to map.
+static var hd_terrain := false
+
+## Give the textured surfaces relief: the normal maps of res://textures_bump
+## (tools/bump_maps.py) on walls, floors and the game's ground, and a stronger relief of
+## the experimental ground's materials.  Kept from map to map.
+static var bump := false
+const BUMP := 1.4           # strength of the relief on walls and floors
+
+var ground: RefCounted      # the experimental ground while it is shown, else null
+var _materials := {}
+var _textured: Array = []   # [material, texture name, the enlarged original] of every textured surface
+var _water: ShaderMaterial
+var _skins := {}
+var _solid: StaticBody3D
+var _terrain: StaticBody3D
+var _ghost: StaticBody3D
+var _kept = null            # the creatures this map had when the player last left it
+var _kept_experimental := false     # which ground they stood on then
+var _waiting: Array = []    # groups a script asked for before the creatures were put down
+var _boards: Node3D
+var _board_solids: StaticBody3D
+
+
+static func g2w(p) -> Vector3:
+	return Vector3(p[0], p[2], -p[1]) * S
+
+
+func setup(g: Node, map_name: String, saved: Dictionary) -> void:
+	game = g
+	map = map_name
+	info = JSON.parse_string(FileAccess.get_file_as_string("res://assets/%s/scene.json" % map))
+	inside = info.kind == "indoor"
+	if hd_terrain and not inside:
+		ground = Terrain.open(map)
+	_solid = _body("Solid", L_WORLD)
+	_terrain = _body("Terrain", L_WORLD | L_TERRAIN)
+	_ghost = _body("Ghost", L_GHOST)
+	vars = saved.get("vars", {}).duplicate()
+	swapped = saved.get("swapped", {}).duplicate()
+	var was: Dictionary = saved.get("doors", {})
+	for d in info.doors:
+		var length := float(d.length)
+		var target := float(was.get(int(d.id), 0.0))
+		doors.append({id = int(d.id), dir = Vector3(d.dir[0], d.dir[1], d.dir[2]), length = length,
+			open_speed = float(d.open_speed), close_speed = float(d.close_speed),
+			dist = target, target = target, faces = []})
+	_environment()
+	_static()
+	_faces()
+	_billboards()
+	rng.randomize()
+	_kept = saved.get("population")
+	_kept_experimental = saved.get("experimental", false)
+	_populate()
+	var kept: Dictionary = saved.get("sprites", {})
+	for index in kept:
+		set_sprite(index, kept[index][0], kept[index][1])
+	if inside:
+		_lights()
+	for id in info.events:
+		var first: Dictionary = info.events[id].ops[0]
+		if first.op == "OnTimer":
+			var game_seconds := float(first.halfMinutes) * 30.0 + float(first.second) \
+				+ float(first.minute) * 60.0 + float(first.hour) * 3600.0
+			var interval := maxf(game_seconds / 30.0, 0.5)     # the game runs 30 times faster than the clock
+			timers.append([int(id), interval, interval])
+
+
+## [event id, op index] of every place a script wants to start when the map is entered.
+func load_events() -> Array:
+	var starts: Array = []
+	for id in info.events:
+		var ops: Array = info.events[id].ops
+		for k in ops.size():
+			if ops[k].op == "OnLoadMap":
+				starts.append([int(id), k])
+	return starts
+
+
+func snapshot() -> Dictionary:
+	var d := {}
+	for door in doors:
+		d[door.id] = door.target
+	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, experimental = ground != null}
+	if populated:
+		state.population = population
+	elif _kept != null:
+		state.population = _kept
+	return state
+
+
+func _body(body_name: String, layer: int) -> StaticBody3D:
+	var b := StaticBody3D.new()
+	b.name = body_name
+	b.collision_layer = layer
+	b.collision_mask = 0
+	add_child(b)
+	return b
+
+
+# ---- light and sky ---------------------------------------------------------------
+
+func _environment() -> void:
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.ssao_enabled = true
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.6
+	var world := WorldEnvironment.new()
+	world.environment = env
+	add_child(world)
+	if inside:
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color.BLACK
+		env.ambient_light_color = Color(0.82, 0.86, 1.0)
+		env.ambient_light_energy = 0.12 + 0.55 * float(info.ambient)
+		return
+
+	var sky_tex: Texture2D = load("res://assets/%s/sky.png" % map)
+	var avg := sky_tex.get_image()
+	avg.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+	var haze := avg.get_pixel(0, 0).lerp(Color.WHITE, 0.45)
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("clouds", sky_tex)
+	sky_mat.set_shader_parameter("horizon", haze)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_color = Color(0.86, 0.9, 1.0)
+	env.ambient_light_energy = 0.62
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.fog_enabled = true
+	env.fog_light_color = haze
+	env.fog_density = 0.0007
+	env.fog_sky_affect = 0.0
+	env.fog_aerial_perspective = 0.0
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
+	sun.light_color = Color(1.0, 0.96, 0.88)
+	sun.light_energy = 0.62
+	sun.shadow_enabled = true
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 220.0
+	add_child(sun)
+
+
+func _lights() -> void:
+	var holder := Node3D.new()
+	holder.name = "Lights"
+	add_child(holder)
+	for l in info.lights:
+		var o := OmniLight3D.new()
+		o.position = g2w(l.pos)
+		o.omni_range = 2.5 + 0.35 * sqrt(float(l.strength))     # the unit of the stored value is not known
+		o.omni_attenuation = 1.2
+		o.light_color = Color(1.0, 0.84, 0.62)
+		o.light_energy = 0.9
+		o.light_specular = 0.0
+		holder.add_child(o)
+
+
+# ---- static mesh -------------------------------------------------------------------
+
+func _static() -> void:
+	var water: ShaderMaterial = null
+	if not inside:
+		water = ShaderMaterial.new()
+		water.shader = load("res://shaders/water.gdshader")
+		water.set_shader_parameter("tile", _picture("wtrtyl", load("res://assets/textures/wtrtyl.png")))
+		_water = water
+	var scene: Node3D = (load("res://assets/%s/map.gltf" % map) as PackedScene).instantiate()
+	scene.name = "Map"
+	add_child(scene)
+	for node in scene.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var terrain := mi.name == "terrain"
+		if ground != null and (terrain or mi.name == "shore_water"):
+			mi.visible = false      # the experimental ground and its water take their place
+			continue
+		for s in mi.mesh.get_surface_count():
+			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if mat == null:
+				continue
+			if water != null and mat.resource_name == "wtrtyl":
+				mi.set_surface_override_material(s, water)
+				continue
+			# The imported material is shared by every visit of the map and may be showing
+			# the other texture set: remember the picture it came with.
+			var tex := mat.resource_name
+			var plain: Texture2D = mat.get_meta("plain", mat.albedo_texture)
+			mat.set_meta("plain", plain)
+			if terrain:     # each terrain tile shows its texture exactly once: no wrap-around bleed
+				mat = mat.duplicate()
+				mat.texture_repeat = false
+				mi.set_surface_override_material(s, mat)
+			mat.texture_filter = ANISO
+			mat.metallic_specular = 0.0
+			if plain != null:
+				_textured.append([mat, tex, plain])
+				mat.albedo_texture = _picture(tex, plain)
+				_relief(mat, tex)
+		if mi.name == "shore_water":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			continue
+		# Bake the node transform into the shape so the static body stays unscaled.
+		var tris := mi.mesh.get_faces()
+		var xf := mi.global_transform
+		for k in tris.size():
+			tris[k] = xf * tris[k]
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(tris)
+		var cs := CollisionShape3D.new()
+		cs.name = mi.name
+		cs.shape = shape
+		(_terrain if terrain else _solid).add_child(cs)
+	if inside:
+		return
+	if ground != null:
+		ground.build(self, _terrain)
+		ground.set_bump(bump)
+
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(9000.0, 9000.0)
+	var sea := MeshInstance3D.new()
+	sea.name = "Ocean"
+	sea.mesh = plane
+	sea.material_override = ground.water if ground != null else water
+	sea.position.y = -0.03
+	sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sea)
+	var bed := WorldBoundaryShape3D.new()
+	bed.plane = Plane(Vector3.UP, -0.03)
+	var cs2 := CollisionShape3D.new()
+	cs2.name = "OceanFloor"
+	cs2.shape = bed
+	_solid.add_child(cs2)
+
+
+# ---- faces that can change ------------------------------------------------------------
+
+static func key_of(id) -> String:
+	return str(int(id)) if (id is float or id is int) else str(id)
+
+
+func _faces() -> void:
+	var holder := Node3D.new()
+	holder.name = "Faces"
+	add_child(holder)
+	for rec in info.faces:
+		var key := key_of(rec.id)
+		var f := {rec = rec, tex = swapped.get(key, rec.tex), mesh = null, shape = null, area = null}
+		var clickable: bool = rec.get("click", false)
+		if rec.shown:
+			var mi := MeshInstance3D.new()
+			mi.name = "face_" + key
+			mi.mesh = ArrayMesh.new()
+			holder.add_child(mi)
+			f.mesh = mi
+		if rec.shown or clickable:
+			var shape := ConcavePolygonShape3D.new()
+			shape.backface_collision = not rec.shown
+			var cs := CollisionShape3D.new()
+			cs.shape = shape
+			if clickable:
+				cs.set_meta("event", int(rec.event))
+			(_solid if rec.shown else _ghost).add_child(cs)
+			f.shape = cs
+		if rec.get("touch", false):
+			var area := Area3D.new()
+			area.collision_layer = 0
+			area.collision_mask = L_PLAYER
+			var hull := CollisionShape3D.new()
+			area.body_entered.connect(_touched.bind(int(rec.event)))
+			hull.set_meta("area", area)
+			f.area = hull
+		if rec.has("vdoor"):
+			var mine := {int(rec.mdoor): true}
+			for v in rec.vdoor:
+				if int(v) >= 0:
+					mine[int(v)] = true
+			for d in mine:
+				doors[d].faces.append(key)
+		faces[key] = f
+		_update_face(f)
+		if f.area != null:      # attached only now, when the hull has its points
+			var owner_area: Area3D = f.area.get_meta("area")
+			owner_area.add_child(f.area)
+			holder.add_child(owner_area)
+
+
+func _touched(_body: Node3D, event: int) -> void:
+	game.touched(event)
+
+
+func _material(tex: String) -> StandardMaterial3D:
+	if not _materials.has(tex):
+		var m := StandardMaterial3D.new()
+		var plain: Texture2D = load("res://assets/textures/%s.png" % tex)
+		m.albedo_texture = _picture(tex, plain)
+		_textured.append([m, tex, plain])
+		_relief(m, tex)
+		m.texture_filter = ANISO
+		m.metallic_specular = 0.0
+		m.roughness = 1.0
+		if info.textures.get(tex, [64, 64, false])[2]:
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = 0.5
+		_materials[tex] = m
+	return _materials[tex]
+
+
+## The picture to show for a texture: its high resolution version when those are switched
+## on and it has one, else `plain`, the enlarged original.
+func _picture(tex: String, plain: Texture2D) -> Texture2D:
+	var hd := "res://textures_hd/%s.png" % tex
+	return load(hd) if hd_textures and ResourceLoader.exists(hd) else plain
+
+
+## Switch every textured surface of the map between the two texture sets.
+func set_hd_textures(on: bool) -> void:
+	hd_textures = on
+	for t in _textured:
+		t[0].albedo_texture = _picture(t[1], t[2])
+	if _water != null:
+		_water.set_shader_parameter("tile", _picture("wtrtyl", load("res://assets/textures/wtrtyl.png")))
+
+
+## Lay a texture's normal map over a material while relief is switched on, and take it off
+## again otherwise (the imported materials are shared by every visit of a map).
+func _relief(m: BaseMaterial3D, tex: String) -> void:
+	var path := "res://textures_bump/%s.png" % tex
+	m.normal_enabled = bump and ResourceLoader.exists(path)
+	m.ao_enabled = m.normal_enabled
+	if m.normal_enabled:
+		m.normal_texture = load(path)       # red, green: the lie of the surface
+		m.normal_scale = BUMP
+		m.ao_texture = m.normal_texture     # blue: shade in joints and cracks
+		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+		m.ao_light_affect = 0.5
+
+
+## Switch the relief of every textured surface of the map, and of the experimental ground.
+func set_bump(on: bool) -> void:
+	bump = on
+	for t in _textured:
+		_relief(t[0], t[1])
+	if ground != null:
+		ground.set_bump(on)
+
+
+## Rebuild one face for the current door positions and texture.  Door faces get their
+## texture coordinates the way the game computes them: projected from the vertex
+## positions, re-anchored to the face's edge (align flags) or carried along with the door.
+func _update_face(f: Dictionary) -> void:
+	var rec: Dictionary = f.rec
+	var n: int = rec.pos.size()
+	var size_info: Array = info.textures.get(f.tex, [64, 64, false])
+	var size := Vector2(size_info[0], size_info[1])
+	var pts := PackedVector3Array()
+	pts.resize(n)
+	var uvs := PackedVector2Array()
+	uvs.resize(n)
+	var moving: bool = rec.has("vdoor")
+	for k in n:
+		var p := Vector3(rec.pos[k][0], rec.pos[k][1], rec.pos[k][2])
+		if moving and int(rec.vdoor[k]) >= 0:
+			var d: Dictionary = doors[int(rec.vdoor[k])]
+			p += d.dir * d.dist
+		pts[k] = p
+	if moving:
+		var ua := Vector3(rec.ua[0], rec.ua[1], rec.ua[2])
+		var va := Vector3(rec.va[0], rec.va[1], rec.va[2])
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		for k in n:
+			var t := Vector2(pts[k].dot(ua), pts[k].dot(va))
+			uvs[k] = t
+			lo = lo.min(t)
+			hi = hi.max(t)
+		var off := Vector2.ZERO
+		var align: String = rec.align
+		if align.contains("M"):
+			var md: Dictionary = doors[int(rec.mdoor)]
+			off = -Vector2(md.dir.dot(ua), md.dir.dot(va)) * md.dist
+		else:
+			if align.contains("L"):
+				off.x = -lo.x
+			elif align.contains("R"):
+				off.x = -hi.x
+			if align.contains("D"):
+				off.y = -lo.y
+			elif align.contains("B"):
+				off.y = -hi.y
+		for k in n:
+			uvs[k] = (uvs[k] + off + Vector2(rec.cu[k], rec.cv[k])) / size
+	else:
+		for k in n:
+			uvs[k] = Vector2(rec.uv[k][0], rec.uv[k][1]) / size
+
+	var nw := g2w(rec.n) / S
+	var wv := PackedVector3Array()
+	wv.resize(n)
+	var normals := PackedVector3Array()
+	normals.resize(n)
+	for k in n:
+		wv[k] = Vector3(pts[k].x, pts[k].z, -pts[k].y) * S
+		normals[k] = nw
+	var index := PackedInt32Array()
+	var soup := PackedVector3Array()
+	for t in rec.tris:      # stored counter-clockwise; Godot's front faces are clockwise
+		index.append_array([int(t[0]), int(t[2]), int(t[1])])
+		soup.append_array([wv[int(t[0])], wv[int(t[2])], wv[int(t[1])]])
+	if f.mesh != null:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = wv
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TANGENT] = _tangents(wv, uvs, nw)
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = index
+		var am: ArrayMesh = f.mesh.mesh
+		am.clear_surfaces()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		am.surface_set_material(0, _material(f.tex))
+	if f.shape != null:
+		(f.shape.shape as ConcavePolygonShape3D).set_faces(soup)
+	if f.area != null:
+		var reach := 0.45 if rec.shown else 0.3
+		var hull := PackedVector3Array()
+		for p in wv:
+			hull.append(p + nw * reach)
+			hull.append(p - nw * (0.05 if rec.shown else reach))
+		var prism := ConvexPolygonShape3D.new()
+		prism.points = hull
+		f.area.shape = prism
+
+
+## Which way a flat face's texture runs, for its normal map: per corner the direction in
+## which the picture's u grows, and +1 or -1 for whether the picture's upward direction
+## lies to the left of that seen along the normal (what Godot expects of a tangent).
+static func _tangents(wv: PackedVector3Array, uvs: PackedVector2Array, nw: Vector3) -> PackedFloat32Array:
+	var along := Vector3.ZERO
+	var up := Vector3.ZERO
+	for k in range(1, wv.size() - 1):       # the first three corners that span an area of the picture
+		var e1 := wv[k] - wv[0]
+		var e2 := wv[k + 1] - wv[0]
+		var d1 := uvs[k] - uvs[0]
+		var d2 := uvs[k + 1] - uvs[0]
+		var det := d1.x * d2.y - d2.x * d1.y
+		if absf(det) > 1e-9 and e1.cross(e2).length_squared() > 1e-12:
+			along = (e1 * d2.y - e2 * d1.y) / det
+			up = -(e2 * d1.x - e1 * d2.x) / det
+			break
+	along = along - nw * nw.dot(along)
+	if along.length_squared() < 1e-12:      # no picture direction to be had: any direction in the face
+		along = nw.cross(Vector3.UP) if absf(nw.y) < 0.99 else Vector3.RIGHT
+	along = along.normalized()
+	var side := 1.0 if nw.cross(along).dot(up) >= 0.0 else -1.0
+	var out := PackedFloat32Array()
+	out.resize(wv.size() * 4)
+	for k in wv.size():
+		out[k * 4] = along.x
+		out[k * 4 + 1] = along.y
+		out[k * 4 + 2] = along.z
+		out[k * 4 + 3] = side
+	return out
+
+
+func face_centre(key: String) -> Vector3:
+	var rec: Dictionary = faces[key].rec
+	var c := Vector3.ZERO
+	for p in rec.pos:
+		c += g2w(p)
+	return c / rec.pos.size()
+
+
+func face_normal(key: String) -> Vector3:
+	return g2w(faces[key].rec.n) / S
+
+
+## The event started by what the segment from..to reaches first: a clickable face or
+## a decoration with an event.  0 if that is plain scenery.
+func pick(from: Vector3, to: Vector3) -> int:
+	var q := PhysicsRayQueryParameters3D.create(from, to, L_WORLD | L_GHOST)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not hit.collider is StaticBody3D or hit.collider.get_parent() != self:
+		return 0
+	var body: StaticBody3D = hit.collider
+	var owner_node: Node = body.shape_owner_get_owner(body.shape_find_owner(hit.shape))
+	return int(owner_node.get_meta("event", 0))
+
+
+# ---- doors, textures, timers ----------------------------------------------------------
+
+## state: 0 = back to the stored position, 1 = to the far position, anything else = toggle.
+func door_set(id: int, state: int) -> void:
+	for d in doors:
+		if d.id == id:
+			if state == 0:
+				d.target = 0.0
+			elif state == 1:
+				d.target = d.length
+			else:
+				d.target = 0.0 if d.target > 0.0 else d.length
+
+
+func door(id: int) -> Dictionary:
+	for d in doors:
+		if d.id == id:
+			return d
+	return {}
+
+
+func set_texture(key: String, tex: String) -> void:
+	if faces.has(key) and info.textures.has(tex):
+		faces[key].tex = tex
+		swapped[key] = tex
+		_update_face(faces[key])
+
+
+func _physics_process(delta: float) -> void:
+	var dirty := {}
+	for d in doors:
+		if d.dist != d.target:
+			var speed: float = d.open_speed if d.target > d.dist else d.close_speed
+			d.dist = move_toward(d.dist, d.target, maxf(speed, 1.0) * delta)
+			for k in d.faces:
+				dirty[k] = true
+	for k in dirty:
+		_update_face(faces[k])
+
+
+func _process(delta: float) -> void:
+	_watch(delta)
+	for a in animated:
+		a[4] -= delta
+		if a[4] <= 0.0:
+			a[3] = (a[3] + 1) % a[1].size()
+			a[4] += a[2][a[3]]
+			a[0].texture = a[1][a[3]]
+	for t in timers:
+		t[2] -= delta
+		if t[2] <= 0.0:
+			t[2] += t[1]
+			game.events.run(t[0], true)
+
+
+# ---- sprites ------------------------------------------------------------------------------
+
+func _billboards() -> void:
+	_boards = Node3D.new()
+	_boards.name = "Billboards"
+	add_child(_boards)
+	_board_solids = _body("BillboardSolids", L_WORLD)
+	for b in info.billboards:
+		add_billboard(b, on_ground(Vector3(b.pos[0], b.pos[1], b.pos[2])))
+
+
+## A place given for the game's own ground, moved up or down to the ground that is shown.
+## Only what rests on the ground moves; a place on a bridge or a roof stays.
+func on_ground(p: Vector3) -> Vector3:
+	return p if ground == null else p + Vector3(0.0, ground.moved(p), 0.0)
+
+
+## Height of what one stands on at a place, where the ground is the only thing there.
+## NAN indoors and on outdoor maps without experimental ground, which keep no heights.
+func ground_height(x: float, z: float) -> float:
+	var t: RefCounted = null if inside else Terrain.open(map)
+	return NAN if t == null else t.surface(x, z, ground != null)
+
+
+func add_billboard(b: Dictionary, at: Vector3) -> void:
+	if b.has("monster") and _add_model(b, at):
+		return
+	sprite_count += 1 if b.kind == "actor" else 0
+	var px: float = info.pixel / info.factor
+	var textures: Array = []
+	var times: Array = []
+	for fr in b.frames:
+		textures.append(load("res://assets/" + fr.file))
+		times.append(float(fr.time))
+	var first: Dictionary = b.frames[0]
+	var s := Sprite3D.new()
+	s.name = b.name
+	s.texture = textures[0]
+	s.pixel_size = px * float(first.scale)
+	s.offset = Vector2(0.0, first.h * info.factor / 2.0)     # stand on the bottom edge
+	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	s.shaded = inside and not first.glow     # fires and torches stay bright in the dark
+	s.modulate = Color(0.93, 0.93, 0.93)
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.alpha_scissor_threshold = 0.5
+	s.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+	s.texture_filter = ANISO
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	s.position = at
+	_boards.add_child(s)
+	if textures.size() > 1:
+		animated.append([s, textures, times, 0, times[0]])
+	if b.has("index"):
+		_board_by_index[int(b.index)] = s
+	var event := int(b.get("event", 0))
+	var solid: bool = b.get("solid", false)
+	if solid or event != 0:
+		var cyl := CylinderShape3D.new()
+		cyl.radius = b.radius if solid else maxf(first.w * s.pixel_size * info.factor / 2.0, 0.3)
+		cyl.height = b.height if solid else maxf(first.h * s.pixel_size * info.factor, 0.6)
+		var cs := CollisionShape3D.new()
+		cs.shape = cyl
+		cs.position = at + Vector3(0.0, cyl.height / 2.0, 0.0)
+		if event != 0:
+			cs.set_meta("event", event)
+		(_board_solids if solid else _ghost).add_child(cs)
+	if solid and event != 0:      # the picture is taller than what blocks the way: point at any of it
+		var whole := CylinderShape3D.new()
+		whole.radius = maxf(first.w * s.pixel_size * info.factor / 4.0, 0.3)
+		whole.height = maxf(first.h * s.pixel_size * info.factor, 0.6)
+		var pick_shape := CollisionShape3D.new()
+		pick_shape.shape = whole
+		pick_shape.position = at + Vector3(0.0, whole.height / 2.0, 0.0)
+		pick_shape.set_meta("event", event)
+		_ghost.add_child(pick_shape)
+
+
+## SetSprite: show or hide a decoration, or give it another picture (a picked fruit tree).
+func set_sprite(index: int, shown: bool, sprite: String) -> void:
+	var s: Sprite3D = _board_by_index.get(index)
+	if s == null:
+		return
+	sprite_swaps[index] = [shown, sprite]
+	s.visible = shown
+	var frames: Array = info.sprites.get(sprite, [])
+	if frames.is_empty():
+		return
+	for k in range(animated.size() - 1, -1, -1):
+		if animated[k][0] == s:
+			animated.remove_at(k)
+	var first: Dictionary = frames[0]
+	s.texture = load("res://assets/" + first.file)
+	s.pixel_size = info.pixel / info.factor * float(first.scale)
+	s.offset = Vector2(0.0, first.h * info.factor / 2.0)
+
+
+# ---- creatures with a 3D model ---------------------------------------------------------------
+
+## Put the model listed for this creature in res://models/monsters.json where its sprite
+## would stand, at the size of the sprite's drawn figure.  False if there is no model.
+func _add_model(b: Dictionary, at: Vector3) -> bool:
+	var entry = game.models.get(String(b.monster).to_lower())
+	if entry == null or not ResourceLoader.exists(entry.scene):
+		return false
+	var packed := load(entry.scene) as PackedScene
+	if packed == null:
+		return false
+	var model := packed.instantiate() as Node3D
+	var box := AABB()
+	var first_box := true
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var xf := Transform3D.IDENTITY
+		var up: Node = mi
+		while up != model:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		box = xf * mi.get_aabb() if first_box else box.merge(xf * mi.get_aabb())
+		first_box = false
+		if entry.skin != "":
+			for s in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(s, _skin(entry.skin, mi.mesh.surface_get_material(s)))
+	if first_box or box.size.y <= 0.0:
+		model.free()
+		return false
+	var frame: Dictionary = b.frames[0]
+	var unit: float = info.pixel * float(frame.scale)             # metres per sprite pixel
+	var k: float = float(frame.body[0]) * unit / box.size.y
+	model.scale = Vector3.ONE * k
+	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
+	var holder := Node3D.new()
+	holder.name = b.name
+	holder.position = at + Vector3(0.0, float(frame.body[1]) * unit, 0.0)
+	holder.rotation.y = fposmod(at.x * 12.9898 + at.z * 78.233, TAU)      # until the player comes near
+	holder.add_child(model)
+	_boards.add_child(holder)
+	creatures.append(holder)
+	return true
+
+
+func _skin(path: String, base: Material) -> Material:
+	if not _skins.has(path):
+		var m := base.duplicate() as BaseMaterial3D
+		if m != null and ResourceLoader.exists(path):
+			m.albedo_texture = load(path)
+		_skins[path] = m if m != null else base
+	return _skins[path]
+
+
+## Creatures do not walk, but they face a player who comes near.  The turn is over in
+## a few frames (about 0.06 s), so it reads as instant without popping in a single frame.
+func _watch(delta: float) -> void:
+	var eye: Vector3 = game.player.global_position
+	var ease := 1.0 - exp(-40.0 * delta)
+	for c in creatures:
+		var to: Vector3 = eye - c.global_position
+		if to.length_squared() < WATCH_RANGE * WATCH_RANGE and Vector2(to.x, to.z).length_squared() > 0.04:
+			c.rotation.y = lerp_angle(c.rotation.y, atan2(to.x, to.z), ease)
+
+
+# ---- putting creatures on the map -------------------------------------------------------------
+#
+# A map's creatures are those stored with it plus what its spawn points produce.  The game
+# fills the spawn points when a map is first entered, and so does this: group size and
+# strength are rolled from the map's row in MapStats, so each visit to a fresh map differs.
+# Once rolled, a map keeps its creatures for the rest of the session.
+
+func _populate() -> void:
+	# Rays only find the map's collision shapes after the physics engine has taken a step.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if _kept != null:
+		var t: RefCounted = null if inside else Terrain.open(map)
+		for c in _kept:
+			var p: Vector3 = c[1]
+			if t != null and _kept_experimental != (ground != null):
+				# The ground was switched.  Whoever stood on the old ground stands on the new
+				# one.  Whoever stood on something built (a step, a quay, a bridge) is put
+				# down again as on arrival, and stays unless the ground now rises above it.
+				var was: float = t.surface(p.x, p.z, _kept_experimental)
+				if absf(p.y - was) < 0.03:
+					p.y = t.surface(p.x, p.z, ground != null)
+				else:
+					p = _settle(p, c[0].fly)
+			_add_creature(c[0], p)
+	else:
+		for a in info.actors:
+			_add_creature(a, _settle(Vector3(a.pos[0], a.pos[1], a.pos[2]), a.fly))
+		for sp in info.spawns:
+			spawn_group(Vector3(sp.pos[0], sp.pos[1], sp.pos[2]), int(sp.index), 0)
+	populated = true
+	for o in _waiting:
+		summon(o)
+	_waiting.clear()
+
+
+func _add_creature(rec: Dictionary, at: Vector3) -> void:
+	population.append([rec, at])
+	add_billboard(rec, at)
+
+
+## Strength tier (0-2 = A-C) for a map's strength setting (1-4).
+func roll_tier(difficulty: int) -> int:
+	var odds: Array = TIER_ODDS[clampi(difficulty, 1, 4)]
+	var r := rng.randi() % 100
+	return 0 if r < odds[0] else (1 if r < odds[0] + odds[1] else 2)
+
+
+## Fill one spawn point.  Index 1-3 is one of the map's three encounter slots: a group of
+## random size, each member's strength rolled.  Index 4-12 is a single creature of a set
+## slot and strength (4-6 = A of slot 1-3, 7-9 = B, 10-12 = C).  `count` > 0 sets the size.
+## Returns the creatures added, as [record, place].
+func spawn_group(at: Vector3, index: int, count: int) -> Array:
+	var added: Array = []
+	if index < 1 or index > 12:
+		return added
+	var random_group := index <= 3
+	var slot := index if random_group else (index - 4) % 3 + 1
+	var enc = info.encounters.get(str(slot))
+	if enc == null:
+		return added
+	@warning_ignore("integer_division")
+	var tier := (index - 4) / 3
+	var n := rng.randi_range(int(enc.low), int(enc.high)) if random_group else 1
+	if count > 0:
+		n = count
+	if population.size() + n >= MAX_CREATURES:
+		return added
+	var spread := SPREAD_INSIDE if inside else SPREAD_OUTSIDE
+	if inside:      # measure from the floor the spawn point belongs to; some are stored under it
+		at = _settle(at, false)
+	for k in n:
+		if random_group:
+			tier = roll_tier(int(enc.difficulty))
+		var rec = enc.tiers[tier]
+		if rec == null:
+			continue
+		# The first of a group stands on the spawn point, the others at a random angle around it.
+		var place := at if k == 0 else _beside(at, spread)
+		added.append([rec, _settle(place, rec.fly)])
+	_step_apart(at, added)
+	for c in added:
+		_add_creature(c[0], c[1])
+	return added
+
+
+## A place `spread` away from the spawn point at a random angle.  Indoors it must be in the
+## open with a floor near the spawn point's height, or the spawn point itself is used.
+func _beside(at: Vector3, spread: float) -> Vector3:
+	var angle := float(rng.randi() % 2048) / 2048.0 * TAU
+	var p := at + Vector3(cos(angle), 0.0, -sin(angle)) * spread
+	if not inside:
+		return p
+	var floor_at = _open_floor(at, p)
+	return at if floor_at == null else floor_at
+
+
+## Indoors: the floor under `p` if `p` can be seen from the spawn point and has a floor
+## near that height, else null.  (The game asks for "same sector as the spawn point"; the
+## viewer has no sector lookup, so "nothing solid in between" stands in for it.)
+func _open_floor(at: Vector3, p: Vector3):
+	var chest := Vector3(0.0, 0.5, 0.0)
+	if not _ray(at + chest, Vector3(p.x, at.y, p.z) + chest, L_WORLD).is_empty():
+		return null
+	var hit := _ray(Vector3(p.x, at.y + STEP, p.z), Vector3(p.x, at.y - FLOOR_REACH, p.z), L_WORLD)
+	return null if hit.is_empty() else hit.position
+
+
+## The game lets creatures overlap when they appear, and they push each other apart as soon
+## as they move.  Creatures stand still here, so that happens once, now: a member of the new
+## group that overlaps another creature steps straight away from it, if the step stays in
+## the open.  The first member only gives way to creatures that were there before the group.
+func _step_apart(at: Vector3, group: Array) -> void:
+	var others: Array = []
+	for c in population:
+		if c[1].distance_squared_to(at) < 36.0:
+			others.append(c)
+	var first_own := others.size()
+	others.append_array(group)
+	for turn in 8:
+		var moved := false
+		for j in group.size():
+			var me: Array = group[j]
+			for i in others.size():
+				if i == first_own + j or (j == 0 and i >= first_own):
+					continue
+				var a: Vector3 = others[i][1]
+				var b: Vector3 = me[1]
+				var want := (float(others[i][0].radius) + float(me[0].radius)) * 0.85
+				var gap := Vector2(b.x - a.x, b.z - a.z)
+				if gap.length() >= want - 0.01 or absf(a.y - b.y) > 1.0:
+					continue
+				var away := gap.normalized() if gap.length() > 0.01 else Vector2.from_angle(rng.randf() * TAU)
+				var p := Vector3(a.x + away.x * want, b.y, a.z + away.y * want)
+				if inside:
+					var floor_at = _open_floor(at, p)
+					if floor_at == null:
+						continue
+					p = floor_at
+				me[1] = _settle(p, me[0].fly)
+				moved = true
+		if not moved:
+			return
+
+
+## Where a creature put at `p` comes to rest.  The game stores many spawn points below the
+## ground or high above it and sorts that out when creatures first move: one below the
+## ground is lifted onto it, a walking one in the air drops to what is under it, a flying
+## one stays at its height.
+func _settle(p: Vector3, fly: bool) -> Vector3:
+	if inside:
+		# The floor at or under the creature, or failing that the lowest one just above it.
+		for lift in [STEP, 0.6, 1.0, 1.5, 2.0]:
+			var under := _ray(p + Vector3(0.0, lift, 0.0), p - Vector3(0.0, 30.0, 0.0), L_WORLD)
+			if not under.is_empty():
+				return p if fly and p.y >= under.position.y else under.position
+		return p
+	var ground := SEA
+	var t := _ray(Vector3(p.x, 600.0, p.z), Vector3(p.x, SEA, p.z), L_TERRAIN)
+	if not t.is_empty():
+		ground = t.position.y
+	if p.y <= ground:
+		return Vector3(p.x, ground, p.z)
+	if fly:
+		return p
+	var hit := _ray(p + Vector3(0.0, STEP, 0.0), Vector3(p.x, ground - 0.5, p.z), L_WORLD)
+	return Vector3(p.x, ground, p.z) if hit.is_empty() else hit.position
+
+
+## A ray against the map itself; trees and other solid sprites do not count.
+func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
+	q.exclude = [_board_solids.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(q)
+
+
+## SummonMonsters: a script asks for `count` creatures of a slot and strength at a place.
+## The game builds a spawn point for it (index = slot + 3 x strength) and fills it as usual.
+func summon(o: Dictionary) -> void:
+	if not populated:
+		_waiting.append(o)
+		return
+	spawn_group(g2w([o.x, o.y, o.z]), int(o.mapMonster) + 3 * int(o.tier), int(o.count))

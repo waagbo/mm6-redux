@@ -1,0 +1,338 @@
+# Might and Magic VI: Redux (Godot 4.7)
+
+A first-person walk-through of part of the game, played from the files decoded out of
+your own copy. Nothing is redrawn or rewritten: geometry, textures, sprites, sky, scripts,
+names and dialogue are the game's, converted by `tools/build_godot.py`. The project in
+`godot/mm6_redux` is the engine side only; it is empty until that script has run.
+
+Built by default:
+
+| Map | File | Reached from |
+|---|---|---|
+| New Sorpigal | `oute3` | start |
+| Goblinwatch | `d01` | skull door in the hillside west of town (needs the key from the town hall) |
+| Abandoned Temple | `d02` | island to the far west |
+| Gharik's Forge | `d18` | its entrance on the New Sorpigal map |
+| Misty Islands | `oute2` | the ship at the New Sorpigal dock |
+| Silver Helm Outpost | `d07` | its entrance on the Misty Islands |
+| Castle Ironfist | `outd3` | the coach at New Sorpigal's stables, or the ship at the Misty Islands dock |
+
+## Build and run
+
+`make init build run` in the top folder does all of this (see `Makefile`). By hand:
+
+    .venv/bin/python tools/extract.py                 # once, if extracted/ is missing
+    .venv/bin/python tools/build_godot.py             # fills godot/mm6_redux/assets (about 40 s)
+    ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot --headless --path godot/mm6_redux --import
+    ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot --path godot/mm6_redux
+
+or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
+Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3` (the first is
+where you start). A script or a ship that leads to a map that was not built says so.
+A rebuild is made beside the old `assets` folder and swapped in when it is complete,
+and keeps Godot's import settings, so a running viewer is not cut off and the import
+step afterwards only redoes what changed.
+
+| Key | Action |
+|---|---|
+| W A S D, Up / Down | move |
+| mouse | look |
+| Left / Right | turn, at the turn rate set on the Controls page |
+| Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
+| E / left click | use what the crosshair names: doors, switches, chests, buildings, trees |
+| Tab | gold, food, what you carry, open quests |
+| M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
+| Shift | run |
+| Space | jump (up, when flying) |
+| F | fly through walls; C goes down |
+| R | back to where you entered the map |
+| H | hide the text |
+| U | the game's screen frame on / off (off: the world fills the window) |
+| + / - | zoom the small map in the frame (or click the + and - on its arch while the menu is open) |
+| P | music on / off |
+| G | Outdoors: the game's ground / the experimental high resolution ground, on maps that have one |
+| B | relief on walls, floors and ground on / off (see "Relief") |
+| F11 | fullscreen |
+
+Your position is shown top left in game coordinates. Fly (F) to cross a map quickly.
+The frame keeps the game's 4:3 shape, so a wider window has black bars beside it.
+
+## What works
+
+The screen frame
+- The game's own 640x480 screen, scaled to the window: the marble border, the four
+  portraits, food and gold, the status bar, the compass and the small map. The world is
+  drawn into the frame's opening. The pieces sit where they fit together in the art
+  (see `docs/FORMATS.md`), and text is in the game's fonts.
+- The portraits are the party a new game starts with, read out of `MM6.exe`: Roderick
+  the Paladin, Alexis the Archer, Serena the Cleric and Zoltan the Sorcerer.
+- Food and gold are the party's and change as scripts change them.
+- The status bar names what the crosshair is on, as the game does for what the mouse is
+  on, and shows one-line messages ("+1 food"). Longer text stays over the world.
+- The compass strip turns with you. The small map is north up with an arrow for the
+  party: outdoors a cut from the map's own picture, indoors the wall lines stored in
+  the map file. It zooms in the game's three steps.
+
+The Escape menu and its Controls page
+- Esc opens the game's menu over the world, which stands still meanwhile, and frees the
+  mouse. The pictures are the game's; the buttons, the lit choices, the ticks and the
+  slider knobs sit where `MM6.exe` puts them (see `docs/FORMATS.md`). A button shows
+  its pressed picture while the mouse is down and acts when it is let go on it. Esc
+  again, on either page, goes back to the game. Without the frame (U) the menu is
+  shown in the middle of the window.
+- Resume Game goes back. Quit and New Game ask first with the game's own line ("Are
+  you sure?  Click again to quit") and act on the second click. New Game forgets
+  everything the party has done and puts it at the first map's start marker; the game
+  goes on to party creation, which the viewer does not have.
+- Controls has the game's settings under the game's names and starting values. Three
+  of them act on the viewer:
+  - Music Volume: ten steps with the game's own loudness table; the bottom step is
+    silence.
+  - Turn Rate: how Left / Right turn. 16x and 32x turn a 16th or a 32nd of a turn per
+    step, as in the game, Smooth turns evenly. The game's default is 32x on a fast
+    computer. How often a step repeats while a key is held (16 times a second) and
+    how fast Smooth turns (half a turn a second) are the viewer's choices.
+  - Graphics Detail: the game's three steps, laid onto what costs the viewer most.
+    High is the viewer as it was. Medium halves the smoothing of edges and the reach
+    of the sun's shadows and drops the shading of corners. Low has no smoothing and no
+    shadows.
+- The settings are kept between runs in `user://options.cfg` (Godot's folder for the
+  project's own data). The self-test runs neither read nor write that file.
+
+Buildings
+- Using a building's door opens a panel with its name, kind and keeper, the people inside,
+  and what each will talk about. Choosing a topic runs the game's dialogue script: the
+  reply is shown, and quests, items, gold and awards change as the script says. Topics
+  change afterwards where the script changes them.
+- Docks and stables list the routes from the game's table. A route to a built map takes
+  you to that map's start marker.
+- The party has gold, food, a list of carried items and a quest list. Item checks are
+  real: Goblinwatch stays locked until the town hall clerk has given you its key.
+
+Outdoors
+- Decorations with an event can be used: fruit trees give food and change their picture,
+  wells and fountains run their scripts, chests hand over their named items once.
+
+Dungeons
+- Doors slide the way the map file says (direction, distance, speed), block you while
+  closed, and keep their texture aligned the way the game computes it.
+- Switches (including ones that move several doors and change their own picture),
+  chests, teleporters, exits, floor and wall triggers, timers, and scripts that run on
+  entering a map. A map remembers its doors, switches and script variables while the
+  viewer runs.
+- Lights sit where the map puts them; the party carries its own light indoors.
+
+Creatures
+- A map holds the creatures stored with it plus what its spawn points produce. The
+  spawn points are filled when you first enter a map, by the game's own rules: group
+  size from the map's "Appear #" range, each member's strength rolled with the odds of
+  the map's "Dif" setting, the first member on the spawn point and the others around it
+  (0.64 m indoors, 1.28 m outdoors). So a fresh map differs from run to run; once
+  rolled it keeps its creatures while the viewer runs. Scripts that summon creatures
+  use the same rules.
+- Creatures are put down where the game's movement would leave them: lifted onto the
+  ground if stored below it, dropped onto what is under them if stored in the air,
+  flyers left at their height. Members of a group that overlap step apart once, since
+  nobody walks here.
+- A creature listed in `models/monsters.json` is shown as its 3D model, wearing the
+  texture of its strength tier and scaled to the height of its sprite's drawn figure;
+  it faces you at once within 30 m. Any other creature stays a sprite.
+
+Music
+- Each map plays the track the game's map table gives it ("Redbook Track"), from the
+  game's own MP3 files: New Sorpigal and the Misty Islands share track 2, Goblinwatch
+  has 8, the Abandoned Temple 9, the forge and the outpost 7. A track repeats, and it
+  carries on when the next map plays the same one. Switching the music off and on
+  again (P) starts the track from its beginning. The self-test runs are silent.
+
+## What does not
+
+- No combat, no statistics, no sound effects, no clock. Creatures do not walk or
+  attack; the walking and running clips that exist for some models are not used.
+- In the Escape menu, Load Game and Save Game say that they are not implemented: there
+  are no saved games. On the Controls page, Sound Volume, Char. Voice Volume, Walksound
+  and Show Damage can be set and are kept, but have nothing to act on yet (no sound
+  effects, no voices, no fighting).
+- The frame is a display. Its books and buttons do nothing, and a portrait cannot be
+  opened: the party has faces and names but no numbers, so the health and spell bars are
+  always full and the gem beside each portrait always green. The two windows for hired
+  people stay empty. With no clock the arch over the small map always has its daytime
+  sky. The small map shows a whole map from the start; the game reveals it as you
+  explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
+- Inside buildings only talking and travelling work. Shops, temples, training, taverns,
+  banks and guilds say that their service is not implemented. Opening hours are ignored.
+- Building interiors have no picture: the game shows a video, which is not wired in.
+- Travel is instant and free, and you arrive at the map's start marker; the real arrival
+  points and schedule are not decoded. Coaches and ships list every place the game
+  lists; the ones whose map is not built say so. From Castle Ironfist the coach and
+  the ship Zephyr go back to New Sorpigal, and the Zephyr also to the Misty Islands;
+  the five places its entrances lead into are not built (Shadow Guild Hideout,
+  Snergle's Caverns, Dragoons' Caverns, Corlagon's Estate, Temple of Baa).
+- Townsfolk in the street cannot be talked to.
+- Maps never refill: the game rolls a map again after its "Refil Days"; there is no
+  clock here. Item spawn points (loot lying about) are not filled.
+- Indoors the game keeps a group inside the spawn point's sector; the viewer has no
+  sector lookup and asks for a clear line to the spawn point instead.
+- Script effects with nothing to show are skipped or reported as a line of text: traps,
+  damage, summoned objects, sounds, random items, changes to statistics.
+- Light radius is a guess from an undocumented field; walls do not block lamp light.
+- Nothing is saved between runs.
+
+## What the build step changes
+
+- Textures and sprites are enlarged 4x with a Lanczos filter. This smooths them; it
+  adds no detail. Terrain tiles are padded with their neighbours' pixels first.
+- The terrain gets smooth vertex normals; buildings and dungeon walls keep flat faces.
+- Faces that can change (door parts, switches, anything that starts an event) are left
+  out of the static mesh and written one by one into `assets/<map>/scene.json`.
+- Buildings, people, topics and the dialogue script go into `assets/world.json`.
+- The screen frame is put together from its six pieces into one picture, with the
+  opening for the world and the colour-keyed opening of the small map made see-through.
+  It, the portraits, the small pictures drawn on it, the two fonts and each outdoor
+  map's picture are enlarged like the textures and go into `assets/ui` and
+  `assets/<map>/minimap.png`.
+  The pictures of the Escape menu and its Controls page go into `assets/ui/menu`, with
+  the two lines of `global.txt` the menu asks with. `tools/build_godot.py --ui-only`
+  makes `assets/ui` again in a build that is already there (a few seconds).
+- The music is not changed: the tracks the built maps play are copied from
+  `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
+  Godot does not import that folder; the viewer reads the MP3 files directly.
+  `tools/build_godot.py --music-only` adds the music to a build that is already there.
+
+Added by the viewer, not in the game: sun light and shadows, ambient occlusion, haze,
+a moving two-layer water surface, open sea beyond the map edge, the map list.
+
+`assets/` and `.godot/` hold converted game data. They are generated, ignored by
+git, and should not be distributed.
+
+## Experimental terrain
+
+    .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
+    Godot --headless --path godot/mm6_redux --import
+
+then press G outdoors, or start with `-- --hd-terrain` (and `--map oute2` to start in
+another map of the build). G switches back and forth where you stand; buildings, scripts
+and creatures are the same in both. `terrain_hd/` lies outside `assets/`, so a rebuild
+keeps it. Before and after: `docs/new_sorpigal_terrain_hd.png` (the game's ground above,
+the experimental one below).
+
+Each map gets its own folder. The ground materials and the shaders' patterns are the same
+for every map and lie once in `terrain_hd/materials/`; the tool makes only those that are
+missing and leaves the rest alone (`--remake-textures` makes them again). `--check` only
+says whether a map can be done. The whole procedure, with what to look for in the result,
+is the project skill `.claude/skills/hd-terrain`.
+
+The game holds the ground as 128 x 128 heights, 5.12 m apart in steps of 0.32 m, with one
+picture per square. The experimental ground is made from the same data, held differently:
+
+- Heights every 1.28 m, on a curve through the game's heights that keeps level ground
+  level. The terraces of the 0.32 m rounding are taken out (no height moves more than
+  half a step for this), except under and around buildings and along the coast, where
+  every stored height is kept. Slopes get a little unevenness (up to about 30 cm on the
+  steepest); level ground gets next to none.
+- What the ground shows is a map with a value every 32 cm: how much grass, volcanic
+  rock and cobbles, the rest being earth. It is read from the game's squares, including
+  the outlines drawn in its transition squares. The shader mixes four materials by it,
+  lets the one that stands higher win where two meet, and shifts the outlines by up to
+  1.5 m so the square grid does not show. Cliffs lose their grass and show earth read
+  from the side instead of a picture stretched down the face.
+- The four materials are the game's own squares (the upscaled ones of `assets/textures_hd`
+  where they exist): colour, and a relief worked out from their brightness for surface
+  direction and roughness. Cobbles exist only as a strip in the road squares; the strip
+  is cut out and laid beside its mirror image.
+- Lighting uses the lie of the ground every 32 cm, a baked map of how much sky each spot
+  sees (hills and buildings shut it out) and a soft shade under trees and rocks.
+- The water line is the game's own: the ragged outline drawn in its shore squares, kept
+  at their resolution (4 cm), with the blue-grey wet rim those squares have on the land
+  side (20 cm wide, its colour measured from them) and a thin line of foam on the water
+  side. The mesh is far too coarse to follow that line, so the shaders draw it: for
+  every square of the map they know which kind of shore square it is, and for every kind
+  how far each of its pixels is from the water.
+- The corners of the coast's 5 m staircase are rounded a little: the line is moved by up
+  to about a metre at a corner and not at all along a straight shore, and keeps its
+  ragged edge and rim while it moves. `ROUNDING` in `tools/hd_terrain.py` sets how much
+  (1.2 m; 0 leaves the game's line exactly where it is; the line moves 1.28 m at most).
+- The sea bed lies 3 cm under the surface for two metres out from any land, then falls
+  away to about 4 m instead of lying level with the beach. The water is clear over the
+  shallows and dark over the deep; its ripples and the light on the sea bed are the
+  game's water square.
+
+Not the game's: all of the above except the ragged water line is derived, none of it is in the
+files. Known limits: grass is still a flat picture, the sea is still walked on as before,
+the west edge of New Sorpigal still ends in a drop, and the tool reads only earth, grass,
+volcanic rock, cobbled road, shore and water. That covers New Sorpigal, Misty Islands,
+`oute1` and `outd1`; a map with snow, sand, swamp, cracked earth or tropical ground is
+refused until that ground is added (`.claude/skills/hd-terrain/references/new-ground.md`).
+
+## Relief
+
+    .venv/bin/python tools/bump_maps.py                   # fills godot/mm6_redux/textures_bump
+    Godot --headless --path godot/mm6_redux --import
+
+then press B, or start with `-- --bump`. Off, the world is drawn as before; nothing of
+the pictures themselves is changed, and `textures_bump/` lies outside `assets/`, so a
+rebuild keeps it. The tool makes only the maps that are missing (`--remake` makes all
+again); run it after building maps that bring new textures.
+
+- Walls, floors and the game's own ground: each texture gets a map worked out from how
+  light the picture is, dark counting as low. Red and green hold the lie of the surface
+  (a normal map), so sun and lamps catch the edges of stones and planks; blue holds a
+  shade for joints and cracks, which also shows on walls no light falls on directly.
+  The same map serves the original and the upscaled texture set.
+- The experimental ground has such relief built into its four materials already; with B
+  on it stands out three times as far (`RELIEF_BUMP` in `terrain_hd.gd`).
+- Strength: `BUMP` in `level.gd` for walls and floors, `DEPTH` in the tool.
+
+Known limits: the height is a guess from brightness, so light mortar between dark bricks
+or a painted highlight stands out where it should lie back; the surface is only lit
+differently, a wall seen along its length is still flat; and with the viewer's even
+daylight the effect is plain in the sun and near lamps and slight in shade.
+
+    Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map oute3 --hd-terrain --bump-shots <dir>
+
+saves the same views without and with relief (`flat_<view>.png`, `bump_<view>.png`) and
+checks that every textured surface of the map has its map.
+
+## Creature models
+
+`godot/mm6_redux/models` holds the model files (links into `assets/models`) and
+`monsters.json`, which maps each model to the game's monster names and tier textures.
+The viewer reads that file at start; it expects models whose front faces +Z. After
+adding or changing models, run the `--import` line above once. Remove an entry from
+that file to get the sprite back.
+
+## Self-test
+
+    Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --shots <dir>
+
+plays a fixed route through all seven maps (the key quest in the town hall, doors, a
+switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
+Ironfist and back), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. Keep the window
+visible: the engine stops drawing a hidden window, and those screenshots are then
+skipped. `-- --creatures <dir>` instead saves one picture of each kind of creature in
+every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
+for frame times that are not capped by the display. The runs show the bare world; the
+first one switches the frame on at the start to check it (layout, party, compass,
+status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
+`02_d01_frame.png`. It then goes through the Escape menu and the Controls page, clicking
+every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
+`00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
+with New Game.
+
+`-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
+with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked
+on, that its collision shape follows its heights, and that creatures rest on it and
+return to their places when it is switched off. With `--headless` in front of `--path`
+the checks run without a window (and without pictures).
+
+    Godot --headless --path godot/mm6_redux -s tests/stairs_test.gd
+
+walks the player up and down test staircases with steps from 0.04 m to 0.7 m and fails
+if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is. Add
+`-- fast` to do it at running speed.
+
+    Godot --headless --path godot/mm6_redux -s tests/music_test.gd
+
+enters every built map and fails if one does not play its track, if a track shared by
+two maps starts again between them, or if the music cannot be switched off and on.
+Headless, it makes no sound.

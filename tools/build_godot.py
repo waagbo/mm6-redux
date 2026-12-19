@@ -1,0 +1,712 @@
+#!/usr/bin/env python3
+"""Prepare the assets of the Godot viewer from the game files and the output of extract.py.
+
+Nothing here is drawn or invented: map geometry, textures, sprites and scripts are
+the ones decoded from the game's own archives.  Textures and sprites are enlarged
+with a Lanczos filter, the terrain gets smooth vertex normals, the screen frame is put
+together from its pieces, and everything the viewer has to change at run time (doors,
+switches, faces that start an event) is written out face by face instead of being baked
+into the static mesh.
+
+    python tools/build_godot.py --maps oute3 d01 d02
+    python tools/build_godot.py --music-only      # add the music to a build that is already there
+"""
+import argparse
+import csv
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mm6 import evt, gltf, maps  # noqa: E402
+from mm6.lod import Lod, unpack_map  # noqa: E402
+
+# face attribute bits (the same in indoor and outdoor faces)
+F_PORTAL, F_ALIGN_DOWN, F_ALIGN_LEFT, F_INVISIBLE = 0x1, 0x8, 0x1000, 0x2000
+F_ALIGN_RIGHT, F_ALIGN_BOTTOM, F_MOVE_WITH_DOOR = 0x8000, 0x20000, 0x40000
+F_CLICK, F_TOUCH = 0x02000000, 0x04000000
+
+SCALE = 0.01          # game units -> metres, same as the glTF export
+
+# The party a new game starts with: (class, portrait) of each member, as MM6.exe sets them
+# when it resets the party (0x485fd7).  Their names are lines 506-509 of global.txt.
+# Portraits 0-7 are the male faces a-h, 8-11 the female faces a-d.
+START_PARTY = ((9, 0), (12, 11), (3, 9), (6, 7))
+START_NAMES = 506
+UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
+# The Escape menu and its Controls page: the two backgrounds, the pressed picture of each
+# button of the menu, the lit picture of each choice, the tick, the pressed arrows and the
+# ten slider knobs (MM6.exe loads these by name at 0x418516 and 0x42d583).
+MENU_PICS = ("options", "controlbg", "resume1", "control1", "new1", "load1", "save1", "quit1",
+             "con_low", "con_med", "con_high", "con_16x", "con_32x", "con_smoo", "con_x",
+             "con_arrl", "con_arrr") + tuple(f"convol{k}0" for k in range(10))
+# A screen wider than the game's 640: the plate with the status bar and the portraits stays
+# in the middle under the view, and a blank plate fills the room on each side of it.
+# Positions are on the 640x480 screen.
+PLATE = (8, 352, 466, 480)             # x0, y0, x1, y1 of the plate between the two pillars
+PLATE_RIM = (4, 5)                     # columns of its left and right rim
+PLATE_TOP, PLATE_BOTTOM = 5, 4         # rows of the sill above it and of its lower edge
+PLATE_CORNER = (16, 13, 20)            # the notched lower corners: width left, width right, height
+PLATE_PILLAR = (466, 480)              # columns of the whole pillar right of the plate
+PLATE_MAX = 560                        # widest blank plate (enough for a 32:9 window)
+# The marble of the blank plates is the list of the Load Game screen: x0, y0, x1, y1 of
+# the stone in icons.lod/loadsave, and the rows of the ruled lines drawn over it.
+LIST_MARBLE = (16, 191, 192, 328)
+LIST_LINES = range(208, 329, 20)       # first of the three rows of each line
+MENU_TEXTS = dict(quit=82, new_game=201)      # lines of global.txt: "Are you sure?  Click again to ..."
+GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
+TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
+SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
+MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
+PAD = 4               # source pixels of context around an image while it is enlarged
+
+
+def bleed(rgba, passes=8):
+    """Spread colour into fully transparent pixels so filtering has no dark fringe."""
+    a = rgba[..., 3] > 0
+    rgb = rgba[..., :3].astype(np.float32)
+    for _ in range(passes):
+        if a.all():
+            break
+        acc, cnt = np.zeros_like(rgb), np.zeros(a.shape, np.float32)
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            sa = np.roll(a, (dy, dx), (0, 1))
+            acc += np.roll(rgb, (dy, dx), (0, 1)) * sa[..., None]
+            cnt += sa
+        fill = ~a & (cnt > 0)
+        rgb[fill] = acc[fill] / cnt[fill][:, None]
+        a = a | fill
+    if not a.all():
+        rgb[~a] = rgb[a].mean(0) if a.any() else 0
+    return rgb.astype(np.uint8)
+
+
+def neighbour_pads(tiles):
+    """Pad every terrain tile with the pixels its neighbours show along each edge.
+
+    A tile is drawn once per map square, so what lies beyond an edge is another tile.
+    For each edge pixel the best continuation is picked from the plain tiles, the
+    straight road tiles and the tile itself, by colour along the edge.
+    """
+    def soft(line):
+        k = np.ones(7) / 7
+        return np.stack([np.convolve(np.pad(line[:, c].astype(float), 3, mode="edge"), k, "valid")
+                         for c in range(4)], 1)
+
+    plain = [n for n in tiles if n.endswith("tyl") or n in ("drsrew", "drsrns")]
+    out = {}
+    for name, t in tiles.items():
+        p = np.pad(t, ((PAD, PAD), (PAD, PAD), (0, 0)), mode="edge")
+        cands = [tiles[n] for n in dict.fromkeys(plain + [name]) if tiles[n].shape == t.shape]
+        for side in range(4):                      # rotate so the edge being padded is the top row
+            r, pr = np.rot90(t, side), np.rot90(p, side)
+            rot = [np.rot90(c, side) for c in cands]
+            mine = soft(r[0])
+            pick = np.stack([np.abs(soft(c[-1]) - mine).sum(1) for c in rot]).argmin(0)
+            for i in range(r.shape[1]):
+                if r[0, i, 3]:                     # see-through shore pixels keep their own edge
+                    pr[:PAD, PAD + i] = rot[pick[i]][-PAD:, i]
+        out[name] = p
+    return out
+
+
+def upscale(src, dst, factor, wrap, padded=None):
+    """Lanczos enlargement of a picture file or an RGBA array.
+    `wrap`: pad with the opposite edge (tiling texture) or the same edge."""
+    im = src if isinstance(src, np.ndarray) else np.array(Image.open(src).convert("RGBA"))
+    h, w = im.shape[:2]
+    if padded is None:
+        padded = np.pad(im, ((PAD, PAD), (PAD, PAD), (0, 0)), mode="wrap" if wrap else "edge")
+    keyed = bool((im[..., 3] < 255).any())
+    rgb = bleed(padded) if keyed else padded[..., :3]
+    box = (PAD * factor, PAD * factor, (PAD + w) * factor, (PAD + h) * factor)
+    size = ((w + 2 * PAD) * factor, (h + 2 * PAD) * factor)
+
+    def big(arr, channels):
+        return Image.fromarray(np.ascontiguousarray(arr), channels).resize(size, Image.LANCZOS).crop(box)
+
+    out = big(rgb, "RGB").filter(ImageFilter.UnsharpMask(radius=1.5, percent=60, threshold=2))
+    if keyed:
+        out.putalpha(big(padded[..., 3], "L"))
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    out.save(dst)
+    return w, h, keyed
+
+
+def smooth_terrain(doc, blob):
+    """Replace the per-tile normals of the terrain mesh with normals averaged per vertex."""
+    def view(i, dtype, cols):
+        a = doc["accessors"][i]
+        v = doc["bufferViews"][a["bufferView"]]
+        return np.frombuffer(blob, dtype, a["count"] * cols, v["byteOffset"]).reshape(-1, cols)
+
+    mesh = next(m for m in doc["meshes"] if m["name"] == "terrain")
+    acc = {}
+    parts = []
+    for prim in mesh["primitives"]:
+        P = view(prim["attributes"]["POSITION"], np.float32, 3)
+        I = view(prim["indices"], np.uint32, 1).reshape(-1, 3)
+        N = view(prim["attributes"]["NORMAL"], np.float32, 3)
+        fn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])  # area weighted
+        keys = [tuple(k) for k in np.round(P).astype(np.int64).tolist()]
+        for tri, n in zip(I.tolist(), fn):
+            for v in tri:
+                acc[keys[v]] = acc.get(keys[v], 0) + n
+        parts.append((keys, N))
+    for keys, N in parts:
+        n = np.array([acc[k] for k in keys], np.float64)
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        N[:] = n.astype(np.float32)   # N is a writable view into the bytearray
+
+
+
+def rows(path):
+    with open(path, newline="", encoding="utf-8") as f:
+        return [r for r in csv.reader(f) if r and r[0].strip().isdigit()]
+
+
+def music(game, ex, out, stems):
+    """Copy the CD track each map names in MapStats ("Redbook Track") and list which map plays which.
+
+    The tracks are the game's own files, Sounds/<track>.mp3.  The folder is hidden from
+    Godot's importer (.gdignore): the viewer reads the MP3 files as they are.
+    """
+    stats = {r[2].strip().lower().split(".")[0]: r for r in rows(ex / "tables" / "mapstats.csv")}
+    d = out / "music"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    (d / ".gdignore").touch()
+    tracks, missing = {}, set()
+    for stem in stems:
+        cell = stats[stem][25].strip() if stem in stats and len(stats[stem]) > 25 else ""
+        if not cell.isdigit() or int(cell) == 0:
+            continue
+        src = game / "Sounds" / f"{int(cell)}.mp3"
+        if not src.exists():
+            missing.add(src.name)
+            continue
+        tracks[stem] = int(cell)
+        if not (d / src.name).exists():
+            shutil.copyfile(src, d / src.name)
+    (d / "tracks.json").write_text(json.dumps(tracks, separators=(",", ":")))
+    print(f"music: {len(set(tracks.values()))} tracks for {len(tracks)} of {len(stems)} maps")
+    if missing:
+        print("  not in the game's Sounds folder:", ", ".join(sorted(missing)))
+
+
+class Build:
+    def __init__(self, game, ex, out, factor):
+        self.ex, self.out, self.factor = ex, out, factor
+        self.games = Lod(game / "data/Games.lod")
+        self.tex = {}                                  # name -> (w, h, keyed)
+        for p in (ex / "images" / "bitmaps").glob("*.png"):
+            im = Image.open(p)
+            self.tex[p.stem.lower()] = (*im.size, im.mode == "RGBA" and im.getextrema()[3][0] < 255)
+        t = lambda n: json.loads((ex / "tables" / f"{n}.json").read_text())
+        self.dtile, self.sft, self.mon, self.obj = t("dtile"), t("dsft"), t("dmonlist"), t("dobjlist")
+        self.dec = {d["name"].lower(): d for d in t("ddeclist")}
+        self.mon_by_name = {m["name"].lower(): m for m in self.mon}
+        self.groups = {f["group"].lower(): f["index"] for f in reversed(self.sft) if f["group"]}
+        col = lambda n, c: {int(r[0]): r[c].strip() for r in rows(ex / "tables" / f"{n}.csv") if len(r) > c}
+        self.items, self.houses, self.npcs, self.spells = col("items", 2), col("2devents", 5), col("npcdata", 1), col("spells", 2)
+        self.stats = {r[2].strip().lower().split(".")[0]: r for r in rows(ex / "tables" / "mapstats.csv")}
+        self.flyers = {r[1].strip().lower() for r in rows(ex / "tables" / "monsters.csv")
+                       if len(r) > 9 and r[9].strip().upper() == "Y"}
+        self.quests, self.awards, self.topics = col("quests", 1), col("awards", 1), col("npctopic", 1)
+        self.sprites = {}
+        self.wrap_tex, self.terrain_tex = set(), set()
+
+    # ---- sprites ----------------------------------------------------------------
+    def sprite(self, frame):
+        """Enlarged PNG for a DSFT frame (front view), using the palette the frame assigns."""
+        name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else "0")
+        key = (name, frame["palette"])
+        if key not in self.sprites:
+            src = self.ex / "sprites" / "recolored" / f"{name}.p{frame['palette']:03d}.png"
+            if not src.exists():
+                src = self.ex / "sprites" / f"{name}.png"
+            if not src.exists():
+                self.sprites[key] = None
+            else:
+                fn = f"{src.stem.replace('.', '_')}.png"
+                w, h, _ = upscale(src, self.out / "sprites" / fn, self.factor, False)
+                box = Image.open(src).convert("RGBA").getchannel("A").getbbox() or (0, 0, w, h)
+                # body = the drawn part of the picture: [height, gap below it], in source pixels
+                self.sprites[key] = dict(file=f"sprites/{fn}", w=w, h=h, body=[box[3] - box[1], h - box[3]])
+        return self.sprites[key]
+
+    def frames(self, index):
+        res = []
+        while True:
+            f = self.sft[index]
+            s = self.sprite(f)
+            if s:
+                res.append(dict(s, time=max(f["time"], 1) * TICK, scale=f["scale"], glow=f["light"] > 0))
+            if not f["flags"] & MORE_FRAMES:
+                return res
+            index += 1
+
+    def monster(self, rec):
+        g = self.groups.get(rec["actStand"].lower())
+        fr = self.frames(g) if g is not None else []
+        return dict(kind="actor", name=rec["name"], monster=rec["name"], frames=fr, height=rec["height"] * SCALE,
+                    radius=rec["radius"] * SCALE, solid=False, fly=rec["name"].lower() in self.flyers) if fr else None
+
+    def encounters(self, stem):
+        """The map's three encounter slots from MapStats: strength setting, group size, and
+        the creature of each strength tier (A, B, C).  The viewer rolls with these on entry."""
+        out, missing = {}, set()
+        row = self.stats.get(stem)
+        for slot in (1, 2, 3):
+            pic = row[13 + 4 * (slot - 1)].strip() if row else "0"
+            if pic in ("", "0"):
+                continue
+            low, _, high = row[16 + 4 * (slot - 1)].strip().partition("-")
+            tiers = []
+            for t in "ABC":
+                rec = self.mon_by_name.get((pic + t).lower())
+                tiers.append(self.monster(rec) if rec else None)
+                if tiers[-1] is None:
+                    missing.add(pic + t)
+            out[str(slot)] = dict(difficulty=int(row[15 + 4 * (slot - 1)]), low=int(low), high=int(high or low),
+                                  tiers=tiers)
+        return out, missing
+
+    # ---- one face the viewer builds itself -----------------------------------------
+    def face(self, fid, f, V, inside, doors=()):
+        idx = list(f.verts)
+        if len(idx) < 3:
+            return None
+        P = V[idx].astype(float)
+        n = np.array(f.normal, float) / 65536
+        tris = [t for t in gltf.triangulate(P, n) if np.abs(np.cross(P[t[1]] - P[t[0]], P[t[2]] - P[t[0]])).sum() > 0]
+        if not tris:
+            return None
+        a, tex = f.attributes, f.texture.lower()
+        shown = bool(tex in self.tex and not a & F_INVISIBLE and not (inside and a & F_PORTAL))
+        us, vs = np.array(f.us, float) + f.du, np.array(f.vs, float) + f.dv
+        rec = dict(id=fid, tex=tex, pos=P.tolist(), n=n.tolist(), tris=tris, uv=np.column_stack([us, vs]).tolist(), shown=shown)
+        if f.event:
+            rec.update(event=f.event, click=bool(a & F_CLICK), touch=bool(a & F_TOUCH))
+        mine = [k for k, d in enumerate(doors) if fid in d["faces"]]
+        if mine:
+            owner = {v: k for k, d in enumerate(doors) for v in d["vertices"]}
+            if abs(n[2]) > 0.99:
+                ua, va = np.array([1.0, 0, 0]), np.array([0, -1.0, 0])
+            else:
+                h = np.hypot(n[0], n[1])
+                ua, va = np.array([-n[1] / h, n[0] / h, 0]), np.array([0, 0, -1.0])
+            du, dv = P @ ua, P @ va
+            cu, cv = us - du, vs - dv
+            align = "".join(c for c, b in (("L", F_ALIGN_LEFT), ("R", F_ALIGN_RIGHT), ("D", F_ALIGN_DOWN),
+                                          ("B", F_ALIGN_BOTTOM), ("M", F_MOVE_WITH_DOOR)) if a & b)
+            if "M" not in align:      # the engine re-anchors the texture to the moving edge
+                cu += du.min() if "L" in align else du.max() if "R" in align else 0
+                cv += dv.min() if "D" in align else dv.max() if "B" in align else 0
+            rec.update(vdoor=[owner.get(v, -1) for v in idx], mdoor=mine[0], ua=ua.tolist(), va=va.tolist(),
+                       cu=cu.tolist(), cv=cv.tolist(), align=align)
+        if shown:
+            self.wrap_tex.add(tex)
+        return rec
+
+    # ---- script -------------------------------------------------------------------
+    def events(self, stem):
+        """Script of a map (or "global", the NPC dialogue script) with names and texts resolved.
+        Returns (events, notes); notes lists what the script may swap in at run time."""
+        notes = dict(textures=set(), facets=set(), out_facets=set(), sprites=set())
+        path = self.ex / "scripts" / f"{stem}.json"
+        if not path.exists():
+            return {}, notes
+        src = json.loads(path.read_text())
+        strings = {int(k): v for k, v in src["strings"].items()}
+        by = {}
+        for r in src["records"]:
+            by.setdefault(r["event"], []).append(r)
+        out = {}
+        for eid, recs in by.items():
+            house = {r["house"] & 0xFF: r["house"] for r in recs if r.get("house")}
+            hint, ops = None, []
+            for r in recs:
+                o = {k: v for k, v in r.items() if k != "event"}
+                op = o["op"]
+                if "str" in o:
+                    o["text"] = strings.get(o["str"], "").strip()
+                if "var" in o:
+                    o["var"] = evt.VARS.get(o["var"], f"Var{o['var']}")
+                    table = dict(Item=self.items, NpcHired=self.npcs, QBit=self.quests, Award=self.awards).get(o["var"])
+                    if table is not None:
+                        o["name"] = table.get(o.get("value"), "")
+                if op == "Hint" and hint is None:
+                    hint = self.houses.get(house[o["str"]], "") if o["str"] in house else o["text"]
+                elif op in ("EnterHouse", "MoveToMap") and o.get("house"):
+                    o["name"] = self.houses.get(o["house"], "")
+                elif op == "SpeakNPC":
+                    o["name"] = self.npcs.get(o["npc"], "")
+                elif op == "CastSpell":
+                    o["name"] = self.spells.get(o["spell"], "")
+                elif op == "SetTexture":
+                    o["texture"] = o["texture"].lower()
+                    notes["textures"].add(o["texture"])
+                    notes["facets"].add(o["facet"])
+                elif op == "SetTextureOutdoors":
+                    o["texture"] = o["texture"].lower()
+                    o["face"] = f"{o['model']}.{o['facet']}"
+                    notes["textures"].add(o["texture"])
+                    notes["out_facets"].add((o["model"], o["facet"]))
+                elif op == "SetSprite":
+                    o["sprite"] = o["sprite"].lower()
+                    notes["sprites"].add(o["sprite"])
+                if op == "MoveToMap":
+                    o["map"] = str(o["map"]).lower().split(".")[0]
+                ops.append(o)
+            if hint is None:
+                hint = next((o["name"] for o in ops if o["op"] in ("EnterHouse", "MoveToMap") and o.get("name")), "")
+            out[str(eid)] = dict(hint=hint, ops=ops)
+        return out, notes
+
+    # ---- one map --------------------------------------------------------------------
+    def map(self, stem):
+        inside = any(e.name.lower() == stem + ".blv" for e in self.games.entries)
+        m = (maps.parse_blv if inside else maps.parse_odm)(unpack_map(self.games.get(stem + (".blv" if inside else ".odm"))))
+        delta = maps.parse_delta(unpack_map(self.games.get(stem + (".dlv" if inside else ".ddm"))), m)
+        title = self.stats[stem][1].strip() if stem in self.stats else stem
+        d = self.out / stem
+        d.mkdir(parents=True)
+        events, notes = self.events(stem)
+        swaps, facets = notes["textures"], notes["facets"]
+        self.wrap_tex |= swaps
+
+        # faces built by the viewer
+        faces, doors = [], []
+        if inside:
+            V = np.array(m.vertices, float)
+            doors = delta.doors
+            chosen = {i for dr in doors for i in dr["faces"]} | {i for i, f in enumerate(m.faces) if f.event} | facets
+            dynamic = set()
+            for i in sorted(chosen):
+                rec = self.face(i, m.faces[i], V, True, doors)
+                if rec:
+                    faces.append(rec)
+                    dynamic.add(i)
+        else:
+            dynamic = set()
+            for mi, mod in enumerate(m.models):
+                V = np.array(mod.vertices, float)
+                for fi, f in enumerate(mod.faces):
+                    if f.event or (mi, fi) in notes["out_facets"]:
+                        rec = self.face(f"{mi}.{fi}", f, V, False)
+                        if rec:
+                            faces.append(rec)
+                            dynamic.add((mi, fi))
+
+        # everything else: one static mesh
+        gltf.export(m, delta, self.dtile, self.tex, "../textures", d / "map.gltf", title, dynamic)
+        doc = json.loads((d / "map.gltf").read_text())
+        if not inside:
+            blob = bytearray((d / "map.bin").read_bytes())
+            smooth_terrain(doc, blob)
+            (d / "map.bin").write_bytes(blob)
+        name_of = lambda mat: Path(doc["images"][doc["textures"][mat["pbrMetallicRoughness"]["baseColorTexture"]["index"]]["source"]]["uri"]).stem
+        for mesh in doc["meshes"]:
+            for prim in mesh["primitives"]:
+                mat = doc["materials"][prim["material"]]
+                if "baseColorTexture" in mat["pbrMetallicRoughness"]:
+                    (self.terrain_tex if mesh["name"] == "terrain" else self.wrap_tex).add(name_of(mat))
+
+        # sprites
+        to_godot = lambda p: [p[0] * SCALE, p[2] * SCALE, -p[1] * SCALE]
+        boards, start, missing = [], None, set()
+        for index, o in enumerate(m.decorations):
+            if o.name == "Party Start":
+                start = dict(pos=list(o.pos), yaw=o.yaw)
+                continue
+            rec = self.dec.get(o.name.lower())
+            fr = self.frames(rec["sft"]) if rec else []
+            if not fr:
+                missing.add(o.name)
+                continue
+            boards.append(dict(kind="decoration", name=o.name, index=index, event=o.extra[1], pos=to_godot(o.pos),
+                               radius=rec["radius"] * SCALE, height=rec["height"] * SCALE,
+                               solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr))
+        # creatures: the ones stored with the map, and the spawn points the viewer fills on entry
+        actors = []
+        for a in delta.actors:
+            b = self.monster(self.mon[a["monster"] - 1])
+            if b:
+                actors.append(dict(b, name=a["name"], pos=to_godot(a["pos"])))
+            else:
+                missing.add(self.mon[a["monster"] - 1]["name"])
+        encounters, no_picture = self.encounters(stem)
+        missing |= no_picture
+        spawns = [dict(pos=to_godot(s.pos), index=s.index) for s in m.spawns if s.type == 3 and 1 <= s.index <= 12]
+        for o in delta.objects:
+            fr = self.frames(self.obj[o["desc"]]["sft"]) if o["desc"] < len(self.obj) else []
+            if fr:
+                name = self.items.get(o["item"]["id"], "") if o["item"] else ""
+                boards.append(dict(kind="object", name=name or self.obj[o["desc"]]["name"], pos=to_godot(o["pos"]),
+                                   radius=0, height=0, solid=False, frames=fr))
+
+        chests = [[dict(id=i["id"], name=self.items.get(i["id"], f"item {i['id']}") if i["id"] > 0
+                        else f"random item, treasure level {-i['id']}") for i in c["items"]] for c in delta.chests]
+        swap_sprites = {}
+        for name in notes["sprites"]:     # pictures a script may give a decoration
+            index = self.dec[name]["sft"] if name in self.dec else self.groups.get(name)
+            if index is not None and self.frames(index):
+                swap_sprites[name] = self.frames(index)
+        info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
+                    actors=actors, encounters=encounters, spawns=spawns,
+                    faces=faces, events=events, chests=chests, sprites=swap_sprites,
+                    doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
+                                close_speed=x["closeSpeed"]) for x in doors],
+                    textures={t: self.tex[t] for t in sorted({f["tex"] for f in faces} | swaps) if t in self.tex})
+        if inside:
+            levels = [s.min_ambient for s in m.sectors[1:]] or [16]
+            # wall lines of the small map: [x1, y1, x2, y2, height], once each
+            lines = {}
+            for v1, v2, _f1, _f2, z, _flags in m.outlines:
+                a, b = m.vertices[v1][:2], m.vertices[v2][:2]
+                if a != b:
+                    lines.setdefault((min(a, b), max(a, b)), z)
+            info.update(lights=[dict(pos=list(l[:3]), strength=l[5]) for l in m.lights],
+                        ambient=1 - sum(levels) / len(levels) / 31,
+                        outlines=[[*a, *b, z] for (a, b), z in lines.items()])
+        else:
+            chart = self.ex / "images" / "icons" / f"{stem}.png"     # the picture behind the small map
+            if chart.exists():
+                upscale(chart, d / "minimap.png", self.factor, False)
+            info.update(minimap=chart.exists())
+            sky = self.ex / "images" / "bitmaps" / f"{m.sky.lower() or 'plansky1'}.png"
+            if not sky.exists():      # some maps name no sky; the viewer then gets the plain daytime one
+                sky = self.ex / "images" / "bitmaps" / "plansky1.png"
+            upscale(sky, d / "sky.png", self.factor, True)
+        (d / "scene.json").write_text(json.dumps(info, separators=(",", ":")))
+        print(f"{stem} {title}: {len(faces)} built faces ({sum('vdoor' in f for f in faces)} in {len(doors)} doors), "
+              f"{len(events)} events, {len(boards)} sprites, {len(actors)} placed creatures, "
+              f"{len(spawns)} spawn points, start {start}")
+        if missing:
+            print("  no sprite for:", ", ".join(sorted(missing)))
+        return title
+
+    def world(self, stems):
+        """What is shared by all maps: buildings, the people in them, and the dialogue script."""
+        pad = lambda r, n: r + [""] * (n - len(r))
+        houses = {}
+        for r in rows(self.ex / "tables" / "2devents.csv"):
+            r = pad(r, 16)
+            routes = []
+            for cell in r[13:16]:      # e.g. "Mist E2,Tu,Th,Sa,3": place, map square, days, travel time
+                hit = re.match(r"^(.*?)\s+([A-E]\d)\s*,", cell.strip())
+                if hit and r[2].strip() in ("Boats", "Stables"):
+                    target = "out" + hit.group(2).lower()
+                    # The Zephyr's "Mist E3" names the Misty Islands but New Sorpigal's square:
+                    # where the place is the start of exactly one map's name, the name counts.
+                    named = [k for k, row in self.stats.items() if k.startswith("out")
+                             and row[1].strip().lower().startswith(hit.group(1).strip().lower())]
+                    if len(named) == 1:
+                        target = named[0]
+                    routes.append(dict(map=target, built=target in stems))
+            houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes)
+        npcs = {}
+        for r in rows(self.ex / "tables" / "npcdata.csv"):
+            r = pad(r, 13)
+            num = lambda c: int(c) if c.strip().isdigit() else 0
+            npcs[int(r[0])] = dict(name=r[1].strip(), house=num(r[6]), topics=[num(r[10]), num(r[11]), num(r[12])])
+        dialogue, _ = self.events("global")
+        start_items = [dict(id=i, name=self.items[i]) for i in (505,) if i in self.items]
+        return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
+                    party=self.party())
+
+    def party(self):
+        """The four people of a new game: name, class and portrait picture."""
+        with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
+            classes = [r[0].strip() for r in csv.reader(f) if r][1:]
+        names = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        out = []
+        for k, (cls, face) in enumerate(START_PARTY):
+            stem = ("male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]) + "01"
+            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}.png"))
+        return out
+
+    # ---- the game's screen frame -------------------------------------------------------
+    def ui(self):
+        """The 640x480 screen frame, put together from its pieces where the game draws them,
+        and the pictures and fonts that are drawn onto it.  The opening for the world and
+        the colour-keyed opening of the small map are left see-through."""
+        icons, screens, d = self.ex / "images" / "icons", self.ex / "images" / "screens", self.out / "ui"
+        pic = lambda p: np.array(Image.open(p).convert("RGBA"))
+        arch = pic(icons / "tap2.png")                 # the small map's arch under a daytime sky
+        r, g, b = (arch[..., c].astype(int) for c in range(3))
+        arch[(abs(r - g) == 255) & (b == 0) & (r + g == 255)] = 0      # key colour: pure red or pure green
+        frame = np.zeros((480, 640, 4), np.uint8)
+        for a, x, y in ((pic(icons / "border3.png"), 0, 0), (pic(icons / "border4.png"), 0, 8),
+                        (pic(screens / "border1.png"), 468, 0), (pic(screens / "border2.png"), 0, 371),
+                        (arch, 468, 338), (pic(icons / "footer.png"), 0, 352)):
+            frame[y:y + a.shape[0], x:x + a.shape[1]] = a
+        upscale(frame, d / "frame.png", self.factor, False)
+        self.plates(frame, icons, d)
+        small = dict(hitsfull="hp", manafull="sp", buttgem="gem", compass="compass", mapback="mapback")
+        small.update({f"mapdir{k}": f"mapdir{k}" for k in range(1, 9)})
+        small.update({Path(p["portrait"]).stem: Path(p["portrait"]).stem for p in self.party()})
+        for src, dst in small.items():
+            upscale(icons / f"{src}.png", d / f"{dst}.png", self.factor, False)
+        for name in UI_FONTS:
+            self.font(name, d)
+        for name in MENU_PICS:
+            upscale(icons / f"{name}.png", d / "menu" / f"{name}.png", self.factor, False)
+        lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
+        return len(small) + 1 + len(MENU_PICS)
+
+    def plates(self, frame, icons, d):
+        """The blank plates beside the portraits on a wide screen: `plate_l` and `plate_r`,
+        each with its left rim and cut to the width needed from the left, `plate_end`, the
+        right rim, laid over where the cut falls, and `pillar`, to stand between two plates.  The rims, the sill above and the
+        notched lower corners are the portrait plate's own; the stone between them is the
+        marble of the Load Game list with its ruled lines taken out, brought to the tone
+        of the frame's marble and laid end to end, every other piece mirrored."""
+        x0, y0, x1, y1 = PLATE
+        h, rl, rr = y1 - y0, PLATE_RIM[0], PLATE_RIM[1]
+        cl, cr, ch = PLATE_CORNER
+        own = frame[y0:y1, x0:x1, :3].astype(float)        # the portrait plate
+        src = np.array(Image.open(icons / "loadsave.png").convert("RGB")).astype(float)
+        for r in LIST_LINES:                                # a line is three rows: blend across them
+            for k in range(3):
+                src[r + k] = src[r - 1] + (src[r + 3] - src[r - 1]) * (k + 1) / 4
+        mx0, my0, mx1, my1 = LIST_MARBLE
+        stone = src[my0:my1, mx0:mx1]
+        # The frame's own plain marble, to match the tone: the strips between the portraits.
+        plain = np.concatenate([own[30:108, x - x0:x - x0 + 8].reshape(-1, 3) for x in (114, 227, 340)])
+        gain = np.clip(plain.std(0) / stone.reshape(-1, 3).std(0), 0.5, 1.2)
+        stone = (stone - stone.reshape(-1, 3).mean(0)) * gain + plain.mean(0)
+        # How much of a lower corner is the plate's own: all of it at the notch, none along
+        # its top and its inner side, where the blank plate's stone takes over.
+        fade_l = np.clip(np.minimum.outer(np.arange(ch), np.arange(cl)[::-1]) / 4.0, 0, 1)[..., None]
+        fade_r = np.clip(np.minimum.outer(np.arange(ch), np.arange(cr)) / 4.0, 0, 1)[..., None]
+
+        def along(rows, width):                             # rows of the portrait plate, as wide as asked
+            piece = own[rows, 30:430]
+            return np.concatenate([piece, piece[:, ::-1]] * (width // 800 + 1), axis=1)[:, :width]
+
+        def rim(cols):                                      # a rim is the plate's own; beside the status bar,
+            col = own[:, cols].copy()                       # where the plate differs, the rows below are mirrored up
+            col[PLATE_TOP:24] = col[24:48 - PLATE_TOP][::-1]
+            col[:PLATE_TOP] = own[:PLATE_TOP, cols]
+            return col
+
+        def plate(flip):
+            piece = stone[::-1, ::-1] if flip else stone
+            run = np.concatenate([piece, piece[:, ::-1]] * (PLATE_MAX // (2 * piece.shape[1]) + 1), axis=1)
+            p = run[:h, :PLATE_MAX].copy()
+            p[:PLATE_TOP] = along(slice(0, PLATE_TOP), PLATE_MAX)
+            p[h - PLATE_BOTTOM:] = along(slice(h - PLATE_BOTTOM, h), PLATE_MAX)
+            p[:, :rl] = rim(slice(0, rl))
+            p[h - ch:, :cl] += (own[h - ch:, :cl] - p[h - ch:, :cl]) * fade_l
+            return p
+
+        for name, flip in (("plate_l", False), ("plate_r", True)):
+            upscale(np.dstack([plate(flip), np.full((h, PLATE_MAX), 255.0)]).clip(0, 255).astype(np.uint8),
+                    d / f"{name}.png", self.factor, False)
+        w = x1 - x0
+        end = np.zeros((h, cr, 4))                          # see-through but for the rim and the corner
+        end[h - ch:, :, :3] = own[h - ch:, w - cr:]
+        end[h - ch:, :, 3:] = 255 * fade_r
+        end[:, cr - rr:, :3] = rim(slice(w - rr, w))
+        end[:, cr - rr:, 3] = 255
+        end[:, :, :3] = np.where(end[:, :, 3:] > 0, end[:, :, :3], own[:, w - cr:])       # colour under the soft edge
+        upscale(end.clip(0, 255).astype(np.uint8), d / "plate_end.png", self.factor, False)
+        # A pillar to stand between two plates: the one right of the portrait plate, under the sill.
+        pillar = frame[y0:y1, PLATE_PILLAR[0]:PLATE_PILLAR[1]].copy()
+        pillar[:PLATE_TOP, :, :3] = along(slice(0, PLATE_TOP), pillar.shape[1])
+        pillar[..., 3] = 255
+        upscale(pillar, d / "pillar.png", self.factor, False)
+
+    def font(self, name, d):
+        """A font as an enlarged sheet with room around every letter, plus where each letter is."""
+        src = json.loads((self.ex / "fonts" / f"{name}.json").read_text())
+        atlas = np.array(Image.open(self.ex / "fonts" / f"{name}.png").convert("RGBA"))
+        h, glyphs = src["height"], src["glyphs"]
+        cw, ch = max(g["width"] for g in glyphs) + 2 * GLYPH_GAP, h + 2 * GLYPH_GAP
+        sheet = np.zeros((ch * ((len(glyphs) + 15) // 16), cw * 16, 4), np.uint8)
+        where = {}
+        for i, g in enumerate(glyphs):
+            x, y = (i % 16) * cw + GLYPH_GAP, (i // 16) * ch + GLYPH_GAP
+            sheet[y:y + h, x:x + g["width"]] = atlas[g["y"]:g["y"] + h, g["x"]:g["x"] + g["width"]]
+            where[g["code"]] = [x, y, g["width"], g["left"], g["right"]]
+        upscale(sheet, d / f"{name}.png", self.factor, False)
+        (d / f"{name}.json").write_text(json.dumps(dict(height=h, glyphs=where), separators=(",", ":")))
+
+    def textures(self):
+        src = self.ex / "images" / "bitmaps"
+        terrain = (self.terrain_tex - self.wrap_tex) - {"wtrtyl"}
+        pads = neighbour_pads({n: np.array(Image.open(src / f"{n}.png").convert("RGBA")) for n in terrain})
+        for n in sorted(self.terrain_tex | self.wrap_tex):
+            if n in self.tex:
+                upscale(src / f"{n}.png", self.out / "textures" / f"{n}.png", self.factor, True, pads.get(n))
+        return len(self.terrain_tex | self.wrap_tex)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--game", type=Path, default=Path("game"))
+    ap.add_argument("--extracted", type=Path, default=Path("extracted"))
+    ap.add_argument("--project", type=Path, default=Path("godot/mm6_redux"))
+    ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3"],
+                    help="first one is where the viewer starts")
+    ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
+    ap.add_argument("--music-only", action="store_true",
+                    help="only refresh assets/music, for the maps that are already built")
+    ap.add_argument("--ui-only", action="store_true",
+                    help="only refresh assets/ui (screen frame, menus, fonts) of a build that is already there")
+    a = ap.parse_args()
+    out = a.project / "assets"
+    if a.ui_only:
+        print(f"{Build(a.game, a.extracted, out, a.factor).ui()} interface pictures")
+        return
+    if a.music_only:
+        music(a.game, a.extracted, out, list(json.loads((out / "world.json").read_text())["maps"]))
+        return
+    # Everything is built beside the assets that are there and swapped in at the end, so a
+    # viewer or a test that is running never finds them half made.
+    final, out, old = out, a.project / ".assets.building", a.project / ".assets.old"
+    for leftover in (out, old):
+        if leftover.exists():
+            shutil.rmtree(leftover)
+    (out / "textures").mkdir(parents=True)
+    (out / "sprites").mkdir()
+    b = Build(a.game, a.extracted, out, a.factor)
+    stems = [s.lower() for s in a.maps]
+    titles = {s: b.map(s) for s in stems}
+    n = b.textures()
+    b.ui()
+    (out / "world.json").write_text(json.dumps(dict(start=stems[0], maps=titles, **b.world(stems)), separators=(",", ":")))
+    print(f"{n} textures, {sum(v is not None for v in b.sprites.values())} sprites")
+    music(a.game, a.extracted, out, stems)
+    kept = keep_imports(final, out)
+    if final.exists():
+        final.rename(old)
+    out.rename(final)
+    shutil.rmtree(old, ignore_errors=True)
+    print(f"assets swapped in; {kept} files keep their Godot import settings (only changed files are imported again)")
+
+
+def keep_imports(old, new):
+    """Carry Godot's .import files over to a fresh build.  They hold each file's id and
+    import settings; with them Godot imports again only what has actually changed."""
+    kept = 0
+    if old.exists():
+        for imp in old.rglob("*.import"):
+            target = new / imp.relative_to(old)
+            if target.with_suffix("").exists() and not target.exists():
+                shutil.copyfile(imp, target)
+                kept += 1
+    return kept
+
+
+if __name__ == "__main__":
+    main()

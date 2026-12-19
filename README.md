@@ -1,0 +1,25 @@
+# Might and Magic VI: Redux
+
+A first-person walk-through of Might and Magic VI in Godot 4.7, built from the files of
+your own copy of the game. No game files are included.
+
+## Setup
+
+You need Python 3, [Godot 4.7](https://godotengine.org/), `innoextract` and `git-lfs`.
+`ffmpeg` is optional: with it, the game's videos are also converted to MP4.
+On macOS: `brew install innoextract git-lfs ffmpeg`.
+
+    git lfs install
+    git clone https://github.com/waagbo/mm6-redux.git && cd mm6-redux
+    cp <path>/setup_mm6_2.1.0.42.exe assets/   # the GOG offline installer
+    make init     # venv, unpack the game into game/, decode it into extracted/ (about 2 min)
+    make build    # the Godot project's assets, then Godot's import
+    make hd       # optional: experimental HD terrain and relief maps
+    make run
+
+If you have the game installed instead of the installer, copy its folder to `game/`
+(or use `make init GAME=<folder>`). If Godot is not at
+`~/Applications/Godot_4.7.2.app`, use `make GODOT=<path to the Godot binary> ...`.
+
+The viewer, its keys and its tools are described in [godot/README.md](godot/README.md),
+the game's file formats in [docs/FORMATS.md](docs/FORMATS.md).

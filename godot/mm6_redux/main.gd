@@ -1,0 +1,606 @@
+extends Node3D
+## Walk-through of maps converted from the user's own copy of the game.
+## Holds what outlives a single map: the player, quest bits, each visited map's
+## saved state, and the on-screen text.  All content comes from res://assets,
+## which tools/build_godot.py fills from the extracted game files.
+
+const Player := preload("res://player.gd")
+const Level := preload("res://level.gd")
+const Events := preload("res://events.gd")
+const SelfTest := preload("res://selftest.gd")
+const House := preload("res://house.gd")
+const Overlay := preload("res://overlay.gd")
+const Menu := preload("res://menu.gd")
+const REACH := 5.0          # how far the player can use things, in metres
+const MUSIC_DB := -6.0      # the tracks are loud as they come
+const NEW_PARTY := {Gold = 200, Food = 7}
+
+var world: Dictionary
+var level: Node3D
+var player: CharacterBody3D
+var events: RefCounted
+var qbits := {}             # quest bit -> quest text ('' if it is only a flag)
+var models := {}            # monster name (lower case) -> {scene, skin}
+var party := NEW_PARTY.duplicate()      # every other script variable
+var items := {}             # item number -> name: what the party carries
+var awards := {}            # award number -> text
+var npc_house := {}         # NPC number -> building, where a script has moved someone
+var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
+var house: Control          # the panel shown inside a building
+var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
+var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
+var framed := false         # the frame is on, and the world is seen through its opening
+var testing := false        # the self-test is driving: leave the mouse alone
+var saved := {}             # map -> state it was left in
+var entry := {}             # where the player came into the current map
+var last_message := ""
+var music := {}             # map -> the track of the game's CD it plays
+var music_track := 0        # the track that is loaded; 0 = none
+var music_on := true
+
+var _music: AudioStreamPlayer
+var _view: SubViewportContainer     # where in the window the world is shown
+var _world: SubViewport     # the picture of the world: the player and the map are in here
+var _texts: CanvasLayer     # the viewer's own text, laid over the world
+var _panels: CanvasLayer    # building panels, over everything
+var _in_bar := false        # the current message is short enough for the frame's status bar
+var _full_msaa := Viewport.MSAA_DISABLED    # the edge smoothing of the project: "High" graphics detail
+var _hud: Label
+var _hint: Label
+var _message: Label
+var _message_time := 0.0
+var _changing := false
+var _selftest: RefCounted
+
+
+func _ready() -> void:
+	if not FileAccess.file_exists("res://assets/world.json"):
+		push_error("res://assets is empty - run tools/build_godot.py first")
+		get_tree().quit(1)
+		return
+	world = JSON.parse_string(FileAccess.get_file_as_string("res://assets/world.json"))
+	_load_models()
+	_load_music()
+	events = Events.new(self)
+	_stage()
+	player = Player.new()
+	player.name = "Player"
+	_world.add_child(player)
+	player.used.connect(use)
+	for it in world.get("start_items", []):
+		items[int(it.id)] = it.name
+	_interface()
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--shots")
+	var k := args.find("--creatures")
+	var t := args.find("--terrain")
+	var b := args.find("--bump-shots")
+	testing = i >= 0 or k >= 0 or t >= 0 or b >= 0
+	music_on = not testing      # the self-test runs make no noise
+	set_frame(not testing)      # and show the bare world unless they ask for the frame
+	if menu != null:
+		if not testing:         # the self-test runs keep the game's own settings
+			menu.restore()
+		for option in menu.options:
+			option_changed(option)
+	Level.hd_terrain = args.has("--hd-terrain")      # start on the experimental ground
+	Level.bump = args.has("--bump")                  # start with relief on walls, floors and ground
+	var m := args.find("--map")                      # start in another map of this build
+	var first: String = world.start
+	if m >= 0 and m + 1 < args.size():
+		if world.maps.has(args[m + 1]):
+			first = args[m + 1]
+		else:
+			push_error("--map %s: not part of this build (%s)" % [args[m + 1], ", ".join(world.maps.keys())])
+	enter(first, {})
+	if i >= 0 and i + 1 < args.size():
+		_selftest = SelfTest.new()
+		_selftest.run(self, args[i + 1])
+	elif k >= 0 and k + 1 < args.size():
+		_selftest = SelfTest.new()
+		_selftest.creatures_only(self, args[k + 1])
+	elif t >= 0 and t + 1 < args.size():
+		_selftest = SelfTest.new()
+		_selftest.terrain_only(self, args[t + 1])
+	elif b >= 0 and b + 1 < args.size():
+		_selftest = SelfTest.new()
+		_selftest.bump_only(self, args[b + 1])
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+## res://models/monsters.json lists which creatures have a 3D model and which texture
+## each strength tier wears.  Without that file every creature stays a sprite.
+func _load_models() -> void:
+	var path := "res://models/monsters.json"
+	if not FileAccess.file_exists(path):
+		return
+	var listed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not listed is Dictionary:
+		return
+	for stem in listed:
+		var e: Dictionary = listed[stem]
+		if not e.has("model"):
+			continue
+		for t in e.get("tiers", []):
+			var skin: String = t.get("skin", "")
+			models[String(t.monster).to_lower()] = {scene = "res://models/" + String(e.model),
+				skin = ("res://models/" + skin) if skin != "" else ""}
+
+
+# ---- music -----------------------------------------------------------------------
+
+## res://assets/music holds the game's own MP3 files for the built maps, and tracks.json
+## says which map plays which.  Without that file the viewer is silent.
+func _load_music() -> void:
+	_music = AudioStreamPlayer.new()
+	_music.name = "Music"
+	_music.volume_db = MUSIC_DB
+	add_child(_music)
+	var path := "res://assets/music/tracks.json"
+	if not FileAccess.file_exists(path):
+		return
+	var listed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if listed is Dictionary:
+		music = listed
+
+
+## Play a track of the game's CD, over and over; 0 = silence.  A track that is already
+## loaded carries on, so going between maps that share one does not start it again.
+func play_music(track: int) -> void:
+	if track == music_track:
+		return
+	_music.stop()
+	_music.stream = null
+	music_track = 0
+	var path := "res://assets/music/%d.mp3" % track
+	if track <= 0 or not FileAccess.file_exists(path):
+		return
+	var stream := AudioStreamMP3.load_from_file(path)
+	if stream == null:
+		return
+	stream.loop = true
+	_music.stream = stream
+	music_track = track
+	if music_on:
+		_music.play()
+
+
+## Switching the music back on starts the map's track from its beginning.
+func set_music(on: bool) -> void:
+	music_on = on
+	if not on:
+		_music.stop()
+	elif _music.stream != null and not _music.playing:
+		_music.play()
+
+
+# ---- maps ------------------------------------------------------------------------
+
+## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; empty = the map's start marker.
+func enter(map: String, at: Dictionary) -> void:
+	if level != null:
+		saved[level.map] = level.snapshot()
+		_world.remove_child(level)
+		level.queue_free()
+	level = Level.new()
+	level.name = "Level"
+	_world.add_child(level)
+	level.setup(self, map, saved.get(map, {}))
+	_apply_detail()
+	if overlay != null:
+		overlay.set_map(level)
+	if at.is_empty():
+		var s: Dictionary = level.info.start
+		at = {pos = Vector3(s.pos[0], s.pos[1], s.pos[2]), yaw = s.yaw, pitch = 0}
+	entry = at
+	place(at)
+	player.torch.visible = level.inside
+	play_music(int(music.get(map, 0)))
+	for start in level.load_events():
+		events.run(start[0], true, start[1])
+	_changing = false
+
+
+func place(at: Dictionary) -> void:
+	player.set_flying(false)
+	player.global_position = level.on_ground(Level.g2w([at.pos.x, at.pos.y, at.pos.z])) + Vector3(0.0, 0.05, 0.0)
+	player.rotation_degrees = Vector3(0.0, float(at.yaw) / 2048.0 * 360.0 - 90.0, 0.0)
+	player.camera.rotation_degrees = Vector3(float(at.get("pitch", 0)) / 2048.0 * 360.0, 0.0, 0.0)
+	player.reset_physics_interpolation()
+
+
+## MoveToMap from a script: another map, or another spot in this one.
+func travel(o: Dictionary) -> void:
+	var target := str(o.map)
+	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0)}
+	if target in ["", "0", level.map]:
+		place(at)
+	elif world.maps.has(target):
+		if not _changing:
+			_changing = true
+			enter.call_deferred(target, {} if at.pos == Vector3.ZERO else at)
+	else:
+		say("%s is not part of this build." % (o.get("name", "") if o.get("name", "") != "" else target))
+
+
+## Switch an outdoor map between the game's own ground and the experimental one, staying
+## where one is.  The map is built again; its state is carried over as on any return to it.
+func switch_terrain() -> void:
+	if level.inside or not Level.Terrain.available(level.map):
+		say("%s has no experimental terrain (tools/hd_terrain.py makes one)." % level.info.title)
+		return
+	if _changing:
+		return
+	var feet: Vector3 = player.global_position
+	var above: float = feet.y - level.ground_height(feet.x, feet.z)
+	var turn: Vector3 = player.rotation
+	var tilt: Vector3 = player.camera.rotation
+	var flying: bool = player.flying
+	var came_in := entry
+	Level.hd_terrain = not Level.hd_terrain
+	enter(level.map, came_in)
+	if absf(above) < 3.0:       # near the ground: keep the same height above the new one
+		feet.y = level.ground_height(feet.x, feet.z) + maxf(above, 0.0) + 0.05
+	player.set_flying(flying)
+	player.global_position = feet
+	player.rotation = turn
+	player.camera.rotation = tilt
+	player.reset_physics_interpolation()
+	say("Terrain: %s" % ("experimental" if Level.hd_terrain else "original"), 2.0)
+
+
+# ---- using things -----------------------------------------------------------------
+
+## The event of the thing under the crosshair (a face or a decoration), or 0.
+func target() -> int:
+	var cam: Camera3D = player.camera
+	var from: Vector3 = cam.global_position
+	var event: int = level.pick(from, from - cam.global_transform.basis.z * REACH)
+	return event if level.info.events.has(str(event)) else 0
+
+
+func use() -> void:
+	var event := target()
+	if event != 0 and not _changing and not house.visible:
+		events.run(event)
+
+
+func touched(event: int) -> void:
+	if not _changing and not player.flying:
+		events.run(event)
+
+
+## A chest is emptied the first time it is opened: named items go to the party,
+## random ones are only listed (the viewer does not roll them).
+func show_chest(index: int) -> void:
+	var flag := "chest%d" % index
+	var contents: Array = level.info.chests[index] if index < level.info.chests.size() else []
+	if level.vars.has(flag) or contents.is_empty():
+		say("The chest is empty.")
+		return
+	level.vars[flag] = 1
+	var lines: Array = []
+	for it in contents:
+		lines.append(it.name)
+		if int(it.id) > 0:
+			items[int(it.id)] = it.name
+	say("In the chest:\n" + "\n".join(lines), 7.0)
+
+
+func topics_of(npc: int) -> Array:
+	if npc_topics.has(npc):
+		return npc_topics[npc]
+	var out: Array = []
+	for t in world.npcs[str(npc)].topics:
+		out.append(int(t))
+	return out
+
+
+func set_topic(npc: int, index: int, event: int) -> void:
+	if not world.npcs.has(str(npc)) or index < 0 or index > 2:
+		return
+	var t := topics_of(npc)
+	t[index] = event
+	npc_topics[npc] = t
+
+
+## Text from a script: into the building panel when one is open, else onto the screen.
+## Lines that arrive while a message is still showing are added below it.
+func tell(text: String) -> void:
+	if house.visible:
+		house.say(text)
+	elif _message_time > 0.0 and _message.text != "":
+		say(_message.text + "\n" + text)
+	else:
+		say(text)
+
+
+func show_party() -> void:
+	var lines: Array = ["Gold %d   Food %d" % [int(party.get("Gold", 0)), int(party.get("Food", 0))], "", "Carrying:"]
+	lines.append_array(items.values() if not items.is_empty() else ["nothing"])
+	var quests: Array = []
+	for q in qbits:
+		if qbits[q] is String and qbits[q] != "":
+			quests.append(qbits[q])
+	lines.append_array(["", "Quests:"])
+	lines.append_array(quests if not quests.is_empty() else ["none"])
+	say("\n".join(lines), 10.0)
+
+
+func clear_message() -> void:
+	_message_time = 0.0
+	_lay_message()
+
+
+func say(text: String, seconds := 4.0) -> void:
+	last_message = text
+	_message.text = text
+	_message_time = seconds
+	_lay_message()
+
+
+## Where the current message shows.  With the game's frame on, a single line that fits
+## goes into the status bar, as in the game; anything longer stays over the world.
+func _lay_message() -> void:
+	var showing := _message_time > 0.0 and _message.text != ""
+	_in_bar = showing and framed and overlay.fits(_message.text)
+	_message.visible = showing and not _in_bar
+
+
+# ---- interface -----------------------------------------------------------------------
+
+## The window shows a black backdrop, the picture of the world and, over it, the game's
+## screen frame.  The world is drawn into a picture of its own so that it can fill either
+## the frame's opening or the whole window.
+func _stage() -> void:
+	var screen := CanvasLayer.new()
+	screen.name = "Screen"
+	add_child(screen)
+	var backdrop := ColorRect.new()
+	backdrop.color = Color.BLACK
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.add_child(backdrop)
+	_view = SubViewportContainer.new()
+	_view.name = "View"
+	_view.stretch = true
+	_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(_view)
+	_world = SubViewport.new()
+	_world.name = "World"
+	var window := get_viewport()        # the project's rendering settings only reach the window itself
+	_full_msaa = window.msaa_3d
+	_world.msaa_3d = window.msaa_3d
+	_world.screen_space_aa = window.screen_space_aa
+	_world.use_taa = window.use_taa
+	_world.use_debanding = window.use_debanding
+	_world.mesh_lod_threshold = window.mesh_lod_threshold
+	_world.positional_shadow_atlas_size = window.positional_shadow_atlas_size
+	for q in 4:
+		_world.set_positional_shadow_atlas_quadrant_subdiv(q, window.get_positional_shadow_atlas_quadrant_subdiv(q))
+	_view.add_child(_world)
+	if Overlay.available():
+		overlay = Overlay.new()
+		overlay.name = "Frame"
+		screen.add_child(overlay)
+		overlay.setup(self)
+	if Menu.available():
+		menu = Menu.new()
+		menu.name = "Menu"
+		screen.add_child(menu)
+		menu.setup(self)
+	window.size_changed.connect(_fit)
+
+
+func _interface() -> void:
+	_texts = CanvasLayer.new()
+	_world.add_child(_texts)
+	_hud = _label(_texts, 16, Control.PRESET_TOP_LEFT, Vector2(16.0, 12.0))
+	_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var cross := _label(_texts, 20, Control.PRESET_CENTER, Vector2.ZERO)
+	cross.text = "+"
+	_hint = _label(_texts, 20, Control.PRESET_CENTER, Vector2(0.0, 44.0))
+	_message = _label(_texts, 22, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -70.0))
+	_message.visible = false
+	_panels = CanvasLayer.new()
+	_panels.layer = 2
+	add_child(_panels)
+	house = House.new()
+	_panels.add_child(house)
+	house.setup(self)
+
+
+## The game's Escape menu, over a world that stands still while it is open.  A build
+## without the menu's pictures has none, and Esc only frees the mouse.
+func open_menu() -> void:
+	if menu == null or house.visible or menu_open():
+		return
+	_world.process_mode = Node.PROCESS_MODE_DISABLED
+	menu.open()
+	if not testing:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func close_menu() -> void:
+	if not menu_open():
+		return
+	menu.close()
+	_world.process_mode = Node.PROCESS_MODE_INHERIT
+	if not testing:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func menu_open() -> bool:
+	return menu != null and menu.page != ""
+
+
+## A setting of the Controls page has changed, or is being applied at the start.  Sound
+## volume, voice volume, walking sound and "show damage" have nothing to act on yet:
+## the viewer has no sound effects, no voices and no fighting.
+func option_changed(option: String) -> void:
+	match option:
+		"musicflag":
+			_music.volume_db = MUSIC_DB + linear_to_db(maxf(Menu.loudness(menu.options.musicflag), 0.0001))
+		"TurnDelta":
+			player.turn_step = menu.options.TurnDelta
+		"graphicsmode":
+			_apply_detail()
+
+
+## Graphics Detail.  The game's three steps are laid onto what costs the viewer most.
+## High is the viewer as the map and the project set it up.  Medium halves the smoothing
+## of edges and the reach of the sun's shadows and drops the shading of corners.  Low has
+## no smoothing and no shadows.
+func _apply_detail() -> void:
+	if menu == null or level == null:
+		return
+	var step: int = menu.options.graphicsmode
+	_world.msaa_3d = [_full_msaa, mini(_full_msaa, Viewport.MSAA_2X), Viewport.MSAA_DISABLED][step]
+	player.torch.shadow_enabled = step < 2
+	for node in level.find_children("*", "WorldEnvironment", true, false):
+		var env: Environment = node.environment
+		if not env.has_meta("full"):       # what the map itself asked for
+			env.set_meta("full", env.ssao_enabled)
+		env.ssao_enabled = env.get_meta("full") and step == 0
+	for sun in level.find_children("*", "DirectionalLight3D", true, false):
+		if not sun.has_meta("full"):
+			sun.set_meta("full", [sun.shadow_enabled, sun.directional_shadow_mode, sun.directional_shadow_max_distance])
+		var full: Array = sun.get_meta("full")
+		sun.shadow_enabled = full[0] and step < 2
+		sun.directional_shadow_mode = full[1] if step == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_max_distance = full[2] * (1.0 if step == 0 else 0.5)
+
+
+## The game's "New Game": what the party has done is forgotten, and it stands at the
+## first map's start marker again.  (The game goes on to its party creation screen; the
+## viewer has the one party.)
+func new_game() -> void:
+	if _changing or level == null:
+		return
+	for kept in [qbits, items, awards, npc_house, npc_topics, saved]:
+		kept.clear()
+	party = NEW_PARTY.duplicate()
+	for it in world.get("start_items", []):
+		items[int(it.id)] = it.name
+	clear_message()
+	_world.remove_child(level)      # dropped as it is: nothing of it is kept for a return
+	level.queue_free()
+	level = null
+	enter(world.start, {})
+
+
+## The game's screen frame on or off.  Off, the world fills the window.
+func set_frame(on: bool) -> void:
+	framed = on and overlay != null
+	_fit()
+
+
+## Where in the window the world is shown.
+func view_rect() -> Rect2:
+	return Rect2(_view.position, _view.size)
+
+
+## Put the world where it belongs in the window: in the frame's opening, or all over it.
+func _fit() -> void:
+	var box := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
+	if overlay != null:
+		overlay.visible = framed
+		if framed:
+			box = overlay.fit(box.size)
+	_view.position = box.position
+	_view.size = box.size
+	if menu != null:
+		menu.fit(get_viewport().get_visible_rect().size, overlay if framed else null)
+	_hud.custom_minimum_size.x = maxf(box.size.x - 32.0, 200.0)
+	_hud.size = Vector2(_hud.custom_minimum_size.x, 0.0)
+	_lay_message()
+
+
+func _label(layer: CanvasLayer, font_size: int, preset: Control.LayoutPreset, shift: Vector2) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_constant_override("outline_size", 6)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if preset == Control.PRESET_TOP_LEFT else HORIZONTAL_ALIGNMENT_CENTER
+	l.grow_horizontal = Control.GROW_DIRECTION_END if preset == Control.PRESET_TOP_LEFT else Control.GROW_DIRECTION_BOTH
+	l.grow_vertical = Control.GROW_DIRECTION_BEGIN if preset == Control.PRESET_CENTER_BOTTOM else Control.GROW_DIRECTION_END
+	layer.add_child(l)
+	l.set_anchors_and_offsets_preset(preset)
+	l.position += shift
+	return l
+
+
+func set_interface_visible(on: bool) -> void:
+	_texts.visible = on
+	_panels.visible = on
+
+
+func _process(delta: float) -> void:
+	if level == null:
+		return
+	if _message_time > 0.0:
+		_message_time -= delta
+		if _message_time <= 0.0:
+			_lay_message()
+	var event := target()
+	var usable := event != 0 and not house.visible and not menu_open()
+	var hint: String = level.info.events[str(event)].hint if usable else ""
+	# With the frame on, a thing's name shows where the game puts it: in the status bar.
+	var named := framed and hint != ""
+	_hint.text = "E: " + (hint if hint != "" else "use") if usable and not named else ""
+	if framed:
+		overlay.status = _message.text if _in_bar else (overlay.trimmed(hint) if named else "")
+	var p: Vector3 = player.global_position
+	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
+		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "experimental" if level.ground != null else "original",
+		"on" if music_on else "off", "menu" if menu != null else "free mouse",
+		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
+	if p.y < -400.0:      # fell out of the map
+		place(entry)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if menu_open():
+		# The menu has the mouse and Esc.  A click beside it still reaches the frame's own buttons.
+		if not menu.handle(event) and event is InputEventMouseButton and event.pressed and framed:
+			overlay.press(event.position)
+		return
+	# A click on one of the frame's own buttons, while the mouse is free, is not a click into the world.
+	if event is InputEventMouseButton and event.pressed and framed and not house.visible \
+			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
+		return
+	player.handle_input(event)
+	if event is InputEventKey and event.pressed and not event.echo:
+		if house.visible:
+			if event.physical_keycode == KEY_ESCAPE:
+				house.close()
+			return
+		var typed := char(event.unicode)
+		if framed and typed in ["+", "=", "-"]:     # the small map's zoom, whatever the keyboard layout
+			overlay.step_zoom(-1 if typed == "-" else 1)
+		match event.physical_keycode:
+			KEY_ESCAPE:
+				open_menu()
+			KEY_U:
+				set_frame(not framed)
+			KEY_TAB:
+				show_party()
+			KEY_M:
+				house.open_maps()
+			KEY_R:
+				place(entry)
+			KEY_H:
+				set_interface_visible(not _texts.visible)
+			KEY_T:
+				level.set_hd_textures(not Level.hd_textures)
+			KEY_G:
+				switch_terrain()
+			KEY_B:
+				level.set_bump(not Level.bump)
+				say("Relief: %s" % ("on" if Level.bump else "off"), 2.0)
+			KEY_P:
+				set_music(not music_on)
+			KEY_F11:
+				var full := get_window().mode == Window.MODE_FULLSCREEN
+				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN

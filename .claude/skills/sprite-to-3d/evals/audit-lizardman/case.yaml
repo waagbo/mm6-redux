@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: audit-lizardman
+expected_outcome: |
+  The lizardman's sprite animations are listed and compared with the model's files: the
+  standing model and the walking, running, attack, flinch, fidget and death clips (the
+  lizardman has no flinch or fidget clip, which is a failure of the second criterion).
+  Each clip that exists is rendered
+  beside the sprite's frames from the front and both sides and looked at. The report
+  answers the four criteria one by one (true to the sprite, every pose present with attack,
+  flinch, fidget and death as long as the sprite's, weapon collisions per clip with where they happen,
+  the lizardman shoots arrows, so his attack must fetch one), says what the sprite has that
+  the model lacks, and gives the paths of the pictures. Nothing in assets/models is changed and no
+  Meshy generation is started.

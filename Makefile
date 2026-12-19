@@ -1,0 +1,103 @@
+# Might and Magic VI: Redux
+#
+#   make init    Python venv, the game unpacked into game/, decoded into extracted/
+#   make build   the Godot project's assets from extracted/, then Godot's import
+#   make hd      the experimental HD terrain and the relief maps (keys G and B)
+#   make run     start the viewer
+#   make all     init + build + hd
+#   make worktree  in a git worktree: reuse the main checkout's game files
+#
+# The game is not in the repository: bring your own copy. Either put the GOG
+# offline installer in assets/ (setup_mm6_*.exe, unpacked with innoextract) or
+# copy an installed game folder to game/ (or point GAME= at one).
+#
+# Every step is skipped when its output is already there; `make -B <target>`
+# or deleting the output redoes it.
+
+PYTHON    ?= python3
+GODOT     ?= $(HOME)/Applications/Godot_4.7.2.app/Contents/MacOS/Godot
+GAME      ?= game
+INSTALLER ?= $(firstword $(wildcard assets/setup_mm6*.exe))
+MAPS      ?= oute3 d01 d02 d18 oute2 d07 outd3
+HD_MAPS   ?= oute3 oute2
+
+VENV    := .venv
+PY      := $(VENV)/bin/python
+PROJECT := godot/mm6_redux
+# videos are also converted to MP4 when ffmpeg is there
+MP4     := $(if $(shell command -v ffmpeg),--mp4)
+
+.PHONY: all init venv game extracted build import hd run selftest check-lfs worktree
+
+all: init build hd
+
+init: venv game extracted check-lfs
+
+# --- Python ----------------------------------------------------------------
+
+venv: $(VENV)/.installed
+$(VENV)/.installed: tools/requirements.txt
+	test -x $(PY) || $(PYTHON) -m venv $(VENV)
+	$(PY) -m pip install --quiet --upgrade pip
+	$(PY) -m pip install --quiet -r tools/requirements.txt
+	touch $@
+
+# --- The game files --------------------------------------------------------
+
+game: $(GAME)/data/BITMAPS.LOD
+$(GAME)/data/BITMAPS.LOD:
+ifeq ($(GAME),game)
+	@if [ -z "$(INSTALLER)" ]; then \
+	  echo "No game found. Put the GOG installer (setup_mm6_*.exe) in assets/,"; \
+	  echo "copy an installed Might and Magic VI folder to game/, or run make GAME=<folder>."; \
+	  exit 1; fi
+	@command -v innoextract >/dev/null || { echo "innoextract is needed: brew install innoextract"; exit 1; }
+	rm -rf game.tmp
+	innoextract --silent --include app --output-dir game.tmp "$(INSTALLER)"
+	rm -rf game && mv game.tmp/app game && rm -rf game.tmp
+else
+	@echo "$(GAME)/data/BITMAPS.LOD not found"; exit 1
+endif
+
+extracted: extracted/.complete
+extracted/.complete: $(GAME)/data/BITMAPS.LOD | $(VENV)/.installed
+	$(PY) tools/extract.py --game $(GAME) --out extracted $(MP4)
+	touch $@
+
+# Creature models and upscaled textures come from Git LFS; a clone without
+# git-lfs gets small pointer files in their place.
+check-lfs:
+	@if [ -e .git ] && git lfs ls-files 2>/dev/null | grep -q ' - '; then \
+	  echo "Git LFS files are not downloaded: run 'git lfs install && git lfs pull'"; exit 1; fi
+
+# --- Godot -----------------------------------------------------------------
+
+build: $(PROJECT)/assets/.complete import
+$(PROJECT)/assets/.complete: extracted/.complete
+	$(PY) tools/build_godot.py --game $(GAME) --maps $(MAPS)
+	touch $@
+
+import:
+	"$(GODOT)" --headless --path $(PROJECT) --import
+
+hd: $(PROJECT)/assets/.complete
+	for m in $(HD_MAPS); do $(PY) tools/hd_terrain.py --game $(GAME) --map $$m || exit 1; done
+	$(PY) tools/bump_maps.py
+	"$(GODOT)" --headless --path $(PROJECT) --import
+
+run:
+	"$(GODOT)" --path $(PROJECT)
+
+# In a git worktree: link the game, extracted/ and the venv from the main
+# checkout instead of unpacking and decoding them again. Godot's assets and
+# import cache stay per worktree (make build).
+MAIN := $(patsubst %/.git,%,$(abspath $(shell git rev-parse --git-common-dir 2>/dev/null)))
+worktree:
+	@test "$(MAIN)" != "$(CURDIR)" || { echo "this is the main checkout, not a worktree"; exit 1; }
+	@for d in game extracted .venv; do \
+	  test -e $(MAIN)/$$d || { echo "$(MAIN)/$$d is missing: run make init there"; exit 1; }; \
+	  test -e $$d || ln -s $(MAIN)/$$d $$d; done
+	@echo "linked game, extracted and .venv from $(MAIN)"
+
+selftest:
+	"$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots /tmp/mm6_selftest

@@ -1,0 +1,75 @@
+# Mistakes already made once
+
+Each of these cost time while the New Sorpigal terrain was built. They are here so a
+change to the generator or the shaders does not bring them back.
+
+## Water line
+
+- **The water sheet must use the game's outline, not the ground's height.** The mesh has
+  a point every 1.28 m; the game's shore squares draw the water line at 4 cm. The line
+  therefore comes from `shore_index.r8` (which kind of shore square each map square is)
+  and `shore_tiles.r8` (each kind's outline as distances). If the water instead ends
+  where the mesh rises through sea level, the shore turns into straight edges.
+- **Check from above and at eye level.** From above the ground's rim alone can look like
+  a correct shoreline while the water ignores the outline. A debug colour on the water
+  (`ALBEDO = vec3(1, 0, 1); ALPHA = present;`) shows where it really is.
+- **`beyond > 0.0` is true inside the map on this GPU.** In `water_hd.gdshader`,
+  `length(at - clamp(at, 0, 1))` is only nearly zero; the test is `> 0.01`. With `> 0.0`
+  the whole sea counted as "outside the map" and the outline was never read.
+- **The rim belongs to the land side only** (-0.10 to 0.27 m of the line). Without a
+  lower bound the whole sea bed took the rim's colour and the rim had nothing to stand
+  out against.
+- **The rounding of the staircase is added to the game's line, not put in its place.**
+  The first version drew a strongly smoothed line of its own: no staircase, but no
+  ragged edge either, and the user missed that edge. Now `shore_wide.rg8` holds only how far
+  to move the game's line at each spot (the difference of two smoothed lines, so it is
+  nothing along a straight shore), `ROUNDING` = 1.2 m. The user asked for it gentler
+  than that first version; raise it with care.
+- **Two distances added are no longer a distance.** Where the line is moved its
+  steepness is not one metre per metre, and a rim "0.27 m wide" came out three times
+  that. `in_metres()` in both shaders divides by the steepness.
+- **Rim width and colour are measured, not chosen**: about 20 cm, sRGB about
+  (0.26, 0.28, 0.28), the mean of the land pixels nearest the water in the `wtrdr*`
+  squares. The generator measures the colour per map (`Terrain.rim`).
+
+## Sea bed
+
+- **A strand runs along the whole shore: level ground 3 cm under the surface, 1.92 m
+  to either side of the water line** (`SHALLOW`, `STRAND`). Both halves matter. If a
+  triangle the line crosses rises above the surface, the water the outline asks for is
+  missing there: bare bed, and foam that stops short. If it falls away, the land part of
+  it (over which no water is drawn) becomes a window onto the deep bed beyond: a dark
+  hole at the tip of every spit when seen at a glancing angle.
+- **No crease in the bed.** A sudden change of slope shows through the water as a
+  straight line. The fall starts gradually (`gentle`), is limited by distance from the
+  strand, and the bed is blurred.
+- **Dry land stays dry.** Ground the game holds at exactly sea level gets a beach a few
+  centimetres high, or noise dips it under and puddles appear inland.
+
+## Baked shade
+
+- **Only buildings stand in the way of the sky, besides the ground itself.** Taking
+  `max(ground, built)` with `built` = 0 where nothing stands put a lid at height 0 over
+  the whole sea bed and shaded it black.
+- **A tower counts as no taller than a house** (6 m) and the sky map never goes below
+  0.3; a tall thin tower otherwise smears shade across half a hill.
+
+## Engine
+
+- **A ray straight down a grid line passes through a height field.** The game puts many
+  creatures on round coordinates; the collision shape is offset by half a millimetre
+  (`terrain_hd.gd`, end of `build`). Without it creatures "hang in the air".
+- **Mesh and collision shape split their cells along the same diagonal** (north-east to
+  south-west), and `Terrain.height()` interpolates the same two triangles. Bilinear
+  interpolation there is off by up to 6 cm.
+- **Derivatives (`dFdx`, `textureGrad` arguments) are taken outside any `if` or `?:`.**
+  Inside a branch they are undefined.
+- **Self-test checks run `--headless`; pictures need a window with `--always-on-top`.**
+  A hidden window draws nothing and the pictures are skipped or stale.
+- **New PNGs need `--import` before the viewer can `load()` them.**
+
+## Process
+
+- Other sessions rebuild `assets/` and edit `main.gd`, `level.gd`, `selftest.gd`. A test
+  that fails with "Parse JSON failed" met a rebuild; it is not the terrain.
+- `terrain_hd/` lies outside `assets/` on purpose, so a rebuild keeps it.

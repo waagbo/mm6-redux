@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: misty-islands
+expected_outcome: |
+  godot/mm6_redux/terrain_hd/oute2/ holds the terrain of Misty Islands and the viewer's
+  terrain test passes on it. The shared ground textures in terrain_hd/materials/ that
+  were already in place are left untouched, and no upscaling is run. The report says
+  what was made and kept, gives the test result, and describes what the pictures show.

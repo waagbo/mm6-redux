@@ -1,0 +1,353 @@
+extends Control
+## The game's own screen frame, in the game's 640x480 layout and scaled to fit the window:
+## the marble border, the four portraits with their health and spell point bars, food and
+## gold, the status bar, the compass strip and the small map.  The world is seen through
+## the frame's opening.  In a window wider than 4:3 the frame is as wide as the window:
+## the panel on the right stays at the right, the opening grows, and the plate with the
+## status bar and the portraits stays in the middle under it, between two blank plates.  The pictures and both fonts are in res://assets/ui, made from the
+## game's files by tools/build_godot.py; the positions below are measured from that art.
+
+const SCREEN := Vector2(640.0, 480.0)
+const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # the opening the world is seen through
+const PLATE := Rect2(8.0, 352.0, 458.0, 128.0)      # the status bar and the portraits: one plate between two pillars
+const PILLAR := 14.0        # width of the pillar that stands between two plates on a wide screen
+const WIDE_MIN := 116.0     # the least a wide screen adds: two pillars and room for a blank plate on each side
+const MAP := Rect2(484.0, 365.0, 147.0, 112.0)      # the box around the opening of the arch
+const MAP_BACK := Vector2(482.0, 362.0)             # corner of the small map's indoor background
+const COMPASS := Rect2(538.0, 348.0, 38.0, 9.0)     # the slot above the arch
+const COMPASS_EAST := 269.0     # x on the strip of the "E" that shows when facing east
+const COMPASS_TURN := 240.0     # strip pixels for a full turn
+const PORTRAITS := [Vector2(22.0, 383.0), Vector2(135.0, 383.0), Vector2(248.0, 383.0), Vector2(360.0, 383.0)]
+const GEM := Vector2(56.0, -5.0)        # from a portrait's corner: the socket of its "ready" gem,
+const HEALTH := Vector2(72.0, 1.0)      # and the two bars in the niche beside it
+const SPELL := Vector2(80.0, 1.0)
+const FOOD := Rect2(512.0, 215.0, 35.0, 14.0)
+const GOLD := Rect2(550.0, 215.0, 62.0, 14.0)
+const STATUS := Rect2(11.0, 355.0, 452.0, 17.0)
+const ZOOM_OUT := Rect2(502.0, 379.0, 14.0, 14.0)   # the "-" and "+" cut into the arch
+const ZOOM_IN := Rect2(597.0, 379.0, 14.0, 14.0)
+const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
+const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
+
+var game: Node
+var status := ""            # the line in the status bar
+var unit := 1.0             # window pixels per pixel of the game's screen
+var origin := Vector2.ZERO  # where the game's screen starts in the window
+var wide := 0.0             # how much wider than the game's 640 the screen is laid out: 0, or WIDE_MIN and up
+var zoom := {false: 512, true: 1024}    # of the small map: outdoors, indoors
+
+var _pic := {}
+var _fonts := {}
+var _faces: Array = []
+var _k := 4.0               # how much the build enlarged the pictures
+var _chart: Texture2D       # the outdoor map's picture
+var _wall_a := PackedVector2Array()     # the indoor map's wall lines, in game units
+var _wall_b := PackedVector2Array()
+var _wall_z := PackedFloat32Array()
+var _shown: Array = []      # what the last drawing was made from
+
+
+## False for assets built before the frame was part of the build.
+static func available() -> bool:
+	return ResourceLoader.exists("res://assets/ui/frame.png") and FileAccess.file_exists("res://assets/ui/lucida.json")
+
+
+func setup(g: Node) -> void:
+	game = g
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var names: Array = ["frame", "hp", "sp", "gem", "compass", "mapback"]
+	if ResourceLoader.exists("res://assets/ui/pillar.png"):     # a build that has the pieces for a wide screen
+		names.append_array(["plate_l", "plate_r", "plate_end", "pillar"])
+	for k in range(1, 9):
+		names.append("mapdir%d" % k)
+	for n in names:
+		_pic[n] = load("res://assets/ui/%s.png" % n)
+	_k = _pic.frame.get_width() / SCREEN.x
+	for p in game.world.get("party", []):
+		_faces.append(load("res://assets/" + p.portrait))
+	for n in ["lucida", "smallnum"]:
+		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
+		var glyphs := {}
+		for code in src.glyphs:
+			glyphs[int(code)] = src.glyphs[code]
+		_fonts[n] = {tex = load("res://assets/ui/%s.png" % n), height = float(src.height), glyphs = glyphs}
+
+
+## Take the small map of the map that has just been entered.
+func set_map(level: Node) -> void:
+	_chart = load("res://assets/%s/minimap.png" % level.map) if level.info.get("minimap", false) else null
+	_wall_a.clear()
+	_wall_b.clear()
+	_wall_z.clear()
+	for o in level.info.get("outlines", []):
+		_wall_a.append(Vector2(o[0], o[1]))
+		_wall_b.append(Vector2(o[2], o[3]))
+		_wall_z.append(o[4])
+	_shown.clear()
+
+
+## Fit the game's screen into a window of `size` pixels.  Returns where the world goes:
+## the opening, and one pixel more under the frame's soft inner edge.
+func fit(size: Vector2) -> Rect2:
+	unit = minf(size.x / SCREEN.x, size.y / SCREEN.y)
+	wide = 0.0
+	if _pic.has("pillar"):
+		# Whole pixels of the game's screen, the same number on both sides of the portraits.
+		var spare := floorf((size.x / unit - SCREEN.x) / 2.0) * 2.0
+		if spare >= WIDE_MIN:
+			wide = minf(spare, widest())
+	origin = ((size - Vector2(SCREEN.x + wide, SCREEN.y) * unit) / 2.0).floor()
+	_shown.clear()
+	var hole := Rect2(VIEW.position, VIEW.size + Vector2(wide, 0.0)).grow(1.0)
+	return Rect2((origin + hole.position * unit).floor(), (hole.size * unit).ceil())
+
+
+## The most a wide screen can add: as far as the blank plates of the build reach.
+func widest() -> float:
+	return 2.0 * (PILLAR + _pic.plate_l.get_width() / _k) if _pic.has("pillar") else 0.0
+
+
+## Where the plate with the status bar and the portraits is on the laid out screen.
+func plate() -> Rect2:
+	return Rect2(PLATE.position + Vector2(wide / 2.0, 0.0), PLATE.size)
+
+
+func has_chart() -> bool:
+	return _chart != null
+
+
+func wall_count() -> int:
+	return _wall_a.size()
+
+
+# ---- where the party is ------------------------------------------------------------------
+
+## The party's place in game units: x east, y north, z up.
+func place() -> Vector3:
+	var p: Vector3 = game.player.global_position
+	return Vector3(p.x, -p.z, p.y) * 100.0
+
+
+## Which way the party faces, in the game's 2048ths of a turn, anticlockwise from east.
+func heading() -> float:
+	return fposmod((game.player.rotation.y + PI / 2.0) / TAU * 2048.0, 2048.0)
+
+
+func facing() -> String:
+	return FACINGS[roundi(heading() / 256.0) % 8]
+
+
+## x on the compass strip that belongs in the middle of the slot.
+static func compass_x(turn: float) -> float:
+	return COMPASS_EAST - turn * COMPASS_TURN / 2048.0
+
+
+## Which of the eight arrows marks the party on the small map: 1 = north-east, then on
+## anticlockwise to 8 = east.
+static func arrow(turn: float) -> int:
+	var eighth := roundi(turn / 256.0) % 8
+	return 8 if eighth == 0 else eighth
+
+
+# ---- the small map's buttons ----------------------------------------------------------------
+
+## A click at a window position while the mouse is free.  True if the frame used it.
+func press(at: Vector2) -> bool:
+	var p := (at - origin) / unit - Vector2(wide, 0.0)      # the arch is on the right-hand panel
+	if ZOOM_IN.has_point(p) or ZOOM_OUT.has_point(p):
+		step_zoom(1 if ZOOM_IN.has_point(p) else -1)
+		return true
+	return false
+
+
+func step_zoom(by: int) -> void:
+	var inside: bool = game.level.inside
+	zoom[inside] = ZOOMS[clampi(ZOOMS.find(zoom[inside]) + by, 0, ZOOMS.size() - 1)]
+
+
+# ---- text in the game's fonts ---------------------------------------------------------------
+
+func text_width(font: Dictionary, s: String) -> float:
+	var w := 0.0
+	for i in s.length():
+		var g = font.glyphs.get(s.unicode_at(i))
+		if g != null:
+			w += g[2] + g[3] + g[4]
+	return w
+
+
+## True if `s` is one line that the status bar has room for.
+func fits(s: String) -> bool:
+	return not s.contains("\n") and text_width(_fonts.lucida, s) <= STATUS.size.x
+
+
+## `s` cut short, if need be, to what the status bar has room for.
+func trimmed(s: String) -> String:
+	s = s.replace("\n", " ")
+	if fits(s):
+		return s
+	while s.length() > 1 and not fits(s + "..."):
+		s = s.left(-1)
+	return s.strip_edges() + "..."
+
+
+func _write(font: Dictionary, s: String, at: Vector2) -> void:
+	var x := at.x
+	var h: float = font.height
+	for i in s.length():
+		var g = font.glyphs.get(s.unicode_at(i))
+		if g == null:
+			continue
+		x += g[3]
+		# one pixel more on every side: the enlarged letter's soft edge
+		draw_texture_rect_region(font.tex, Rect2(x - 1.0, at.y - 1.0, g[2] + 2.0, h + 2.0),
+			Rect2((g[0] - 1.0) * _k, (g[1] - 1.0) * _k, (g[2] + 2.0) * _k, (h + 2.0) * _k))
+		x += g[2] + g[4]
+
+
+func _centred(font: Dictionary, s: String, box: Rect2) -> void:
+	_write(font, s, Vector2(roundf(box.position.x + (box.size.x - text_width(font, s)) / 2.0), box.position.y))
+
+
+# ---- drawing ---------------------------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	if not visible or game.level == null:
+		return
+	var at := place()
+	var inside: bool = game.level.inside
+	var per_unit: float = zoom[inside] / 65536.0
+	# Draw again only when something would land on other pixels.
+	var now := [game.level.map, zoom[inside], (Vector2(at.x, at.y) * per_unit * unit * 2.0).round(),
+		roundi(at.z / 32.0) if inside else 0, roundi(compass_x(heading()) * unit * 2.0), arrow(heading()),
+		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status]
+	if now != _shown:
+		_shown = now
+		queue_redraw()
+
+
+func _draw() -> void:
+	if game == null or game.level == null:
+		return
+	draw_set_transform(origin, 0.0, Vector2(unit, unit))
+	var east := Vector2(wide, 0.0)          # how far the right-hand panel has moved on a wide screen,
+	var mid := Vector2(wide / 2.0, 0.0)     # and the plate with the portraits
+	_draw_map()
+	var slot := COMPASS.grow_individual(1.0, 0.0, 1.0, 0.0)
+	slot.position += east
+	draw_texture_rect_region(_pic.compass, slot,
+		Rect2((compass_x(heading()) - slot.size.x / 2.0) * _k, 0.0, slot.size.x * _k, slot.size.y * _k))
+	_draw_frame()
+	for k in mini(_faces.size(), PORTRAITS.size()):
+		var at: Vector2 = PORTRAITS[k] + mid
+		_put(_faces[k], at)
+		# Nobody is hurt, tired or busy here: full bars, and the green gem of "ready, no danger".
+		_put(_pic.hp, at + HEALTH)
+		_put(_pic.sp, at + SPELL)
+		_put(_pic.gem, at + GEM)
+	_centred(_fonts.smallnum, str(int(game.party.get("Food", 0))), Rect2(FOOD.position + east, FOOD.size))
+	_centred(_fonts.smallnum, str(int(game.party.get("Gold", 0))), Rect2(GOLD.position + east, GOLD.size))
+	if status != "":
+		_centred(_fonts.lucida, status, Rect2(STATUS.position + mid, STATUS.size))
+
+
+## The frame itself.  At the game's own width it is one picture.  On a wide screen its
+## parts are moved apart: the pillar on the left stays, the right-hand panel goes to the
+## right edge, the top edge is drawn out between them, and under the opening stand a blank
+## plate, a pillar, the plate with the portraits, a pillar and another blank plate.
+func _draw_frame() -> void:
+	var f: Texture2D = _pic.frame
+	if wide == 0.0:
+		_put(f, Vector2.ZERO)
+		return
+	_part(f, Rect2(0.0, 0.0, 8.0, 480.0), Vector2.ZERO)
+	_part(f, Rect2(8.0, 0.0, 16.0, 8.0), Vector2(8.0, 0.0))
+	draw_texture_rect_region(f, Rect2(24.0, 0.0, 428.0 + wide, 8.0), Rect2(24.0 * _k, 0.0, 428.0 * _k, 8.0 * _k))
+	_part(f, Rect2(452.0, 0.0, 16.0, 8.0), Vector2(452.0 + wide, 0.0))
+	_part(f, Rect2(468.0, 0.0, 172.0, 352.0), Vector2(468.0 + wide, 0.0))
+	_part(f, Rect2(PLATE.end.x, PLATE.position.y, SCREEN.x - PLATE.end.x, PLATE.size.y), Vector2(PLATE.end.x + wide, PLATE.position.y))
+	var side := wide / 2.0 - PILLAR         # width of a blank plate
+	var tall := PLATE.size.y
+	var rim: float = _pic.plate_end.get_width() / _k
+	var at := PLATE.position
+	for blank in [_pic.plate_l, _pic.plate_r]:
+		_part(blank, Rect2(0.0, 0.0, side, tall), at)
+		_part(_pic.plate_end, Rect2(0.0, 0.0, rim, tall), at + Vector2(side - rim, 0.0))    # closes it where it was cut
+		at.x += side
+		if blank == _pic.plate_l:
+			_part(_pic.pillar, Rect2(0.0, 0.0, PILLAR, tall), at)
+			_part(f, PLATE, at + Vector2(PILLAR, 0.0))
+			_part(_pic.pillar, Rect2(0.0, 0.0, PILLAR, tall), at + Vector2(PILLAR + PLATE.size.x, 0.0))
+			at.x += PLATE.size.x + 2.0 * PILLAR
+
+
+## A part of a picture, given in pixels of the game's screen, put at a place on it.
+func _part(tex: Texture2D, part: Rect2, at: Vector2) -> void:
+	draw_texture_rect_region(tex, Rect2(at, part.size), Rect2(part.position * _k, part.size * _k))
+
+
+func _put(tex: Texture2D, at: Vector2) -> void:
+	draw_texture_rect(tex, Rect2(at, tex.get_size() / _k), false)
+
+
+## The small map, north up, with the party in the middle.  Outdoors it is a cut from the
+## map's picture; indoors the wall lines of the map file, brightest at the party's height.
+## It is drawn as a plain box: the frame, drawn over it, has the arch-shaped opening.
+func _draw_map() -> void:
+	var at := place()
+	var box := Rect2(MAP.position + Vector2(wide, 0.0), MAP.size)       # the arch is on the right-hand panel
+	var mid := box.get_center()
+	if _chart != null:
+		draw_rect(box, Color(0.03, 0.05, 0.12))
+		var mag: float = zoom[false] / 512.0        # screen pixels per pixel of the 512-wide picture,
+		var k := _chart.get_width() / 512.0         # which covers 65536 game units from edge to edge
+		var want := Rect2(Vector2(at.x + 32768.0, 32768.0 - at.y) / 128.0 - box.size / (2.0 * mag), box.size / mag)
+		var have := want.intersection(Rect2(0.0, 0.0, 512.0, 512.0))
+		if have.has_area():
+			draw_texture_rect_region(_chart, Rect2(box.position + (have.position - want.position) * mag, have.size * mag),
+				Rect2(have.position * k, have.size * k))
+	else:
+		_put(_pic.mapback, MAP_BACK + Vector2(wide, 0.0))
+		var per_unit: float = zoom[true] / 65536.0
+		var half := box.size / 2.0
+		var reach := half / per_unit
+		var lines := PackedVector2Array()
+		var tints := PackedColorArray()
+		for i in _wall_a.size():
+			var a := _wall_a[i]
+			var b := _wall_b[i]
+			if maxf(a.x, b.x) < at.x - reach.x or minf(a.x, b.x) > at.x + reach.x \
+					or maxf(a.y, b.y) < at.y - reach.y or minf(a.y, b.y) > at.y + reach.y:
+				continue
+			var cut := _clip(Vector2(a.x - at.x, at.y - a.y) * per_unit, Vector2(b.x - at.x, at.y - b.y) * per_unit, half)
+			if cut.is_empty():
+				continue
+			lines.append(mid + cut[0])
+			lines.append(mid + cut[1])
+			var light := lerpf(0.4, 1.0, clampf(1.0 - absf(_wall_z[i] - at.z) / 1024.0, 0.0, 1.0))
+			tints.append(Color(light, light, light))
+		if not lines.is_empty():
+			draw_multiline_colors(lines, tints, 1.0, true)
+	_put(_pic["mapdir%d" % arrow(heading())], mid - Vector2(3.5, 3.5))
+
+
+## The part of the line p-q inside the box from -half to +half, or [] if there is none.
+static func _clip(p: Vector2, q: Vector2, half: Vector2) -> Array:
+	var d := q - p
+	var t0 := 0.0
+	var t1 := 1.0
+	for side in [[-d.x, p.x + half.x], [d.x, half.x - p.x], [-d.y, p.y + half.y], [d.y, half.y - p.y]]:
+		var step: float = side[0]
+		var room: float = side[1]
+		if step == 0.0:
+			if room < 0.0:
+				return []
+		elif step < 0.0:
+			t0 = maxf(t0, room / step)
+		else:
+			t1 = minf(t1, room / step)
+		if t0 > t1:
+			return []
+	return [p + d * t0, p + d * t1]

@@ -1,0 +1,858 @@
+extends RefCounted
+## `-- --shots <dir>`: plays through a fixed route without input, checks what happened,
+## saves screenshots to <dir>, prints one line per check, and quits (exit code 1 on failure).
+
+var g: Node
+var dir: String
+var failed := 0
+var passed := 0
+var stale := 0           # screenshots skipped because the window was not drawing
+
+
+func run(game: Node, out_dir: String) -> void:
+	g = game
+	dir = out_dir
+	DirAccess.make_dir_recursive_absolute(dir)
+	g.set_interface_visible(false)
+	g.get_tree().create_timer(420.0).timeout.connect(func() -> void:
+		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
+		g.get_tree().quit(2))
+	await _frames(90)
+	_check("stands on the ground at the start marker", g.player.is_on_floor())
+	await _screen_frame()
+	await _menus()
+	await _snap("00_start")
+	_odds()
+	_population("oute3")
+	var kinds := _kinds()
+	_check("spawn points with a set strength give that strength (%d goblin C, %d mage C)" % [
+		int(kinds.get("goblinc", 0)), int(kinds.get("peasantm2c", 0))],
+		int(kinds.get("goblinc", 0)) >= 8 and int(kinds.get("peasantm2c", 0)) >= 8)
+	var town: Array = g.level.population.duplicate()
+	await _crowd("00_crowd")
+	var from: Vector3 = g.player.global_position
+	await _walk(3.0)
+	_check("walks forward (%.1f m in 3 s)" % from.distance_to(g.player.global_position),
+		from.distance_to(g.player.global_position) > 10.0)
+
+	# ---- Goblinwatch is locked until the town hall clerk hands over the key
+	await _aim_at_event(101, 3.0)
+	_check("crosshair finds the Goblinwatch entrance", g.target() == 101)
+	g.use()
+	await _frames(30)
+	_check("without the key the entrance stays shut", g.level.map == "oute3" and g.last_message != "")
+	var hall := _event_entering(89)
+	await _aim_at_event(hall, 3.0)
+	_check("crosshair finds the town hall door", hall != 0 and g.target() == hall)
+	g.use()
+	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
+	_check("the clerk is listed inside", g.house.residents().has(291))
+	g.house.talk(291)
+	g.house.ask(0)
+	_check("her first topic hands over the key and says something", g.items.has(489) and g.house.text() != "")
+	_check("the topic also starts a quest", not g.qbits.is_empty())
+	g.set_interface_visible(true)
+	await _snap("01_town_hall")
+	g.set_interface_visible(false)
+	g.house.close()
+	_check("the panel closes", not g.house.visible and not g.player.frozen)
+	await _aim_at_event(101, 3.0)
+	g.use()
+	await _frames(30)
+	_check("with the key the entrance loads d01", g.level.map == "d01" and not g.items.has(489))
+	await _frames(60)
+	_check("stands on the dungeon floor", g.player.is_on_floor())
+	await _snap("02_d01_start")
+	if g.overlay != null:
+		_check("indoors the small map has the map's wall lines (%d)" % g.overlay.wall_count(),
+			g.overlay.wall_count() > 500 and not g.overlay.has_chart())
+		g.set_frame(true)
+		await _snap("02_d01_frame")
+		g.set_frame(false)
+	_check("creatures with a model are 3D (%d models, %d sprites)" % [g.level.creatures.size(), g.level.sprite_count],
+		g.models.is_empty() or g.level.creatures.size() > 0)
+	_population("d01")
+	await _crowd("02_d01_crowd")
+
+	# ---- first door: point, use, wait, walk through
+	var key := _face_with_event(1, g.player.global_position)
+	var c: Vector3 = g.level.face_centre(key)
+	var n: Vector3 = g.level.face_normal(key)
+	_stand(_floor(c + n * 2.2), c)
+	await _frames(20)
+	_check("crosshair finds door 1", g.target() == 1)
+	var blocked_at: Vector3 = g.player.global_position
+	await _walk(2.0)
+	_check("the closed door blocks the way", (g.player.global_position - c).dot(n) > 0.2)
+	_stand(blocked_at, c)
+	g.use()
+	await _until_doors_rest(12.0)
+	var d: Dictionary = g.level.door(1)
+	_check("door 1 slid its full distance (%.0f of %.0f)" % [d.dist, d.length], d.length > 0.0 and d.dist == d.length)
+	await _walk(2.0)
+	_check("the open door lets the player through", (g.player.global_position - c).dot(n) < -0.3)
+	g.events.run(20)
+	await _until_doors_rest(15.0)
+	_check("switch event 20 moved doors 55 and 56",
+		g.level.door(55).dist == g.level.door(55).length and g.level.door(56).dist == g.level.door(56).length)
+	_check("switch face 2011 got its pressed texture", g.level.faces["2011"].tex == "t1swdu")
+	g.events.run(41)
+	_check("chest 1 gives up its named item", g.last_message.begins_with("In the chest") and g.items.size() >= 2)
+	g.events.run(41)
+	_check("the chest is empty the second time", g.last_message == "The chest is empty.")
+	g.events.run(51)
+	await _frames(120)
+	_check("the exit door leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
+	var same: bool = g.level.population.size() == town.size()
+	for k in mini(town.size(), g.level.population.size()):
+		same = same and town[k][0].monster == g.level.population[k][0].monster and town[k][1] == g.level.population[k][1]
+	_check("the town keeps the creatures it rolled (%d)" % town.size(), same)
+	g.qbits[300] = ""       # as if the key had just been used again
+	g.events.run(101)
+	await _frames(40)
+	_check("back in d01, door 1 is still open", g.level.map == "d01" and g.level.door(1).dist == g.level.door(1).length)
+	await _frame_time("d01")
+	g.events.run(51)
+	await _frames(40)
+
+	# ---- a fruit tree: a decoration with an event
+	var tree := _board_with_event(111)
+	_aim(tree + Vector3(2.5, 1.5, 0.0), tree + Vector3(0, 1.2, 0))
+	await _frames(5)
+	_check("crosshair finds the fruit tree", g.target() == 111)
+	var food := int(g.party.Food)
+	g.use()
+	_check("picking it adds food and changes the tree's picture",
+		int(g.party.Food) == food + 1 and g.level.sprite_swaps.has(298))
+	await _snap("03_tree")
+
+	# ---- Abandoned Temple
+	g.events.run(102)
+	await _frames(90)
+	_check("event 102 loads d02", g.level.map == "d02" and g.player.is_on_floor())
+	g.events.run(11)
+	await _frames(60)
+	var want: Vector3 = g.level.g2w([247, 2331, -740])
+	_check("the teleporter moves the player inside the map", g.level.map == "d02"
+		and Vector2(g.player.global_position.x - want.x, g.player.global_position.z - want.z).length() < 1.0)
+	key = _face_with_event(14, g.player.global_position)
+	g.player.set_flying(false)
+	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
+	await _frames(30)
+	_check("stepping on the trigger floor runs its event", g.qbits.has(32))
+	g.events.run(50)
+	await _frames(120)
+	_check("the temple exit leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
+
+	# ---- Gharik's Forge
+	g.events.run(103)
+	await _frames(90)
+	_check("event 103 loads d18", g.level.map == "d18")
+	_check("stands on the forge floor", g.player.is_on_floor())
+	await _snap("04_d18_start")
+	await _creatures("05_d18_creature", 2)
+	await _frame_time("d18")
+	g.events.run(_event_leading_to("oute3"))
+	await _frames(120)
+	_check("the forge exit leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
+	await _snap("06_outside_forge")
+
+	# ---- by boat to the Misty Islands, into its dungeon, and home again
+	var dock := _event_entering(57)
+	g.events.run(dock)
+	_check("the ship opens as a building with a route", g.house.visible and g.house.house_id == 57
+		and g.world.houses["57"].routes.size() == 1)
+	g.house.sail("oute2")
+	await _frames(120)
+	_check("the boat arrives at oute2", g.level.map == "oute2" and not g.house.visible)
+	_check("stands on the ground on the Misty Islands", g.player.is_on_floor())
+	_population("oute2")
+	await _snap("07_oute2_start")
+	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
+	await _frames(5)
+	await _snap("08_oute2_above")
+	g.events.run(90)
+	await _frames(90)
+	_check("event 90 loads d07", g.level.map == "d07" and g.player.is_on_floor())
+	await _snap("09_d07_start")
+	await _creatures("10_d07_creature", 2)
+	await _frame_time("d07")
+	g.events.run(_event_leading_to("oute2"))
+	await _frames(120)
+	_check("the outpost exit leads back to the islands", g.level.map == "oute2" and g.player.is_on_floor())
+	await _snap("11_outside_outpost")
+	await _frame_time("oute2")
+	var boat := 0
+	for id in g.world.houses:
+		if g.world.houses[id].kind == "Boats" and _event_entering(int(id)) != 0:
+			boat = int(id)
+	g.events.run(_event_entering(boat))
+	_check("the islands' boat lists the game's routes (Castle Ironfist built, Silver Cove not)", g.house.visible
+		and g.world.houses[str(boat)].routes.size() == 2 and g.world.houses[str(boat)].routes[0].map == "outd3"
+		and g.world.houses[str(boat)].routes[0].built and not g.world.houses[str(boat)].routes[1].built)
+	g.house.close()
+	g.house.open_maps()
+	g.set_interface_visible(true)
+	await _snap("12_map_list")
+	g.set_interface_visible(false)
+	g.house.sail("oute3")
+	await _frames(120)
+	_check("the map list brings the party home", g.level.map == "oute3" and not g.house.visible)
+
+	# ---- by coach to Castle Ironfist and back
+	var stables := _event_entering(48)
+	g.events.run(stables)
+	_check("New Sorpigal's stables list Castle Ironfist", stables != 0 and g.house.visible and g.house.house_id == 48
+		and g.world.houses["48"].routes.size() == 1 and g.world.houses["48"].routes[0].map == "outd3")
+	g.house.sail("outd3")
+	await _frames(120)
+	_check("the coach arrives at outd3", g.level.map == "outd3" and not g.house.visible)
+	_check("stands on the ground at Castle Ironfist", g.player.is_on_floor())
+	_population("outd3")
+	await _snap("13_outd3_start")
+	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(-60, 0, -30))
+	await _frames(5)
+	await _snap("14_outd3_above")
+	await _creatures("15_outd3_creature", 3)
+	if g.overlay != null:
+		_check("its small map has the map's picture", g.overlay.has_chart())
+		g.place(g.entry)
+		g.set_frame(true)
+		await _frames(20)
+		await _snap("16_outd3_frame")
+		g.set_frame(false)
+	g.events.run(_event_leading_to("d03"))
+	await _frames(30)
+	_check("a dungeon that is not built says so and leaves the party where it is",
+		g.level.map == "outd3" and g.last_message.contains("not part of this build"))
+	_check("the Zephyr sails to New Sorpigal and to the Misty Islands", _event_entering(58) != 0
+		and g.world.houses["58"].routes[0].map == "oute3" and g.world.houses["58"].routes[1].map == "oute2")
+	await _frame_time("outd3")
+	var coach := _event_entering(49)
+	g.events.run(coach)
+	_check("the Castle Ironfist stables list New Sorpigal", coach != 0 and g.house.visible and g.house.house_id == 49
+		and g.world.houses["49"].routes[0].map == "oute3" and g.world.houses["49"].routes[0].built)
+	g.house.sail("oute3")
+	await _frames(120)
+	_check("the coach brings the party back to New Sorpigal", g.level.map == "oute3" and g.player.is_on_floor())
+	await _frame_time("oute3")
+
+	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
+	g.get_tree().quit(1 if failed > 0 else 0)
+
+
+## `-- --creatures <dir>`: one screenshot of each kind of creature in every built map.
+func creatures_only(game: Node, out_dir: String) -> void:
+	g = game
+	dir = out_dir
+	DirAccess.make_dir_recursive_absolute(dir)
+	g.set_interface_visible(false)
+	for map in g.world.maps:
+		if g.level.map != map:
+			g.enter(map, {})
+		await _frames(30)
+		print("%s: %d models, %d sprites" % [map, g.level.creatures.size(), g.level.sprite_count])
+		_population(map)
+		print("  ", _kinds())
+		await _creatures(map, 8)
+	print("%d screenshots skipped (window not drawing)" % stale)
+	g.get_tree().quit()
+
+
+## `-- --terrain <dir>`: the map the viewer starts in (`--map <name>` for another) with the
+## game's ground and with the experimental one: the same views of both, and checks that
+## the experimental ground can be stood on.  New Sorpigal has views chosen by hand; any
+## other map is looked at from the places tools/hd_terrain.py picked for it.
+func terrain_only(game: Node, out_dir: String) -> void:
+	g = game
+	dir = out_dir
+	DirAccess.make_dir_recursive_absolute(dir)
+	g.set_interface_visible(false)
+	g.get_tree().create_timer(240.0).timeout.connect(func() -> void:
+		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
+		g.get_tree().quit(2))
+	await _frames(60)
+	var map: String = g.level.map
+	_check("%s has experimental terrain" % map, g.Level.Terrain.available(map))
+	if failed > 0:
+		g.get_tree().quit(1)
+		return
+	# [name, eye x, metres above the ground, eye z, look-at x, metres above the ground, z]
+	var views := [
+		["town", -97.0, 14.0, 128.0, -97.0, 1.0, 72.0],
+		["road", -70.0, 1.7, 104.8, -130.0, 0.3, 104.8],
+		["edge", -99.5, 1.7, 114.0, -105.0, 0.0, 108.5],
+		["shore", 21.0, 2.2, 78.0, 32.0, 0.0, 100.0],
+		["rim", 33.0, 1.7, 113.0, 26.0, 0.0, 106.0],
+		["bay", 5.0, 16.0, 60.0, 60.0, 0.0, 100.0],
+		["hills", -205.0, 9.0, 55.0, -300.0, 14.0, 10.0],
+		["river", -168.0, 12.0, 20.0, -150.0, 0.0, 80.0],
+		["island", 150.0, 30.0, 175.0, 205.0, 8.0, 200.0],
+		["above", -60.0, 170.0, 260.0, -70.0, 0.0, 60.0],
+	]
+	if map != "oute3":
+		views = g.Level.Terrain.open(map).meta.get("views", [])
+	if g.level.ground != null:      # started with --hd-terrain: begin from the game's ground
+		g.switch_terrain()
+		await _frames(40)
+	var town: Array = g.level.population.duplicate()
+	for experimental in [false, true]:
+		if g.Level.hd_terrain != experimental:
+			g.switch_terrain()
+			await _frames(40)
+		var tag := "hd" if experimental else "game"
+		_check("%s ground is shown" % ("experimental" if experimental else "the game's"),
+			(g.level.ground != null) == experimental)
+		_population("%s, %s ground" % [map, tag])
+		_check("the creatures are the same ones (%d)" % town.size(), g.level.population.size() == town.size())
+		if experimental:
+			_ground_agrees()
+		g.place(g.entry)
+		await _frames(40)
+		_check("stands on the ground at the start marker", g.player.is_on_floor())
+		await _snap("%s_start" % tag)
+		var from: Vector3 = g.player.global_position
+		await _walk(3.0)
+		_check("walks forward (%.1f m in 3 s)" % from.distance_to(g.player.global_position),
+			from.distance_to(g.player.global_position) > 10.0)
+		for v in views:
+			var eye := Vector3(v[1], g.level.ground_height(v[1], v[3]) + v[2], v[3])
+			var at := Vector3(v[4], g.level.ground_height(v[4], v[6]) + v[5], v[6])
+			_aim(eye, at)
+			await _frames(12)
+			await _snap("%s_%s" % [tag, v[0]])
+		if map == "oute3":
+			await _aim_at_event(101, 14.0)
+			await _frames(10)
+			await _snap("%s_hillside" % tag)
+		await _frame_time("%s, %s ground" % [map, tag])
+	g.switch_terrain()
+	await _frames(40)
+	var back := true
+	for k in mini(town.size(), g.level.population.size()):
+		back = back and town[k][1].distance_to(g.level.population[k][1]) < 0.01
+	_check("switching back puts every creature where it was", back and g.level.ground == null)
+	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
+	g.get_tree().quit(1 if failed > 0 else 0)
+
+
+## The collision shape of the experimental ground against the heights it was made from.
+func _ground_agrees() -> void:
+	var t: RefCounted = g.level.ground
+	var worst := 0.0
+	var seen := 0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for i in 400:
+		var x: float = t.origin.x + rng.randf() * t.extent
+		var z: float = t.origin.y + rng.randf() * t.extent
+		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 200.0, z), Vector3(x, -50.0, z), g.level.L_TERRAIN)
+		var hit: Dictionary = g.level.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		seen += 1
+		worst = maxf(worst, absf(hit.position.y - t.height(x, z)))
+	_check("the ground's collision shape follows its heights (%d places, off by at most %.3f m)" % [seen, worst],
+		seen > 350 and worst < 0.12)
+
+
+# ---- helpers -------------------------------------------------------------------------
+
+## The game's screen frame at the start of New Sorpigal: where it sits in the window and
+## what it shows.  The rest of the run is without it, as before.
+func _screen_frame() -> void:
+	var o: Control = g.overlay
+	_check("the build has the game's screen frame", o != null)
+	if o == null:
+		return
+	g.set_frame(true)
+	g.set_interface_visible(true)
+	await _frames(3)
+	var win: Vector2 = g.get_viewport().get_visible_rect().size
+	var view: Rect2 = g.view_rect()
+	_check("the frame is as tall as the window and the world fills its opening (%s in %s)" % [view, win],
+		is_equal_approx(o.unit, minf(win.x / 640.0, win.y / 480.0)) and Rect2(Vector2.ZERO, win).encloses(view)
+		and absf(view.size.x - (462.0 + o.wide) * o.unit) <= 1.0 and absf(view.size.y - 346.0 * o.unit) <= 1.0
+		and Vector2(g.player.get_viewport().size) == view.size)
+	# Other window shapes, laid out without changing the window.
+	var square: Rect2 = o.fit(Vector2(1280.0, 960.0))
+	var as_game: bool = o.wide == 0.0 and o.origin == Vector2.ZERO and square == Rect2(14.0, 14.0, 924.0, 692.0)
+	o.fit(Vector2(1400.0, 960.0))
+	_check("a 4:3 window has the game's own screen; one a little wider keeps it, with bars beside it",
+		as_game and o.wide == 0.0 and o.origin == Vector2(60.0, 0.0))
+	var wide: Rect2 = o.fit(Vector2(1920.0, 1080.0))
+	var opening := Rect2(8.0, 8.0, 460.0 + o.wide, 344.0)
+	_check("a 16:9 window is filled: the opening grows by %d, the portraits stay in its middle" % o.wide,
+		o.wide == 212.0 and absf(o.origin.x) <= o.unit and absf(wide.size.x - (462.0 + o.wide) * o.unit) <= 1.0
+		and absf(o.plate().get_center().x - opening.get_center().x) <= 1.0)
+	o.fit(Vector2(3840.0, 1080.0))
+	var filled: bool = absf(o.origin.x) <= o.unit and o.wide < o.widest()
+	o.fit(Vector2(5760.0, 1080.0))
+	_check("a 32:9 window is filled too, and past the widest the build allows for (%d) there are bars" % (640 + int(o.widest())),
+		filled and o.wide == o.widest() and o.origin.x > 100.0)
+	g._fit()
+	var names: Array = []
+	for p in g.world.party:
+		names.append(p.name)
+	_check("the portraits are the game's starting party (%s)" % ", ".join(names),
+		names == ["Roderick", "Alexis", "Serena", "Zoltan"])
+	_check("outdoors the small map has the map's picture", o.has_chart() and o.wall_count() == 0)
+	_check("the party starts facing north (compass %s, arrow %d)" % [o.facing(), o.arrow(o.heading())],
+		o.facing() == "N" and o.arrow(o.heading()) == 2 and is_equal_approx(o.compass_x(o.heading()), 209.0))
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	g.player.rotation.y = -PI / 2.0
+	# The strip repeats after 240 pixels: a hair short of a full turn shows the same as none.
+	_check("turned east, the compass and the arrow follow", o.facing() == "E" and o.arrow(o.heading()) == 8
+		and absf(fposmod(o.compass_x(o.heading()) - 269.0 + 120.0, 240.0) - 120.0) < 0.01)
+	await _aim_at_event(101, 3.0)
+	await _drawn(3)
+	var hint: String = g.level.info.events["101"].hint
+	_check("the status bar names what the crosshair is on (%s)" % o.status, hint != "" and o.status == hint)
+	await _snap("00_frame_entrance")
+	g.say("The chest is empty.")
+	await _drawn(2)
+	_check("a one-line message takes the status bar", o.status == "The chest is empty.")
+	g.show_party()
+	await _drawn(2)
+	_check("a long message stays over the world and leaves the bar to the name", o.status == hint)
+	g.clear_message()
+	var was: int = o.zoom[false]
+	o.step_zoom(1)
+	o.step_zoom(5)
+	var far: int = o.zoom[false]
+	o.step_zoom(-5)
+	_check("the small map zooms in the game's steps and stops at the ends", was == 512 and far == 2048 and o.zoom[false] == 512)
+	g.player.set_flying(false)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	await _frames(20)
+	await _snap("00_frame")
+	g.set_interface_visible(false)
+	g.set_frame(false)
+	await _frames(2)
+
+
+## The game's Escape menu and its Controls page: every control is clicked where the game
+## has it, and what it does to the viewer is checked.  The world has to stand still
+## meanwhile.  Ends with "New Game", which leaves the party at the start marker again.
+func _menus() -> void:
+	var m: Control = g.menu
+	_check("the build has the game's Escape menu", m != null)
+	if m == null:
+		return
+	g.set_frame(true)
+	var before: Vector3 = g.player.global_position
+	g.open_menu()
+	g.player.auto_walk = Vector3.FORWARD
+	await _frames(30)
+	_check("Escape opens the menu and the world stands still", g.menu_open() and m.page == "main"
+		and g.player.global_position.distance_to(before) < 0.01)
+	await _snap("00_menu")
+	m.click(m.spot("save"))
+	_check("saving says that it is not implemented", g.menu_open() and g.last_message.contains("not implemented"))
+	m.click(m.spot("quit"))
+	await _drawn(2)
+	_check("Quit asks first, in the game's words and in the status bar (%s)" % g.last_message,
+		g.menu_open() and m.texts.quit != "" and g.last_message == m.texts.quit and g.overlay.status == m.texts.quit)
+	var mouse := InputEventMouseButton.new()
+	mouse.button_index = MOUSE_BUTTON_LEFT
+	mouse.position = m.origin + m.spot("controls") * m.unit
+	mouse.pressed = true
+	g._unhandled_input(mouse)
+	await _snap("00_menu_pressed")
+	var held: bool = m.page == "main" and g.last_message == m.texts.quit
+	mouse.pressed = false
+	g._unhandled_input(mouse)
+	await _drawn(2)
+	_check("a button waits, pressed, for the mouse to be let go on it; the question is then withdrawn",
+		held and m.page == "controls" and g.overlay.status == "")
+	_check("Controls opens its page, set as the game starts out", m.page == "controls" and m.options == m.DEFAULTS)
+	await _snap("00_controls")
+
+	var smoothing: int = g._world.msaa_3d
+	var suns: Array = g.level.find_children("*", "DirectionalLight3D", true, false)
+	m.click(m.spot("graphicsmode:2"))
+	_check("graphics detail Low: no smoothing of edges and no shadow from the sun", m.options.graphicsmode == 2
+		and g._world.msaa_3d == Viewport.MSAA_DISABLED and suns.size() == 1 and not suns[0].shadow_enabled)
+	var yaw: float = g.player.rotation.y
+	m.click(m.spot("TurnDelta:128"))
+	g.player.turn(1.0, 0.01)
+	g.player.turn(1.0, 0.01)
+	var stepped: float = angle_difference(yaw, g.player.rotation.y)
+	g.player.turn(0.0, 0.01)
+	m.click(m.spot("TurnDelta:0"))
+	g.player.turn(-1.0, 0.1)
+	_check("turn rate 16x turns a sixteenth of a turn at a key press, Smooth by the time the key is down",
+		is_equal_approx(stepped, TAU / 16.0)
+		and is_equal_approx(angle_difference(yaw, g.player.rotation.y), TAU / 16.0 - g.player.TURN * 0.1))
+	g.player.rotation.y = yaw
+	var loud: float = g._music.volume_db
+	m.click(m.spot("down:musicflag"))
+	var softer: float = g._music.volume_db
+	m.click(m.spot("slide:musicflag", 3))
+	_check("music volume: the arrow takes a step off, a click on the slider goes to that step (%.1f, %.1f, %.1f dB)" % [
+		loud, softer, g._music.volume_db], softer < loud and m.options.musicflag == 3 and g._music.volume_db < softer - 6.0)
+	m.click(m.spot("tick:WalkSound"))
+	m.click(m.spot("slide:soundflag", 0))
+	m.click(m.spot("up:soundflag"))
+	_check("the tick and the other sliders are kept as they are set", m.options.WalkSound == 0
+		and m.options.ShowDamage == 1 and m.options.soundflag == 1 and m.options.CharVoices == 9)
+	await _snap("00_controls_set")
+	m.click(m.spot("slide:musicflag", 0))
+	_check("music volume at the bottom step is silence", g._music.volume_db <= -60.0)
+	for back in ["graphicsmode:0", "TurnDelta:64", "tick:WalkSound"]:
+		m.click(m.spot(back))
+	m.click(m.spot("slide:musicflag", 9))
+	m.click(m.spot("slide:soundflag", 9))
+	_check("set back, everything is as it was", m.options == m.DEFAULTS and g._world.msaa_3d == smoothing
+		and suns[0].shadow_enabled and g.player.turn_step == 64 and absf(g._music.volume_db - loud) < 0.01)
+	m.click(m.spot("back"))
+	await _frames(30)
+	_check("the page's Resume Game goes back to a world that moves again", not g.menu_open()
+		and g.player.global_position.distance_to(before) > 1.0)
+	g.player.auto_walk = Vector3.ZERO
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	g._unhandled_input(esc)
+	var opened: bool = g.menu_open() and m.page == "main"
+	m.click(m.spot("controls"))
+	g._unhandled_input(esc)
+	_check("the Esc key opens the menu, and from either page goes back to the game", opened and not g.menu_open())
+
+	g.set_frame(false)
+	g.open_menu()
+	await _snap("00_menu_no_frame")
+	g.party.Gold = 5
+	g.items[489] = "a key"
+	g.qbits[9999] = "a quest"
+	g.saved["d01"] = {}
+	m.click(m.spot("new_game"))
+	_check("New Game asks first, in the game's words", g.menu_open() and g.last_message == m.texts.new_game and g.party.Gold == 5)
+	m.click(m.spot("new_game"))
+	_check("clicked again it starts over: the first map, and nothing done or carried from before",
+		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY and g.qbits.is_empty()
+		and g.saved.is_empty() and not g.items.has(489))
+	await _frames(90)
+	_check("and the party stands at the start marker again", g.player.is_on_floor()
+		and g.player.global_position.distance_to(before) < 0.5)
+
+
+## `-- --bump-shots <dir>`: the map the viewer starts in (`--map <name>` for another, with
+## `--hd-terrain` on its experimental ground) without and with relief (tools/bump_maps.py):
+## the same views of both, as flat_<view>.png and bump_<view>.png.
+func bump_only(game: Node, out_dir: String) -> void:
+	g = game
+	dir = out_dir
+	DirAccess.make_dir_recursive_absolute(dir)
+	g.set_interface_visible(false)
+	g.get_tree().create_timer(180.0).timeout.connect(func() -> void:
+		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
+		g.get_tree().quit(2))
+	await _frames(60)
+	var level: Node = g.level
+	level.set_hd_textures(true)
+	# A few faces that start something (doors, mostly), seen from 5 m, and the ground
+	# before the start marker from eye height and from close by.
+	var seen := {}
+	var doors: Array = []
+	for key in level.faces:
+		var rec: Dictionary = level.faces[key].rec
+		var event := int(rec.get("event", 0))
+		if rec.shown and event != 0 and not seen.has(event) and doors.size() < 4:
+			seen[event] = true
+			doors.append(event)
+	g.place(g.entry)
+	await _frames(40)
+	var feet: Vector3 = g.player.global_position
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	var mapped := 0
+	for t in level._textured:
+		mapped += int(ResourceLoader.exists("res://textures_bump/%s.png" % t[1]))
+	_check("the map's textures have relief maps (%d of %d)" % [mapped, level._textured.size()],
+		mapped > 0 and mapped >= level._textured.size() - 2)
+	for on in [false, true]:
+		level.set_bump(on)
+		var tag := "bump" if on else "flat"
+		var lit := 0
+		for t in level._textured:
+			lit += int(t[0].normal_enabled)
+		_check("relief %s: %d surfaces carry a normal map" % ["on" if on else "off", lit], (lit == mapped) if on else (lit == 0))
+		if level.ground != null:
+			var relief: float = level.ground.ground.get_shader_parameter("relief")
+			_check("relief %s: the experimental ground's is %.1f" % ["on" if on else "off", relief], (relief > 1.0) == on)
+		g.place(g.entry)
+		await _frames(20)
+		await _snap("%s_start" % tag)
+		_aim(feet + Vector3(0, 1.7, 0), feet + ahead * 4.0)
+		await _frames(10)
+		await _snap("%s_ground" % tag)
+		_aim(feet + Vector3(0, 0.6, 0) + ahead, feet + ahead * 3.0)
+		await _frames(10)
+		await _snap("%s_ground_close" % tag)
+		for k in doors.size():
+			await _aim_at_event(doors[k], 5.0)
+			await _frames(10)
+			await _snap("%s_face%d" % [tag, k])
+		if level.map == "oute3":
+			for v in [["road", -70.0, 1.7, 104.8, -130.0, 0.3, 104.8], ["town", -97.0, 14.0, 128.0, -97.0, 1.0, 72.0],
+					["edge", -99.5, 1.7, 114.0, -105.0, 0.0, 108.5], ["wall", -74.0, 1.7, 102.5, -84.0, 1.2, 97.5]]:
+				_aim(Vector3(v[1], level.ground_height(v[1], v[3]) + v[2], v[3]),
+					Vector3(v[4], level.ground_height(v[4], v[6]) + v[5], v[6]))
+				await _frames(12)
+				await _snap("%s_%s" % [tag, v[0]])
+		await _frame_time("%s, relief %s" % [level.map, "on" if on else "off"])
+	level.set_bump(false)
+	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
+	g.get_tree().quit(1 if failed > 0 else 0)
+
+
+func _check(what: String, ok: bool) -> void:
+	print("PASS  " if ok else "FAIL  ", what)
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await g.get_tree().physics_frame
+
+
+## Wait for the game to have gone through `count` turns of its own per-frame work
+## (several physics steps can pass without one).
+func _drawn(count: int) -> void:
+	for i in count:
+		await g.get_tree().process_frame
+
+
+## Saves what the window shows.  If the window is hidden or minimised the engine stops
+## drawing; the checks still run, and the picture is reported as stale instead of waiting.
+func _snap(name: String) -> void:
+	var drawn := Engine.get_frames_drawn()
+	for i in 4:
+		await g.get_tree().process_frame
+	if Engine.get_frames_drawn() == drawn:
+		stale += 1
+		return
+	g.get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+
+
+func _walk(seconds: float) -> void:
+	g.player.auto_walk = Vector3.FORWARD
+	await _frames(int(seconds * 60.0))
+	g.player.auto_walk = Vector3.ZERO
+	await _frames(2)
+
+
+func _until_doors_rest(limit: float) -> void:
+	for i in int(limit * 60.0):
+		await g.get_tree().physics_frame
+		var moving := false
+		for d in g.level.doors:
+			moving = moving or d.dist != d.target
+		if not moving:
+			return
+
+
+## First event of the current map that walks into building `house`; 0 if there is none.
+func _event_entering(house: int) -> int:
+	for id in g.level.info.events:
+		for o in g.level.info.events[id].ops:
+			if o.op == "EnterHouse" and int(o.house) == house:
+				return int(id)
+	return 0
+
+
+## First event of the current map that moves the party to `map`.
+func _event_leading_to(map: String) -> int:
+	for id in g.level.info.events:
+		for o in g.level.info.events[id].ops:
+			if o.op == "MoveToMap" and o.map == map:
+				return int(id)
+	return 0
+
+
+## Free camera in front of the face that starts `event`.
+func _aim_at_event(event: int, distance: float) -> void:
+	var key := _face_with_event(event, g.player.global_position)
+	if key == "":
+		return
+	var c: Vector3 = g.level.face_centre(key)
+	_aim(c + g.level.face_normal(key) * distance + Vector3(0, 0.3, 0), c)
+	await _frames(5)
+
+
+func _board_with_event(event: int) -> Vector3:
+	for b in g.level.info.billboards:
+		if int(b.get("event", 0)) == event:
+			return Vector3(b.pos[0], b.pos[1], b.pos[2])
+	return Vector3.ZERO
+
+
+## Face that starts `event` and can be clicked, preferring one turned towards `toward`.
+func _face_with_event(event: int, toward: Vector3) -> String:
+	var best := ""
+	var best_score := -INF
+	for key in g.level.faces:
+		var rec: Dictionary = g.level.faces[key].rec
+		if int(rec.get("event", 0)) != event:
+			continue
+		var to_me: Vector3 = toward - g.level.face_centre(key)
+		var score: float = to_me.normalized().dot(g.level.face_normal(key)) - to_me.length() * 0.001
+		if score > best_score:
+			best_score = score
+			best = key
+	return best
+
+
+func _ray(from: Vector3, to: Vector3) -> Dictionary:
+	return g.level.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+
+
+func _floor(p: Vector3) -> Vector3:
+	var hit := _ray(p + Vector3(0, 0.5, 0), p - Vector3(0, 20, 0))
+	return hit.position if not hit.is_empty() else p
+
+
+func _turn(eye: Vector3, at: Vector3) -> void:
+	var d := (at - eye).normalized()
+	g.player.rotation = Vector3(0, atan2(-d.x, -d.z), 0)
+	g.player.camera.rotation = Vector3(asin(clampf(d.y, -1.0, 1.0)), 0, 0)
+
+
+## Free camera at `eye`, looking at `at`.
+func _aim(eye: Vector3, at: Vector3) -> void:
+	g.player.set_flying(true)
+	g.player.global_position = eye - Vector3(0, g.player.EYE, 0)
+	_turn(eye, at)
+
+
+## On foot at `feet`, looking at `at`.
+func _stand(feet: Vector3, at: Vector3) -> void:
+	g.player.set_flying(false)
+	g.player.global_position = feet + Vector3(0, 0.05, 0)
+	_turn(feet + Vector3(0, g.player.EYE, 0), at)
+
+
+## Screenshots of the first few creatures, each from the most open side.
+func _creatures(name: String, count: int) -> void:
+	var shown := 0
+	var seen := {}
+	for c in g.level.population:
+		var b: Dictionary = c[0]
+		if seen.has(b.monster) or shown >= count:
+			continue
+		seen[b.monster] = true
+		var p: Vector3 = c[1]
+		var mid := p + Vector3(0, 0.9, 0)
+		var best := Vector3.ZERO
+		var room := 0.0
+		for k in 8:
+			var way := Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0))
+			var hit := _ray(mid, mid + way * 5.0)
+			var free: float = 5.0 if hit.is_empty() else mid.distance_to(hit.position)
+			if free > room:
+				room = free
+				best = way
+		_aim(mid + best * clampf(room - 0.4, 0.8, 4.0) + Vector3(0, 0.3, 0), p + Vector3(0, 0.6, 0))
+		await _frames(70)      # time for the creature to turn towards the camera
+		await _snap("%s_%d_%s" % [name, shown, b.monster])
+		shown += 1
+
+
+## How many of each creature the current map holds.
+func _kinds() -> Dictionary:
+	var kinds := {}
+	for c in g.level.population:
+		var kind := String(c[0].monster).to_lower()
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+	return kinds
+
+
+## The strength roll, many times over, against the table it is meant to follow.
+func _odds() -> void:
+	var ok := true
+	for d in range(1, 5):
+		var seen := [0, 0, 0]
+		for k in 20000:
+			seen[g.level.roll_tier(d)] += 1
+		var want: Array = g.level.TIER_ODDS[d]
+		ok = ok and absf(seen[0] / 200.0 - want[0]) < 1.5 and absf(seen[1] / 200.0 - want[1]) < 1.5
+	_check("strength rolls follow the game's odds table", ok)
+
+
+## The current map's creatures: as many as its table allows, and nobody hanging in the air.
+func _population(label: String) -> void:
+	var lv: Node = g.level
+	_check("%s: its creatures have been put down" % label, lv.populated)
+	var low: int = lv.info.actors.size()
+	var high := low
+	for sp in lv.info.spawns:
+		var index := int(sp.index)
+		var enc = lv.info.encounters.get(str(index if index <= 3 else (index - 4) % 3 + 1))
+		if enc == null:
+			continue
+		low += int(enc.low) if index <= 3 else 1
+		high += int(enc.high) if index <= 3 else 1
+	var n: int = lv.population.size()
+	_check("%s: %d creatures, its spawn points allow %d to %d" % [label, n, low, high], n >= low and n <= high)
+	var hanging := 0
+	var lost := 0
+	var highest := 0.0
+	for c in lv.population:
+		var p: Vector3 = c[1]
+		var under := _ray(p + Vector3(0, 0.35, 0), p - Vector3(0, 400, 0))
+		if under.is_empty():
+			lost += 1
+		elif c[0].fly:
+			highest = maxf(highest, p.y - under.position.y)
+		elif p.y - under.position.y > 0.1:
+			hanging += 1
+			print("  hangs: %s at %s, %.2f m above what is under it" % [c[0].monster, p, p.y - under.position.y])
+	_check("%s: every walking creature stands on something (%d hang in the air; highest flyer %.1f m up)" % [
+		label, hanging, highest], hanging == 0)
+	_check("%s: every creature has ground or floor under it (%d have none)" % [label, lost], lost == 0)
+	var merged := 0
+	for i in n:
+		for j in range(i + 1, n):
+			var a: Vector3 = lv.population[i][1]
+			var b: Vector3 = lv.population[j][1]
+			var reach := (float(lv.population[i][0].radius) + float(lv.population[j][0].radius)) * 0.5
+			merged += 1 if absf(a.y - b.y) < 1.0 and Vector2(a.x - b.x, a.z - b.z).length() < reach else 0
+	print("  %s: %d pairs of creatures still stand inside each other" % [label, merged])
+
+
+## A screenshot of the biggest group of creatures on the map, from a little above.
+func _crowd(name: String) -> void:
+	var best := Vector3.ZERO
+	var most := 0
+	for c in g.level.population:
+		var near := 0
+		for o in g.level.population:
+			near += 1 if c[1].distance_squared_to(o[1]) < 16.0 else 0
+		if near > most:
+			most = near
+			best = c[1]
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	_aim(best + Vector3(3.5, 2.6, 3.5), best + Vector3(0, 0.6, 0))
+	await _frames(70)
+	await _snap(name)
+	g.player.set_flying(false)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	await _frames(20)
+
+
+func _frame_time(label: String) -> void:
+	g.place(g.entry)
+	await _frames(30)
+	var t0 := Time.get_ticks_usec()
+	for i in 240:
+		await g.get_tree().process_frame
+	print("frame time in %s: %.2f ms" % [label, (Time.get_ticks_usec() - t0) / 240000.0])
