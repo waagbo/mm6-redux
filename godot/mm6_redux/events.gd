@@ -3,6 +3,12 @@ extends RefCounted
 ## global script behind what people say inside buildings.  Only what the viewer can
 ## show is acted on; everything else is skipped and listed once in the log.
 
+const Sounds := preload("res://sounds.gd")
+## Variables whose change the game marks with its chime (the switches at 0x440834 for
+## Set, 0x441303 for Add and 0x44212f for Subtract in MM6.exe).
+const CHIMING := ["Sex", "Class", "HP", "SP", "Award", "Experience", "QBit", "PlayerBit", "Food", "FoodRandom",
+	"MainCondition"]
+
 var game: Node
 var _skipped := {}
 var _message := ""          # text set by SetMessage, shown by SimpleMessage
@@ -46,6 +52,9 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 				game.level.set_texture(o.face, o.texture)
 			"SetSprite":
 				game.level.set_sprite(int(o.decoration), int(o.visible) != 0, o.sprite)
+			"PlaySound":
+				if not quiet and game.sounds != null:
+					game.sounds.script_sound(int(o.sound), int(o.x), int(o.y))
 			"StatusText":
 				if not quiet and o.get("text", "") != "":
 					game.tell(o.text)
@@ -129,10 +138,22 @@ func _test(o: Dictionary) -> bool:
 	return int(game.party.get(v, 0)) >= value
 
 
+## True for the variables the game chimes for: the ones listed, and every statistic,
+## resistance, skill and condition of a character.
+static func chimes(v: String) -> bool:
+	return v in CHIMING or v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") \
+		or v.begins_with("Current") or v.begins_with("Condition") or (v.begins_with("Skill") and v != "SkillPoints")
+
+
 ## how: 0 = set, 1 = add, -1 = subtract.
 func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 	var v: String = o.var
 	var label: String = o.get("name", "")
+	if not quiet:
+		if chimes(v):
+			game.sound(Sounds.QUEST)
+		elif how > 0 and v in ["Gold", "GoldRandom"]:      # only gold that is found jingles
+			game.sound(Sounds.GOLD)
 	match v:
 		"QBit":
 			if how < 0:

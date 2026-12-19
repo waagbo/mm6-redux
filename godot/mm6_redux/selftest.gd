@@ -2,6 +2,8 @@ extends RefCounted
 ## `-- --shots <dir>`: plays through a fixed route without input, checks what happened,
 ## saves screenshots to <dir>, prints one line per check, and quits (exit code 1 on failure).
 
+const Sounds := preload("res://sounds.gd")
+
 var g: Node
 var dir: String
 var failed := 0
@@ -21,6 +23,7 @@ func run(game: Node, out_dir: String) -> void:
 	_check("stands on the ground at the start marker", g.player.is_on_floor())
 	await _screen_frame()
 	await _menus()
+	await _sounds()
 	await _snap("00_start")
 	_odds()
 	_population("oute3")
@@ -85,9 +88,17 @@ func run(game: Node, out_dir: String) -> void:
 	await _walk(2.0)
 	_check("the closed door blocks the way", (g.player.global_position - c).dot(n) > 0.2)
 	_stand(blocked_at, c)
+	if g.sounds != null:
+		g.sounds.heard.clear()
 	g.use()
 	await _until_doors_rest(12.0)
 	var d: Dictionary = g.level.door(1)
+	if g.sounds != null:
+		var moving := int(g.level.info.door_sound)
+		_check("the door is heard on its way and when it arrives (%s, then %s)" % [
+			g.sounds.names.get(moving, "?"), g.sounds.names.get(moving + 1, "?")],
+			g.sounds.heard == [moving, moving + 1] and g.sounds.has(moving) and g.sounds.has(moving + 1)
+			and not d.has("noise"))
 	_check("door 1 slid its full distance (%.0f of %.0f)" % [d.dist, d.length], d.length > 0.0 and d.dist == d.length)
 	await _walk(2.0)
 	_check("the open door lets the player through", (g.player.global_position - c).dot(n) < -0.3)
@@ -97,6 +108,7 @@ func run(game: Node, out_dir: String) -> void:
 		g.level.door(55).dist == g.level.door(55).length and g.level.door(56).dist == g.level.door(56).length)
 	_check("switch face 2011 got its pressed texture", g.level.faces["2011"].tex == "t1swdu")
 	g.events.run(41)
+	_check("a chest opens with the game's sound of it", g.sounds == null or g.sounds.heard.back() == Sounds.CHEST)
 	_check("chest 1 gives up its named item", g.last_message.begins_with("In the chest") and g.items.size() >= 2)
 	g.events.run(41)
 	_check("the chest is empty the second time", g.last_message == "The chest is empty.")
@@ -538,6 +550,128 @@ func _menus() -> void:
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()
 		and g.player.global_position.distance_to(before) < 0.5)
+
+
+## The game's sound effects.  A test run makes no noise: what would have sounded is
+## noted, and the notes are what is checked.  Run from the start marker of the first map.
+func _sounds() -> void:
+	var s: Node = g.sounds
+	_check("the build has the game's sound effects", s != null)
+	if s == null:
+		return
+	var chime: AudioStreamWAV = s.stream(Sounds.QUEST)
+	var lasts: float = chime.get_length() if chime != null else 0.0
+	var around: AudioStreamWAV = s.stream(int(g.level.info.get("door_sound", 300)), true)
+	_check("a test run is silent, yet the sounds are read from their files (the chime, %.2f s)" % lasts,
+		s.silent and absf(lasts - 0.91) < 0.05 and around != null and around.loop_mode == AudioStreamWAV.LOOP_FORWARD
+		and around.loop_end > 22050)
+	var missing: Array = []
+	for id in [Sounds.ENTER, Sounds.DOOR_CLOSE, Sounds.CLICK, Sounds.GOLD, Sounds.CHEST, Sounds.HARP, Sounds.CHURCH,
+			Sounds.TELEPORT, Sounds.VOICE, Sounds.QUEST] + range(49, 66) + range(88, 105):
+		if not s.has(id):
+			missing.append(id)
+	_check("the build has every sound of the interface and of walking and running", missing.is_empty())
+
+	# ---- the menu and the frame
+	var m: Control = g.menu
+	if m != null:
+		g.set_frame(true)
+		g.open_menu()
+		s.heard.clear()
+		m.click(m.spot("save"))
+		m.click(m.spot("quit"))
+		var asked: Array = s.heard.duplicate()
+		m.click(m.spot("controls"))
+		_check("in the menu only a question is heard: the game's chime", asked == [Sounds.QUEST] and s.heard == asked)
+		s.heard.clear()
+		m.click(m.spot("graphicsmode:1"))
+		m.click(m.spot("graphicsmode:0"))
+		m.click(m.spot("tick:ShowDamage"))
+		m.click(m.spot("tick:ShowDamage"))
+		var quiet: bool = s.heard.is_empty()
+		m.click(m.spot("down:soundflag"))
+		var bus := AudioServer.get_bus_index(Sounds.BUS)
+		var softer: float = AudioServer.get_bus_volume_db(bus)
+		m.click(m.spot("slide:musicflag", 4))
+		m.click(m.spot("up:CharVoices"))
+		_check("a click on a volume lets one hear it: bell, harp, voice - and nothing else on the page makes a sound",
+			quiet and s.heard == [Sounds.CHURCH, Sounds.HARP, Sounds.VOICE])
+		s.heard.clear()
+		m.click(m.spot("slide:musicflag", 0))
+		m.click(m.spot("slide:soundflag", 0))
+		_check("sound volume: a step down is softer (%.1f dB), the bottom step is silence; no harp for silent music" % softer,
+			softer < -1.0 and softer > -3.0 and AudioServer.is_bus_mute(bus) and s.heard == [Sounds.CHURCH])
+		m.click(m.spot("slide:musicflag", 9))
+		m.click(m.spot("slide:soundflag", 9))
+		_check("back at the top step the sounds are at full strength", not AudioServer.is_bus_mute(bus)
+			and absf(AudioServer.get_bus_volume_db(bus) - linear_to_db(0.99)) < 0.01 and m.options == m.DEFAULTS)
+		m.click(m.spot("back"))
+		s.heard.clear()
+		var o: Control = g.overlay
+		var plus: Vector2 = o.origin + (o.ZOOM_IN.get_center() + Vector2(o.wide, 0.0)) * o.unit
+		_check("a button of the frame clicks", o.press(plus) and s.heard == [Sounds.CLICK])
+		o.step_zoom(-1)
+		g.set_frame(false)
+
+	# ---- footsteps
+	var feet: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var walk: int = s.ground_sound(feet, false)
+	var run: int = s.ground_sound(feet, true)
+	_check("the ground at the start has its own footsteps (%s, running %s)" % [s.names.get(walk, "?"), s.names.get(run, "?")],
+		not g.level.inside and s.on_terrain(feet) and str(s.names.get(walk, "")).begins_with("Walk")
+		and str(s.names.get(run, "")).begins_with("Run") and walk - run == Sounds.RUN_LESS and walk != Sounds.WALK_WOOD)
+	_check("a place over the ground that is not on it sounds of wood, as what is built does",
+		s.ground_sound(feet + Vector3(0.0, 5.0, 0.0), false) == Sounds.WALK_WOOD)
+	await _frames(40)
+	s.heard.clear()
+	g.player.auto_walk = Vector3.FORWARD
+	await _frames(50)
+	var stepping: int = s.step
+	g.player.auto_walk = Vector3.ZERO
+	await _frames(50)
+	_check("walking is heard, at the latest half a second after setting off, and standing is not",
+		stepping != 0 and s.heard == [stepping] and s.step == 0)
+	s.walking = false
+	g.player.auto_walk = Vector3.FORWARD
+	await _frames(50)
+	_check("with Walksound off the party walks without a sound", s.step == 0 and s.heard == [stepping])
+	s.walking = true
+	g.player.auto_walk = Vector3.ZERO
+	g.player.global_position = feet
+	g.player.rotation = turn
+	g.player.velocity = Vector3.ZERO
+	await _frames(40)
+
+	# ---- what scripts and buildings do
+	var gold: int = g.party.Gold
+	s.heard.clear()
+	g.events._run([{"op": "Add", "var": "Gold", "value": 5}, {"op": "Subtract", "var": "Gold", "value": 5},
+		{"op": "Set", "var": "Gold", "value": gold}], false, 0)
+	var jingle: Array = s.heard.duplicate()
+	g.events._run([{"op": "Add", "var": "Food", "value": 1}, {"op": "Subtract", "var": "Food", "value": 1},
+		{"op": "Add", "var": "MapVar3", "value": 1}, {"op": "PlaySound", "sound": Sounds.GOLD, "x": 0, "y": 0}], false, 0)
+	_check("of gold only what is found jingles; food chimes coming and going; a script's own sound plays",
+		jingle == [Sounds.GOLD] and s.heard == [Sounds.GOLD, Sounds.QUEST, Sounds.QUEST, Sounds.GOLD]
+		and g.party.Gold == gold)
+	s.heard.clear()
+	g.events._run([{"op": "Add", "var": "Gold", "value": 5}, {"op": "Subtract", "var": "Gold", "value": 5}], true, 0)
+	_check("what a map does while it is being entered is not heard", s.heard.is_empty() and g.party.Gold == gold)
+	g.clear_message()
+	var hall := _event_entering(89)
+	g.events.run(hall)
+	var entered: Array = s.heard.duplicate()
+	g.house.close()
+	_check("a building is entered and left with the game's two door sounds",
+		hall != 0 and entered == [Sounds.ENTER] and s.heard == [Sounds.ENTER, Sounds.DOOR_CLOSE] and not g.house.visible)
+	var sounding := 0
+	for b in g.level.info.billboards:
+		sounding += int(b.has("sound"))
+	var heard_from := 0
+	for n in g.level.find_children("*", "Sprite3D", true, false):
+		heard_from += int(n.has_meta("sound"))
+	_check("decorations that have a sound are given it (%d of %d)" % [heard_from, sounding], heard_from == sounding)
+	s.heard.clear()
 
 
 ## `-- --bump-shots <dir>`: the map the viewer starts in (`--map <name>` for another, with

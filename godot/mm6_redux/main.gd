@@ -11,6 +11,7 @@ const SelfTest := preload("res://selftest.gd")
 const House := preload("res://house.gd")
 const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
+const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
 const NEW_PARTY := {Gold = 200, Food = 7}
@@ -29,6 +30,7 @@ var npc_topics := {}        # NPC number -> [event, event, event], where a scrip
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
+var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
 var framed := false         # the frame is on, and the world is seen through its opening
 var testing := false        # the self-test is driving: leave the mouse alone
 var saved := {}             # map -> state it was left in
@@ -63,6 +65,7 @@ func _ready() -> void:
 	_load_music()
 	events = Events.new(self)
 	_stage()
+	_load_sounds()
 	player = Player.new()
 	player.name = "Player"
 	_world.add_child(player)
@@ -77,6 +80,8 @@ func _ready() -> void:
 	var b := args.find("--bump-shots")
 	testing = i >= 0 or k >= 0 or t >= 0 or b >= 0
 	music_on = not testing      # the self-test runs make no noise
+	if sounds != null:
+		sounds.silent = testing
 	set_frame(not testing)      # and show the bare world unless they ask for the frame
 	if menu != null:
 		if not testing:         # the self-test runs keep the game's own settings
@@ -175,6 +180,27 @@ func set_music(on: bool) -> void:
 		_music.play()
 
 
+# ---- sound effects ---------------------------------------------------------------
+
+## res://assets/sounds holds the game's own sounds for what the viewer does (sounds.gd).
+## Sounds of the world come from where they are: the world's picture gets ears.
+func _load_sounds() -> void:
+	if not Sounds.available():
+		return
+	sounds = Sounds.new()
+	sounds.name = "Sounds"
+	add_child(sounds)
+	sounds.setup(self)
+	_world.audio_listener_enable_3d = true
+
+
+## Play one of the game's sounds, not from any place.  `share` >= 0: at that share of
+## full strength instead of at the sound volume.
+func sound(id: int, share := -1.0) -> void:
+	if sounds != null:
+		sounds.play(id, share)
+
+
 # ---- maps ------------------------------------------------------------------------
 
 ## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; empty = the map's start marker.
@@ -216,6 +242,7 @@ func travel(o: Dictionary) -> void:
 	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0)}
 	if target in ["", "0", level.map]:
 		place(at)
+		sound(Sounds.TELEPORT)
 	elif world.maps.has(target):
 		if not _changing:
 			_changing = true
@@ -274,6 +301,7 @@ func touched(event: int) -> void:
 ## A chest is emptied the first time it is opened: named items go to the party,
 ## random ones are only listed (the viewer does not roll them).
 func show_chest(index: int) -> void:
+	sound(Sounds.CHEST)
 	var flag := "chest%d" % index
 	var contents: Array = level.info.chests[index] if index < level.info.chests.size() else []
 	if level.vars.has(flag) or contents.is_empty():
@@ -435,13 +463,19 @@ func menu_open() -> bool:
 	return menu != null and menu.page != ""
 
 
-## A setting of the Controls page has changed, or is being applied at the start.  Sound
-## volume, voice volume, walking sound and "show damage" have nothing to act on yet:
-## the viewer has no sound effects, no voices and no fighting.
+## A setting of the Controls page has changed, or is being applied at the start.  Voice
+## volume and "show damage" have nothing to act on yet: the viewer has no voices and no
+## fighting.
 func option_changed(option: String) -> void:
 	match option:
 		"musicflag":
 			_music.volume_db = MUSIC_DB + linear_to_db(maxf(Menu.loudness(menu.options.musicflag), 0.0001))
+		"soundflag":
+			if sounds != null:
+				sounds.set_volume(Menu.loudness(menu.options.soundflag))
+		"WalkSound":
+			if sounds != null:
+				sounds.walking = menu.options.WalkSound != 0
 		"TurnDelta":
 			player.turn_step = menu.options.TurnDelta
 		"graphicsmode":
