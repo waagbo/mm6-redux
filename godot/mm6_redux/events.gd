@@ -68,8 +68,8 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 			"EnterHouse":
 				if not quiet:
 					game.house.open(int(o.house))
-			"MoveToMap":
-				game.travel(o)
+			"MoveToMap":      # the rest of the script runs once the party has gone through
+				game.travel(o, _run.bind(ops, quiet, i + 1))
 				return
 			"OpenChest":
 				game.show_chest(int(o.chest))
