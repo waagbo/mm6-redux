@@ -402,6 +402,15 @@ func _screen_frame() -> void:
 	o.fit(Vector2(5760.0, 1080.0))
 	_check("a 32:9 window is filled too, and past the widest the build allows for (%d) there are bars" % (640 + int(o.widest())),
 		filled and o.wide == o.widest() and o.origin.x > 100.0)
+	g.set_original_shape(true)
+	o.fit(Vector2(1920.0, 1080.0))
+	var kept: bool = o.wide == 0.0 and o.origin == Vector2(240.0, 0.0) and is_equal_approx(o.unit, 2.25)
+	g.set_frame(false)
+	var bare: Rect2 = g.view_rect()
+	g.set_frame(true)
+	g.set_original_shape(false)
+	_check("the game's 4:3 can be kept in a wide window (O), with the frame and without it",
+		kept and absf(bare.size.x / bare.size.y - 4.0 / 3.0) < 0.01 and not o.original)
 	g._fit()
 	var names: Array = []
 	for p in g.world.party:

@@ -31,6 +31,7 @@ var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
+var original_shape := false  # O: the game's 4:3 screen in a wide window instead of the wide layout
 var framed := false         # the frame is on, and the world is seen through its opening
 var testing := false        # the self-test is driving: leave the mouse alone
 var saved := {}             # map -> state it was left in
@@ -530,6 +531,12 @@ func set_frame(on: bool) -> void:
 	_fit()
 
 
+## Keep the game's 4:3 screen whatever the window's shape (bars beside it), or use the width.
+func set_original_shape(on: bool) -> void:
+	original_shape = on
+	_fit()
+
+
 ## Where in the window the world is shown.
 func view_rect() -> Rect2:
 	return Rect2(_view.position, _view.size)
@@ -539,9 +546,13 @@ func view_rect() -> Rect2:
 func _fit() -> void:
 	var box := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
 	if overlay != null:
+		overlay.original = original_shape
 		overlay.visible = framed
 		if framed:
 			box = overlay.fit(box.size)
+	if original_shape and not framed:       # the bare world, in the shape of the game's screen
+		var shape := Vector2(minf(box.size.x, box.size.y * 4.0 / 3.0), minf(box.size.y, box.size.x * 3.0 / 4.0)).floor()
+		box = Rect2(((box.size - shape) / 2.0).floor(), shape)
 	_view.position = box.position
 	_view.size = box.size
 	if menu != null:
@@ -586,7 +597,7 @@ func _process(delta: float) -> void:
 	if framed:
 		overlay.status = _message.text if _in_bar else (overlay.trimmed(hint) if named else "")
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
 		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "experimental" if level.ground != null else "original",
 		"on" if music_on else "off", "menu" if menu != null else "free mouse",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
@@ -618,6 +629,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_menu()
 			KEY_U:
 				set_frame(not framed)
+			KEY_O:
+				set_original_shape(not original_shape)
+				say("Screen: %s" % ("the game's 4:3" if original_shape else "as wide as the window"), 2.0)
 			KEY_TAB:
 				show_party()
 			KEY_M:
