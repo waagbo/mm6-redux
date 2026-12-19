@@ -60,7 +60,7 @@ func run(game: Node, out_dir: String) -> void:
 	var said: Dictionary = g.house.strip()
 	_check("what she says is on the leather strip, inside the room (%d lines, %d high)" % [said.get("rows", []).size(), said.get("tall", 0)],
 		not g.house.available() or (not said.is_empty() and said.rows.size() > 1 and said.tall <= g.house.VIEW.size.y))
-	_check("the topic also starts a quest", not g.qbits.is_empty())
+	_check("the topic also starts a quest", g.qbits.has(83))
 	g.set_interface_visible(true)
 	await _snap("01_town_hall")
 	g.set_interface_visible(false)
@@ -659,7 +659,8 @@ func _menus() -> void:
 	_check("New Game asks first, in the game's words", g.menu_open() and g.last_message == m.texts.new_game and g.party.Gold == 5)
 	m.click(m.spot("new_game"))
 	_check("clicked again it starts over: the first map, and nothing done or carried from before",
-		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY and g.qbits.is_empty()
+		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY
+		and g.qbits.keys() == g.world.get("start_quests", []).map(func(q): return int(q.bit))
 		and g.saved.is_empty() and not g.items.has(489))
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()

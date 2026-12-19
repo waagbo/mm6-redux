@@ -71,8 +71,7 @@ func _ready() -> void:
 	player.name = "Player"
 	_world.add_child(player)
 	player.used.connect(use)
-	for it in world.get("start_items", []):
-		items[int(it.id)] = it.name
+	_start_party()
 	_interface()
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--shots")
@@ -544,8 +543,7 @@ func new_game() -> void:
 	for kept in [qbits, items, awards, npc_house, npc_topics, saved]:
 		kept.clear()
 	party = NEW_PARTY.duplicate()
-	for it in world.get("start_items", []):
-		items[int(it.id)] = it.name
+	_start_party()
 	clear_message()
 	_world.remove_child(level)      # dropped as it is: nothing of it is kept for a return
 	level.queue_free()
@@ -556,6 +554,15 @@ func new_game() -> void:
 ## Draw the world or not: behind the picture of a room it is not seen.
 func show_world(on: bool) -> void:
 	_view.visible = on
+
+
+## What a new party has besides gold and food: the letter it carries and the quest to
+## show it (world.json, from the game's item and quest tables).
+func _start_party() -> void:
+	for it in world.get("start_items", []):
+		items[int(it.id)] = it.name
+	for q in world.get("start_quests", []):
+		qbits[int(q.bit)] = q.text
 
 
 ## The game's screen frame on or off.  Off, the world fills the window.

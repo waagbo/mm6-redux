@@ -486,3 +486,45 @@ if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is.
 enters every built map and fails if one does not play its track, if a track shared by
 two maps starts again between them, or if the music cannot be switched off and on.
 Headless, it makes no sound.
+
+## Quests
+
+    make quests        # or: Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd
+
+plays the first quests a new party meets, each from New Game, and fails if one cannot
+be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about a
+minute and a quarter.
+
+| Quest | Given by | Solved by |
+|---|---|---|
+| 81 Show Sulman's letter to Andover Potbello | a new party has it | showing the letter at the A Lonely Knight inn |
+| 82 Bring Sulman's letter to Wilbur Humphrey | Andover, after 81 | the coach to Castle Ironfist, the letter to the regent in the throne room |
+| 83 Find the Goblinwatch combination | Janice at the town hall, with the key | the Goblinwatch Code from its chest in Goblinwatch, back to Janice |
+| 126 Retrieve the candelabra | Andover's second topic | the candelabra from its chest in the Abandoned Temple, back to Andover |
+| 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
+
+These are the quests of New Sorpigal and the start of the main story that the built maps
+hold and that need no fighting. The next ones need what the viewer does not have yet:
+84 (the Chime of Harmony) and 86 (Lord Kilburn's shield) are in maps that are not
+built, 130 (the spider queen's heart) needs her killed.
+
+Each step is checked against what the game's scripts promise: the quest appears in the
+party's list, the item is carried, the gold and the award arrive, the quest leaves the
+list. Nothing is reached by flying, teleporting or running an event directly: the test
+plays through `tests/party_bot.gd`, which
+
+- walks with the player's own movement (the same capsule, steps and slopes) along a path
+  on a navigation mesh baked from the map's collision as it stands, doors included, for a
+  body a little wider than the party (0.4 m) that climbs at most the player's 0.55 m;
+- uses things the way E does: from a spot within reach, with the crosshair on them;
+- goes into buildings through their doors, talks to the people listed inside and chooses
+  topics as the panel does, and travels by the routes of docks and stables;
+- when what it needs is out of reach, uses the nearest door or switch it can reach that it
+  has not used yet (plain doors before switches that also close something), and looks
+  again, until it can get there or nothing is left to try.
+
+A quest that cannot be solved is reported with the last step taken and why the next one
+failed, e.g. `the chest with the Goblinwatch Code cannot be reached in d01: no door or
+switch left to try (used [2, 1])`. Floors with events fire as the party walks over them,
+as in play. `--fixed-fps 60` keeps the physics steps of normal play but does not wait for
+the clock, so a minute of walking takes about a second.
