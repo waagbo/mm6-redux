@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Wide, high resolution pictures of the rooms shown while the party visits a building.
+
+The game shows a small looping video (460 x 344) of the room in the opening of its
+screen frame.  In a wide window that opening is wider than the video.  This tool makes
+one still picture per video that fills it: the video's first frame, enlarged four times
+by a learned upscaler (Topaz Image Upscale, "Low Resolution V2", run through
+ElevenLabs), with the room continued to the left and right by an image model
+(Gemini "nano banana 3", also through ElevenLabs).  The game's videos are not touched;
+the pictures are written to assets/houses_hd, and the viewer lays the video's motion
+over them.  What is beyond the video's edges is invented by the image model.
+
+The rooms are those of the build in godot/mm6_redux/assets (tools/build_godot.py).
+
+    python tools/hd_houses.py pack   WORK    # WORK/sheets/sheet_NN.png: four first frames a sheet
+    ... upscale every sheet x4 and save it as WORK/up/sheet_NN.png ...
+    python tools/hd_houses.py canvas WORK    # WORK/canvas/<video>.jpg: the enlarged frame between grey sides
+    ... let the image model fill the grey sides (21:9, 4K), save as WORK/wide/<video>.jpg ...
+    python tools/hd_houses.py finish WORK    # assets/houses_hd/<video>.webp + links
+
+The prompt used for the widening:
+
+    Extend this pre-rendered 1990s CGI room interior to the left and right, filling the
+    two flat grey areas with more of the same room in the same style, lighting and
+    sharpness.  Keep the middle part exactly as it is.  No borders, no text, no people
+    added.  Do not change the aspect ratio.
+"""
+import argparse
+import json
+import os
+import subprocess
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "houses_hd"
+PROJECT = ROOT / "godot" / "mm6_redux"
+VIDEO = (460, 344)    # every room video
+FACTOR = 4            # the upscaler
+SHEET = 1024          # the upscaler takes this to 4096, its largest output
+MARGIN = 16           # source pixels around each frame on the sheet: its own edge, drawn out
+SPOTS = [(26, 100), (538, 100), (26, 580), (538, 580)]     # where the four frames lie on a sheet
+WIDE = 804            # width of the widened picture in pixels of the game's screen (21:9 at 344 high)
+UNIT = 4.5            # pixels of the picture per pixel of the game's screen: a 3840 x 2160 screen
+SEAM = 40             # picture pixels over which the enlarged frame is blended into its continuation
+
+
+def videos(a):
+    """The videos of the buildings the built maps let the party enter."""
+    listing = a.project / "assets" / "rooms" / "rooms.json"
+    if not listing.exists():
+        raise SystemExit(f"{listing} is missing: run tools/build_godot.py first")
+    return sorted(n for n in json.loads(listing.read_text()) if (ROOT / "extracted" / "videos" / f"{n}.smk").exists())
+
+
+def first_frame(name, to):
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(ROOT / "extracted" / "videos" / f"{name}.smk"),
+                    "-frames:v", "1", str(to)], check=True)
+
+
+def pack(a):
+    names = a.names or [n for n in videos(a) if a.redo or not (OUT / f"{n}.webp").exists()]
+    frames = a.work / "frames"
+    frames.mkdir(parents=True, exist_ok=True)
+    (a.work / "sheets").mkdir(exist_ok=True)
+    place = {}
+    for i in range(0, len(names), len(SPOTS)):
+        sheet = np.full((SHEET, SHEET, 3), 96, np.uint8)
+        for name, (x, y) in zip(names[i:i + len(SPOTS)], SPOTS):
+            first_frame(name, frames / f"{name}.png")
+            im = np.array(Image.open(frames / f"{name}.png").convert("RGB"))
+            assert im.shape[:2] == VIDEO[::-1], (name, im.shape)
+            padded = np.pad(im, ((MARGIN, MARGIN), (MARGIN, MARGIN), (0, 0)), mode="edge")
+            sheet[y - MARGIN:y + VIDEO[1] + MARGIN, x - MARGIN:x + VIDEO[0] + MARGIN] = padded
+            place[name] = dict(sheet=i // len(SPOTS), x=x, y=y)
+        Image.fromarray(sheet).save(a.work / "sheets" / f"sheet_{i // len(SPOTS):02d}.png")
+    (a.work / "sheets.json").write_text(json.dumps(place, indent=1))
+    print(f"{len(names)} rooms on {(len(names) + len(SPOTS) - 1) // len(SPOTS)} sheets in {a.work / 'sheets'}")
+
+
+def canvas(a):
+    place = json.loads((a.work / "sheets.json").read_text())
+    for d in ("mid", "canvas"):
+        (a.work / d).mkdir(exist_ok=True)
+    w, h = VIDEO[0] * FACTOR, VIDEO[1] * FACTOR
+    full = round(WIDE * FACTOR / 16) * 16
+    done, missing = 0, set()
+    for name, p in place.items():
+        src = a.work / "up" / f"sheet_{p['sheet']:02d}.png"
+        if not src.exists():
+            missing.add(src.name)
+            continue
+        sheet = Image.open(src).convert("RGB")
+        assert sheet.size == (SHEET * FACTOR, SHEET * FACTOR), (src, sheet.size)
+        mid = sheet.crop((p["x"] * FACTOR, p["y"] * FACTOR, p["x"] * FACTOR + w, p["y"] * FACTOR + h))
+        mid.save(a.work / "mid" / f"{name}.png")
+        c = Image.new("RGB", (full, h), (128, 128, 128))
+        c.paste(mid, ((full - w) // 2, 0))
+        c.save(a.work / "canvas" / f"{name}.jpg", quality=95, subsampling=0)
+        done += 1
+    print(f"{done} canvases in {a.work / 'canvas'}" + (f"; sheets not upscaled yet: {sorted(missing)}" if missing else ""))
+
+
+def register(wide, mid):
+    """Where in the widened picture (already at the middle's scale) the enlarged frame
+    lies: the image model keeps it in place to within a few pixels, not exactly."""
+    k = 4
+    a = np.asarray(wide.convert("L").resize((wide.width // k, wide.height // k), Image.BOX), np.float32)
+    b = np.asarray(mid.convert("L").resize((mid.width // k, mid.height // k), Image.BOX), np.float32)
+    x0, y0 = (a.shape[1] - b.shape[1]) // 2, (a.shape[0] - b.shape[0]) // 2
+    best = None
+    for dy in range(-4, 5):
+        for dx in range(-4, 5):
+            ys, xs = y0 + dy, x0 + dx
+            top, bottom = max(ys, 0), min(ys + b.shape[0], a.shape[0])
+            part = a[top:bottom, xs:xs + b.shape[1]]
+            d = float(np.abs(part - b[top - ys:bottom - ys]).mean())
+            if best is None or d < best[0]:
+                best = (d, dx * k, dy * k)
+    return best
+
+
+def finish(a):
+    OUT.mkdir(parents=True, exist_ok=True)
+    links = a.project / "houses_hd"
+    links.mkdir(exist_ok=True)
+    (links / ".gdignore").touch()       # the viewer reads the pictures itself; Godot need not import them
+    w, h = round(VIDEO[0] * UNIT), round(VIDEO[1] * UNIT)       # the enlarged frame in the picture
+    full = round(WIDE * UNIT)
+    done, missing, listing = 0, [], {}
+    for src in sorted((a.work / "mid").glob("*.png")):
+        name = src.stem
+        made = a.work / "wide" / f"{name}.jpg"
+        if not made.exists():
+            missing.append(name)
+            continue
+        mid = Image.open(src).convert("RGB").resize((w, h), Image.LANCZOS)
+        wide = Image.open(made).convert("RGB")
+        wide = wide.resize((full, round(wide.height * full / wide.width)), Image.LANCZOS)
+        diff, dx, dy = register(wide, mid)
+        # The picture is cut so that the enlarged frame lies in its middle, top to bottom.
+        left, top = (full - w) // 2, (wide.height - h) // 2 + dy
+        rows = Image.new("RGB", (full, h))
+        rows.paste(wide, (-dx, -top))
+        if top < 0 or top + h > wide.height:                    # a row or two short: draw the edge out
+            arr = np.asarray(rows).copy()
+            if top < 0:
+                arr[:-top] = arr[-top]
+            if top + h > wide.height:
+                arr[wide.height - top:] = arr[wide.height - top - 1]
+            rows = Image.fromarray(arr)
+        ramp = np.clip(np.minimum(np.arange(w) + 1, w - np.arange(w)) / SEAM, 0.0, 1.0)
+        ramp = ramp * ramp * (3 - 2 * ramp)
+        mask = Image.fromarray(np.tile((ramp * 255).astype(np.uint8), (h, 1)), "L")
+        rows.paste(mid, (left, 0), mask)
+        rows.save(OUT / f"{name}.webp", quality=92, method=6)
+        link = links / f"{name}.webp"
+        if not (link.exists() or link.is_symlink()):
+            link.symlink_to(os.path.relpath(OUT / f"{name}.webp", links))
+        listing[name] = round(diff, 1)
+        done += 1
+    print(f"{done} rooms written to {OUT.relative_to(ROOT)}" + (f"; not widened yet: {missing}" if missing else ""))
+    print("how far the image model's middle is from the enlarged frame (mean grey levels; above 12 look at it):")
+    print("  " + ", ".join(f"{n} {d}" for n, d in sorted(listing.items(), key=lambda t: -t[1])[:12]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("step", choices=("pack", "canvas", "finish"))
+    ap.add_argument("work", type=Path, help="folder for the sheets and what comes back")
+    ap.add_argument("--names", nargs="+", help="only these videos (default: all the built maps show)")
+    ap.add_argument("--redo", action="store_true", help="also pack rooms that already have a picture")
+    ap.add_argument("--project", type=Path, default=PROJECT)
+    a = ap.parse_args()
+    dict(pack=pack, canvas=canvas, finish=finish)[a.step](a)
+
+
+if __name__ == "__main__":
+    main()
