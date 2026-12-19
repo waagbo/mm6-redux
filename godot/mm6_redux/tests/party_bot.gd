@@ -288,7 +288,21 @@ func use_face(key: String, what: String) -> bool:
 		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
 	note("use %s" % what)
 	g.use()
+	await frames(2)
+	# A doorway that names a building or a picture of the way asks first, on the game's
+	# transition screen: go on, as a player who wants to go there would.
+	if g.house.visible and g.house.asking():
+		note("answer Enter on the way into %s" % _place(g.house))
+		g.house.answer(true)
+		await frames(2)
 	return true
+
+
+func _place(house: Control) -> String:
+	if house.house_id > 0:
+		return str(house.house().get("name", house.house_id))
+	var to := str(house.way.get("map", ""))
+	return str(g.world.maps.get(to, house.way.get("name", to)))
 
 
 ## Walk to the thing that starts `event` and use it.
@@ -346,7 +360,6 @@ func enter_house(house: int) -> bool:
 	var key := await reach_face(keys, "the door of %s" % name)
 	if key == "" or not await use_face(key, "the door of %s" % name):
 		return false
-	await frames(2)
 	if not (g.house.visible and g.house.house_id == house):
 		return fail("using the door of %s did not open it" % name)
 	return true
