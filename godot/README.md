@@ -52,8 +52,8 @@ step afterwards only redoes what changed.
 | O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | + / - | zoom the small map in the frame (or click the + and - on its arch while the menu is open) |
 | P | music on / off |
-| G | Outdoors: the game's ground / the experimental high resolution ground, on maps that have one |
-| B | relief on walls, floors and ground on / off (see "Relief") |
+| G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
+| B | relief on walls, floors and ground off / on (see "Relief") |
 | F11 | fullscreen |
 
 Your position is shown top left in game coordinates. Fly (F) to cross a map quickly.
@@ -319,8 +319,7 @@ Sound effects
 Added by the viewer, not in the game: sun light and shadows, ambient occlusion, haze,
 a moving two-layer water surface, open sea beyond the map edge, the map list.
 
-`assets/` and `.godot/` hold converted game data. They are generated, ignored by
-git, and should not be distributed.
+`assets/` and `.godot/` hold converted game data.
 
 ## Upscaled textures
 
@@ -360,11 +359,12 @@ The pictures are read as they are; Godot does not import that folder.
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
     Godot --headless --path godot/mm6_redux --import
 
-then press G outdoors, or start with `-- --hd-terrain` (and `--map oute2` to start in
-another map of the build). G switches back and forth where you stand; buildings, scripts
+The viewer shows this ground on every map that has one; G switches to the game's own
+ground and back where you stand, and `-- --original-terrain` starts on the game's
+(`--map oute2` starts in another map of the build). In both, buildings, scripts
 and creatures are the same in both. `terrain_hd/` lies outside `assets/`, so a rebuild
 keeps it. Before and after: `docs/new_sorpigal_terrain_hd.png` (the game's ground above,
-the experimental one below).
+the high resolution one below).
 
 Each map gets its own folder. The ground materials and the shaders' patterns are the same
 for every map and lie once in `terrain_hd/materials/`; the tool makes only those that are
@@ -373,7 +373,7 @@ says whether a map can be done. The whole procedure, with what to look for in th
 is the project skill `.claude/skills/hd-terrain`.
 
 The game holds the ground as 128 x 128 heights, 5.12 m apart in steps of 0.32 m, with one
-picture per square. The experimental ground is made from the same data, held differently:
+picture per square. The high resolution ground is made from the same data, held differently:
 
 - Heights every 1.28 m, on a curve through the game's heights that keeps level ground
   level. The terraces of the 0.32 m rounding are taken out (no height moves more than
@@ -432,8 +432,9 @@ refused until that ground is added (`.claude/skills/hd-terrain/references/new-gr
     .venv/bin/python tools/bump_maps.py                   # fills godot/mm6_redux/textures_bump
     Godot --headless --path godot/mm6_redux --import
 
-then press B, or start with `-- --bump`. Off, the world is drawn as before; nothing of
-the pictures themselves is changed, and `textures_bump/` lies outside `assets/`, so a
+The viewer shows the relief from the start; B switches it off and on, and `-- --no-bump`
+starts without. Off, the world is drawn as before; nothing of the pictures themselves
+is changed, and `textures_bump/` lies outside `assets/`, so a
 rebuild keeps it. The tool makes only the maps that are missing (`--remake` makes all
 again); run it after building maps that bring new textures.
 
@@ -442,8 +443,8 @@ again); run it after building maps that bring new textures.
   (a normal map), so sun and lamps catch the edges of stones and planks; blue holds a
   shade for joints and cracks, which also shows on walls no light falls on directly.
   The same map serves the original and the upscaled texture set.
-- The experimental ground has such relief built into its four materials already; with B
-  on it stands out three times as far (`RELIEF_BUMP` in `terrain_hd.gd`).
+- The high resolution ground has such relief built into its four materials already; with
+  relief on it stands out four times as far (`RELIEF_BUMP` in `terrain_hd.gd`).
 - Strength: `BUMP` in `level.gd` for walls and floors, `DEPTH` in the tool.
 
 Known limits: the height is a guess from brightness, so light mortar between dark bricks
@@ -497,7 +498,7 @@ checks the side it shows. The test's pictures of single creatures are taken afte
 them, so they face the camera there.
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
-with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked
+with the game's ground and with the high resolution one, and checks that the high resolution ground can be stood and walked
 on, that its collision shape follows its heights, that creatures rest on it and
 return to their places when it is switched off, and that the buildings made for it are
 shown in their new shape and walked into in the game's own. One of each kind of those

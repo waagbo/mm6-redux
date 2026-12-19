@@ -11,8 +11,8 @@ what stands out is light.  That is read as height and written to
 godot/mm6_redux/textures_bump/<name>.png (outside assets/, which tools/build_godot.py
 wipes): the lie of that height as a normal map in red and green, and in blue how open each
 spot is (dark in joints and cracks), which the viewer uses to shade them where no light
-falls straight on the wall.  The viewer lays it over a texture when relief is switched on
-(key B, or `-- --bump`); the pictures themselves are not changed.
+falls straight on the wall.  The viewer lays it over a texture while relief is on (from the start;
+key B, or `-- --no-bump` to start without); the pictures themselves are not changed.
 
 The height is taken from the upscaled picture of assets/textures_hd where there is one,
 else from the enlarged original the viewer build holds; the same map serves both texture

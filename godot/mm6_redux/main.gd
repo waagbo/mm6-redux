@@ -88,8 +88,10 @@ func _ready() -> void:
 			menu.restore()
 		for option in menu.options:
 			option_changed(option)
-	Level.hd_terrain = args.has("--hd-terrain")      # start on the experimental ground
-	Level.bump = args.has("--bump")                  # start with relief on walls, floors and ground
+	# The high resolution ground and the relief on walls, floors and ground are shown
+	# unless asked otherwise (keys G and B switch them while playing).
+	Level.hd_terrain = not args.has("--original-terrain")
+	Level.bump = not args.has("--no-bump")
 	Level.hd_textures = not args.has("--original-textures")      # the upscaled textures, unless asked for the game's
 	var m := args.find("--map")                      # start in another map of this build
 	var first: String = world.start
@@ -266,11 +268,11 @@ func go(o: Dictionary, then := Callable()) -> void:
 		say("%s is not part of this build." % (o.get("name", "") if o.get("name", "") != "" else target))
 
 
-## Switch an outdoor map between the game's own ground and the experimental one, staying
+## Switch an outdoor map between the game's own ground and the high resolution one, staying
 ## where one is.  The map is built again; its state is carried over as on any return to it.
 func switch_terrain() -> void:
 	if level.inside or not Level.Terrain.available(level.map):
-		say("%s has no experimental terrain (tools/hd_terrain.py makes one)." % level.info.title)
+		say("%s has no high resolution terrain (tools/hd_terrain.py makes one)." % level.info.title)
 		return
 	if _changing:
 		return
@@ -289,7 +291,7 @@ func switch_terrain() -> void:
 	player.rotation = turn
 	player.camera.rotation = tilt
 	player.reset_physics_interpolation()
-	say("Terrain: %s" % ("experimental" if Level.hd_terrain else "original"), 2.0)
+	say("Terrain: %s" % ("high resolution" if Level.hd_terrain else "original"), 2.0)
 
 
 # ---- using things -----------------------------------------------------------------
@@ -647,7 +649,7 @@ func _process(delta: float) -> void:
 			overlay.status = overlay.trimmed(house.hint())
 	var p: Vector3 = player.global_position
 	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
-		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "experimental" if level.ground != null else "original",
+		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", "menu" if menu != null else "free mouse",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map

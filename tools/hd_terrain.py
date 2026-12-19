@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental high resolution terrain for an outdoor map of the Godot viewer.
+"""High resolution terrain for an outdoor map of the Godot viewer.
 
 The game stores the ground as 128 x 128 heights (one every 5.12 m, in steps of 0.32 m)
 and one picture per square.  This rebuilds it the way a current game would hold it:

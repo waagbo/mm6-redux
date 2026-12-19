@@ -325,8 +325,8 @@ func creatures_only(game: Node, out_dir: String) -> void:
 
 
 ## `-- --terrain <dir>`: the map the viewer starts in (`--map <name>` for another) with the
-## game's ground and with the experimental one: the same views of both, and checks that
-## the experimental ground can be stood on.  New Sorpigal has views chosen by hand; any
+## game's ground and with the high resolution one: the same views of both, and checks that
+## the high resolution ground can be stood on.  New Sorpigal has views chosen by hand; any
 ## other map is looked at from the places tools/hd_terrain.py picked for it.
 func terrain_only(game: Node, out_dir: String) -> void:
 	g = game
@@ -339,7 +339,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	Creatures.still = true      # this run compares where the creatures stand on either ground
 	await _frames(60)
 	var map: String = g.level.map
-	_check("%s has experimental terrain" % map, g.Level.Terrain.available(map))
+	_check("%s has high resolution terrain" % map, g.Level.Terrain.available(map))
 	if failed > 0:
 		g.get_tree().quit(1)
 		return
@@ -378,20 +378,20 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	if only >= 0:
 		var wanted: String = OS.get_cmdline_user_args()[only + 1]
 		views = views.filter(func(v: Array) -> bool: return String(v[0]).begins_with(wanted))
-	if g.level.ground != null:      # started with --hd-terrain: begin from the game's ground
+	if g.level.ground != null:      # the viewer starts on the high resolution ground: begin from the game's
 		g.switch_terrain()
 		await _frames(40)
 	var town: Array = g.level.population.duplicate()
-	for experimental in [false, true]:
-		if g.Level.hd_terrain != experimental:
+	for high in [false, true]:
+		if g.Level.hd_terrain != high:
 			g.switch_terrain()
 			await _frames(40)
-		var tag := "hd" if experimental else "game"
-		_check("%s ground is shown" % ("experimental" if experimental else "the game's"),
-			(g.level.ground != null) == experimental)
+		var tag := "hd" if high else "game"
+		_check("%s ground is shown" % ("high resolution" if high else "the game's"),
+			(g.level.ground != null) == high)
 		_population("%s, %s ground" % [map, tag])
 		_check("the creatures are the same ones (%d)" % town.size(), g.level.population.size() == town.size())
-		if experimental:
+		if high:
 			_ground_agrees()
 			_buildings_remade()
 		g.place(g.entry)
@@ -423,7 +423,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	g.get_tree().quit(1 if failed > 0 else 0)
 
 
-## The buildings drawn again for the experimental ground (tools/hd_buildings.py): each is
+## The buildings drawn again for the high resolution ground (tools/hd_buildings.py): each is
 ## shown in its new shape, and is walked into in the game's own.
 func _buildings_remade() -> void:
 	var remade: Dictionary = g.level.ground.shapes
@@ -454,7 +454,7 @@ func _buildings_remade() -> void:
 	_check("%d of their faces with an event are drawn round as well" % faces, faces == faces_shown)
 
 
-## The collision shape of the experimental ground against the heights it was made from.
+## The collision shape of the high resolution ground against the heights it was made from.
 func _ground_agrees() -> void:
 	var t: RefCounted = g.level.ground
 	var worst := 0.0
@@ -800,7 +800,7 @@ func _sounds() -> void:
 
 
 ## `-- --bump-shots <dir>`: the map the viewer starts in (`--map <name>` for another, with
-## `--hd-terrain` on its experimental ground) without and with relief (tools/bump_maps.py):
+## `--original-terrain` on the game's own ground) without and with relief (tools/bump_maps.py):
 ## the same views of both, as flat_<view>.png and bump_<view>.png.
 func bump_only(game: Node, out_dir: String) -> void:
 	g = game
@@ -841,7 +841,7 @@ func bump_only(game: Node, out_dir: String) -> void:
 		_check("relief %s: %d surfaces carry a normal map" % ["on" if on else "off", lit], (lit == mapped) if on else (lit == 0))
 		if level.ground != null:
 			var relief: float = level.ground.ground.get_shader_parameter("relief")
-			_check("relief %s: the experimental ground's is %.1f" % ["on" if on else "off", relief], (relief > 1.0) == on)
+			_check("relief %s: the high resolution ground's is %.1f" % ["on" if on else "off", relief], (relief > 1.0) == on)
 		g.place(g.entry)
 		await _frames(20)
 		await _snap("%s_start" % tag)
@@ -863,7 +863,6 @@ func bump_only(game: Node, out_dir: String) -> void:
 				await _frames(12)
 				await _snap("%s_%s" % [tag, v[0]])
 		await _frame_time("%s, relief %s" % [level.map, "on" if on else "off"])
-	level.set_bump(false)
 	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
 	g.get_tree().quit(1 if failed > 0 else 0)
 

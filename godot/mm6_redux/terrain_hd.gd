@@ -1,5 +1,5 @@
 extends RefCounted
-## The experimental high resolution ground of an outdoor map, from res://terrain_hd/<map>/
+## The high resolution ground of an outdoor map, from res://terrain_hd/<map>/
 ## and the materials all maps share in res://terrain_hd/materials/ (tools/hd_terrain.py).  It stands in for the "terrain" and "shore_water"
 ## meshes of the converted map: a finer height grid with a sea bed, drawn by a shader that
 ## mixes four ground materials by a map of what lies where.
@@ -10,7 +10,7 @@ extends RefCounted
 const DIR := "res://terrain_hd/%s/"
 const SHARED := "res://terrain_hd/materials/"       # ground materials and patterns, the same for every map
 
-const RELIEF_BUMP := 3.0   # the shader's `relief` while the level's relief switch is on
+const RELIEF_BUMP := 4.0   # the shader's `relief` while the level's relief switch is on
 
 static var _open := {}      # map -> this object, kept for the session
 
@@ -34,7 +34,7 @@ static func available(map_name: String) -> bool:
 	return FileAccess.file_exists(DIR % map_name + "terrain.json") and FileAccess.file_exists(SHARED + "materials.json")
 
 
-## The data of a map's experimental ground, or null if it has not been made.
+## The data of a map's high resolution ground, or null if it has not been made.
 static func open(map_name: String) -> RefCounted:
 	if _open.has(map_name):
 		return _open[map_name]
@@ -70,7 +70,7 @@ func _read(map_name: String) -> void:
 
 # ---- heights ---------------------------------------------------------------------------
 
-## Height of the experimental ground at a place (below sea level where the sea bed is).
+## Height of the high resolution ground at a place (below sea level where the sea bed is).
 func height(x: float, z: float) -> float:
 	var u := clampf((x - origin.x) / cell, 0.0, size - 1.001)
 	var v := clampf((z - origin.y) / cell, 0.0, size - 1.001)
@@ -105,12 +105,12 @@ func base_height(x: float, z: float) -> float:
 
 
 ## What one stands on: the ground, or the water where the sea bed lies under it.
-func surface(x: float, z: float, experimental: bool) -> float:
-	return maxf(height(x, z), sea) if experimental else base_height(x, z)
+func surface(x: float, z: float, hd: bool) -> float:
+	return maxf(height(x, z), sea) if hd else base_height(x, z)
 
 
 ## How far something that rests on the game's ground at `p` has to move up or down to rest
-## on the experimental ground.  0 for things that are not on the ground (on a bridge, a roof).
+## on the high resolution ground.  0 for things that are not on the ground (on a bridge, a roof).
 func moved(p: Vector3) -> float:
 	var was := base_height(p.x, p.z)
 	return surface(p.x, p.z, true) - was if absf(p.y - was) < 0.6 else 0.0
