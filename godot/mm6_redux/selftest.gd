@@ -9,6 +9,7 @@ var dir: String
 var failed := 0
 var passed := 0
 var stale := 0           # screenshots skipped because the window was not drawing
+var forced := 0          # screenshots of a frame drawn on demand, the window being covered
 
 
 func run(game: Node, out_dir: String) -> void:
@@ -294,6 +295,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 		["town", -97.0, 14.0, 128.0, -97.0, 1.0, 72.0],
 		["road", -70.0, 1.7, 104.8, -130.0, 0.3, 104.8],
 		["edge", -99.5, 1.7, 114.0, -105.0, 0.0, 108.5],
+		["wall", -19.0, 1.7, 103.5, -30.0, 0.6, 99.3],      # where the town wall ends on a slope
 		["shore", 21.0, 2.2, 78.0, 32.0, 0.0, 100.0],
 		["rim", 33.0, 1.7, 113.0, 26.0, 0.0, 106.0],
 		["bay", 5.0, 16.0, 60.0, 60.0, 0.0, 100.0],
@@ -304,6 +306,24 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	]
 	if map != "oute3":
 		views = g.Level.Terrain.open(map).meta.get("views", [])
+	# One of each kind of building that is drawn again for this ground, as b_<kind>.
+	var remade: Dictionary = g.Level.Terrain.open(map).shapes
+	var kinds := {}
+	for shape_name in remade:
+		var node := g.level.get_node("Map").find_child(shape_name, true, false) as MeshInstance3D
+		var kind: String = "b_" + shape_name.get_slice("_", 2).to_lower()
+		if node == null or kinds.has(kind):
+			continue
+		kinds[kind] = true
+		var box: AABB = node.global_transform * node.get_aabb()
+		var c := box.get_center()
+		var d := maxf(box.size.x, box.size.z) * 0.8 + 3.0
+		var up: float = c.y - g.level.ground_height(c.x, c.z)
+		views.append([kind, c.x + d, 1.7, c.z + d * 0.7, c.x, up, c.z])
+	var only := OS.get_cmdline_user_args().find("--only")       # `--only <start of a view's name>`: just those views
+	if only >= 0:
+		var wanted: String = OS.get_cmdline_user_args()[only + 1]
+		views = views.filter(func(v: Array) -> bool: return String(v[0]).begins_with(wanted))
 	if g.level.ground != null:      # started with --hd-terrain: begin from the game's ground
 		g.switch_terrain()
 		await _frames(40)
@@ -319,6 +339,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 		_check("the creatures are the same ones (%d)" % town.size(), g.level.population.size() == town.size())
 		if experimental:
 			_ground_agrees()
+			_buildings_remade()
 		g.place(g.entry)
 		await _frames(40)
 		_check("stands on the ground at the start marker", g.player.is_on_floor())
@@ -346,6 +367,37 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	_check("switching back puts every creature where it was", back and g.level.ground == null)
 	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
 	g.get_tree().quit(1 if failed > 0 else 0)
+
+
+## The buildings drawn again for the experimental ground (tools/hd_buildings.py): each is
+## shown in its new shape, and is walked into in the game's own.
+func _buildings_remade() -> void:
+	var remade: Dictionary = g.level.ground.shapes
+	var models := 0
+	var shown := 0
+	var solid := 0
+	var faces := 0
+	var faces_shown := 0
+	var game_map: Node = (load("res://assets/%s/map.gltf" % g.level.map) as PackedScene).instantiate()
+	for shape_name in remade:
+		if shape_name.begins_with("face_"):
+			faces += 1
+			var f: Dictionary = g.level.faces.get(shape_name.trim_prefix("face_").replace("_", "."), {})
+			faces_shown += int(not f.is_empty() and f.mesh != null and f.mesh.mesh == remade[shape_name])
+			continue
+		models += 1
+		var node := g.level.get_node("Map").find_child(shape_name, true, false) as MeshInstance3D
+		if node == null:
+			continue
+		shown += int(node.mesh == remade[shape_name])
+		var body := g.level.get_node("Solid").find_child(shape_name, true, false) as CollisionShape3D
+		var own := game_map.find_child(shape_name, true, false) as MeshInstance3D
+		solid += int(body != null and own != null
+			and (body.shape as ConcavePolygonShape3D).get_faces().size() == own.mesh.get_faces().size())
+	game_map.free()
+	_check("%d buildings are drawn in the shape made for this ground" % models, models == shown)
+	_check("and are walked into in the game's own shape", models == solid)
+	_check("%d of their faces with an event are drawn round as well" % faces, faces == faces_shown)
 
 
 ## The collision shape of the experimental ground against the heights it was made from.
@@ -772,15 +824,19 @@ func _drawn(count: int) -> void:
 		await g.get_tree().process_frame
 
 
-## Saves what the window shows.  If the window is hidden or minimised the engine stops
-## drawing; the checks still run, and the picture is reported as stale instead of waiting.
+## Saves what the window shows.  If the window is covered or on another desktop the engine
+## stops drawing: the frame is then drawn on demand.  Without a window (--headless) there
+## is nothing to save; the checks still run, and the picture is counted as skipped.
 func _snap(name: String) -> void:
 	var drawn := Engine.get_frames_drawn()
 	for i in 4:
 		await g.get_tree().process_frame
 	if Engine.get_frames_drawn() == drawn:
-		stale += 1
-		return
+		if DisplayServer.get_name() == "headless":      # nothing is drawn at all: no picture
+			stale += 1
+			return
+		RenderingServer.force_draw()        # the window is covered or on another desktop: draw this frame anyway
+		forced += 1
 	g.get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
 
 

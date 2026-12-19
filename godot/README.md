@@ -256,6 +256,13 @@ a moving two-layer water surface, open sea beyond the map edge, the map list.
 `assets/` and `.godot/` hold converted game data. They are generated, ignored by
 git, and should not be distributed.
 
+## Upscaled textures
+
+The world textures that have an upscaled version in `assets/textures_hd`
+(`tools/hd_textures.py`) are shown with it from the start. T switches to the game's own
+pictures (enlarged with a plain filter) and back; `-- --original-textures` starts with
+those.
+
 ## High resolution terrain
 
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
@@ -308,6 +315,17 @@ picture per square. The experimental ground is made from the same data, held dif
   shallows and dark over the deep; its ripples and the light on the sea bed are the
   game's water square.
 
+- Buildings: with this ground on, the buildings that need it are drawn in a shape made
+  for it (`terrain_hd/<map>/buildings.gltf`, by `tools/hd_buildings.py`, which the
+  terrain tool runs). What the game builds round from six or more flat sides is round:
+  towers, lighthouses, wells, fountains, the pillars of the town gate, with the door
+  frames and panels set into such a wall carried out onto the curve. And a wall whose
+  foot the game leaves in the air, up to a metre above the ground or the water, is
+  continued down into the ground with its own texture (the end of New Sorpigal's town
+  wall, houses on a slope). Square buildings keep their corners. What one walks into
+  and clicks on stays the game's own model, and G gives the game's shapes back with
+  its ground.
+
 Not the game's: all of the above except the ragged water line is derived, none of it is in the
 files. Known limits: grass is still a flat picture, the sea is still walked on as before,
 the west edge of New Sorpigal still ends in a drop, and the tool reads only earth, grass,
@@ -358,9 +376,8 @@ that file to get the sprite back.
 
 plays a fixed route through all seven maps (the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
-Ironfist and back), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. Keep the window
-visible: the engine stops drawing a hidden window, and those screenshots are then
-skipped. `-- --creatures <dir>` instead saves one picture of each kind of creature in
+Ironfist and back), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
+draws each frame it photographs itself, so the pictures are made all the same. `-- --creatures <dir>` instead saves one picture of each kind of creature in
 every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
 for frame times that are not capped by the display. The runs show the bare world; the
 first one switches the frame on at the start to check it (layout, party, compass,
@@ -374,8 +391,11 @@ have sounded for the menu, the frame, walking, scripts, buildings, a door and a 
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
 with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked
-on, that its collision shape follows its heights, and that creatures rest on it and
-return to their places when it is switched off. With `--headless` in front of `--path`
+on, that its collision shape follows its heights, that creatures rest on it and
+return to their places when it is switched off, and that the buildings made for it are
+shown in their new shape and walked into in the game's own. One of each kind of those
+buildings is photographed too (`game_b_<kind>.png`, `hd_b_<kind>.png`);
+`--only <start of a view's name>` takes just those views, e.g. `--only b_`. With `--headless` in front of `--path`
 the checks run without a window (and without pictures).
 
     Godot --headless --path godot/mm6_redux -s tests/stairs_test.gd

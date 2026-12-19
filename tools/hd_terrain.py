@@ -19,6 +19,9 @@ and one picture per square.  This rebuilds it the way a current game would hold 
   shade.png    how much sky each spot sees (hills and buildings shut it out), whether it
                is a crest or a hollow, and a soft shadow under trees and rocks
   terrain.json what the viewer needs to know about the above, and places to look at it from
+  buildings.gltf  the buildings that are drawn differently on this ground: round where
+               the game builds round from flat sides, and with their walls taken down
+               into the ground where the game leaves them in the air (hd_buildings.py)
 
 All of that is one map's own and goes to terrain_hd/<map>/.  The pictures every map shares
 go to terrain_hd/materials/, and are made only if they are not there yet:
@@ -44,6 +47,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import hd_buildings  # noqa: E402
 from mm6 import maps  # noqa: E402
 from mm6.lod import Lod, unpack_map  # noqa: E402
 
@@ -195,7 +199,7 @@ def to8(a):
 
 class Terrain:
     def __init__(self, game, ex, hd, stem):
-        self.ex, self.hd = ex, hd
+        self.ex, self.hd, self.stem = ex, hd, stem
         lod = Lod(game / "data/Games.lod")
         self.m = maps.parse_odm(unpack_map(lod.get(stem + ".odm")))
         dtile = json.loads((ex / "tables" / "dtile.json").read_text())
@@ -273,6 +277,33 @@ class Terrain:
             part = top[lo[1]:hi[1], lo[0]:hi[0]]
             np.maximum(part, np.array(im), out=part)
         return top
+
+    def remade(self, mesh, project, out):
+        """The buildings that are round, or whose walls end in the air above this ground,
+        drawn again for it (hd_buildings.py).  `mesh`: the ground's heights."""
+        scene = project / "assets" / self.stem / "scene.json"
+        if not scene.exists():
+            sys.exit(f"{scene} is missing: the map has to be built first (make build)")
+        dynamic = {tuple(int(k) for k in f["id"].split(".")) for f in json.loads(scene.read_text())["faces"]}
+        textures = {}
+        for name in {f.texture.lower() for mod in self.m.models for f in mod.faces if f.texture}:
+            p = self.ex / "images" / "bitmaps" / f"{name}.png"
+            if p.exists():
+                im = Image.open(p)
+                textures[name] = (*im.size, im.mode == "RGBA" and im.getextrema()[3][0] < 255)
+
+        def ground(xy):         # game units in, game units out
+            last = mesh.shape[0] - 1.001
+            u = np.clip((xy[:, 0] / 100 / TILE + 64) * MESH, 0, last)
+            v = np.clip((64 - xy[:, 1] / 100 / TILE) * MESH, 0, last)
+            c, r = u.astype(int), v.astype(int)
+            fx, fy = u - c, v - r
+            top = mesh[r, c] * (1 - fx) + mesh[r, c + 1] * fx
+            bottom = mesh[r + 1, c] * (1 - fx) + mesh[r + 1, c + 1] * fx
+            return (top * (1 - fy) + bottom * fy) * 100
+
+        return hd_buildings.build(self.m, textures, "../../assets/textures", out / "buildings.gltf",
+                                  f"{self.stem} buildings", dynamic, ground, SEA * 100)
 
     # ---- heights --------------------------------------------------------------------------
     def heights(self, shore, rounded, built, dry):
@@ -609,6 +640,7 @@ def build(a):
     mesh = fine[::FINE // MESH, ::FINE // MESH]
     np.ascontiguousarray(mesh, np.float32).tofile(out / "height.f32")
     np.ascontiguousarray(t.base, np.float32).tofile(out / "base.f32")
+    remade = t.remade(mesh, a.project, out)
     gy, gx = np.gradient(fine, TILE / FINE)
     np.ascontiguousarray(np.dstack([gx, gy]), np.float16).tofile(out / "slope.rgh")
 
@@ -656,6 +688,8 @@ def build(a):
     grid = fine[::FINE, ::FINE]
     moved = np.abs(grid - t.base)[t.base > 0]
     print(f"  stored heights moved by at most {moved.max():.2f} m (mean {moved.mean():.3f} m)")
+    print(f"  buildings: {len(remade['names'])} of {remade['models']} drawn again: {remade['round']} with round walls, "
+          f"{remade['founded']} with {remade['walls']} walls taken down into the ground; {remade['triangles']} triangles")
     print(f"  written to {out}")
 
 

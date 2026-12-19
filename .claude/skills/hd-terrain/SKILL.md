@@ -48,9 +48,10 @@ rewrites all of `assets/` and takes a while, so ask before running it.
 .venv/bin/python tools/hd_terrain.py --map <map> --preview <scratch>/<map>_preview.png
 ```
 
-About ten seconds. It writes `godot/mm6_redux/terrain_hd/<map>/` (that map's heights,
-material map, shading, shore outlines, `terrain.json`) and prints what it did; the line
-`written to ...` at the end means it finished. A map that already has a folder is simply
+About fifteen seconds. It writes `godot/mm6_redux/terrain_hd/<map>/` (that map's heights,
+material map, shading, shore outlines, `terrain.json`, and `buildings.gltf`: the
+buildings that are drawn differently on this ground, see below) and prints what it did;
+the line `written to ...` at the end means it finished. A map that already has a folder is simply
 made again. Open the preview: it is the whole map from above and shows at once if land,
 water or roads are in the wrong place. In it, dark rectangles are the shade under
 buildings and bridges, dark dots the shade under trees, and the brown band along every
@@ -78,8 +79,8 @@ that way:
 $GODOT --headless --path godot/mm6_redux --import
 ```
 
-Without this the viewer cannot load the map's new `splat.png` and `shade.png` and the
-test fails with load errors that look like something else. Afterwards the map's folder
+Without this the viewer cannot load the map's new `splat.png`, `shade.png` and
+`buildings.gltf` and the test fails with load errors that look like something else. Afterwards the map's folder
 holds `splat.png.import` and `shade.png.import`. It is safe beside a running viewer;
 that viewer shows the new terrain once it is restarted.
 
@@ -94,7 +95,8 @@ $GODOT --headless --path godot/mm6_redux -- --map <map> --terrain <scratch>/<map
 The last line must read `SELFTEST n passed, 0 failed, ...`. It loads the map with the
 game's ground and with the new one and checks that the creatures are the same and stand
 on the ground, that the collision shape follows the heights, that one can stand and
-walk, and that switching back restores everything. A `FAIL` line says what is wrong; fix
+walk, that the buildings made for this ground are shown in their new shape and walked
+into in the game's own, and that switching back restores everything. A `FAIL` line says what is wrong; fix
 the cause, do not report around it. Without a window every screenshot is skipped, and
 the line says so ("16 screenshots skipped"); here that is expected, and the folder named
 after `--terrain` (the argument is required) stays empty. How many creatures a map holds
@@ -111,8 +113,11 @@ $GODOT --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map <ma
 The test saves each view twice, `game_<view>.png` and `hd_<view>.png`; `compare.py`
 stacks them (game above, new below) as `compare_<view>.png`. `start` is the map's start
 marker; the others the tool picked from the map and wrote to `terrain.json`: `above`,
-`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road` and `meet`. If this
-run reports screenshots skipped, the window was hidden; run it again.
+`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road` and `meet`; then one
+of each kind of building that was drawn again, `b_<kind>` (`b_antiflye3w` is New
+Sorpigal's dragon tower). The pictures are made even while the window is covered.
+`--only <start of a view's name>` after `--terrain <dir>` takes just those views, e.g.
+`--only b_` for the buildings.
 
 A water's edge or distant ground cannot be judged at that size. For a close look,
 `compare.py <folder> --zoom <view> <x> <y>` writes `zoom_<view>.png`: the part around
@@ -137,6 +142,13 @@ it looks right. What to look for:
   stretched grass.
 - Everything that is not ground (buildings, trees, creatures, ships) is in the same
   place in both pictures and none of it floats or is buried.
+- `b_...`: what the game builds round from flat sides (towers, lighthouses, wells,
+  fountains, gate pillars) is round in the lower picture, all the way up, roof and door
+  frame included, with the texture where it was. A wall or house whose foot hangs in
+  the air in the upper picture goes down into the ground in the lower one. Faults: a
+  building with square corners that bulges; a round wall with one flat side or a ledge
+  where round meets flat; sky showing through a seam; a curtain under a bridge or a
+  pier that closes what was open.
 
 Meant to differ from the game, so not faults: the sea bed showing through clear shallow
 water; steep faces in earth where the game paints grass down them, dark where they face
@@ -177,6 +189,9 @@ The pieces, should the task be to improve the result and not only to produce it:
   water are drawn. Both read the water line with the same `water_line()`; keep them
   identical or water and rim part company.
 - `godot/mm6_redux/terrain_hd.gd`: loads the data, builds mesh and collision shape.
+- `tools/hd_buildings.py`: which buildings are round or stand in the air, and the shape
+  drawn for them (the terrain tool runs it; `level.gd` shows the shapes while this
+  ground is on and keeps the game's model for walking into and clicking on).
 - `godot/README.md`, "Experimental terrain": the design and its known limits.
 
 After any such change, make the terrain again for every map that has a folder in

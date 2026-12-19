@@ -26,6 +26,8 @@ var heights: PackedFloat32Array
 var base: PackedFloat32Array       # the game's own 128 x 128 heights, in metres
 var ground: ShaderMaterial
 var water: ShaderMaterial
+var shapes := {}            # node name -> the mesh drawn in its place: buildings that are round or stood in the air
+var shape_place := Transform3D.IDENTITY      # those meshes hold game units: this takes them to the world
 
 
 static func available(map_name: String) -> bool:
@@ -56,6 +58,14 @@ func _read(map_name: String) -> void:
 	sea = float(meta.sea)
 	heights = FileAccess.get_file_as_bytes(dir + "height.f32").to_float32_array()
 	base = FileAccess.get_file_as_bytes(dir + "base.f32").to_float32_array()
+	# Buildings drawn again for this ground (tools/hd_buildings.py), under the names they
+	# have in the map's own mesh; a face the level builds itself is "face_<model>_<face>".
+	if ResourceLoader.exists(dir + "buildings.gltf"):
+		var scene: Node = (load(dir + "buildings.gltf") as PackedScene).instantiate()
+		for node in scene.find_children("*", "MeshInstance3D", true, false):
+			shapes[String(node.name)] = (node as MeshInstance3D).mesh
+			shape_place = (node.get_parent() as Node3D).transform
+		scene.free()
 
 
 # ---- heights ---------------------------------------------------------------------------
