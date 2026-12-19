@@ -84,6 +84,7 @@ import:
 hd: $(PROJECT)/assets/.complete
 	for m in $(HD_MAPS); do $(PY) tools/hd_terrain.py --game $(GAME) --map $$m || exit 1; done
 	$(PY) tools/bump_maps.py
+	$(PY) tools/model_bump.py --all
 	"$(GODOT)" --headless --path $(PROJECT) --import
 
 run:
