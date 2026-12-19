@@ -681,10 +681,13 @@ class Build:
         r, g, b = (arch[..., c].astype(int) for c in range(3))
         arch[(abs(r - g) == 255) & (b == 0) & (r + g == 255)] = 0      # key colour: pure red or pure green
         frame = np.zeros((480, 640, 4), np.uint8)
+        # Where the game's own frame routine (0x417df0 in MM6.exe) puts them.  The arch
+        # is laid over what is there, see-through where its own picture is (index 0).
         for a, x, y in ((pic(icons / "border3.png"), 0, 0), (pic(icons / "border4.png"), 0, 8),
-                        (pic(screens / "border1.png"), 468, 0), (pic(screens / "border2.png"), 0, 371),
-                        (arch, 468, 338), (pic(icons / "footer.png"), 0, 352)):
+                        (pic(screens / "border1.png"), 468, 141), (pic(screens / "border2.png"), 0, 371),
+                        (pic(icons / "footer.png"), 0, 352)):
             frame[y:y + a.shape[0], x:x + a.shape[1]] = a
+        frame[:arch.shape[0], 468:468 + arch.shape[1]] = arch
         upscale(frame, d / "frame.png", self.factor, False)
         self.plates(frame, icons, d)
         small = dict(hitsfull="hp", manafull="sp", buttgem="gem", compass="compass", mapback="mapback")

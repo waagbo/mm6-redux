@@ -207,10 +207,14 @@ Buildings, people and dialogue (checked by playing the Goblinwatch key quest end
 - The Misty Islands map names no sky texture.
 
 The screen frame (the game draws at 640x480)
-- Checked: the pieces meet edge to edge, and their painted pillars and mouldings run on
-  across the joins, at `border3` (0, 0), `border4` (0, 8), `border1.pcx` (468, 0),
-  `border2.pcx` (0, 371), `tap1`-`tap4` (468, 338) and `footer` (0, 352). That leaves
-  (8, 8) 460x344 for the world.
+- Read from the frame routine at 0x417df0 in `MM6.exe` (offsets into a 640-wide screen
+  of 16-bit pixels): `border3` at (0, 0), `border4` (0, 8), `border1.pcx` (468, 141),
+  `border2.pcx` (0, 371); `tap1`-`tap4` goes at (468, 0) with its index 0 see-through
+  (0x417960), and the status bar's `footer` at (0, 352) (0x418e50). That leaves
+  (8, 8) 460x344 for the world. The small map's arch is thus at the top of the right
+  panel, with the hirelings' windows, the books, food and gold and the four oval buttons
+  below it. (The pieces also meet edge to edge with the arch at the bottom and
+  `border1` at the top, which is how the viewer had them until the routine was read.)
 - Checked: the four dark ovals in `border2` are exactly one portrait (59x79) each, at
   x = 22, 135, 248, 360, y = 12. A portrait carries its own oval rim.
 - Checked: in `tap1`-`tap4` (the same arch under a dawn, day, dusk and night sky) pure
