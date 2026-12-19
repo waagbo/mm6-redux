@@ -18,12 +18,23 @@ The rooms are those of the build in godot/mm6_redux/assets (tools/build_godot.py
     ... let the image model fill the grey sides (21:9, 4K), save as WORK/wide/<video>.jpg ...
     python tools/hd_houses.py finish WORK    # assets/houses_hd/<video>.webp + links
 
+The Escape menu fills the same opening, and is done alongside the rooms:
+
+    python tools/hd_houses.py menu-pack WORK     # WORK/menu/sheet.png: every picture of the menu
+    ... upscale it x4 and save it as WORK/menu/up.png ...
+    python tools/hd_houses.py menu-canvas WORK   # cuts the enlarged pictures apart
+    python tools/hd_houses.py finish WORK --names menu   # assets/houses_hd/menu/<picture>.webp + links
+
 The prompt used for the widening:
 
     Extend this pre-rendered 1990s CGI room interior to the left and right, filling the
     two flat grey areas with more of the same room in the same style, lighting and
     sharpness.  Keep the middle part exactly as it is.  No borders, no text, no people
     added.  Do not change the aspect ratio.
+
+The menu's background (options) has no widened picture: ElevenLabs refused to widen it
+(blocked by its moderation as a possible breach of its terms; the picture carries the
+game's logo).  The menu uses only the enlarged pictures.
 
 The castle gate (cstlgood) is not a room but the outside of a castle, seen head-on; with
 the prompt above the image model put corridors beside it.  It was made with:
@@ -42,10 +53,14 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import build_godot  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "assets" / "houses_hd"
@@ -107,13 +122,54 @@ def canvas(a):
             continue
         sheet = Image.open(src).convert("RGB")
         assert sheet.size == (SHEET * FACTOR, SHEET * FACTOR), (src, sheet.size)
-        mid = sheet.crop((p["x"] * FACTOR, p["y"] * FACTOR, p["x"] * FACTOR + w, p["y"] * FACTOR + h))
-        mid.save(a.work / "mid" / f"{name}.png")
-        c = Image.new("RGB", (full, h), (128, 128, 128))
-        c.paste(mid, ((full - w) // 2, 0))
-        c.save(a.work / "canvas" / f"{name}.jpg", quality=95, subsampling=0)
+        lay_out(a.work, name, sheet.crop((p["x"] * FACTOR, p["y"] * FACTOR, p["x"] * FACTOR + w, p["y"] * FACTOR + h)))
         done += 1
     print(f"{done} canvases in {a.work / 'canvas'}" + (f"; sheets not upscaled yet: {sorted(missing)}" if missing else ""))
+
+
+def lay_out(work, name, mid):
+    """Keep the enlarged frame, and put it between grey sides for the image model."""
+    for d in ("mid", "canvas"):
+        (work / d).mkdir(exist_ok=True)
+    full = round(WIDE * FACTOR / 16) * 16
+    mid.save(work / "mid" / f"{name}.png")
+    c = Image.new("RGB", (full, mid.height), (128, 128, 128))
+    c.paste(mid, ((full - mid.width) // 2, 0))
+    c.save(work / "canvas" / f"{name}.jpg", quality=95, subsampling=0)
+
+
+def menu_pack(a):
+    """Every picture of the Escape menu (build_godot.MENU_PICS) on one sheet, tallest first."""
+    d = a.work / "menu"
+    d.mkdir(parents=True, exist_ok=True)
+    icons = ROOT / "extracted" / "images" / "icons"
+    pics = {n: np.array(Image.open(icons / f"{n}.png").convert("RGB")) for n in build_godot.MENU_PICS}
+    sheet = np.full((SHEET, SHEET, 3), 96, np.uint8)
+    place, x, y, row = {}, MARGIN, MARGIN, 0
+    for name in sorted(pics, key=lambda n: (-pics[n].shape[0], n)):
+        im = pics[name]
+        h, w = im.shape[:2]
+        if x + w + MARGIN > SHEET:
+            x, y, row = MARGIN, y + row + 2 * MARGIN, 0
+        assert y + h + MARGIN <= SHEET, "the menu's pictures do not fit on one sheet"
+        sheet[y - MARGIN:y + h + MARGIN, x - MARGIN:x + w + MARGIN] = np.pad(im, ((MARGIN, MARGIN), (MARGIN, MARGIN), (0, 0)), mode="edge")
+        place[name] = dict(x=x, y=y, w=w, h=h)
+        x, row = x + w + 2 * MARGIN, max(row, h)
+    Image.fromarray(sheet).save(d / "sheet.png")
+    (d / "sheet.json").write_text(json.dumps(place, indent=1))
+    print(f"{len(place)} pictures of the menu on {d / 'sheet.png'}")
+
+
+def menu_canvas(a):
+    d = a.work / "menu"
+    place = json.loads((d / "sheet.json").read_text())
+    sheet = Image.open(d / "up.png").convert("RGB")
+    assert sheet.size == (SHEET * FACTOR, SHEET * FACTOR), sheet.size
+    (d / "hd").mkdir(exist_ok=True)
+    for name, p in place.items():
+        pic = sheet.crop((p["x"] * FACTOR, p["y"] * FACTOR, (p["x"] + p["w"]) * FACTOR, (p["y"] + p["h"]) * FACTOR))
+        pic.save(d / "hd" / f"{name}.png")
+    print(f"{len(place)} pictures of the menu enlarged in {d / 'hd'}")
 
 
 def register(wide, mid):
@@ -177,19 +233,30 @@ def finish(a):
         listing[name] = round(diff, 1)
         done += 1
     print(f"{done} rooms written to {OUT.relative_to(ROOT)}" + (f"; not widened yet: {missing}" if missing else ""))
+    menu = a.work / "menu" / "hd"
+    if menu.is_dir() and (not a.names or "menu" in a.names):
+        (OUT / "menu").mkdir(exist_ok=True)
+        (links / "menu").mkdir(exist_ok=True)
+        for src in sorted(menu.glob("*.png")):
+            Image.open(src).save(OUT / "menu" / f"{src.stem}.webp", lossless=True, method=4)
+            link = links / "menu" / f"{src.stem}.webp"
+            if not (link.exists() or link.is_symlink()):
+                link.symlink_to(os.path.relpath(OUT / "menu" / f"{src.stem}.webp", links / "menu"))
+        print(f"{len(list(menu.glob('*.png')))} pictures of the menu written to {(OUT / 'menu').relative_to(ROOT)}")
     print("how far the image model's middle is from the enlarged frame (mean grey levels; above 12 look at it):")
     print("  " + ", ".join(f"{n} {d}" for n, d in sorted(listing.items(), key=lambda t: -t[1])[:12]))
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=("pack", "canvas", "finish"))
+    ap.add_argument("step", choices=("pack", "canvas", "finish", "menu-pack", "menu-canvas"))
     ap.add_argument("work", type=Path, help="folder for the sheets and what comes back")
-    ap.add_argument("--names", nargs="+", help="only these videos (default: all the built maps show, or all on hand)")
+    ap.add_argument("--names", nargs="+", help="only these videos, and \"menu\" for the menu's pictures "
+                    "(default: all the built maps show, or all on hand)")
     ap.add_argument("--redo", action="store_true", help="also pack rooms that already have a picture")
     ap.add_argument("--project", type=Path, default=PROJECT)
     a = ap.parse_args()
-    dict(pack=pack, canvas=canvas, finish=finish)[a.step](a)
+    {"pack": pack, "canvas": canvas, "finish": finish, "menu-pack": menu_pack, "menu-canvas": menu_canvas}[a.step](a)
 
 
 if __name__ == "__main__":

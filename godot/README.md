@@ -347,6 +347,12 @@ differs from its first frame the video shows, elsewhere the still, lit as the fr
 In a window wider than the picture the room is mirrored at the picture's ends and goes
 dark. With the game's own textures the video is shown alone, as the game shows it.
 
+The Escape menu and its Controls page use the same upscaler's enlargements of all
+their pictures (`assets/houses_hd/menu`), with the same switch. The menu's background
+has no widened version: ElevenLabs refused to make one (its moderation blocked the
+picture, which carries the game's logo), so in a wide window the world still shows
+beside the menu.
+
 The pictures are read as they are; Godot does not import that folder.
 
 ## High resolution terrain

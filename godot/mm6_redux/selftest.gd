@@ -575,6 +575,13 @@ func _menus() -> void:
 	await _frames(30)
 	_check("Escape opens the menu and the world stands still", g.menu_open() and m.page == "main"
 		and g.player.global_position.distance_to(before) < 0.01)
+	if DirAccess.dir_exists_absolute(m.HD_DIR + "menu"):
+		_check("with the upscaled textures the menu's pictures are the enlarged ones (%d of %d)" % [m._hd.size(), m._pic.size()],
+			m.hd and m._hd.size() == m._pic.size())
+	if FileAccess.file_exists(m.HD_DIR + "options.webp"):
+		_check("with the upscaled textures the menu fills the wide opening with its widened background (%d wider)" % m._wide,
+			m.shows_wide() and m._wide == g.overlay.wide and m._hd.size() == m._pic.size()
+			and absf(m._back.size.x - (m.VIEW.size.x + g.overlay.wide) * g.overlay.unit) <= 1.0)
 	await _snap("00_menu")
 	m.click(m.spot("save"))
 	_check("saving says that it is not implemented", g.menu_open() and g.last_message.contains("not implemented"))

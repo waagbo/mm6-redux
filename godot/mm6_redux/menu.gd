@@ -4,6 +4,10 @@ extends Control
 ## the places of the buttons and of what is drawn onto them are read from MM6.exe (see
 ## docs/FORMATS.md).  The settings carry the names and values the game stores them under.
 ## This script only keeps them: what they do to the viewer is decided in main.gd.
+##
+## Not the game's: with the upscaled textures on (T), the menu's pictures enlarged by a
+## learned upscaler, from res://houses_hd/menu (tools/hd_houses.py).  A widened background
+## (res://houses_hd/options.webp) would fill a wide opening; there is none at present.
 
 const Sounds := preload("res://sounds.gd")
 const SCREEN := Vector2(640.0, 480.0)
@@ -36,6 +40,9 @@ const BACK := Rect2(261.0, 292.0, 194.0, 37.0)  # the page's "Resume Game"
 const DEFAULTS := {soundflag = 9, musicflag = 9, CharVoices = 9, WalkSound = 1, ShowDamage = 1,
 	graphicsmode = 0, TurnDelta = 64}
 const STORE := "user://options.cfg"
+const HD_DIR := "res://houses_hd/"
+const HD_WIDE := 804.0      # how wide the widened background is, in pixels of the game's screen
+const Blend := preload("res://room.gdshader")
 
 var game: Node
 var options := DEFAULTS.duplicate()
@@ -44,7 +51,13 @@ var texts := {}             # the game's own lines: quit, new_game
 var unit := 1.0             # window pixels per pixel of the game's screen
 var origin := Vector2.ZERO  # where the game's screen starts in the window
 
+var hd := true              # the enlarged pictures and the wide background, where there are some
+
 var _pic := {}
+var _hd := {}               # name -> the enlarged picture
+var _still: ImageTexture    # the widened background, once it has been needed
+var _back: Control          # where it is drawn: the whole opening, behind the menu
+var _wide := 0.0            # how much wider than 460 the opening is
 var _k := 4.0               # how much the build enlarged the pictures
 var _held := ""             # the control the mouse button went down on
 var _asked := ""            # "quit" or "new_game": asked once, a second click does it
@@ -71,6 +84,19 @@ func setup(g: Node) -> void:
 	for n in names:
 		_pic[n] = load("res://assets/ui/menu/%s.png" % n)
 	_k = _pic.options.get_width() / VIEW.size.x
+	for n in names:
+		var picture := _read(HD_DIR + "menu/%s.webp" % n)
+		if picture != null:
+			_hd[n] = ImageTexture.create_from_image(picture)
+	_back = Control.new()
+	_back.name = "Back"
+	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.show_behind_parent = true
+	_back.visible = false
+	_back.material = ShaderMaterial.new()
+	_back.material.shader = Blend
+	_back.draw.connect(_draw_back)
+	add_child(_back)
 	var listed = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/menu/texts.json"))
 	if listed is Dictionary:
 		texts = listed
@@ -82,10 +108,21 @@ func fit(size: Vector2, frame: Control) -> void:
 	if frame != null:
 		unit = frame.unit
 		origin = frame.origin + Vector2(frame.wide / 2.0 * unit, 0.0).floor()     # the middle of a wide opening
+		_wide = frame.wide
+		_back.position = (frame.origin + VIEW.position * unit).floor()
 	else:
 		unit = minf(size.x / SCREEN.x, size.y / SCREEN.y)
 		origin = (size / 2.0 - VIEW.get_center() * unit).floor()
+		_wide = 0.0
+		_back.position = (origin + VIEW.position * unit).floor()
+	_back.size = ((VIEW.size + Vector2(_wide, 0.0)) * unit).ceil()
+	_back.queue_redraw()
 	queue_redraw()
+
+
+## True while the widened background fills the opening.
+func shows_wide() -> bool:
+	return visible and _back.visible
 
 
 func open() -> void:
@@ -93,6 +130,15 @@ func open() -> void:
 	_held = ""
 	_asked = ""
 	visible = true
+	if game != null and game.has_method("hd_rooms"):
+		hd = game.hd_rooms()
+	if hd and _still == null:
+		var picture := _read(HD_DIR + "options.webp")
+		if picture != null:
+			picture.generate_mipmaps()
+			_still = ImageTexture.create_from_image(picture)
+	_back.visible = hd and _still != null
+	_back.queue_redraw()
 	queue_redraw()
 
 
@@ -281,7 +327,8 @@ func _draw() -> void:
 	if page == "":
 		return
 	draw_set_transform(origin, 0.0, Vector2(unit, unit))
-	_put("options", VIEW.position)
+	if not _back.visible:
+		_put("options", VIEW.position)
 	if page == "main":
 		if PRESSED.has(_held):
 			_put(PRESSED[_held], BUTTONS[_held])
@@ -305,5 +352,26 @@ func _draw() -> void:
 
 
 func _put(n: String, at: Vector2) -> void:
-	var tex: Texture2D = _pic[n]
-	draw_texture_rect(tex, Rect2(at, tex.get_size() / _k), false)
+	var tex: Texture2D = _hd[n] if hd and _hd.has(n) else _pic[n]
+	draw_texture_rect(tex, Rect2(at, _pic[n].get_size() / _k), false)
+
+
+## The widened background across the opening: its middle where the opening is narrower,
+## mirrored at its ends and darkening where it is wider (room.gdshader, with no video).
+func _draw_back() -> void:
+	if _still == null:
+		return
+	var m: ShaderMaterial = _back.material
+	m.set_shader_parameter("sheet", _still)
+	m.set_shader_parameter("still", _still)
+	m.set_shader_parameter("room", VIEW.size.x + _wide)
+	m.set_shader_parameter("video", 0.0)
+	m.set_shader_parameter("picture", HD_WIDE)
+	_back.draw_texture_rect(_still, Rect2(Vector2.ZERO, _back.size), false)
+
+
+static func _read(path: String) -> Image:
+	if not FileAccess.file_exists(path):
+		return null
+	var picture := Image.new()
+	return picture if picture.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) == OK else null
