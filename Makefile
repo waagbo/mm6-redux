@@ -4,6 +4,7 @@
 #   make build   the Godot project's assets from extracted/, then Godot's import
 #   make hd      the experimental HD terrain and the relief maps (keys G and B)
 #   make run     start the viewer
+#   make quests  play the first quests from New Game and check they can be solved (headless)
 #   make all     init + build + hd
 #   make worktree  in a git worktree: reuse the main checkout's game files
 #
@@ -27,7 +28,7 @@ PROJECT := godot/mm6_redux
 # videos are also converted to MP4 when ffmpeg is there
 MP4     := $(if $(shell command -v ffmpeg),--mp4)
 
-.PHONY: all init venv game extracted build import hd run selftest check-lfs worktree
+.PHONY: all init venv game extracted build import hd run selftest quests check-lfs worktree
 
 all: init build hd
 
@@ -101,3 +102,7 @@ worktree:
 
 selftest:
 	"$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots /tmp/mm6_selftest
+
+# QUESTS="83 126" plays only those
+quests:
+	"$(GODOT)" --headless --fixed-fps 60 --path $(PROJECT) -s tests/quests_test.gd -- $(QUESTS)

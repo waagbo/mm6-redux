@@ -1,0 +1,415 @@
+extends RefCounted
+## Plays the viewer the way a player would, for the gameplay tests: walks the party with
+## the real player controller, points the crosshair at things and uses them, goes into
+## buildings and talks to the people there.  Nothing is reached by flying or teleporting.
+##
+## Where to walk comes from a navigation mesh baked from the current map's own collision
+## (the solid layer, doors where they stand now) for a body of the party's size that
+## climbs what the player climbs.  When the goal is out of reach, the bot uses the doors
+## and switches it can reach, one at a time, and looks again, until the goal can be
+## reached or there is nothing left to try.  Every step is written to `steps`, so a
+## failure says how far the party got.
+
+const REACH := 4.8          # a little inside the game's 5 m, so a use is never on the edge
+const RADIUS := 0.4         # the capsule is 0.32 m; the margin keeps the walk off corners
+const CELL_INSIDE := 0.08
+const CELL_OUTSIDE := 0.2    # both cells divide RADIUS: the baker rounds it up to whole cells
+const CELL_HEIGHT := 0.05
+const AREA_MARGIN := 60.0   # outdoors only the box around the party and the goal is baked
+const WALK_LIMIT := 120.0   # game seconds for one walk before it counts as stuck
+
+var g: Node                 # the game: res://main.gd
+var tree: SceneTree
+var steps: Array[String] = []
+var failure := ""           # why the last action failed; "" if it did not
+
+var _region: NavigationRegion3D
+var _nav: RID
+var _level: Node            # the level the mesh was baked for
+var _cell := CELL_INSIDE
+var walked := 0.0           # metres walked along paths, for the report
+
+
+func _init(game: Node) -> void:
+	g = game
+	tree = game.get_tree()
+
+
+func note(line: String) -> void:
+	steps.append(line)
+	print("      ", line)
+
+
+func fail(why: String) -> bool:
+	failure = why
+	note("FAILED: " + why)
+	return false
+
+
+func frames(count: int) -> void:
+	for i in count:
+		await tree.physics_frame
+
+
+# ---- the navigation mesh ----------------------------------------------------------------
+
+## Bake the current map as it stands.  Outdoors only the box around `around` is baked.
+func bake(around: Array = []) -> void:
+	var lvl: Node = g.level
+	_cell = CELL_INSIDE if lvl.inside else CELL_OUTSIDE
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = lvl.L_WORLD
+	nm.agent_radius = RADIUS
+	nm.agent_height = 1.75
+	nm.agent_max_climb = g.player.STEP
+	nm.agent_max_slope = rad_to_deg(g.player.floor_max_angle)
+	nm.cell_size = _cell
+	nm.cell_height = CELL_HEIGHT
+	if not lvl.inside:
+		var box := AABB(g.player.global_position, Vector3.ZERO)
+		for p in around:
+			box = box.expand(p)
+		box = box.grow(AREA_MARGIN)
+		box.position.y = -100.0
+		box.size.y = 400.0
+		nm.filter_baking_aabb = box
+	var src := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, src, lvl)
+	NavigationServer3D.bake_from_source_geometry_data(nm, src)
+	if _level != lvl or not is_instance_valid(_region):
+		_region = NavigationRegion3D.new()
+		_region.name = "TestNavigation"
+		lvl.add_child(_region)
+		_level = lvl
+	_nav = lvl.get_world_3d().navigation_map
+	NavigationServer3D.map_set_cell_size(_nav, _cell)
+	NavigationServer3D.map_set_cell_height(_nav, CELL_HEIGHT)
+	var before := NavigationServer3D.map_get_iteration_id(_nav)
+	_region.navigation_mesh = nm
+	# The region and then the map take their new mesh over a few frames.
+	for i in 600:
+		await tree.physics_frame
+		if NavigationServer3D.map_get_iteration_id(_nav) > before \
+				and NavigationServer3D.map_get_closest_point(_nav, g.player.global_position) != Vector3.ZERO:
+			return
+
+
+func _path(to: Vector3) -> PackedVector3Array:
+	return NavigationServer3D.map_get_path(_nav, g.player.global_position, to, true)
+
+
+func _reaches(to: Vector3) -> bool:
+	var path := _path(to)
+	return path.size() > 0 and path[path.size() - 1].distance_to(to) < _cell * 3.0
+
+
+# ---- where something can be used from -------------------------------------------------------
+
+## The clickable face keys (dungeon faces, outdoor building faces) that start `event`.
+func faces_with(event: int) -> Array:
+	var out: Array = []
+	for key in g.level.faces:
+		var rec: Dictionary = g.level.faces[key].rec
+		if int(rec.get("event", 0)) == event and rec.get("click", false):
+			out.append(key)
+	return out
+
+
+## The touch faces (floors that run their event when stepped on) that start `event`.
+func floors_with(event: int) -> Array:
+	var out: Array = []
+	for key in g.level.faces:
+		var rec: Dictionary = g.level.faces[key].rec
+		if int(rec.get("event", 0)) == event and rec.get("touch", false):
+			out.append(key)
+	return out
+
+
+## A spot on the mesh the party can walk to, from which the crosshair lands on face `key`;
+## Vector3.INF if there is none.
+func use_spot(key: String) -> Vector3:
+	var c: Vector3 = g.level.face_centre(key)
+	var n: Vector3 = g.level.face_normal(key)
+	var event := int(g.level.faces[key].rec.event)
+	for d in [1.0, 2.0, 0.6, 3.0, 4.0]:
+		for lift in [0.0, -1.5, 1.5, -3.0]:
+			var p := NavigationServer3D.map_get_closest_point(_nav, c + n * d + Vector3(0, lift, 0))
+			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
+			if eye.distance_to(c) > REACH or not _reaches(p):
+				continue
+			if g.level.pick(eye, eye + (c - eye).normalized() * g.REACH) == event:
+				return p
+	return Vector3.INF
+
+
+# ---- walking ---------------------------------------------------------------------------------
+
+## Walk to `to` along the mesh with the player's own movement.  False if the party gets
+## stuck (after trying a fresh path a few times) or there is no path.
+func walk_to(to: Vector3) -> bool:
+	var p: CharacterBody3D = g.player
+	p.set_flying(false)
+	var map_name: String = g.level.map
+	var from := p.global_position
+	for attempt in 4:
+		var path := _path(to)
+		if path.is_empty() or path[path.size() - 1].distance_to(to) > _cell * 3.0:
+			return fail("no path from %s to %s in %s" % [_v(p.global_position), _v(to), map_name])
+		var i := 1
+		var frames_on := 0
+		var last := p.global_position
+		var still := 0
+		while i < path.size():
+			if g.level.map != map_name or g.house.visible:
+				p.auto_walk = Vector3.ZERO
+				return fail("walking to %s, something on the way took the party elsewhere" % _v(to))
+			var d := path[i] - p.global_position
+			var flat := Vector2(d.x, d.z)
+			var last_point := i == path.size() - 1
+			if flat.length() < (0.15 if last_point else 0.35) and absf(d.y) < 1.2:
+				i += 1
+				continue
+			p.rotation = Vector3(0.0, atan2(-d.x, -d.z), 0.0)
+			# Ease off on the last metre so the party stops where it was sent.
+			p.auto_walk = Vector3.FORWARD * (clampf(flat.length(), 0.3, 1.0) if last_point else 1.0)
+			await tree.physics_frame
+			frames_on += 1
+			if frames_on % 60 == 0:
+				if p.global_position.distance_to(last) < 0.25:
+					still += 1
+					if still >= 2:
+						break       # stuck against something: find a fresh path from here
+				else:
+					still = 0
+				last = p.global_position
+			if frames_on > int(WALK_LIMIT * 60.0):
+				break
+		p.auto_walk = Vector3.ZERO
+		await frames(10)        # come to rest
+		var off := p.global_position - to
+		if Vector2(off.x, off.z).length() < 0.6 and absf(off.y) < 1.0:
+			walked += from.distance_to(p.global_position) if attempt == 0 and path.size() < 3 else _length(path)
+			return true
+	return fail("stuck at %s on the way to %s in %s" % [_v(p.global_position), _v(to), map_name])
+
+
+## Turn the party (on foot) and its eye to look at `at`.
+func look_at_point(at: Vector3) -> void:
+	var p: CharacterBody3D = g.player
+	var eye: Vector3 = p.global_position + Vector3(0, p.EYE, 0)
+	var d := (at - eye).normalized()
+	p.rotation = Vector3(0.0, atan2(-d.x, -d.z), 0.0)
+	p.camera.rotation = Vector3(asin(clampf(d.y, -1.0, 1.0)), 0.0, 0.0)
+
+
+## Wait until every door of the map has stopped.
+func doors_rest(limit := 20.0) -> void:
+	for i in int(limit * 60.0):
+		await tree.physics_frame
+		var moving := false
+		for d in g.level.doors:
+			moving = moving or d.dist != d.target
+		if not moving:
+			return
+
+
+# ---- getting to things ------------------------------------------------------------------------
+
+## What using `event` would do to the doors: 0 = nothing (or it is not a door or switch the
+## bot may use on the way), 1 = only opens doors, 2 = also closes some.
+func _door_kind(event: int) -> int:
+	var e = g.level.info.events.get(str(event))
+	if e == null:
+		return 0
+	var kind := 0
+	for o in e.ops:
+		if o.op in ["MoveToMap", "EnterHouse", "OpenChest"]:
+			return 0
+		if o.op == "SetDoorState":
+			kind = maxi(kind, 1 if int(o.state) == 1 else 2)
+	return kind
+
+
+## Walk to where one of `keys` (faces) can be used from, opening doors on the way as
+## needed.  Returns the face key the party now faces, or "" (see `failure`).
+func reach_face(keys: Array, what: String) -> String:
+	if keys.is_empty():
+		fail("%s: no such thing in %s" % [what, g.level.map])
+		return ""
+	var goal: Vector3 = g.level.face_centre(keys[0])
+	var used := {}
+	for round in 80:
+		await bake([goal])
+		for key in keys:
+			var spot := use_spot(key)
+			if spot != Vector3.INF:
+				if not await walk_to(spot):
+					return ""
+				look_at_point(g.level.face_centre(key))
+				await frames(3)
+				return key
+		# Out of reach: use the nearest door or switch that can be reached and has not been
+		# used yet; plain doors before switches that also close something.
+		var best := []
+		for key in g.level.faces:
+			var rec: Dictionary = g.level.faces[key].rec
+			if not rec.get("click", false):
+				continue
+			var ev := int(rec.event)
+			var kind := _door_kind(ev)
+			if kind == 0 or used.has(ev):
+				continue
+			var score: float = float(kind) * 10000.0 + g.level.face_centre(key).distance_to(goal)
+			if best.is_empty() or score < best[0]:
+				var spot := use_spot(key)
+				if spot != Vector3.INF:
+					best = [score, key, ev, spot]
+		if best.is_empty():
+			fail("%s cannot be reached in %s: no door or switch left to try (used %s)" % [
+				what, g.level.map, used.keys()])
+			return ""
+		used[best[2]] = true
+		if not await walk_to(best[3]):
+			return ""
+		if not await use_face(best[1], "event %d (%s) on the way" % [best[2], _hint(best[2])]):
+			return ""
+		await doors_rest()
+	fail("%s: gave up after 80 doors" % what)
+	return ""
+
+
+## With the party standing in reach of face `key`: point at it and use it, as E does.
+func use_face(key: String, what: String) -> bool:
+	look_at_point(g.level.face_centre(key))
+	await frames(3)
+	var event := int(g.level.faces[key].rec.event)
+	if g.target() != event:
+		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+	note("use %s" % what)
+	g.use()
+	return true
+
+
+## Walk to the thing that starts `event` and use it.
+func go_and_use(event: int, what: String) -> bool:
+	var key := await reach_face(faces_with(event), what)
+	if key == "":
+		return false
+	return await use_face(key, what)
+
+
+## Walk onto the floor that starts `event`.  True when the walk got there.
+func step_on(event: int, what: String) -> bool:
+	var keys := floors_with(event)
+	if keys.is_empty():
+		return fail("%s: no floor with event %d in %s" % [what, event, g.level.map])
+	var goal: Vector3 = g.level.face_centre(keys[0])
+	var used := {}
+	for round in 80:
+		await bake([goal])
+		for key in keys:
+			var p := NavigationServer3D.map_get_closest_point(_nav, g.level.face_centre(key))
+			if p.distance_to(g.level.face_centre(key)) < 0.6 and _reaches(p):
+				note("step onto %s" % what)
+				return await walk_to(p)
+		var best := []
+		for key in g.level.faces:
+			var rec: Dictionary = g.level.faces[key].rec
+			var ev := int(rec.get("event", 0))
+			if not rec.get("click", false) or _door_kind(ev) == 0 or used.has(ev):
+				continue
+			var score: float = float(_door_kind(ev)) * 10000.0 + g.level.face_centre(key).distance_to(goal)
+			if best.is_empty() or score < best[0]:
+				var spot := use_spot(key)
+				if spot != Vector3.INF:
+					best = [score, key, ev, spot]
+		if best.is_empty():
+			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
+		used[best[2]] = true
+		if not await walk_to(best[3]) or not await use_face(best[1], "event %d (%s) on the way" % [best[2], _hint(best[2])]):
+			return false
+		await doors_rest()
+	return fail("%s: gave up" % what)
+
+
+# ---- buildings, people, travel ------------------------------------------------------------------
+
+## Walk to building `house` of this map and go in.
+func enter_house(house: int) -> bool:
+	var name := str(g.world.houses.get(str(house), {}).get("name", house))
+	var keys: Array = []
+	for id in g.level.info.events:
+		for o in g.level.info.events[id].ops:
+			if o.op == "EnterHouse" and int(o.house) == house:
+				keys.append_array(faces_with(int(id)))
+	var key := await reach_face(keys, "the door of %s" % name)
+	if key == "" or not await use_face(key, "the door of %s" % name):
+		return false
+	await frames(2)
+	if not (g.house.visible and g.house.house_id == house):
+		return fail("using the door of %s did not open it" % name)
+	return true
+
+
+## In an open building: talk to `npc` and choose the topic that runs dialogue event `topic`.
+func ask(npc: int, topic: int) -> bool:
+	var who := str(g.world.npcs[str(npc)].name)
+	if not g.house.visible or not g.house.residents().has(npc):
+		return fail("%s is not in the building" % who)
+	var index: int = g.topics_of(npc).find(topic)
+	if index < 0:
+		return fail("%s has no topic %d (has %s)" % [who, topic, g.topics_of(npc)])
+	g.house.talk(npc)
+	g.house.ask(index)
+	note("ask %s about \"%s\"" % [who, g.world.topics.get(str(topic), topic)])
+	return true
+
+
+func leave_house() -> void:
+	g.house.close()
+	await frames(2)
+
+
+## Use the thing that starts `event` and wait until it has taken the party into `map`.
+func go_through(event: int, map: String, what: String) -> bool:
+	if not await go_and_use(event, what):
+		return false
+	return await arrive(map)
+
+
+## In an open dock or stable: take the route to `map`.
+func sail(map: String) -> bool:
+	var listed := false
+	for r in g.world.houses[str(g.house.house_id)].get("routes", []):
+		listed = listed or str(r.get("map", "")) == map
+	if not listed:
+		return fail("%s has no route to %s" % [g.world.houses[str(g.house.house_id)].name, map])
+	note("travel to %s" % g.world.maps.get(map, map))
+	g.house.sail(map)
+	return await arrive(map)
+
+
+func arrive(map: String) -> bool:
+	for i in 300:
+		await tree.physics_frame
+		if g.level.map == map and not g._changing:
+			await frames(30)        # land on the ground
+			return true
+	return fail("did not arrive in %s (in %s)" % [map, g.level.map])
+
+
+func _hint(event: int) -> String:
+	var e = g.level.info.events.get(str(event))
+	return str(e.get("hint", "?")) if e != null else "?"
+
+
+static func _length(path: PackedVector3Array) -> float:
+	var m := 0.0
+	for k in range(1, path.size()):
+		m += path[k].distance_to(path[k - 1])
+	return m
+
+
+static func _v(p: Vector3) -> String:
+	return "(%.1f, %.1f, %.1f)" % [p.x, p.y, p.z]
