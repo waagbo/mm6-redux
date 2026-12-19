@@ -24,6 +24,19 @@ The prompt used for the widening:
     two flat grey areas with more of the same room in the same style, lighting and
     sharpness.  Keep the middle part exactly as it is.  No borders, no text, no people
     added.  Do not change the aspect ratio.
+
+The castle gate (cstlgood) is not a room but the outside of a castle, seen head-on; with
+the prompt above the image model put corridors beside it.  It was made with:
+
+    Extend this pre-rendered 1990s CGI picture to the left and right, filling the two
+    flat grey areas.  The picture is a flat, straight-on view of the outside of a
+    castle: a great wooden gate set in the castle's outer wall, guarded by two armoured
+    knights.  Continue the same outer castle wall to both sides: the same large grey
+    stone blocks seen face-on, in the same flat frontal plane as the stones at the edges
+    of the gate, with the same lighting and sharpness.  It is an exterior wall seen from
+    outside: no corridors, no rooms, no openings, no perspective going into the
+    distance, no floor, no torches, no banners, no windows, no extra people.  Keep the
+    middle part exactly as it is.  No borders, no text.  Do not change the aspect ratio.
 """
 import argparse
 import json
@@ -132,6 +145,8 @@ def finish(a):
     done, missing, listing = 0, [], {}
     for src in sorted((a.work / "mid").glob("*.png")):
         name = src.stem
+        if a.names and name not in a.names:
+            continue
         made = a.work / "wide" / f"{name}.jpg"
         if not made.exists():
             missing.append(name)
@@ -170,7 +185,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", choices=("pack", "canvas", "finish"))
     ap.add_argument("work", type=Path, help="folder for the sheets and what comes back")
-    ap.add_argument("--names", nargs="+", help="only these videos (default: all the built maps show)")
+    ap.add_argument("--names", nargs="+", help="only these videos (default: all the built maps show, or all on hand)")
     ap.add_argument("--redo", action="store_true", help="also pack rooms that already have a picture")
     ap.add_argument("--project", type=Path, default=PROJECT)
     a = ap.parse_args()
