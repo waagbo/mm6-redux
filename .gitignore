@@ -1,11 +1,11 @@
 # The game itself: your own copy, never committed. `make init` unpacks it into game/
 # from the GOG installer and decodes it into extracted/.
-/game/
-/extracted/
+/game
+/extracted
 /assets/*.exe
 
 # Python
-/.venv/
+/.venv
 __pycache__/
 *.pyc
 
