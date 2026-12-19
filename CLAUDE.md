@@ -39,6 +39,7 @@ worktree, never in the main checkout (which stays on `main`).
   copyrighted, so they and the data decoded from them are never committed.
   `make init`, `make build` and `make hd` make all of it again.
 - Creature models and upscaled textures in `assets/models/` and `assets/textures_hd/`
-  are Git LFS files (`.gitattributes`). They cost credits to make: commit every new
-  or changed one with the feature that made it. The Godot folders `models/` and
+  are Git LFS files (`.gitattributes`). They are AI-generated, inspired by the game
+  rather than copied from it, and are meant to be published. They cost credits to
+  make: commit every new or changed one with the feature that made it. The Godot folders `models/` and
   `textures_hd/` hold symlinks into `assets/`; commit the links and the `.import` files.
