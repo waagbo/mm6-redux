@@ -787,8 +787,11 @@ class Build:
                                    topics=[num(r[10]), num(r[11]), num(r[12])])
         dialogue, _ = self.events("global")
         start_items = [dict(id=i, name=self.items[i]) for i in (505,) if i in self.items]
+        # The quest a new party has: the game's quest table notes it as "Set when the party starts".
+        start_quests = [dict(bit=int(r[0]), text=r[1].strip()) for r in rows(self.ex / "tables" / "quests.csv")
+                        if len(r) > 2 and "party starts" in r[2].lower()]
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
-                    party=self.party())
+                    start_quests=start_quests, party=self.party())
 
     def entered(self, stems):
         """Numbers of the buildings the built maps let the party into: by walking in, or as
