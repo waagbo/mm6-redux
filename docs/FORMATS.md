@@ -255,6 +255,66 @@ The screen frame (the game draws at 640x480)
   0.11 * v of full (table of floats at 0x4be38c, times 128); an arrow moves one step, a
   click on the slider sets (x - 278) / 16 (0x42b5bf). The ask-twice lines of Quit and
   New Game are `global.txt` 82 and 201.
+- The viewer's own, for wide windows: the frame is cut at x = 8, 24, 452, 466 and 468
+  and at y = 352. The top edge's middle (x 24-452) is stretched, the right panel moves
+  out whole, and the plate under the opening (x 8-466: status bar and portraits) stays
+  in the middle between two pillars (the 14 pixels of marble column at x 466-480 of the
+  frame's lower right). The blank plates beside them keep the portrait plate's rims,
+  its sill (5 rows on top, 4 below) and its notched corners; their stone is the
+  list of the Load Game screen (`icons.lod/loadsave`, x 16-192, y 191-328), with the
+  ruled lines at rows 208, 228, ... 328 taken out by filling in from the rows beside
+  them, brought to the tone of the plain strips between the portraits (x 114, 227,
+  340) and laid end to end, every other piece mirrored.
+
+Sound effects (read from `MM6.exe` unless marked otherwise)
+- The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
+  one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives
+  each a number; the routine that plays a number is 0x48eb40 (object 0x9cf598), called
+  from 207 places with the arguments number, source, repeat, x, y, 0, volume, 0. Source
+  -1 or 0 with x = -1 is a sound without a place; 0x324 is the party's steps, 0x32e a
+  building's door, door * 8 + 1 a door of the map.
+- The menu (message switch at 0x42b348): New Game (0x7c) and Quit (0x84) play 20001
+  `quest` with their question; Quit's second click plays 7 `wooddrclose` (0x42dd42).
+  Resume, Controls, Load and Save play nothing, nor does opening the menu. On the
+  Controls page a click on the sound volume (0x6f) plays 218 `church` after setting
+  it, on the music volume (0x70) 217 `harp` at the new music volume, on the voice
+  volume (0xba) 5044 `MaleA22a` at the new voice volume - the last two not at step 0.
+  The detail and turn-rate choices and the two ticks are silent.
+- A button of the frame that shows a pressed picture (the small map's + and -) plays
+  75 `StartMainChoice02` when the picture is drawn (0x410330 and the cases after it).
+- Scripts (interpreter cases near 0x43df00): `EnterHouse` plays 6 `enter`; leaving a
+  building plays 7 `wooddrclose` (0x42bd05); `MoveToMap` within the map plays 232
+  `teleport`; `PlaySound` passes its number with source 0 and its x and y. Opening a
+  chest plays 208 `openchest0101` (0x41e604). Adding gold goes through the party's
+  "found gold" routine, which plays 200 `gold01` (0x41f06b); setting or taking gold is
+  silent. `Set` (switch at 0x440834), `Add` (0x441303) and `Subtract` (0x44212f) play
+  20001 `quest` for QBit, Award, Experience, Food and FoodRandom, and `Set` and `Add`
+  also for every statistic, resistance, skill and condition, sex, class, HP, SP and
+  PlayerBit - whether or not the value was already there. Silent: Item, NpcHired,
+  Reputation, SkillPoints, Age, the map variables, the autonotes. (For `Subtract` only
+  the variables named first were traced; the viewer treats the rest as for `Add`.)
+- Footsteps (0x464c74 indoors, 0x466624 outdoors), only with `WalkSound` on and when a
+  counter at 0x908cdc has run out: if the party moved more than 16 units (indoors) or 8
+  (outdoors) since the last tick and stands on something, a sound is played with
+  source 0x324 and repeat 1; else the source is stopped and the counter set to 64
+  (half a second). Indoors: 103 `WalkWood` / 64 `RunWood`, on a water floor 102
+  `WalkWaterIndoor` / 63 `RunWaterIndoor`. Outdoors on a building: the same wood; on
+  the ground the routine at 0x46e380 answers for the square under the party (column
+  (x >> 9) + 64, row 63 - (y >> 9)): a tile byte below 90, or with no tileset, gives 92
+  `WalkDirt`; else the tile's tileset (as for its texture) names a DTILE record whose
+  `tileset` field is the kind of ground: 0 and 8 grass (93), 1 snow (97), 2 desert
+  (91), 3 cooled lava (90), 5 water (101), 6 badlands (88), 7 swamp (100), 10-17 and
+  22-27 road (96), every other up to 27 mud (95). The Run sound is always 39 lower.
+- Doors (0x4603e0): while a door moves, every tick plays the map's door sound with the
+  door as source and repeat 1; when it arrives, the sound one higher plays once. Not
+  for doors with attribute bit 2 or without vertices. The map's door sound is a table
+  of words at 0x4c3b74 by the map's MapStats number: 300 for all outdoor maps, then
+  one of 300-308 (wood, with 301-309 the latch) or 400-408 (stone, with the thud).
+- Decorations: `DDECLIST` has a sound number for five kinds (campfire 4, fountain 10,
+  boat 18, cauldron 228, memory crystal 229). Not traced: how the game plays them and
+  how far any sound carries. The viewer loops them at the decoration and lets every
+  placed sound fade over 45 m.
+- Not traced: creature sounds, spell sounds, the party's voices.
 - Inferred from the art alone: where the health and spell bars (`hitsfull`, `manafull`)
   and the gem (`buttgem`) sit beside a portrait, where numbers and status text sit in
   their fields, that `mapback` is the small map's indoor background (it lines up with the

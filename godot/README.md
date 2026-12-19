@@ -55,7 +55,7 @@ step afterwards only redoes what changed.
 | F11 | fullscreen |
 
 Your position is shown top left in game coordinates. Fly (F) to cross a map quickly.
-The frame keeps the game's 4:3 shape, so a wider window has black bars beside it.
+In a wide window the frame is as wide as the window (see "The screen frame").
 
 ## What works
 
@@ -72,6 +72,16 @@ The screen frame
 - The compass strip turns with you. The small map is north up with an arrow for the
   party: outdoors a cut from the map's own picture, indoors the wall lines stored in
   the map file. It zooms in the game's three steps.
+- Wide windows. The game's screen is 4:3. In a wider window the frame is made as wide
+  as the window instead of leaving black bars: the opening for the world grows, the
+  panel with the small map stays at the right edge, and the four portraits stay
+  together under the middle of the opening. The room that opens up on either side of
+  the portraits is closed with a pillar and a plate of the same marble without a
+  portrait niche, and the top edge is drawn out. That is the viewer's own composition
+  from the game's art, not a screen the game has (`docs/FORMATS.md` says what each part
+  is made from). It applies from about 16:10 (a window at least 116 game pixels wider
+  than 4:3) up to a little beyond 32:9 (3.7:1); windows between 4:3 and 16:10, and
+  wider ones than that, keep bars. The menu sits in the middle of the wider opening.
 
 The Escape menu and its Controls page
 - Esc opens the game's menu over the world, which stands still meanwhile, and frees the
@@ -84,8 +94,12 @@ The Escape menu and its Controls page
   you sure?  Click again to quit") and act on the second click. New Game forgets
   everything the party has done and puts it at the first map's start marker; the game
   goes on to party creation, which the viewer does not have.
-- Controls has the game's settings under the game's names and starting values. Three
+- Controls has the game's settings under the game's names and starting values. Five
   of them act on the viewer:
+  - Sound Volume: how loud the sound effects are, in the same ten steps. As in the
+    game, every click on a volume lets you hear it: a church bell for the sound, a harp
+    for the music, a voice for the voices (the last two not at the bottom step).
+  - Walksound: footsteps on or off.
   - Music Volume: ten steps with the game's own loudness table; the bottom step is
     silence.
   - Turn Rate: how Left / Right turn. 16x and 32x turn a 16th or a 32nd of a turn per
@@ -145,14 +159,38 @@ Music
   carries on when the next map plays the same one. Switching the music off and on
   again (P) starts the track from its beginning. The self-test runs are silent.
 
+Sound effects
+- The sounds are the game's own, and each is played where the game's code plays it
+  (the addresses are in `docs/FORMATS.md`):
+  - Interface: the chime with the menu's two questions; a door falling shut when you
+    quit (the viewer waits for it before it closes); the click of the small map's + and
+    - buttons; the three volume samples. The rest of the menu is silent in the game too.
+  - Footsteps: outdoors the sound of the ground under you, by map square (grass, dirt,
+    mud, road, water, snow, desert, swamp, cooled lava, badlands), with the running set when you run
+    (Shift); on anything built, and everywhere indoors, wood. The game listens for
+    steps again half a second after you stood still, so the first step can be that late.
+  - Doors: each dungeon has its door sound (Goblinwatch and the forge stone, the temple
+    and the outpost wood). It goes round while the door moves and comes from the door;
+    when the door arrives the game's latch or thud follows. Doors the map marks as
+    silent make no sound.
+  - Buildings, chests, scripts: the two door sounds on entering and leaving a building,
+    the chest's creak, the jingle when gold is found, the chime when a script gives a
+    quest, an award, experience or food (or takes them), the teleport sound when a
+    script moves you within a map, and any sound a script plays itself.
+  - Decorations that have a sound in the game's table are heard near them: campfires
+    and cooking fires, fountain statues, ships.
+- Not the game's: how far a sound in the world carries (full strength within 4 m, gone
+  at 45 m) and that it comes from its direction. Indoors the game uses a splashing
+  step on water floors; the viewer does not know those floors and uses wood.
+- The self-test runs make no noise; they note what would have sounded and check that.
+
 ## What does not
 
-- No combat, no statistics, no sound effects, no clock. Creatures do not walk or
-  attack; the walking and running clips that exist for some models are not used.
+- No combat, no statistics, no clock. Creatures do not walk or attack, and make no
+  sound; the walking and running clips that exist for some models are not used.
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
-  are no saved games. On the Controls page, Sound Volume, Char. Voice Volume, Walksound
-  and Show Damage can be set and are kept, but have nothing to act on yet (no sound
-  effects, no voices, no fighting).
+  are no saved games. On the Controls page, Char. Voice Volume and Show Damage can be
+  set and are kept, but have nothing to act on yet (no voices, no fighting).
 - The frame is a display. Its books and buttons do nothing, and a portrait cannot be
   opened: the party has faces and names but no numbers, so the health and spell bars are
   always full and the gem beside each portrait always green. The two windows for hired
@@ -198,6 +236,16 @@ Music
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.
   `tools/build_godot.py --music-only` adds the music to a build that is already there.
+- The sound effects the viewer plays (66 for the seven maps) go into `assets/sounds` as
+  `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
+  stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
+  samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
+  map's `scene.json` gets the footstep sound of every map square, each dungeon's its
+  door sound, and decorations and doors their sound or silence.
+  `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
+- For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
+  (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
+  the stone from the Load Game screen's list.
 
 Added by the viewer, not in the game: sun light and shadows, ambient occlusion, haze,
 a moving two-layer water surface, open sea beyond the map edge, the map list.
@@ -205,7 +253,7 @@ a moving two-layer water surface, open sea beyond the map edge, the map list.
 `assets/` and `.godot/` hold converted game data. They are generated, ignored by
 git, and should not be distributed.
 
-## Experimental terrain
+## High resolution terrain
 
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
     Godot --headless --path godot/mm6_redux --import
@@ -288,7 +336,7 @@ or a painted highlight stands out where it should lie back; the surface is only 
 differently, a wall seen along its length is still flat; and with the viewer's even
 daylight the effect is plain in the sun and near lamps and slight in shade.
 
-    Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map oute3 --hd-terrain --bump-shots <dir>
+    Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map oute3 --bump-shots <dir>
 
 saves the same views without and with relief (`flat_<view>.png`, `bump_<view>.png`) and
 checks that every textured surface of the map has its map.
@@ -317,7 +365,9 @@ status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
 `02_d01_frame.png`. It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
-with New Game.
+with New Game. The frame's layout is also checked for five window shapes from 4:3 to
+48:9. After that come the sound effects: the test is silent, and checks what would
+have sounded for the menu, the frame, walking, scripts, buildings, a door and a chest.
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
 with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked

@@ -3,6 +3,7 @@ extends Control
 ## and - at docks and stables - where you can travel.  The names, the topics and every
 ## line of speech come from the game's tables and its dialogue script.
 
+const Sounds := preload("res://sounds.gd")
 const NO_SERVICE := {
 	"Weapon Shop": "Buying and selling", "Armor Shop": "Buying and selling", "Magic Shop": "Buying and selling",
 	"General Store": "Buying and selling", "Temple": "Healing and donating", "Training": "Training",
@@ -74,6 +75,7 @@ func open(id: int) -> void:
 	game.clear_message()
 	game.player.frozen = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	game.sound(Sounds.ENTER)
 	_refresh()
 
 
@@ -88,9 +90,12 @@ func open_maps() -> void:
 	_refresh()
 
 
-func close() -> void:
+## `by_door`: out the way one came in, with the game's sound of the door falling shut.
+func close(by_door := true) -> void:
 	if not visible:
 		return
+	if by_door and house_id >= 0:
+		game.sound(Sounds.DOOR_CLOSE)
 	visible = false
 	game.player.frozen = false
 	if not game.testing:
@@ -125,7 +130,7 @@ func ask(index: int) -> void:
 
 
 func sail(map: String) -> void:
-	close()
+	close(false)
 	game.enter.call_deferred(map, {})
 
 

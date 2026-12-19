@@ -5,6 +5,7 @@ extends Control
 ## docs/FORMATS.md).  The settings carry the names and values the game stores them under.
 ## This script only keeps them: what they do to the viewer is decided in main.gd.
 
+const Sounds := preload("res://sounds.gd")
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)     # "options" fills the opening of the screen frame
 const PAGE := Vector2(8.0, 132.0)               # "controlbg" covers the six buttons below the title
@@ -229,11 +230,13 @@ func _act(id: String, p: Vector2) -> void:
 		"controls":
 			page = "controls"
 		"quit", "new_game":
-			if asked != id:         # the game asks once, in the status bar
+			if asked != id:         # the game asks once, in the status bar, with a chime
 				_asked = id
 				game.say(texts.get(id, "Are you sure?"), 6.0)
-			elif id == "quit":
-				game.get_tree().quit()
+				game.sound(Sounds.QUEST)
+			elif id == "quit":      # the game shuts a door behind it; the viewer waits for it
+				game.sound(Sounds.DOOR_CLOSE)
+				game.get_tree().create_timer(0.0 if game.testing else 0.6).timeout.connect(game.get_tree().quit)
 			else:
 				game.close_menu()
 				game.new_game()
@@ -247,10 +250,29 @@ func _act(id: String, p: Vector2) -> void:
 			set_option(part[1], 1 - int(options[part[1]]))
 		"down":
 			set_option(part[1], maxi(int(options[part[1]]) - 1, 0))
+			_sample(part[1])
 		"up":
 			set_option(part[1], mini(int(options[part[1]]) + 1, 9))
+			_sample(part[1])
 		"slide":
 			set_option(part[1], clampi(int((p.x - SLIDER_X) / CELL), 0, 9))
+			_sample(part[1])
+
+
+## What the game lets one hear after every click on a volume: a church bell at the new
+## sound volume, a harp at the new music volume, a voice at the new voice volume - the
+## last two only when the volume is not zero.
+func _sample(option: String) -> void:
+	var step := int(options[option])
+	match option:
+		"soundflag":
+			game.sound(Sounds.CHURCH)
+		"musicflag":
+			if step > 0:
+				game.sound(Sounds.HARP, loudness(step))
+		"CharVoices":
+			if step > 0:
+				game.sound(Sounds.VOICE, loudness(step))
 
 
 # ---- drawing ----------------------------------------------------------------------------------

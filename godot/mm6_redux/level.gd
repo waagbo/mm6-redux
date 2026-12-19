@@ -93,7 +93,7 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		var target := float(was.get(int(d.id), 0.0))
 		doors.append({id = int(d.id), dir = Vector3(d.dir[0], d.dir[1], d.dir[2]), length = length,
 			open_speed = float(d.open_speed), close_speed = float(d.close_speed),
-			dist = target, target = target, faces = []})
+			dist = target, target = target, faces = [], silent = bool(d.get("silent", false))})
 	_environment()
 	_static()
 	_faces()
@@ -581,6 +581,8 @@ func _physics_process(delta: float) -> void:
 			d.dist = move_toward(d.dist, d.target, maxf(speed, 1.0) * delta)
 			for k in d.faces:
 				dirty[k] = true
+			if game.sounds != null:
+				game.sounds.door(self, d, d.dist != d.target)
 	for k in dirty:
 		_update_face(faces[k])
 
@@ -650,6 +652,8 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	s.position = at
 	_boards.add_child(s)
+	if b.has("sound") and game.sounds != null:      # a fountain, a campfire: heard near it
+		game.sounds.ambient(int(b.sound), s)
 	if textures.size() > 1:
 		animated.append([s, textures, times, 0, times[0]])
 	if b.has("index"):

@@ -7,6 +7,7 @@ extends Control
 ## status bar and the portraits stays in the middle under it, between two blank plates.  The pictures and both fonts are in res://assets/ui, made from the
 ## game's files by tools/build_godot.py; the positions below are measured from that art.
 
+const Sounds := preload("res://sounds.gd")
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # the opening the world is seen through
 const PLATE := Rect2(8.0, 352.0, 458.0, 128.0)      # the status bar and the portraits: one plate between two pillars
@@ -158,6 +159,7 @@ func press(at: Vector2) -> bool:
 	var p := (at - origin) / unit - Vector2(wide, 0.0)      # the arch is on the right-hand panel
 	if ZOOM_IN.has_point(p) or ZOOM_OUT.has_point(p):
 		step_zoom(1 if ZOOM_IN.has_point(p) else -1)
+		game.sound(Sounds.CLICK)        # the game's sound of a button of the frame going in
 		return true
 	return false
 

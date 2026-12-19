@@ -10,12 +10,14 @@ into the static mesh.
 
     python tools/build_godot.py --maps oute3 d01 d02
     python tools/build_godot.py --music-only      # add the music to a build that is already there
+    python tools/build_godot.py --sounds-only     # the same for the sound effects
 """
 import argparse
 import csv
 import json
 import re
 import shutil
+import struct
 import sys
 from pathlib import Path
 
@@ -168,6 +170,134 @@ def smooth_terrain(doc, blob):
 def rows(path):
     with open(path, newline="", encoding="utf-8") as f:
         return [r for r in csv.reader(f) if r and r[0].strip().isdigit()]
+
+
+# ---- sound effects ---------------------------------------------------------------------------
+# What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
+# belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
+SOUND_IDS = [6, 7, 75, 200, 208, 217, 218, 232, 5044, 20001]    # enter, door close, click, gold, chest,
+#                                       harp, church bell, teleport, a voice (the volume samples), quest
+STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
+STEP_RUN_LESS = 39
+STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
+# ground kind (DTILE "tileset") -> Walk sound, the switch at 0x46e422
+STEP_OF_KIND = {0: 93, 1: 97, 2: 91, 3: 90, 5: 101, 6: 88, 7: 100, 8: 93,
+                **{k: 96 for k in (*range(10, 18), *range(22, 28))}}
+STEP_OTHER = 95                        # WalkMud: every other kind up to 27
+# The sound of a moving door, by the map's number in MapStats (the table at 0x4c3b74);
+# the sound one higher is played when the door arrives.
+DOOR_SOUNDS = [300] * 16 + [404, 302, 306, 308, 304, 308, 302, 400, 302, 300, 308, 308, 306, 308, 308, 304,
+                            300, 404, 406, 300, 400, 406, 404, 306, 302, 408, 304] + [300] * 20 + [404, 304, 400, 300, 300]
+
+_IMA_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88,
+             97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658,
+             724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660,
+             4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
+             18500, 20350, 22385, 24623, 27086, 29794, 32767]
+_IMA_INDEX = [-1, -1, -1, -1, 2, 4, 6, 8] * 2
+
+
+def wav_to_pcm(src, dst):
+    """Rewrite one of the game's sounds as 16-bit PCM, which Godot can read from a file.
+
+    The game's sounds are Microsoft IMA ADPCM (format 17): blocks that each start with a
+    sample and a step index per channel, then 4 bits a sample - in stereo, eight samples
+    of the left channel, eight of the right, and so on.  Plain PCM is copied as it is.
+    """
+    b = Path(src).read_bytes()
+    o, fmt, data, count = 12, None, b"", None
+    while o + 8 <= len(b):
+        cid, n = struct.unpack_from("<4sI", b, o)
+        if cid == b"fmt ":
+            fmt = struct.unpack_from("<HHIIHH", b, o + 8)
+        elif cid == b"fact":
+            count = struct.unpack_from("<I", b, o + 8)[0]
+        elif cid == b"data":
+            data = b[o + 8:o + 8 + n]
+        o += 8 + n + (n & 1)
+    tag, ch, rate, _bps, align, bits = fmt
+    if tag == 1:
+        shutil.copyfile(src, dst)
+        return
+    if tag != 17 or bits != 4:
+        raise ValueError(f"{src}: wav format {tag} with {bits} bits is not handled")
+    short = -len(data) % align                            # the last block may be cut off
+    blocks = np.frombuffer(data + bytes(short), np.uint8).reshape(-1, align)
+    per = (align - 4 * ch) * 2 // ch + 1                 # samples a block holds, per channel
+    if count is None:
+        count = len(blocks) * per - short * 2 // ch
+    out = np.zeros((len(blocks), per, ch), np.int16)
+    step_table, index_table = np.array(_IMA_STEP), np.array(_IMA_INDEX)
+    for c in range(ch):
+        head = blocks[:, 4 * c:4 * c + 4]
+        pred = head[:, :2].copy().view("<i2")[:, 0].astype(np.int64)
+        index = np.minimum(head[:, 2].astype(np.int64), 88)
+        body = blocks[:, 4 * ch:].reshape(len(blocks), -1, ch, 4)[:, :, c, :].reshape(len(blocks), -1)
+        nibbles = np.stack([body & 15, body >> 4], axis=2).reshape(len(blocks), -1).astype(np.int64)
+        out[:, 0, c] = pred
+        for k in range(per - 1):
+            nib, step = nibbles[:, k], step_table[index]
+            diff = (step >> 3) + np.where(nib & 1, step >> 2, 0) + np.where(nib & 2, step >> 1, 0) + np.where(nib & 4, step, 0)
+            pred = np.clip(np.where(nib & 8, pred - diff, pred + diff), -32768, 32767)
+            index = np.clip(index + index_table[nib], 0, 88)
+            out[:, k + 1, c] = pred
+    pcm = out.reshape(-1, ch)[:count].astype("<i2").tobytes()
+    head = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(pcm), b"WAVE", b"fmt ", 16, 1, ch, rate, rate * ch * 2,
+                       ch * 2, 16, b"data", len(pcm))
+    Path(dst).write_bytes(head + pcm)
+
+
+def step_sounds(m, dtile):
+    """The Walk sound of each of an outdoor map's 128 x 128 squares, one letter a square
+    ("A" = sound 88), row by row from the north-west - what the routine at 0x46e380 answers
+    for a square.  Squares below 90 and from 234 up have no kind there and sound of dirt."""
+    out = []
+    for t in m.tiles:
+        s = (t - 90) // 36
+        first = m.tilesets[s][1] if t >= 90 and s < 4 else 0
+        kind = dtile[first]["tileset"] if first else -1
+        walk = STEP_DEFAULT if kind < 0 else STEP_OF_KIND.get(kind, STEP_OTHER if kind <= 27 else STEP_DEFAULT)
+        out.append(chr(65 + walk - STEP_WALK[0]))
+    return "".join(out)
+
+
+def sounds(ex, out):
+    """Write assets/sounds: the sounds the viewer plays, as <number>.wav, and names.json.
+
+    Besides the fixed ones (interface, footsteps, doors) it takes what the built maps
+    ask for: the sounds of their decorations and of their scripts.  Like the music, the
+    folder is hidden from Godot's importer; the viewer reads the files as they are.
+    """
+    table = {x["id"]: x["name"] for x in json.loads((ex / "tables" / "dsounds.json").read_text()) if x["name"]}
+    files = {f.name.lower(): f for f in (ex / "sounds").glob("*.wav")}
+    want = set(SOUND_IDS) | set(STEP_WALK) | {i - STEP_RUN_LESS for i in STEP_WALK}
+    want |= {i + k for i in set(DOOR_SOUNDS) for k in (0, 1)}
+    scripts = []
+    for scene in sorted(out.glob("*/scene.json")):
+        info = json.loads(scene.read_text())
+        want |= {int(b["sound"]) for b in info["billboards"] if b.get("sound")}
+        scripts.append(info["events"])
+    if (out / "world.json").exists():
+        scripts.append(json.loads((out / "world.json").read_text()).get("dialogue", {}))
+    for events in scripts:
+        want |= {int(o["sound"]) for ev in events.values() for o in ev["ops"] if o["op"] == "PlaySound"}
+    d = out / "sounds"
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    (d / ".gdignore").touch()
+    names, missing = {}, []
+    for i in sorted(want):
+        src = files.get(table.get(i, "").lower() + ".wav")
+        if src is None:
+            missing.append(str(i))
+            continue
+        wav_to_pcm(src, d / f"{i}.wav")
+        names[i] = table[i]
+    (d / "names.json").write_text(json.dumps(names, separators=(",", ":")))
+    print(f"sounds: {len(names)} sound effects")
+    if missing:
+        print("  not among the extracted sounds:", ", ".join(missing))
 
 
 def music(game, ex, out, stems):
@@ -433,7 +563,8 @@ class Build:
                 continue
             boards.append(dict(kind="decoration", name=o.name, index=index, event=o.extra[1], pos=to_godot(o.pos),
                                radius=rec["radius"] * SCALE, height=rec["height"] * SCALE,
-                               solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr))
+                               solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr,
+                               **({"sound": rec["sound"]} if rec.get("sound") else {})))
         # creatures: the ones stored with the map, and the spawn points the viewer fills on entry
         actors = []
         for a in delta.actors:
@@ -463,8 +594,14 @@ class Build:
                     actors=actors, encounters=encounters, spawns=spawns,
                     faces=faces, events=events, chests=chests, sprites=swap_sprites,
                     doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
-                                close_speed=x["closeSpeed"]) for x in doors],
+                                close_speed=x["closeSpeed"],
+                                silent=bool(x["attributes"] & 2) or not x["vertices"]) for x in doors],
                     textures={t: self.tex[t] for t in sorted({f["tex"] for f in faces} | swaps) if t in self.tex})
+        if inside:
+            number = int(self.stats[stem][0]) if stem in self.stats else 0
+            info["door_sound"] = DOOR_SOUNDS[number] if number < len(DOOR_SOUNDS) else DOOR_SOUNDS[0]
+        else:
+            info["steps"] = step_sounds(m, self.dtile)
         if inside:
             levels = [s.min_ambient for s in m.sectors[1:]] or [16]
             # wall lines of the small map: [x1, y1, x2, y2, height], once each
@@ -661,6 +798,8 @@ def main():
     ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
     ap.add_argument("--music-only", action="store_true",
                     help="only refresh assets/music, for the maps that are already built")
+    ap.add_argument("--sounds-only", action="store_true",
+                    help="only refresh assets/sounds, for the maps that are already built")
     ap.add_argument("--ui-only", action="store_true",
                     help="only refresh assets/ui (screen frame, menus, fonts) of a build that is already there")
     a = ap.parse_args()
@@ -670,6 +809,9 @@ def main():
         return
     if a.music_only:
         music(a.game, a.extracted, out, list(json.loads((out / "world.json").read_text())["maps"]))
+        return
+    if a.sounds_only:
+        sounds(a.extracted, out)
         return
     # Everything is built beside the assets that are there and swapped in at the end, so a
     # viewer or a test that is running never finds them half made.
@@ -687,6 +829,7 @@ def main():
     (out / "world.json").write_text(json.dumps(dict(start=stems[0], maps=titles, **b.world(stems)), separators=(",", ":")))
     print(f"{n} textures, {sum(v is not None for v in b.sprites.values())} sprites")
     music(a.game, a.extracted, out, stems)
+    sounds(a.extracted, out)
     kept = keep_imports(final, out)
     if final.exists():
         final.rename(old)
