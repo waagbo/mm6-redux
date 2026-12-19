@@ -51,19 +51,41 @@ func run(game: Node, out_dir: String) -> void:
 	g.use()
 	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
 	_check("the clerk is listed inside", g.house.residents().has(291))
+	_house_screen()
 	g.house.talk(291)
 	g.house.ask(0)
 	_check("her first topic hands over the key and says something", g.items.has(489) and g.house.text() != "")
+	var said: Dictionary = g.house.strip()
+	_check("what she says is on the leather strip, inside the room (%d lines, %d high)" % [said.get("rows", []).size(), said.get("tall", 0)],
+		not g.house.available() or (not said.is_empty() and said.rows.size() > 1 and said.tall <= g.house.VIEW.size.y))
 	_check("the topic also starts a quest", not g.qbits.is_empty())
 	g.set_interface_visible(true)
 	await _snap("01_town_hall")
 	g.set_interface_visible(false)
-	g.house.close()
-	_check("the panel closes", not g.house.visible and not g.player.frozen)
+	if g.house.available():
+		g.house.press(g.house.EXIT.get_center())        # the Exit button: first back to the room
+		_check("Exit ends the conversation, the room stays", g.house.visible and g.house.chosen == -1 and g.house.text() == "")
+		g.house.press(g.house.EXIT.get_center())
+	else:
+		g.house.close()
+	_check("the panel closes", not g.house.visible and not g.player.frozen and g._view.visible and not g.framed)
 	await _aim_at_event(101, 3.0)
 	g.use()
+	if g.house.available():
+		var asked: bool = g.house.asking() and g.house.house_id == 171 and g.level.map == "oute3"
+		_check("with the key the game asks before going in: the dungeon's own room, name and description (%s)" % g.house.hint(),
+			asked and g.house.room.video == "d01" and g.house.hint() == "Enter Goblinwatch" and g.house._question().length() > 40
+			and g.house.thing_at(g.house.YES.get_center()) == "yes" and g.house.thing_at(g.house.NO.get_center()) == "no")
+		g.set_interface_visible(true)
+		await _snap("01_goblinwatch_door")
+		g.set_interface_visible(false)
+		g.house.answer(false)
+		await _frames(10)
+		_check("Cancel leaves the party outside", not g.house.visible and g.level.map == "oute3")
+		g.use()
+		g.house.press(g.house.YES.get_center())
 	await _frames(30)
-	_check("with the key the entrance loads d01", g.level.map == "d01" and not g.items.has(489))
+	_check("with the key the entrance loads d01", g.level.map == "d01" and not g.items.has(489) and not g.house.visible)
 	await _frames(60)
 	_check("stands on the dungeon floor", g.player.is_on_floor())
 	await _snap("02_d01_start")
@@ -114,6 +136,11 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(41)
 	_check("the chest is empty the second time", g.last_message == "The chest is empty.")
 	g.events.run(51)
+	if g.house.available():
+		_check("a way out with no building behind it asks in the frame, the world still showing (%s)" % g.house._question(),
+			g.house.asking() and g.house.house_id == 0 and not g.house.room.visible and g._view.visible
+			and g.house.hint() == "Leave Goblinwatch" and g.house._question() == "Do you wish to leave Goblinwatch?")
+		g.house.key(_key(KEY_Y))
 	await _frames(120)
 	_check("the exit door leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
 	var same: bool = g.level.population.size() == town.size()
@@ -121,11 +148,11 @@ func run(game: Node, out_dir: String) -> void:
 		same = same and town[k][0].monster == g.level.population[k][0].monster and town[k][1] == g.level.population[k][1]
 	_check("the town keeps the creatures it rolled (%d)" % town.size(), same)
 	g.qbits[300] = ""       # as if the key had just been used again
-	g.events.run(101)
+	_through(101)
 	await _frames(40)
 	_check("back in d01, door 1 is still open", g.level.map == "d01" and g.level.door(1).dist == g.level.door(1).length)
 	await _frame_time("d01")
-	g.events.run(51)
+	_through(51)
 	await _frames(40)
 
 	# ---- a fruit tree: a decoration with an event
@@ -140,7 +167,7 @@ func run(game: Node, out_dir: String) -> void:
 	await _snap("03_tree")
 
 	# ---- Abandoned Temple
-	g.events.run(102)
+	_through(102)
 	await _frames(90)
 	_check("event 102 loads d02", g.level.map == "d02" and g.player.is_on_floor())
 	g.events.run(11)
@@ -153,19 +180,19 @@ func run(game: Node, out_dir: String) -> void:
 	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
 	await _frames(30)
 	_check("stepping on the trigger floor runs its event", g.qbits.has(32))
-	g.events.run(50)
+	_through(50)
 	await _frames(120)
 	_check("the temple exit leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
 
 	# ---- Gharik's Forge
-	g.events.run(103)
+	_through(103)
 	await _frames(90)
 	_check("event 103 loads d18", g.level.map == "d18")
 	_check("stands on the forge floor", g.player.is_on_floor())
 	await _snap("04_d18_start")
 	await _creatures("05_d18_creature", 2)
 	await _frame_time("d18")
-	g.events.run(_event_leading_to("oute3"))
+	_through(_event_leading_to("oute3"))
 	await _frames(120)
 	_check("the forge exit leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
 	await _snap("06_outside_forge")
@@ -175,7 +202,16 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(dock)
 	_check("the ship opens as a building with a route", g.house.visible and g.house.house_id == 57
 		and g.world.houses["57"].routes.size() == 1)
-	g.house.sail("oute2")
+	if g.house.available():
+		var crew: Array = g.house.people()
+		_check("its captain is there with the game's portrait, and offers the passage in the game's words (%s)"
+			% (g.house.lines[0].text if not g.house.lines.is_empty() else "nothing"),
+			crew.size() == 1 and crew[0].kind == "keeper" and crew[0].name == "Bryan" and g.house.chosen == 0
+			and ResourceLoader.exists(g.house.FACE_DIR + crew[0].face + ".png")
+			and g.house.lines.size() == 1 and g.house.lines[0].text == "3 days to Misty Islands")
+		g.house.press(g.house.lines[0].box.get_center())
+	else:
+		g.house.sail("oute2")
 	await _frames(120)
 	_check("the boat arrives at oute2", g.level.map == "oute2" and not g.house.visible)
 	_check("stands on the ground on the Misty Islands", g.player.is_on_floor())
@@ -184,13 +220,13 @@ func run(game: Node, out_dir: String) -> void:
 	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
 	await _frames(5)
 	await _snap("08_oute2_above")
-	g.events.run(90)
+	_through(90)
 	await _frames(90)
 	_check("event 90 loads d07", g.level.map == "d07" and g.player.is_on_floor())
 	await _snap("09_d07_start")
 	await _creatures("10_d07_creature", 2)
 	await _frame_time("d07")
-	g.events.run(_event_leading_to("oute2"))
+	_through(_event_leading_to("oute2"))
 	await _frames(120)
 	_check("the outpost exit leads back to the islands", g.level.map == "oute2" and g.player.is_on_floor())
 	await _snap("11_outside_outpost")
@@ -234,7 +270,17 @@ func run(game: Node, out_dir: String) -> void:
 		await _frames(20)
 		await _snap("16_outd3_frame")
 		g.set_frame(false)
-	g.events.run(_event_leading_to("d03"))
+	if g.house.available():
+		g.events.run(43)        # the castle's gate
+		var gate: bool = g.house.asking() and g.house.house_id == 153 and g.house.room.visible
+		g.house.answer(true)
+		_check("the castle's gate asks, and Yes leads on into the throne room (building %d)" % g.house.house_id,
+			gate and g.house.visible and not g.house.asking() and g.house.house_id == 154 and g.level.map == "outd3")
+		g.set_interface_visible(true)
+		await _snap("16_throne_room")
+		g.set_interface_visible(false)
+		g.house.close()
+	_through(_event_leading_to("d03"))
 	await _frames(30)
 	_check("a dungeon that is not built says so and leaves the party where it is",
 		g.level.map == "outd3" and g.last_message.contains("not part of this build"))
@@ -723,8 +769,10 @@ func _sounds() -> void:
 	g.events.run(hall)
 	var entered: Array = s.heard.duplicate()
 	g.house.close()
-	_check("a building is entered and left with the game's two door sounds",
-		hall != 0 and entered == [Sounds.ENTER] and s.heard == [Sounds.ENTER, Sounds.DOOR_CLOSE] and not g.house.visible)
+	var greeting: Array = [31301] if s.has(31301) and g.house.available() else []      # the town hall's voice is number 13
+	_check("a building is entered and left with the game's two door sounds, and greets with its own voice (%s)" % str(s.heard),
+		hall != 0 and entered == [Sounds.ENTER] + greeting and s.heard == [Sounds.ENTER] + greeting + [Sounds.DOOR_CLOSE]
+		and not g.house.visible)
 	var sounding := 0
 	for b in g.level.info.billboards:
 		sounding += int(b.has("sound"))
@@ -855,6 +903,57 @@ func _until_doors_rest(limit: float) -> void:
 			moving = moving or d.dist != d.target
 		if not moving:
 			return
+
+
+## Run an event that leads through a doorway, and say yes where the game asks first.
+func _through(event: int) -> void:
+	g.events.run(event)
+	if g.house.asking():
+		g.house.answer(true)
+
+
+func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
+
+
+## The game's screen inside a building, in the town hall: the room's video in the frame's
+## opening, the board over the right-hand panel, and the clerk's topics on it.
+func _house_screen() -> void:
+	var h: Control = g.house
+	if not h.available():
+		print("SKIP  the game's house screen: this build has no pictures for it")
+		return
+	_check("the room's video plays in the frame's opening, the world behind it is not drawn (%s, %d frames at %d a second)"
+		% [h.room.video, h.room.frames, h.room.fps],
+		h.room.visible and h.room.video == "citymid" and h.room.frames > 1 and not g._view.visible and g.framed
+		and h.room.position.is_equal_approx((h.origin + h.VIEW.position * h.unit).floor())
+		and absf(h.room.size.x - (h.VIEW.size.x + h.wide) * h.unit) <= 1.0)
+	var all: Array = h.people()
+	_check("the two people there hang where the game hangs two portraits, nobody turned to yet (%s, %s)"
+		% [all[0].name, all[-1].name],
+		all.size() == 2 and all[1].npc == 291 and h.chosen == -1 and h.lines.is_empty()
+		and ResourceLoader.exists(h.FACE_DIR + all[0].face + ".png") and ResourceLoader.exists(h.FACE_DIR + all[1].face + ".png")
+		and h.thing_at(h.FACES[2][0] + Vector2.ONE) == "face:0" and h.thing_at(h.FACES[2][1] + h.FACE - Vector2.ONE) == "face:1"
+		and h.thing_at(h.FACES[2][1] + h.FACE + Vector2.ONE) == "")
+	h.press(h.FACES[2][1] + h.FACE / 2.0)
+	if h.lines.size() != 2:
+		_check("a click on the clerk's portrait turns to her (%d topics)" % h.lines.size(), false)
+		return
+	_check("a click on the clerk's portrait turns to her, and her topics stand in the game's list (%s / %s)"
+		% [h.lines[0].text, h.lines[1].text],
+		h.chosen == 1 and h.npc_id == 291
+		and h.lines[0].box.position.y >= h.LINES.position.y and h.lines[1].box.end.y <= h.LINES.end.y
+		and h.lines[1].box.position.y - h.lines[0].box.end.y <= 32.0 and h.lines[1].box.position.y > h.lines[0].box.end.y)
+	# A click is taken where the board is drawn: with the right-hand panel on a wide screen.
+	var at: Vector2 = h.origin + (h.EXIT.get_center() + Vector2(h.wide, 0.0)) * h.unit
+	_check("the board has moved out with the right-hand panel (%d wider), and is clicked there" % h.wide,
+		h.wide == g.overlay.wide and h.thing_at(h.screen_point(at)) == "exit"
+		and h.thing_at(h.screen_point(h.origin + h.lines[0].box.get_center() * h.unit + Vector2(h.wide * h.unit, 0.0))) == "line:0"
+		and h.thing_at(h.screen_point(h.origin + Vector2(200.0, 200.0) * h.unit)) == "")
+	_check("the Exit button is named in the game's words (%s)" % h._texts.get("exit", ""), h._texts.get("exit", "") == "Exit Building")
 
 
 ## First event of the current map that walks into building `house`; 0 if there is none.

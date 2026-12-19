@@ -238,13 +238,27 @@ func place(at: Dictionary) -> void:
 	player.reset_physics_interpolation()
 
 
-## MoveToMap from a script: another map, or another spot in this one.
-func travel(o: Dictionary) -> void:
+## MoveToMap from a script: another map, or another spot in this one.  Where the script
+## names the building whose doorway it is, or a picture of the way, the game asks first
+## on its transition screen.  `then` is the rest of the script.
+func travel(o: Dictionary, then := Callable()) -> void:
+	if (int(o.get("house", 0)) != 0 or int(o.get("icon", 0)) != 0) and House.available():
+		house.ask_way(o, then)
+	else:
+		go(o, then)
+
+
+## Go where a MoveToMap leads.  A script goes on only where its map is still there; one
+## that names no map and no place (a castle's doorway) only asked.
+func go(o: Dictionary, then := Callable()) -> void:
 	var target := str(o.map)
 	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0)}
 	if target in ["", "0", level.map]:
-		place(at)
-		sound(Sounds.TELEPORT)
+		if at.pos != Vector3.ZERO or int(at.yaw) != 0:
+			place(at)
+			sound(Sounds.TELEPORT)
+		if then.is_valid():
+			then.call()
 	elif world.maps.has(target):
 		if not _changing:
 			_changing = true
@@ -526,6 +540,11 @@ func new_game() -> void:
 	enter(world.start, {})
 
 
+## Draw the world or not: behind the picture of a room it is not seen.
+func show_world(on: bool) -> void:
+	_view.visible = on
+
+
 ## The game's screen frame on or off.  Off, the world fills the window.
 func set_frame(on: bool) -> void:
 	framed = on and overlay != null
@@ -597,6 +616,8 @@ func _process(delta: float) -> void:
 	_hint.text = "E: " + (hint if hint != "" else "use") if usable and not named else ""
 	if framed:
 		overlay.status = _message.text if _in_bar else (overlay.trimmed(hint) if named else "")
+		if house.visible and not _in_bar:
+			overlay.status = overlay.trimmed(house.hint())
 	var p: Vector3 = player.global_position
 	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
 		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "experimental" if level.ground != null else "original",
@@ -619,8 +640,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	player.handle_input(event)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if house.visible:
-			if event.physical_keycode == KEY_ESCAPE:
-				house.close()
+			house.key(event)
 			return
 		var typed := char(event.unicode)
 		if framed and typed in ["+", "=", "-"]:     # the small map's zoom, whatever the keyboard layout

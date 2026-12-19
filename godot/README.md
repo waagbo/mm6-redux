@@ -40,6 +40,7 @@ step afterwards only redoes what changed.
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
 | E / left click | use what the crosshair names: doors, switches, chests, buildings, trees |
+| Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | Tab | gold, food, what you carry, open quests |
 | M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
 | Shift | run |
@@ -117,12 +118,33 @@ The Escape menu and its Controls page
   project's own data). The self-test runs neither read nor write that file.
 
 Buildings
-- Using a building's door opens a panel with its name, kind and keeper, the people inside,
-  and what each will talk about. Choosing a topic runs the game's dialogue script: the
-  reply is shown, and quests, items, gold and awards change as the script says. Topics
-  change afterwards where the script changes them.
-- Docks and stables list the routes from the game's table. A route to a built map takes
-  you to that map's start marker.
+- Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
+  draws it (`docs/FORMATS.md`, "The screen inside a building"): the room's video plays
+  in the opening of the frame, with the video's own sound, and the right-hand panel is
+  covered by the room's board with the building's name, the portraits of the keeper
+  and of everybody who is there, and the Exit button. The frame is switched on while
+  the screen is open, also when U has turned it off.
+- A click on a portrait turns to that person: the topics appear in the game's list,
+  and the status bar names what the mouse is on in the game's words. Choosing a topic
+  runs the game's dialogue script: the reply is written on the leather strip that
+  rises from the bottom of the room, and quests, items, gold and awards change as the
+  script says. Topics change afterwards where the script changes them. Exit or Esc
+  goes back to the room, and from there out.
+- The keepers of weapon, armour, magic and general stores list what the game lists
+  (Buy, Sell, Identify, Repair, Special); the lines only say that trade is not
+  implemented.
+- Docks and stables list the routes from the game's table in the game's words ("3
+  days to Misty Islands"). A route to a built map takes you to that map's start marker.
+- A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
+  the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
+  "Do you wish to leave ...?" on the same board, with the world still in view. A
+  castle's gate asks and then leads into the throne room.
+- In a wide window the board moves out with the right-hand panel. The room's video
+  keeps its shape in the middle of the wider opening, black beside it, and the leather
+  strip runs the whole width.
+- A build made before this screen existed has no pictures for it: `tools/build_godot.py
+  --houses-only` adds them (about two minutes; it needs `ffmpeg` for the videos, and
+  without it the rooms stay black).
 - The party has gold, food, a list of carried items and a quest list. Item checks are
   real: Goblinwatch stays locked until the town hall clerk has given you its key.
 
@@ -177,7 +199,9 @@ Sound effects
     when the door arrives the game's latch or thud follows. Doors the map marks as
     silent make no sound.
   - Buildings, chests, scripts: the two door sounds on entering and leaving a building,
-    the chest's creak, the jingle when gold is found, the chime when a script gives a
+    the greeting of the people inside (each kind of room has its voice), a temple's
+    farewell, a shopkeeper's to a party with more than 10000 gold, the click of the
+    Exit, Yes and Cancel buttons, the chest's creak, the jingle when gold is found, the chime when a script gives a
     quest, an award, experience or food (or takes them), the teleport sound when a
     script moves you within a map, and any sound a script plays itself.
   - Decorations that have a sound in the game's table are heard near them: campfires
@@ -201,8 +225,12 @@ Sound effects
   sky. The small map shows a whole map from the start; the game reveals it as you
   explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
-  banks and guilds say that their service is not implemented. Opening hours are ignored.
-- Building interiors have no picture: the game shows a video, which is not wired in.
+  banks and guilds say that their service is not implemented, and of their keepers'
+  own menus only the shops' lines are shown. Opening hours are ignored: with no clock
+  every building is always open. The shopkeepers' lines for a party that bought or
+  sold something are never heard. The Exit, Yes and Cancel buttons do not show their
+  pressed picture.
+- The list of maps (M) borrows the building screen's board; it is not the game's.
 - Travel is instant and free, and you arrive at the map's start marker; the real arrival
   points and schedule are not decoded. Coaches and ships list every place the game
   lists; the ones whose map is not built say so. From Castle Ironfist the coach and
@@ -239,7 +267,15 @@ Sound effects
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.
   `tools/build_godot.py --music-only` adds the music to a build that is already there.
-- The sound effects the viewer plays (66 for the seven maps) go into `assets/sounds` as
+- What the screen inside a building is drawn from goes into `assets/ui` (the fonts
+  `arrus` and `create`, `house/` with the boards, buttons, the leather strip and the
+  pictures of ways, `faces/` with the portraits of everybody in the built maps'
+  buildings), enlarged like the textures. The room videos (64 for the seven maps) go
+  into `assets/rooms`: each video's frames, unchanged, side by side in one lossless
+  WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
+  speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
+- The sound effects the viewer plays (66 for the seven maps, and the voices of the
+  buildings they lead into) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
@@ -388,6 +424,10 @@ every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 with New Game. The frame's layout is also checked for five window shapes from 4:3 to
 48:9. After that come the sound effects: the test is silent, and checks what would
 have sounded for the menu, the frame, walking, scripts, buildings, a door and a chest.
+The building screen is checked in the town hall (video, board, topics, the strip, a
+click on Exit; `01_town_hall.png`), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
+Cancel, then Yes), on the way out of the dungeon, on the ship and at Castle Ironfist's
+gate (`16_throne_room.png`).
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
 with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked

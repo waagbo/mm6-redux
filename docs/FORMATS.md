@@ -270,6 +270,77 @@ The screen frame (the game draws at 640x480)
   them, brought to the tone of the plain strips between the portraits (x 114, 227,
   340) and laid end to end, every other piece mirrored.
 
+The screen inside a building (read from `MM6.exe`; positions on the 640x480 screen)
+- `EnterHouse` is at 0x43c300. A building's record (0x30 bytes at 0x52d530 + number *
+  0x30) is filled from `2DEvents.txt`; its column 4, the picture number, picks one of
+  119 records of 16 bytes at 0x4be888: the name of the room's video (`Anims1.vid`,
+  `Anims2.vid`), the number of the board `evpanNNN`, the keeper's portrait `npcNNN`
+  (0: nobody keeps the place), the kind of building as a byte, and a voice number.
+  Record 0 has no video and board 4.
+- The window is drawn at 0x497e00: the small map's arch `tap` at (468, 0), the board
+  (152 x 353, nothing see-through) at (481, 0), the building's name in `create.fnt`,
+  white, centred between x 490 and 622 at y 2. Lines of a font are its height less 3
+  apart. `border5` (7, 8) and `border6` (461, 8) round off the opening's upper corners
+  over the video, black see-through. The video plays at (8, 8), goes round, and starts
+  again after every click (0x4a63e0 opens it, 0x4a60a0 draws a frame, 0x4a68b0 rewinds).
+- Who is there (0x43c140): the keeper if the room has a portrait, then everybody whose
+  building in `NPCdata.txt` this is, then, where the building's "other exit" columns
+  name one, a picture of the way on (table at 0x4beff8: 1 `castle`, 2 `dungeon`,
+  3 `idoor`, 4 `isecdoor`, 5 `istairdn`, 6 `istairup`, 7 `itrap`, 8 `outside`).
+  Portraits are 63 x 73. Where they hang depends on how many there are (table at
+  0x4be7e0): one at (525, 34); two add (525, 129); three add (525, 224); four at
+  (525, 34), (486, 129), (564, 129), (525, 224); five at (525, 34), (486, 129),
+  (564, 129), (486, 224), (564, 224); six in two columns x 486 and 564 at y 34, 129, 224.
+  With fewer than four, each has a line under it in `create.fnt`, RGB (21, 153, 233),
+  centred between x 483 and 630 at y 108 + 94 * its place: the keeper's title, a
+  person's name, the name of the map a way leads to. One person alone is turned to at
+  once. A click on a portrait sends message 0x19a (0x4998a0).
+- Talking to someone (0x497240): only that portrait, at (525, 34); under it "%s the %s"
+  (`global.txt` 429) with name and profession. The topics are a list in `arrus.fnt`,
+  centred in the 148 pixels from x 483, white, the one under the mouse RGB (225, 205,
+  35); each is clicked in a box from x 480, 140 wide. Vertically (0x497705), with H the
+  height of all lines of text and n topics: the step is s = min((174 - H) / n, 32); the
+  first topic stands at (174 - n * s - H) / 2 - s / 2 + 138 + s, each next one s below
+  the end of the one before, less a pixel. A shop's keeper has the list from 0x498490:
+  Buy (33), Sell (200), Identify (113), Repair (179), Special (210) for weapons,
+  armour and magic, Buy and Sell for the general store (which starts at 130, not 138).
+- What is said goes on a strip at the bottom of the opening: the text in `arrus.fnt`,
+  wrapped between x 13 and 458; the strip is the text's height + 7 tall (h), and if
+  that would not fit in the opening the text is set in `create.fnt` instead. The top
+  h rows of `leather` go at (8, 352 - h), `endcap` (460 x 5) above them at (8, 347 - h),
+  the text from (13, 354 - h).
+- The Exit picture `buttesc1` (61 x 28) hangs at (526, 313) and is clicked in a box of
+  75 x 33 from there; pressed it is `buttesc2`. It and Escape go back from a person to
+  the room, or out (0x4a4aa0). The status bar says "Exit Building" (80) or "End
+  Conversation" (74), and over a portrait "Converse with %s" (435) or "Enter %s" (411).
+- Sounds: entering 6; then, if the room's voice number is not 0, the greeting
+  30000 + 100 * voice + 1 (0x496520). Leaving (0x496310, then 7): weapon, armour and
+  general stores say 30003 + 100 * voice to a party with more than 10000 gold (and
+  other lines to one that bought or sold), a temple (kind 23) always says it. Clicks on
+  portraits and topics are silent; Exit plays 75.
+- Kinds of building, the byte in the room record: 1-4 weapon, armour, magic and general
+  store, 5-16 the guilds, 17 thieves, 18 mercenaries, 19 town hall, 20 throne room,
+  21 tavern, 22 bank, 23 temple, 24 castle entrance, 25 dungeon entrance, 26 the seer,
+  27 stables, 28 boat, 29 private house, 30 training, 31 jail, 32 circus.
+- A doorway to another map: `MoveToMap` with a building number (byte 0x1d of the
+  instruction) or a picture number (0x1e) that is not 0 opens the transition screen
+  instead of moving (opened at 0x43a070, drawn at 0x43a300). It has the same board, the
+  picture of the way (table at 0x4beff8) at (525, 34), `buttyes1` at (486, 313) and
+  `buttesc1` at (566, 313). With a building it plays the room's video and greeting, has
+  the destination's name from `MapStats.txt` at the top (centred between x 493 and
+  619) and, centred in the box 148 x 212 from (483, 101) in `create.fnt`, the row of
+  `trans.csv` with the building's number; the status bar says "Enter %s" (411). With no
+  building there is no video: the world stays in the opening, the name is the map one
+  is in, the text "Do you wish to leave %s?" (409), the status bar "Leave %s" (410). A
+  castle's gate is such an instruction with no map and no place; the script goes on
+  with its next line, an `EnterHouse` for the throne room.
+- Not traced: the click boxes of the transition screen's two buttons (taken to be 75 x
+  33 like the Exit button's; Y and N as keys are the viewer's), what the keepers of
+  temples, taverns, banks, guilds, town halls and training grounds offer, opening
+  hours, and the colours `FONTPAL` gives the fonts (the letters are taken as white
+  with a black shadow). The "other exit" columns of `2DEvents.txt` hold words, not
+  numbers, in every row the built maps use, so no room there has a way on.
+
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
   one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives

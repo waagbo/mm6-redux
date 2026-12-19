@@ -11,6 +11,7 @@ into the static mesh.
     python tools/build_godot.py --maps oute3 d01 d02
     python tools/build_godot.py --music-only      # add the music to a build that is already there
     python tools/build_godot.py --sounds-only     # the same for the sound effects
+    python tools/build_godot.py --houses-only     # the same for the screen shown inside buildings
 """
 import argparse
 import csv
@@ -18,6 +19,7 @@ import json
 import re
 import shutil
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -62,6 +64,21 @@ LIST_MARBLE = (16, 191, 192, 328)
 LIST_LINES = range(208, 329, 20)       # first of the three rows of each line
 MENU_TEXTS = dict(quit=82, new_game=201)      # lines of global.txt: "Are you sure?  Click again to ..."
 GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
+# The screen shown inside a building (docs/FORMATS.md, "Buildings").  MM6.exe has a record of
+# 16 bytes for every room picture - the "Picture" column of 2DEvents: the name of the video,
+# the number of the panel picture (evpanNNN), the keeper's portrait (npcNNN, 0 = nobody keeps
+# the place), the kind of building and the number its voices are filed under.
+ROOMS = 0x4BE888
+ROOM_COUNT = 119
+HOUSE_FONTS = ("arrus", "create")      # topics and speech; names and titles
+HOUSE_PICS = ("buttesc1", "buttesc2", "buttyes1", "buttyes2", "leather", "endcap")
+HOUSE_KEYED = ("border5", "border6")   # the two corner pieces: black is see-through (0x40a5a0)
+# The picture in place of a portrait where a building or a door leads on: the names at 0x4beff8.
+WAY_PICS = ("", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istairup", "itrap", "outside")
+PANEL_PLAIN = 4                        # evpan004: the panel of a way that leads through no building
+HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, leave=410, leave_plain=79,
+                   leave_ask=409, the=429, cancel=34, days=404, buy=33, sell=200, identify=113, repair=179,
+                   special=210)        # lines of global.txt
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
@@ -272,13 +289,16 @@ def sounds(ex, out):
     files = {f.name.lower(): f for f in (ex / "sounds").glob("*.wav")}
     want = set(SOUND_IDS) | set(STEP_WALK) | {i - STEP_RUN_LESS for i in STEP_WALK}
     want |= {i + k for i in set(DOOR_SOUNDS) for k in (0, 1)}
+    world = json.loads((out / "world.json").read_text()) if (out / "world.json").exists() else {}
+    for h in world.get("houses", {}).values():         # what is said on entering and on leaving (0x496520, 0x496310)
+        if h.get("shown") and h.get("voice"):
+            want |= {30000 + 100 * int(h["voice"]) + k for k in range(1, 5)} & set(table)
     scripts = []
     for scene in sorted(out.glob("*/scene.json")):
         info = json.loads(scene.read_text())
         want |= {int(b["sound"]) for b in info["billboards"] if b.get("sound")}
         scripts.append(info["events"])
-    if (out / "world.json").exists():
-        scripts.append(json.loads((out / "world.json").read_text()).get("dialogue", {}))
+    scripts.append(world.get("dialogue", {}))
     for events in scripts:
         want |= {int(o["sound"]) for ev in events.values() for o in ev["ops"] if o["op"] == "PlaySound"}
     d = out / "sounds"
@@ -298,6 +318,59 @@ def sounds(ex, out):
     print(f"sounds: {len(names)} sound effects")
     if missing:
         print("  not among the extracted sounds:", ", ".join(missing))
+
+
+def exe_reader(path):
+    """Read the bytes of a Windows program by the address they are loaded at."""
+    b = Path(path).read_bytes()
+    pe = struct.unpack_from("<I", b, 0x3C)[0]
+    count, opt = struct.unpack_from("<H", b, pe + 6)[0], struct.unpack_from("<H", b, pe + 20)[0]
+    base = struct.unpack_from("<I", b, pe + 24 + 28)[0]
+    sections = [struct.unpack_from("<IIII", b, pe + 24 + opt + 40 * k + 8) for k in range(count)]
+
+    def at(address, n):
+        for vsize, start, rawsize, raw in sections:
+            o = address - base - start
+            if 0 <= o < max(vsize, rawsize):
+                return (b[raw + o:raw + min(o + n, rawsize)] if o < rawsize else b"").ljust(n, b"\0")
+        return bytes(n)
+    return at
+
+
+def room_table(game):
+    """picture number -> video (lower case), panel, keeper's portrait, kind and voice number."""
+    at = exe_reader(game / "MM6.exe")
+    out = {}
+    for n in range(ROOM_COUNT):
+        name, panel, keeper, kind, voice = struct.unpack_from("<IIIBB", at(ROOMS + 16 * n, 16))
+        video = at(name, 16).split(b"\0")[0].decode("latin-1").lower() if name else ""
+        out[n] = dict(video=video, panel=panel, keeper=keeper, type=kind, voice=voice)
+    return out
+
+
+def room_video(src, dst):
+    """One of the game's room videos as a sheet of its frames, row by row, and its sound
+    as a wav beside it.  Returns {frames, cols, fps, sound}, or None without ffmpeg."""
+    try:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                "stream=width,height,r_frame_rate", "-of", "json", str(src)], capture_output=True, text=True)
+        raw = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(src), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             capture_output=True).stdout
+    except FileNotFoundError:
+        return None
+    info = json.loads(probe.stdout)["streams"][0]
+    w, h = info["width"], info["height"]
+    frames = np.frombuffer(raw, np.uint8).reshape(-1, h, w, 3)
+    cols = int(np.ceil(np.sqrt(len(frames))))
+    sheet = np.zeros((-(-len(frames) // cols) * h, cols * w, 3), np.uint8)
+    for i, f in enumerate(frames):
+        sheet[(i // cols) * h:(i // cols + 1) * h, (i % cols) * w:(i % cols + 1) * w] = f
+    Image.fromarray(sheet).save(dst, lossless=True, method=1)
+    wav = dst.with_suffix(".wav")
+    sound = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(src), "-vn", "-c:a", "pcm_s16le", str(wav)],
+                           capture_output=True).returncode == 0 and wav.exists()
+    a, b = info["r_frame_rate"].split("/")
+    return dict(frames=len(frames), cols=cols, fps=round(int(a) / int(b), 3), sound=sound)
 
 
 def music(game, ex, out, stems):
@@ -333,6 +406,7 @@ def music(game, ex, out, stems):
 class Build:
     def __init__(self, game, ex, out, factor):
         self.ex, self.out, self.factor = ex, out, factor
+        self.games_dir = game
         self.games = Lod(game / "data/Games.lod")
         self.tex = {}                                  # name -> (w, h, keyed)
         for p in (ex / "images" / "bitmaps").glob("*.png"):
@@ -633,9 +707,14 @@ class Build:
     def world(self, stems):
         """What is shared by all maps: buildings, the people in them, and the dialogue script."""
         pad = lambda r, n: r + [""] * (n - len(r))
+        num = lambda c: int(c) if c.strip().isdigit() else 0
+        rooms = room_table(self.games_dir)
+        trans = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "trans.csv") if len(r) > 1}
+        by_number = {int(row[0]): stem for stem, row in self.stats.items()}
+        shown = self.entered(stems)
         houses = {}
         for r in rows(self.ex / "tables" / "2devents.csv"):
-            r = pad(r, 16)
+            r = pad(r, 24)
             routes = []
             for cell in r[13:16]:      # e.g. "Mist E2,Tu,Th,Sa,3": place, map square, days, travel time
                 hit = re.match(r"^(.*?)\s+([A-E]\d)\s*,", cell.strip())
@@ -647,17 +726,94 @@ class Build:
                              and row[1].strip().lower().startswith(hit.group(1).strip().lower())]
                     if len(named) == 1:
                         target = named[0]
-                    routes.append(dict(map=target, built=target in stems))
-            houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes)
+                    days = cell.strip().rsplit(",", 1)[-1].strip()
+                    routes.append(dict(map=target, built=target in stems, name=self.stats[target][1].strip() if target in self.stats
+                                       else hit.group(1).strip(), days=int(days) if days.isdigit() else 0))
+            # The room: its video, panel and keeper from the program's table, and where the
+            # building leads on ("Other Exits": picture and map, read as numbers as the game does).
+            room = rooms.get(num(r[4]), rooms[0])
+            way = by_number.get(num(r[21]), "") if num(r[20]) else ""
+            houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes,
+                                     video=room["video"], panel=room["panel"], keeper=room["keeper"], type=room["type"],
+                                     voice=room["voice"], way_pic=num(r[20]) if way else 0, way=way,
+                                     text=trans.get(int(r[0]), ""), shown=int(r[0]) in shown)
+        jobs = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "npcprof.csv") if len(r) > 1}
         npcs = {}
         for r in rows(self.ex / "tables" / "npcdata.csv"):
             r = pad(r, 13)
-            num = lambda c: int(c) if c.strip().isdigit() else 0
-            npcs[int(r[0])] = dict(name=r[1].strip(), house=num(r[6]), topics=[num(r[10]), num(r[11]), num(r[12])])
+            npcs[int(r[0])] = dict(name=r[1].strip(), pic=num(r[2]), house=num(r[6]), job=jobs.get(num(r[7]), ""),
+                                   topics=[num(r[10]), num(r[11]), num(r[12])])
         dialogue, _ = self.events("global")
         start_items = [dict(id=i, name=self.items[i]) for i in (505,) if i in self.items]
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     party=self.party())
+
+    def entered(self, stems):
+        """Numbers of the buildings the built maps let the party into: by walking in, or as
+        the doorway of a way to another map."""
+        out = set()
+        for stem in stems:
+            scene = self.out / stem / "scene.json"
+            if scene.exists():
+                for ev in json.loads(scene.read_text())["events"].values():
+                    out |= {int(o["house"]) for o in ev["ops"] if o["op"] in ("EnterHouse", "MoveToMap") and o.get("house")}
+        return out
+
+    def buildings(self, world, previous=None):
+        """What the screen inside a building is drawn from: its pictures and fonts in ui/,
+        the portraits of whoever can be met in ui/faces, and in rooms/ the video of every
+        room the built maps lead into (kept from `previous`, an earlier build's rooms)."""
+        icons, d = self.ex / "images" / "icons", self.out / "ui"
+        (d / "house").mkdir(parents=True, exist_ok=True)
+        (d / "faces").mkdir(exist_ok=True)
+        for name in HOUSE_FONTS:
+            self.font(name, d)
+        for name in HOUSE_PICS + WAY_PICS[1:]:
+            upscale(icons / f"{name}.png", d / "house" / f"{name}.png", self.factor, False)
+        for name in HOUSE_KEYED:
+            a = np.array(Image.open(icons / f"{name}.png").convert("RGBA"))
+            a[(a[..., :3] == 0).all(-1)] = 0
+            upscale(a, d / "house" / f"{name}.png", self.factor, False)
+        shown = [h for h in world["houses"].values() if h["shown"]]
+        for panel in sorted({h["panel"] for h in shown} | {PANEL_PLAIN}):
+            upscale(icons / f"evpan{panel:03d}.png", d / "house" / f"evpan{panel:03d}.png", self.factor, False)
+        # Whoever can be met: the keepers, the people who live in these buildings, and
+        # everyone a script moves from house to house.
+        moved = {int(o["npc"]) for ev in world["dialogue"].values() for o in ev["ops"] if o["op"] == "MoveNPC"}
+        for stem in world.get("maps", {}):
+            scene = self.out / stem / "scene.json"
+            if scene.exists():
+                moved |= {int(o["npc"]) for ev in json.loads(scene.read_text())["events"].values() for o in ev["ops"]
+                          if o["op"] == "MoveNPC"}
+        ids = {int(i) for i, h in world["houses"].items() if h["shown"]}
+        faces = {h["keeper"] for h in shown} | {n["pic"] for i, n in world["npcs"].items() if n["house"] in ids or int(i) in moved}
+        for pic in sorted(faces - {0}):
+            if (icons / f"npc{pic:03d}.png").exists():
+                upscale(icons / f"npc{pic:03d}.png", d / "faces" / f"npc{pic:03d}.png", self.factor, False)
+        lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        (d / "house" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in HOUSE_TEXTS.items()}))
+        rooms = self.out / "rooms"
+        rooms.mkdir(exist_ok=True)
+        (rooms / ".gdignore").touch()
+        listing = {}
+        kept = json.loads((previous / "rooms.json").read_text()) if previous and (previous / "rooms.json").exists() else {}
+        for video in sorted({h["video"] for h in shown} - {""}):
+            src = self.ex / "videos" / f"{video}.smk"
+            if not src.exists():
+                continue
+            if video in kept and (previous / f"{video}.webp").exists():
+                if previous != rooms:
+                    for f in previous.glob(f"{video}.*"):
+                        shutil.copyfile(f, rooms / f.name)
+                listing[video] = kept[video]
+                continue
+            made = room_video(src, rooms / f"{video}.webp")
+            if made is None:
+                print("  ffmpeg is not installed: the rooms of buildings are left without their videos")
+                break
+            listing[video] = made
+        (rooms / "rooms.json").write_text(json.dumps(listing, separators=(",", ":")))
+        print(f"buildings: {len(shown)} to enter, {len(listing)} room videos, {len(faces - {0})} portraits")
 
     def party(self):
         """The four people of a new game: name, class and portrait picture."""
@@ -803,6 +959,8 @@ def main():
                     help="only refresh assets/music, for the maps that are already built")
     ap.add_argument("--sounds-only", action="store_true",
                     help="only refresh assets/sounds, for the maps that are already built")
+    ap.add_argument("--houses-only", action="store_true",
+                    help="only refresh what the screen inside buildings is drawn from, in a build that is already there")
     ap.add_argument("--ui-only", action="store_true",
                     help="only refresh assets/ui (screen frame, menus, fonts) of a build that is already there")
     a = ap.parse_args()
@@ -814,6 +972,14 @@ def main():
         music(a.game, a.extracted, out, list(json.loads((out / "world.json").read_text())["maps"]))
         return
     if a.sounds_only:
+        sounds(a.extracted, out)
+        return
+    if a.houses_only:
+        b = Build(a.game, a.extracted, out, a.factor)
+        world = json.loads((out / "world.json").read_text())
+        world.update(b.world(list(world["maps"])))
+        (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
+        b.buildings(world, out / "rooms")
         sounds(a.extracted, out)
         return
     # Everything is built beside the assets that are there and swapped in at the end, so a
@@ -829,8 +995,10 @@ def main():
     titles = {s: b.map(s) for s in stems}
     n = b.textures()
     b.ui()
-    (out / "world.json").write_text(json.dumps(dict(start=stems[0], maps=titles, **b.world(stems)), separators=(",", ":")))
+    world = dict(start=stems[0], maps=titles, **b.world(stems))
+    (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     print(f"{n} textures, {sum(v is not None for v in b.sprites.values())} sprites")
+    b.buildings(world, final / "rooms")
     music(a.game, a.extracted, out, stems)
     sounds(a.extracted, out)
     kept = keep_imports(final, out)
