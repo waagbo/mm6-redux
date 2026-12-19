@@ -139,6 +139,7 @@ func _show(id: int, to: Dictionary) -> void:
 	house_id = id
 	way = to
 	then = Callable()
+	room.hd = game.hd_rooms()
 	npc_id = 0
 	chosen = -1
 	hover = ""
@@ -506,6 +507,9 @@ func fit() -> void:
 		wide = 0.0
 	room.position = (origin + VIEW.position * unit).floor()
 	room.size = ((VIEW.size + Vector2(wide, 0.0)) * unit).ceil()
+	if room.wide != wide:
+		room.wide = wide
+		room.queue_redraw()
 	game.show_world(not room.visible)       # behind a room's picture the world need not be drawn
 
 
