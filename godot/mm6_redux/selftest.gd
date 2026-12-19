@@ -253,6 +253,7 @@ func run(game: Node, out_dir: String) -> void:
 	g.house.sail("oute3")
 	await _frames(120)
 	_check("the map list brings the party home", g.level.map == "oute3" and not g.house.visible)
+	await _town_portal()
 
 	# ---- by coach to Castle Ironfist and back
 	var stables := _event_entering(48)
@@ -987,6 +988,94 @@ func _house_screen() -> void:
 		and h.thing_at(h.screen_point(h.origin + h.lines[0].box.get_center() * h.unit + Vector2(h.wide * h.unit, 0.0))) == "line:0"
 		and h.thing_at(h.screen_point(h.origin + Vector2(200.0, 200.0) * h.unit)) == "")
 	_check("the Exit button is named in the game's words (%s)" % h._texts.get("exit", ""), h._texts.get("exit", "") == "Exit Building")
+
+
+## The book of the Town Portal spell on M: the game's map of the six towns, the town under
+## the mouse named in the status bar, a click on one taking the party to the game's place
+## for it.  Run in New Sorpigal; ends there, at the book's place for it.
+func _town_portal() -> void:
+	var b: Control = g.book
+	_check("the build has the Town Portal book", b != null)
+	if b == null:
+		return
+	var s: Node = g.sounds
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_M))
+	var towns: Array = b.towns.map(func(t): return "%s %s" % [t.name, t.map])
+	_check("M opens the book in the frame over a world that stands still, with the game's six towns (%s)" % ", ".join(towns),
+		g.book_open() and g.framed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
+		and towns == ["New Sorpigal oute3", "Mist oute2", "Silver Cove outd1", "Free Haven outc2", "Blackshire outb2", "White Cap outc1"]
+		and b.texts.title == "Town Portal" and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+	_check("the book is in the middle of the opening (%d wider), the world beside it" % b.wide,
+		b.wide == g.overlay.wide and b.origin.x == g.overlay.origin.x + floorf(b.wide / 2.0 * b.unit)
+		and g._view.visible == (b.wide > 0.0))
+	var sorpigal: Rect2 = b.towns[0].box
+	b.point(b.origin + sorpigal.get_center() * b.unit)
+	await _drawn(2)
+	_check("pointing at a town names it in the status bar, in the game's words (%s)" % g.overlay.status,
+		g.overlay.status == "Town Portal to New Sorpigal" and b.hint() == g.overlay.status)
+	_check("a town's box runs from x to x + w - 1, as the game's do (%d, %d, %d, %d)" % [
+		sorpigal.position.x, sorpigal.position.y, sorpigal.size.x, sorpigal.size.y],
+		sorpigal == Rect2(346, 280, 62, 31) and b.thing_at(sorpigal.position) == "town:0"
+		and b.thing_at(sorpigal.end - Vector2.ONE) == "town:0" and b.thing_at(sorpigal.end) == "")
+	b.point(b.origin + b.EXIT.get_center() * b.unit)
+	await _drawn(2)
+	_check("the Exit tab is named Exit", g.overlay.status == "Exit")
+	b.point(b.origin + Vector2(60.0, 300.0) * b.unit)
+	_check("nothing is named off the towns", b.hint() == "")
+	g.set_interface_visible(true)
+	await _snap("12_town_portal")
+	g.set_interface_visible(false)
+	b.press(b.towns[3].box.get_center())
+	_check("a town whose map is not built says so, and the book stays open (%s)" % g.last_message,
+		g.book_open() and g.level.map == "oute3" and g.last_message == "Free Haven is not part of this build.")
+	# A click as the window hands it over, where the book is drawn.
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = b.origin + b.towns[1].box.get_center() * b.unit
+	if s != null:
+		s.heard.clear()
+	b._gui_input(click)
+	var heard: Array = s.heard.duplicate() if s != null else []
+	_check("a click on Mist closes the book with the game's sound", not g.book_open()
+		and g._world.process_mode == Node.PROCESS_MODE_INHERIT and (s == null or heard == [Sounds.BOOK_CLOSE]))
+	await _frames(120)
+	var p: Vector3 = g.player.global_position
+	var at := Vector2(p.x * 100.0, -p.z * 100.0)
+	_check("and the party arrives in the Misty Islands at the game's place for Mist (%d, %d), facing it (%d°)" % [
+		at.x, at.y, g.player.rotation_degrees.y], g.level.map == "oute2" and g.player.is_on_floor()
+		and at.distance_to(Vector2(3489, -14582)) < 20.0 and absf(g.player.rotation_degrees.y + 90.0) < 0.5
+		and not g.framed and g._view.visible)
+	await _walk(1.0)
+	g._unhandled_input(_key(KEY_M))
+	if s != null:
+		s.heard.clear()
+	b.press(b.towns[1].box.get_center())
+	heard = s.heard.duplicate() if s != null else []
+	p = g.player.global_position
+	_check("Mist from Mist moves the party back to the place, without a sound of its own (%s)" % str(heard),
+		g.level.map == "oute2" and Vector2(p.x * 100.0, -p.z * 100.0).distance_to(Vector2(3489, -14582)) < 20.0
+		and (s == null or heard == [Sounds.BOOK_CLOSE]))
+	g._unhandled_input(_key(KEY_M))
+	var opened: bool = g.book_open()
+	g._unhandled_input(_key(KEY_ESCAPE))
+	_check("Esc closes the book and the menu does not open", opened and not g.book_open() and not g.menu_open())
+	g._unhandled_input(_key(KEY_M))
+	b.press(b.EXIT.get_center())
+	_check("so does the Exit tab", not g.book_open() and g.level.map == "oute2")
+	var shifted := _key(KEY_M)
+	shifted.shift_pressed = true
+	g._unhandled_input(shifted)
+	_check("Shift+M lists the built maps instead", g.house.visible and g.house.house_id == -1 and not g.book_open())
+	g.house.close()
+	g._unhandled_input(_key(KEY_M))
+	b.press(b.towns[0].box.get_center())
+	await _frames(120)
+	p = g.player.global_position
+	_check("New Sorpigal brings the party home, to the game's place for it",
+		g.level.map == "oute3" and g.player.is_on_floor() and Vector2(p.x * 100.0, -p.z * 100.0).distance_to(Vector2(-9705, -6858)) < 20.0)
 
 
 ## First event of the current map that walks into building `house`; 0 if there is none.
