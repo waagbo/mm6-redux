@@ -61,6 +61,7 @@ var ground: RefCounted      # the experimental ground while it is shown, else nu
 var _materials := {}
 var _textured: Array = []   # [material, texture name, the enlarged original] of every textured surface
 var _water: ShaderMaterial
+var _model_relief := {}   # material of a 3D model -> its relief map, "models/<model>" (tools/model_bump.py)
 var _solid: StaticBody3D
 var _terrain: StaticBody3D
 var _ghost: StaticBody3D
@@ -404,6 +405,8 @@ func set_bump(on: bool) -> void:
 	bump = on
 	for t in _textured:
 		_relief(t[0], t[1])
+	for m in _model_relief:
+		_relief(m, _model_relief[m])
 	if ground != null:
 		ground.set_bump(on)
 
@@ -768,6 +771,7 @@ func _scenery_model(b: Dictionary) -> Node3D:
 	# The model's front is +Z.  The game's yaw runs from game +x (Godot +x) towards game +y
 	# (Godot -z), 2048 to a turn; a builder that predates the yaw field leaves it to the listing.
 	holder.rotation.y = float(_scenery_yaw(b, entry)) / 2048.0 * TAU + PI / 2.0
+	add_model_relief(model, String(entry.model).get_basename())
 	holder.add_child(model)
 	return holder
 
@@ -788,6 +792,23 @@ func _scenery_yaw(b: Dictionary, entry: Dictionary) -> int:
 
 # A creature is shown, moved and turned by creatures.gd (`herd`): as the model that
 # res://models/monsters.json lists for it, or else as the game's sprite.
+
+
+## Give every surface of a model its relief map, res://textures_bump/models/<stem>.png, while
+## relief is on (key B).  One map serves the model, its clips and its tier skins alike, which
+## all share the model's texture layout.
+func add_model_relief(model: Node3D, stem: String) -> void:
+	if not ResourceLoader.exists("res://textures_bump/models/%s.png" % stem):
+		return
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var m := mi.get_surface_override_material(s) as BaseMaterial3D
+			if m == null:
+				m = mi.mesh.surface_get_material(s) as BaseMaterial3D
+			if m != null and not _model_relief.has(m):
+				_model_relief[m] = "models/" + stem
+				_relief(m, _model_relief[m])
 
 
 # ---- putting creatures on the map -------------------------------------------------------------

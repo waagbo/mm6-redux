@@ -245,6 +245,7 @@ func _body(c: Creature, src: Dictionary, kind: String) -> Node3D:
 			var mi := node as MeshInstance3D
 			for s in mi.mesh.get_surface_count():
 				mi.set_surface_override_material(s, _skin(src.skin, mi.mesh.surface_get_material(s)))
+	level.add_model_relief(model, String(c.stand.scene).get_file().get_basename())
 	model.scale = Vector3.ONE * (float(fit[0]) * c.size)
 	model.position = fit[1] * c.size
 	model.visible = false
