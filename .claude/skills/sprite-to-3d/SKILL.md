@@ -250,6 +250,15 @@ for one with `should_remesh: true` and `target_polycount`. A model that came out
 (the ship at 1.5 million triangles) is better decimated locally in Blender (collapse, which keeps
 the texture) than remeshed by Meshy, whose remesh resamples the surface and tore the ship's rigging.
 
+From one picture Meshy builds the pictured side well and invents the rest, and it does not always
+put the pictured side at the front: render the model from +Z and from -Z beside the sprite (of the
+five rocks, three had it at the back, mirrored). Then `scripts/mirror_z.py <in> <out>` turns it the
+right way. The invented side is often painted with a woven crosshatch that the relief maps make
+worse; `scripts/soften_back.py <in> <out>` blurs the texture there and keeps the pictured side.
+Judge a model's colour in Godot (Blender's workbench light makes everything darker), and judge
+plain rocks by their surface too: one came out as a smooth sand-coloured lump, and a retexture
+from the same picture (10 credits) did not change it.
+
 ## More
 
 - `references/rigging.md` - routes by body, tool order, motion prompts, repairs, costs.
