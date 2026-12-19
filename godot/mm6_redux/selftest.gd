@@ -349,6 +349,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 		["road", -70.0, 1.7, 104.8, -130.0, 0.3, 104.8],
 		["edge", -99.5, 1.7, 114.0, -105.0, 0.0, 108.5],
 		["wall", -19.0, 1.7, 103.5, -30.0, 0.6, 99.3],      # where the town wall ends on a slope
+		["button", -67.0, 1.4, 94.2, -64.3, 1.1, 92.24],    # the dragon tower's button, beside a rounded corner
 		["shore", 21.0, 2.2, 78.0, 32.0, 0.0, 100.0],
 		["rim", 33.0, 1.7, 113.0, 26.0, 0.0, 106.0],
 		["bay", 5.0, 16.0, 60.0, 60.0, 0.0, 100.0],

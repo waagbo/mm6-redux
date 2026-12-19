@@ -6,9 +6,12 @@ where the ground falls away under a wall its foot hangs in the air.  This remake
 models that need it:
 
 - Round: wherever at least `RING` corners of a model lie on a circle at one height, what
-  is built on that circle is taken for round.  Its sides are redrawn as the surface they
-  stand for (a cylinder, a cone, a disc), in pieces `ARC` wide, with the texture where it
-  was.  Everything else keeps its flat sides and sharp corners.
+  is built on that circle is taken for round.  With more than `POLYGON` sides it stands for
+  something round (a well): its sides are redrawn as the surface they stand for (a
+  cylinder, a cone, a disc), in pieces `ARC` wide, with the texture where it was.  With
+  fewer it is a polygon on purpose (a tower of eight sides): its sides stay flat and only
+  the corners between them are rounded, over `CORNER` of their distance from the axis on
+  either side.  Everything else keeps its flat sides and sharp corners.
 - Founded: a wall whose lower edge is open, and no more than `FOOT_REACH` above the
   ground or the water, is continued down into the ground with its own texture.
 
@@ -25,6 +28,8 @@ RING = 6                        # corners on a circle before it counts as round 
 TURN = np.radians(62.5)         # ... and none of its sides turns by more than this
 REACH = np.radians(100)         # between two corners of a round thing further apart than this, an edge is straight
 ARC = np.radians(7.5)           # a round side is drawn in straight pieces this wide
+POLYGON = 8                     # a round thing of this many sides or fewer keeps them, with its corners rounded
+CORNER = 0.1                    # ... over this share of the corner's distance from the axis, on either side
 FOOT_REACH = 100                # game units (cm): a wall's foot this far above the ground is taken down to it
 FOOT_DEPTH = 40                 # how far into the ground it goes
 UNDERSIDE = 150                 # a face under a wall's foot wider than this is a deck: nothing is built below it
@@ -39,6 +44,31 @@ def circle(p):
 
 def wrap(a):
     return (a + np.pi) % (2 * np.pi) - np.pi
+
+
+def cut(poly, q, m):
+    """The pieces of a convex polygon (points) on either side of the plane through `q`
+    with normal `m`."""
+    h = (poly - q) @ m
+    h[np.abs(h) < 1e-4] = 0
+    if (h >= 0).all() or (h <= 0).all():
+        return [poly]
+    a, b = [], []
+    for i in range(len(poly)):
+        j = (i + 1) % len(poly)
+        if h[i] >= 0:
+            a.append(poly[i])
+        if h[i] <= 0:
+            b.append(poly[i])
+        if h[i] * h[j] < 0:
+            x = poly[i] + (poly[j] - poly[i]) * h[i] / (h[i] - h[j])
+            a.append(x)
+            b.append(x)
+    return [np.array(x) for x in (a, b) if len(x) >= 3]
+
+
+def turn_half(line):
+    return (np.pi - line["psi"]) / 2
 
 
 def clusters(r):
@@ -73,6 +103,8 @@ class Model:
         self.axis = {}                                  # point -> (axis number, angle, radius, on the axis itself)
         self.centres = []                               # per axis: (centre, largest radius)
         self.count = []                                 # per axis: pieces a round edge is drawn in
+        self.lines = []                                 # rounded corners of polygons (corners())
+        self.P0 = [p.copy() for p in self.P]            # where the game has them
         self.rings()
 
     def point(self, p):
@@ -159,10 +191,10 @@ class Model:
                     own = [a for a, _ in ring]
                     centre2, radius = circle(P[own, :2])
                     if around(own + [i for _, c in ring for i in c], centre2):     # still one around its own centre
-                        rings.append((centre2, radius))
-        for centre, radius in sorted(rings, key=lambda r: -r[1]):
-            if not any(np.hypot(*(centre - c)) <= max(8.0, 0.04 * big) for c, big in self.centres):
-                self.centres.append((centre, radius))
+                        rings.append((centre2, radius, len(own)))
+        for centre, radius, sides in sorted(rings, key=lambda r: -r[1]):
+            if not any(np.hypot(*(centre - c)) <= max(8.0, 0.04 * big) for c, big, _ in self.centres):
+                self.centres.append((centre, radius, sides))
         # Then, around each of those axes: every ring of the model, the walls that go up
         # and down from a ring, and what is set into such a wall.
         link = {}                                       # point -> points it shares any edge with
@@ -171,7 +203,8 @@ class Model:
                 if a != b:
                     link.setdefault(a, set()).add(b)
                     link.setdefault(b, set()).add(a)
-        for k, (c, big) in enumerate(self.centres):
+        for k, (c, big, sides) in enumerate(self.centres):
+            smooth = sides > POLYGON                    # drawn round, not as a polygon with round corners
             polar = lambda i: (float(np.arctan2(*(P[i, :2] - c)[::-1])), float(np.hypot(*(P[i, :2] - c))))
             tip = max(3.0, 0.015 * big)
             for i in range(len(P)):
@@ -192,7 +225,8 @@ class Model:
                         t = polar(i)[0]
                         r = ra + (rb - ra) * wrap(t - ta) / wrap(tb - ta)
                         self.axis[i] = (k, t, r, False)
-                        self.P[i] = np.array([c[0] + r * np.cos(t), c[1] + r * np.sin(t), P[i, 2]])
+                        if smooth:
+                            self.P[i] = np.array([c[0] + r * np.cos(t), c[1] + r * np.sin(t), P[i, 2]])
                 pairs.append((a, b))
 
             for z, ids in level.items():
@@ -267,7 +301,7 @@ class Model:
             # flat side the game drew.  It moves out with the wall, and what lies behind it
             # (the door in its recess) by the same share.
             moved = set()
-            for a, b, v1, v2 in panels:
+            for a, b, v1, v2 in panels if smooth else ():
                 za, zv = P[a, 2], P[v1, 2]
                 if abs(za - zv) < 1:
                     continue
@@ -308,7 +342,7 @@ class Model:
         if a not in self.axis or b not in self.axis:
             return 1
         (ka, ta, _, pa), (kb, tb, _, pb) = self.axis[a], self.axis[b]
-        if ka != kb or pa or pb:
+        if ka != kb or pa or pb or self.centres[ka][2] <= POLYGON:
             return 1
         turn = abs(wrap(tb - ta))
         if turn < np.radians(0.5) or turn > REACH:
@@ -334,7 +368,7 @@ class Model:
         for f in self.faces:
             for a, b in zip(f["ids"], f["ids"][1:] + f["ids"][:1]):
                 share.setdefault((min(a, b), max(a, b)), []).append(f)
-        added = []
+        plans, deep = [], {}
         for f in self.faces:
             n = f["n"]
             if not f["drawn"] or f["dynamic"] or abs(n[2]) > 0.7:
@@ -362,25 +396,181 @@ class Model:
                 if gap.max() < 3 or gap.max() > FOOT_REACH:
                     continue
                 low = float(floor.min()) - FOOT_DEPTH
-                a2, b2 = (P[a][0], P[a][1], low), (P[b][0], P[b][1], low)
-                new = [b, a, self.point(a2), self.point(b2)]
-                for top, bottom in ((a, new[2]), (b, new[3])):
-                    if top in self.axis and bottom not in self.axis:
-                        self.axis[bottom] = self.axis[top]
-                q = np.array([P[i] for i in new])
-                added.append(dict(k=-1, ids=new, n=n, tex=f["tex"], drawn=True, dynamic=False,
-                                  uv=np.column_stack([q - pts[0], np.ones(4)]) @ fit))
+                plans.append((f, a, b, pts, fit))
+                for i in (a, b):
+                    deep[i] = min(deep.get(i, low), low)
+        # Two walls that meet at a corner go down to the same depth there, so that their
+        # faces below share the corner's edge.
+        added = []
+        for f, a, b, pts, fit in plans:
+            new = [b, a, self.point((P[a][0], P[a][1], deep[a])), self.point((P[b][0], P[b][1], deep[b]))]
+            for top, bottom in ((a, new[2]), (b, new[3])):
+                if top in self.axis and bottom not in self.axis:
+                    self.axis[bottom] = self.axis[top]
+            q = np.array([P[i] for i in new])
+            added.append(dict(k=-1, ids=new, n=f["n"], tex=f["tex"], drawn=True, dynamic=False,
+                              uv=np.column_stack([q - pts[0], np.ones(4)]) @ fit))
         self.faces += added
+        self.P0 += [p.copy() for p in self.P[len(self.P0):]]
         return len(added)
+
+    # ---- rounded corners --------------------------------------------------------------------
+    def corners(self):
+        """The corners of the polygons (POLYGON sides or fewer): every line where two sides
+        of one meet, up its walls or down its roof.  Each is drawn rounded: the last stretch
+        of either side before it, `CORNER` of its distance from the axis wide, bends onto a
+        quarter circle (or what the corner's angle makes of it) between the two.  Called
+        after found(), so that the walls continued into the ground are rounded alike."""
+        P = np.array(self.P)
+        polygon = {k for k, (_, _, sides) in enumerate(self.centres) if sides <= POLYGON}
+        share = {}
+        for f in self.faces:
+            ks = {self.axis.get(i, (None,))[0] for i in f["ids"]}
+            if not f["drawn"] or len(ks) != 1 or not ks <= polygon or abs(f["n"][2]) > 0.95:
+                continue
+            for a, b in zip(f["ids"], f["ids"][1:] + f["ids"][:1]):
+                if a != b:
+                    share.setdefault((min(a, b), max(a, b)), []).append(f)
+        for (a, b), fs in share.items():
+            run = P[b] - P[a]
+            length = np.linalg.norm(run)
+            sides = []
+            for f in fs:
+                if not any(f["n"] @ g["n"] > 0.9999 for g in sides):
+                    sides.append(f)
+            if length < 1 or abs(run[2]) < 0.3 * length or len(sides) != 2:
+                continue
+            turn = np.arccos(np.clip(sides[0]["n"] @ sides[1]["n"], -1, 1))
+            if not np.radians(10) <= turn <= REACH:
+                continue
+            k = self.axis[a][0]
+            ell = run / length * np.sign(run[2])
+            for line in self.lines:
+                if (line["k"] == k and abs(line["l"] @ ell) > 0.9999
+                        and np.linalg.norm(np.cross(P[a] - line["o"], line["l"])) < 0.5
+                        and all(max(f["n"] @ m for m in line["n"]) > 0.9999 for f in sides)):
+                    line["s"] += [(P[a] - line["o"]) @ line["l"], (P[b] - line["o"]) @ line["l"]]
+                    break
+            else:
+                u = []
+                for f in sides:                         # along each side, away from the corner
+                    w = np.cross(f["n"], ell)
+                    w /= np.linalg.norm(w)
+                    inside = np.mean([P[i] for i in f["ids"]], axis=0) - P[a]
+                    u.append(w if inside @ w > 0 else -w)
+                self.lines.append(dict(k=k, o=P[a].copy(), l=ell, n=[f["n"] for f in sides], u=u,
+                                       psi=float(np.pi - turn), s=[0.0, run @ ell]))
+        for line in self.lines:
+            lo, hi = min(line["s"]), max(line["s"])
+            c = self.centres[line["k"]][0]
+            far = lambda s: CORNER * float(np.hypot(*(line["o"][:2] + s * line["l"][:2] - c)))
+            line["t"] = (lo, far(lo), hi, far(hi))
+            line["steps"] = max(1, int(np.ceil(turn_half(line) / ARC - 1e-6)))
+        return len(self.lines)
+
+    @staticmethod
+    def reach(line, s):
+        """How far along either side of a corner it is rounded, at `s` along it."""
+        lo, tlo, hi, thi = line["t"]
+        return max(0.0, tlo if hi - lo < 1e-6 else tlo + (thi - tlo) * (s - lo) / (hi - lo))
+
+    def planes(self, line, side):
+        """Planes across one side of a corner where its bend is drawn in pieces: (point, normal)."""
+        lo, _, hi, _ = line["t"]
+        n, u = line["n"][side], line["u"][side]
+        out = []
+        for j in range(1, line["steps"] + 1):
+            q1 = line["o"] + lo * line["l"] + j / line["steps"] * self.reach(line, lo) * u
+            q2 = line["o"] + hi * line["l"] + j / line["steps"] * self.reach(line, hi) * u
+            along = q2 - q1 if np.linalg.norm(q2 - q1) > 1e-6 else line["l"]
+            m = np.cross(along, n)
+            out.append((q1, m / np.linalg.norm(m)))
+        return out
+
+    def bend(self, p, n):
+        """Where a point of a face with normal `n` goes when the corners are rounded, and the
+        normal there (None: the face's own)."""
+        shift, normal = np.zeros(3), None
+        for line in self.lines:
+            q = p - line["o"]
+            s = q @ line["l"]
+            v = q - s * line["l"]
+            t = self.reach(line, s)
+            if t <= 0:
+                continue
+            for side in (0, 1):
+                n_s, u_s, u_o = line["n"][side], line["u"][side], line["u"][1 - side]
+                d = v @ u_s
+                if abs(v @ n_s) > 0.5 or not -0.5 < d < t:
+                    continue
+                base = line["o"] + s * line["l"]
+                centre = base + (u_s + u_o) / np.linalg.norm(u_s + u_o) * t / np.cos(line["psi"] / 2)
+                a1, a2 = base + t * u_s - centre, base + t * u_o - centre
+                om = np.pi - line["psi"]
+                f = 0.5 * (1 - max(d, 0.0) / t)
+                arm = (np.sin((1 - f) * om) * a1 + np.sin(f * om) * a2) / np.sin(om)
+                shift += centre + arm - p
+                if max(abs(n @ m) for m in line["n"]) > 0.999:
+                    normal = arm / np.linalg.norm(arm)
+                    normal *= 1.0 if normal @ n > 0 else -1.0
+                break
+        return p + shift, normal
+
+    def fillet(self, f, pts):
+        """A face of a polygon drawn with its corners rounded, or None if no corner
+        touches it."""
+        n, uv = f["n"], f["uv"]
+        P, N, T, I = [], [], [], []
+        moved = False
+        for tri in gltf.triangulate(pts, n):
+            corner = pts[list(tri)]
+            if np.abs(np.cross(corner[1] - corner[0], corner[2] - corner[0])).sum() == 0:
+                continue
+            knives = []
+            for line in self.lines:
+                for side in (0, 1):
+                    q = corner - line["o"]
+                    on = np.abs(q @ line["n"][side]) < 0.5
+                    if on.sum() < 2:
+                        continue
+                    d = q[on] @ line["u"][side]
+                    t = max(self.reach(line, s) for s in q[on] @ line["l"])
+                    if d.min() < t and d.max() > -0.5:
+                        knives += self.planes(line, side)
+            pieces = [corner]
+            for q, m in knives:
+                pieces = [half for poly in pieces for half in cut(poly, q, m)]
+            # texture coordinates where the point lay on the face, from the triangle's own
+            span = np.column_stack([corner[1] - corner[0], corner[2] - corner[0]])
+            for poly in pieces:
+                base = sum(len(x) for x in P)
+                w = np.linalg.lstsq(span, (poly - corner[0]).T, rcond=None)[0].T
+                T.append(uv[tri[0]] + w @ np.array([uv[tri[1]] - uv[tri[0]], uv[tri[2]] - uv[tri[0]]]))
+                xyz, nrm = [], []
+                for p in poly:
+                    to, normal = self.bend(p, n)
+                    moved |= bool(np.abs(to - p).max() > 1e-3)
+                    xyz.append(to)
+                    nrm.append(n if normal is None else normal)
+                P.append(np.array(xyz)), N.append(np.array(nrm))
+                I += [(base, base + i, base + i + 1) for i in range(1, len(poly) - 1)]
+        if not moved:
+            return None
+        return np.concatenate(P), np.concatenate(N), np.concatenate(T), I
 
     # ---- drawing ------------------------------------------------------------------------------
     def shape(self, f):
-        """(points, normals, texture coordinates in texels, triangles, rounded?) of a face."""
+        """(points, normals, texture coordinates in texels, triangles, changed?) of a face."""
         ids, n, uv = f["ids"], f["n"], f["uv"]
         pts = np.array([self.P[i] for i in ids])
+        if self.lines and any(self.axis[i][0] == line["k"] for i in ids if i in self.axis for line in self.lines):
+            bent = self.fillet(f, pts)
+            if bent is not None:
+                return (*bent, True)
         edges = list(zip(ids, ids[1:] + ids[:1]))
         if all(self.pieces(a, b) == 1 for a, b in edges):
-            return pts, np.tile(n, (len(ids), 1)), uv, gltf.triangulate(pts, n), False
+            moved = any(np.abs(self.P[i] - self.P0[i]).max() > 1e-3 for i in ids)
+            return pts, np.tile(n, (len(ids), 1)), uv, gltf.triangulate(pts, n), moved
         if all(i in self.axis for i in ids) and len({self.axis[i][0] for i in ids}) == 1:
             round_ = [i for i in ids if not self.axis[i][3]]
             turn = np.array([wrap(self.axis[i][1] - self.axis[round_[0]][1]) for i in round_])
@@ -469,20 +659,21 @@ def build(m, textures, tex_uri, path, title, dynamic, ground, sea):
     for index, mod in enumerate(m.models):
         model = Model(mod, index, dynamic)
         walls = model.found(ground, sea)
-        static, own, any_round = [], [], False
+        model.corners()
+        static, own, any_changed = [], [], False
         for f in model.faces:
             if not f["drawn"]:
                 continue
-            P, N, T, I, is_round = model.shape(f)
-            any_round |= is_round
+            P, N, T, I, changed = model.shape(f)
+            any_changed |= changed
             if f["dynamic"]:
-                if is_round:
+                if changed:
                     own.append((f, (f["tex"], P, N, T, I)))
             else:
                 static.append((f["tex"], P, N, T, I))
-        if not any_round and not walls:
+        if not any_changed and not walls:
             continue
-        done["round"] += any_round
+        done["round"] += any_changed
         done["founded"] += walls > 0
         done["walls"] += walls
         done["names"].append(mod.name)

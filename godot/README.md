@@ -382,9 +382,11 @@ picture per square. The experimental ground is made from the same data, held dif
 
 - Buildings: with this ground on, the buildings that need it are drawn in a shape made
   for it (`terrain_hd/<map>/buildings.gltf`, by `tools/hd_buildings.py`, which the
-  terrain tool runs). What the game builds round from six or more flat sides is round:
-  towers, lighthouses, wells, fountains, the pillars of the town gate, with the door
-  frames and panels set into such a wall carried out onto the curve. And a wall whose
+  terrain tool runs). What the game builds on a circle keeps its shape with no sharp
+  corners: with up to eight sides (towers, lighthouses, fountains, the pillars of the
+  town gate) the sides stay flat and the corners between them are rounded, so what is
+  set into a side (the dragon tower's button and keyhole) stays where it was; with more
+  (wells) it is drawn round. And a wall whose
   foot the game leaves in the air, up to a metre above the ground or the water, is
   continued down into the ground with its own texture (the end of New Sorpigal's town
   wall, houses on a slope). Square buildings keep their corners. What one walks into
