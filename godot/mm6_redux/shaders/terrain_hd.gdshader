@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
-// Experimental ground (tools/hd_terrain.py, terrain_hd.gd).  A flat grid is lifted to the
+// High resolution ground (tools/hd_terrain.py, terrain_hd.gd).  A flat grid is lifted to the
 // height map; what the ground shows is mixed per pixel from four materials - earth, grass,
 // volcanic rock, cobbles - by a map read from the game's own ground squares.
 

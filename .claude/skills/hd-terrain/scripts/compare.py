@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Put the terrain test's pictures side by side: the game's ground above, the experimental
+"""Put the terrain test's pictures side by side: the game's ground above, the high resolution
 ground below, one file per view, and optionally one sheet of chosen views.
 
     python compare.py <folder of game_*.png and hd_*.png> [--sheet out.png --views shore rim road]
@@ -8,7 +8,7 @@ ground below, one file per view, and optionally one sheet of chosen views.
 Writes compare_<view>.png into the folder and prints their paths.  The whole pictures are
 too coarse to judge a water's edge or distant ground by: --zoom writes zoom_<view>.png,
 the quarter of the picture around the point (x, y as shares of width and height from the
-top left), enlarged, game left and experimental right.
+top left), enlarged, game left and high resolution right.
 """
 import argparse
 from pathlib import Path

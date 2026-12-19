@@ -47,17 +47,17 @@ var sprite_count := 0       # creatures still shown as sprites
 ## one, instead of the enlarged originals of res://assets/textures.  Kept from map to map.
 static var hd_textures := true
 
-## Show the experimental ground of res://terrain_hd (tools/hd_terrain.py) on outdoor maps
+## Show the high resolution ground of res://terrain_hd (tools/hd_terrain.py) on outdoor maps
 ## that have one, instead of the game's own squares.  Kept from map to map.
-static var hd_terrain := false
+static var hd_terrain := true
 
 ## Give the textured surfaces relief: the normal maps of res://textures_bump
 ## (tools/bump_maps.py) on walls, floors and the game's ground, and a stronger relief of
-## the experimental ground's materials.  Kept from map to map.
-static var bump := false
-const BUMP := 1.4           # strength of the relief on walls and floors
+## the high resolution ground's materials.  Kept from map to map.
+static var bump := true
+const BUMP := 2.0           # strength of the relief on walls and floors
 
-var ground: RefCounted      # the experimental ground while it is shown, else null
+var ground: RefCounted      # the high resolution ground while it is shown, else null
 var _materials := {}
 var _textured: Array = []   # [material, texture name, the enlarged original] of every textured surface
 var _water: ShaderMaterial
@@ -65,7 +65,7 @@ var _solid: StaticBody3D
 var _terrain: StaticBody3D
 var _ghost: StaticBody3D
 var _kept = null            # the creatures this map had when the player last left it
-var _kept_experimental := false     # which ground they stood on then
+var _kept_hd := false     # which ground they stood on then
 var _waiting: Array = []    # groups a script asked for before the creatures were put down
 var _boards: Node3D
 var _board_solids: StaticBody3D
@@ -100,7 +100,7 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 	_billboards()
 	rng.randomize()
 	_kept = saved.get("population")
-	_kept_experimental = saved.get("experimental", false)
+	_kept_hd = saved.get("hd", false)
 	_populate()
 	var kept: Dictionary = saved.get("sprites", {})
 	for index in kept:
@@ -131,7 +131,7 @@ func snapshot() -> Dictionary:
 	var d := {}
 	for door in doors:
 		d[door.id] = door.target
-	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, experimental = ground != null}
+	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, hd = ground != null}
 	if populated:
 		state.population = population
 	elif _kept != null:
@@ -230,10 +230,10 @@ func _static() -> void:
 		var mi := node as MeshInstance3D
 		var terrain := mi.name == "terrain"
 		if ground != null and (terrain or mi.name == "shore_water"):
-			mi.visible = false      # the experimental ground and its water take their place
+			mi.visible = false      # the high resolution ground and its water take their place
 			continue
 		# A building that is round, or stood in the air, is drawn in the shape made for the
-		# experimental ground.  What one walks into stays the game's own.
+		# high resolution ground.  What one walks into stays the game's own.
 		var solid: Mesh = mi.mesh
 		if ground != null and ground.shapes.has(String(mi.name)):
 			mi.mesh = ground.shapes[String(mi.name)]
@@ -396,10 +396,10 @@ func _relief(m: BaseMaterial3D, tex: String) -> void:
 		m.normal_scale = BUMP
 		m.ao_texture = m.normal_texture     # blue: shade in joints and cracks
 		m.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
-		m.ao_light_affect = 0.5
+		m.ao_light_affect = 0.65
 
 
-## Switch the relief of every textured surface of the map, and of the experimental ground.
+## Switch the relief of every textured surface of the map, and of the high resolution ground.
 func set_bump(on: bool) -> void:
 	bump = on
 	for t in _textured:
@@ -640,7 +640,7 @@ func on_ground(p: Vector3) -> Vector3:
 
 
 ## Height of what one stands on at a place, where the ground is the only thing there.
-## NAN indoors and on outdoor maps without experimental ground, which keep no heights.
+## NAN indoors and on outdoor maps without high resolution ground, which keep no heights.
 func ground_height(x: float, z: float) -> float:
 	var t: RefCounted = null if inside else Terrain.open(map)
 	return NAN if t == null else t.surface(x, z, ground != null)
@@ -805,11 +805,11 @@ func _populate() -> void:
 		var t: RefCounted = null if inside else Terrain.open(map)
 		for c in _kept:
 			var p: Vector3 = c[1]
-			if t != null and _kept_experimental != (ground != null):
+			if t != null and _kept_hd != (ground != null):
 				# The ground was switched.  Whoever stood on the old ground stands on the new
 				# one.  Whoever stood on something built (a step, a quay, a bridge) is put
 				# down again as on arrival, and stays unless the ground now rises above it.
-				var was: float = t.surface(p.x, p.z, _kept_experimental)
+				var was: float = t.surface(p.x, p.z, _kept_hd)
 				if absf(p.y - was) < 0.03:
 					p.y = t.surface(p.x, p.z, ground != null)
 				else:

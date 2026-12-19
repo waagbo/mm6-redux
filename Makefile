@@ -2,7 +2,7 @@
 #
 #   make init    Python venv, the game unpacked into game/, decoded into extracted/
 #   make build   the Godot project's assets from extracted/, then Godot's import
-#   make hd      the experimental HD terrain and the relief maps (keys G and B)
+#   make hd      the high resolution terrain and the relief maps (shown from the start; keys G and B)
 #   make run     start the viewer
 #   make quests  play the first quests from New Game and check they can be solved (headless)
 #   make all     init + build + hd

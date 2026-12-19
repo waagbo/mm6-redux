@@ -14,7 +14,7 @@ On macOS: `brew install innoextract git-lfs ffmpeg`.
     cp <path>/setup_mm6_2.1.0.42.exe assets/   # the GOG offline installer
     make init     # venv, unpack the game into game/, decode it into extracted/ (about 2 min)
     make build    # the Godot project's assets, then Godot's import
-    make hd       # optional: experimental HD terrain and relief maps
+    make hd       # optional: high resolution terrain and relief maps
     make run
 
 If you have the game installed instead of the installer, copy its folder to `game/`

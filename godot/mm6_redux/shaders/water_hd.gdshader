@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, cull_back, diffuse_burley, specular_schlick_ggx;
 
-// Water over the experimental ground.  Where it ends is the water line the game draws in
+// Water over the high resolution ground.  Where it ends is the water line the game draws in
 // its shore squares; how deep it is at each spot comes from the height map: clear over the
 // shallows so the bed shows, dark in deep water.  The ripples are the bright lines of the
 // game's own water square.

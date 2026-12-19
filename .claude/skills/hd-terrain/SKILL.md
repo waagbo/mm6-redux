@@ -1,6 +1,6 @@
 ---
 name: hd-terrain
-description: Make or remake the experimental high resolution terrain of an outdoor map in the mm6-redux Godot viewer (the ground shown with the G key or --hd-terrain), and check it against the game's own ground. Use this whenever someone asks for high-res, HD, modern or experimental terrain, ground, shoreline or water for a map (New Sorpigal, Misty Islands, any out*.odm map), wants another map "done like New Sorpigal", or wants to change how that terrain looks, even if they do not name tools/hd_terrain.py.
+description: Make or remake the high resolution terrain (once called the experimental terrain) of an outdoor map in the mm6-redux Godot viewer (the ground it shows by default; the G key switches to the game's own), and check it against the game's own ground. Use this whenever someone asks for high-res, HD, modern or experimental terrain, ground, shoreline or water for a map (New Sorpigal, Misty Islands, any out*.odm map), wants another map "done like New Sorpigal", or wants to change how that terrain looks, even if they do not name tools/hd_terrain.py.
 ---
 
 # High resolution terrain for an outdoor map
@@ -166,10 +166,11 @@ line, and what you saw in the pictures, including anything that looks wrong; nam
 compare pictures worth opening by full path. Tell the user how to see it themselves:
 
 ```bash
-$GODOT --path godot/mm6_redux -- --map <map> --hd-terrain
+$GODOT --path godot/mm6_redux -- --map <map>
 ```
 
-or press **G** outdoors to switch between the two grounds.
+The viewer starts on the high resolution ground; **G** outdoors switches between the two
+grounds, and `--original-terrain` starts on the game's own.
 
 ## Working beside others
 
@@ -195,7 +196,7 @@ The pieces, should the task be to improve the result and not only to produce it:
 - `tools/hd_buildings.py`: which buildings are round or stand in the air, and the shape
   drawn for them (the terrain tool runs it; `level.gd` shows the shapes while this
   ground is on and keeps the game's model for walking into and clicking on).
-- `godot/README.md`, "Experimental terrain": the design and its known limits.
+- `godot/README.md`, "High resolution terrain": the design and its known limits.
 
 After any such change, make the terrain again for every map that has a folder in
 `terrain_hd/` and repeat step 4 for each; a change tuned on one map's shore can break
