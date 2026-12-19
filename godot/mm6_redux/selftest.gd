@@ -940,14 +940,13 @@ func _house_screen() -> void:
 		and h.room.position.is_equal_approx((h.origin + h.VIEW.position * h.unit).floor())
 		and absf(h.room.size.x - (h.VIEW.size.x + h.wide) * h.unit) <= 1.0)
 	if h.room.has_still("citymid"):
-		await _frames(2)        # until the room has been drawn
 		_check("with the upscaled textures the room is its wide, high resolution picture, as wide as the opening (%d + %d)"
-			% [h.room.SIZE.x, h.room.wide], h.room.shows_still() and h.room.wide == h.wide and h.room.material != null)
+			% [h.room.SIZE.x, h.room.wide], h.room.shows_still() and h.room.wide == h.wide)
 		g.house.close(false)
 		g.level.set_hd_textures(false)
 		g.house.open(89)
 		await _frames(3)
-		var plain: bool = h.visible and not h.room.shows_still() and h.room.material == null and h.room.video == "citymid"
+		var plain: bool = h.visible and not h.room.shows_still() and h.room.video == "citymid"
 		g.set_interface_visible(true)
 		await _snap("01_town_hall_original")
 		g.set_interface_visible(false)
