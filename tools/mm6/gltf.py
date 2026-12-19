@@ -70,18 +70,21 @@ class Builder:
 
     def node(self, name, polys, extras=None):
         """polys: iterable of (texture, Nx3 positions, normal, Nx2 uv in texels or None)."""
+        self.mesh(name, ((tex, p, np.tile(n, (len(p), 1)), uv, triangulate(p, n)) for tex, p, n, uv in polys), extras)
+
+    def mesh(self, name, parts, extras=None):
+        """parts: iterable of (texture, Nx3 positions, Nx3 normals, Nx2 uv in texels, triangles)."""
         groups = defaultdict(list)
-        for tex, p, n, uv in polys:
-            groups[tex.lower()].append((p, n, uv))
+        for tex, p, n, uv, tris in parts:
+            groups[tex.lower()].append((p, n, uv, tris))
         prims = []
         for tex, items in sorted(groups.items()):
             w, h, _ = self.textures.get(tex, (64, 64, False))
             P, N, T, I, base = [], [], [], [], 0
-            for p, n, uv in items:
-                k = len(p)
-                P.append(p), N.append(np.tile(n, (k, 1))), T.append(uv / [w, h])
-                I += [(base + a, base + b_, base + c) for a, b_, c in triangulate(p, n)]
-                base += k
+            for p, n, uv, tris in items:
+                P.append(p), N.append(n), T.append(uv / [w, h])
+                I += [(base + a, base + b_, base + c) for a, b_, c in tris]
+                base += len(p)
             I = np.array(I, np.uint32).reshape(-1, 3)
             P = np.concatenate(P).astype(np.float32)
             e1, e2 = P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]

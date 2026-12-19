@@ -91,6 +91,7 @@ func _ready() -> void:
 			option_changed(option)
 	Level.hd_terrain = args.has("--hd-terrain")      # start on the experimental ground
 	Level.bump = args.has("--bump")                  # start with relief on walls, floors and ground
+	Level.hd_textures = not args.has("--original-textures")      # the upscaled textures, unless asked for the game's
 	var m := args.find("--map")                      # start in another map of this build
 	var first: String = world.start
 	if m >= 0 and m + 1 < args.size():

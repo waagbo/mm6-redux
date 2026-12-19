@@ -54,6 +54,40 @@ change to the generator or the shaders does not bring them back.
 - **A tower counts as no taller than a house** (6 m) and the sky map never goes below
   0.3; a tall thin tower otherwise smears shade across half a hill.
 
+## Buildings
+
+- **A wall that hangs in the air is taken down to the ground, the ground is not raised
+  to it.** The game leaves the same gap on its own ground (the end of New Sorpigal's
+  town wall hangs 30 cm above the slope), so it is no fault of the heights. Raising the
+  ground to "the lowest face over each cell" buried crates, fountain rims and the steps
+  of walls, whose tops are also the lowest thing over their own middle. A face added
+  under the wall's open lower edge cannot bury anything: where it is not needed it lies
+  in the ground or inside the wall.
+- **Corners on a circle do not make a thing round; edges round the circle do.** The eight
+  points where the wall panels of the game's square houses meet lie on a circle, and the
+  first version bulged every house. A ring counts only if each corner is joined to the
+  next by an edge.
+- **A ring's corners are up to 4 % off their circle** (the game stores whole numbers; a
+  well of radius 0.95 m has corners at 93 and 96), and a post standing on a rim puts its
+  own corners on the rim's edge. Too tight a test leaves the top of a well flat on the
+  two sides where its posts stand.
+- **A round wall has things set into it.** A tower's door stands in a flat side: its
+  frame, the panels around it and the corners of the neighbouring faces all lie on that
+  flat side and must move out onto the curve together, the door in its recess by the
+  same share. Left alone, the side with the door stays flat between round neighbours
+  (seen on Misty Islands' dragon tower).
+- **A tower with a house built against it has no full ring at the bottom.** Round is
+  carried up and down from a full ring along the wall's upright edges, so the part of
+  the shaft that shows is round and the house keeps its corners.
+- **Two faces must cut the edge they share alike.** Each round edge of one axis is drawn
+  in the same number of pieces whatever angle it spans; cut by its own angle, the gallery
+  of the dragon tower (two rings whose corners do not line up) opened hairline gaps.
+- **Only what is drawn changes.** The collision shape and the faces one clicks stay the
+  game's, so nothing about walking, doors or scripts depends on the new shapes; the test
+  checks that.
+- **Check every map that has this ground.** The flat door side and the tower with a house
+  against it showed only on Misty Islands, the bulging houses first on New Sorpigal.
+
 ## Engine
 
 - **A ray straight down a grid line passes through a height field.** The game puts many

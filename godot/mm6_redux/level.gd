@@ -44,7 +44,7 @@ var sprite_count := 0       # creatures still shown as sprites
 
 ## Show the upscaled textures of res://textures_hd (tools/hd_textures.py) where there is
 ## one, instead of the enlarged originals of res://assets/textures.  Kept from map to map.
-static var hd_textures := false
+static var hd_textures := true
 
 ## Show the experimental ground of res://terrain_hd (tools/hd_terrain.py) on outdoor maps
 ## that have one, instead of the game's own squares.  Kept from map to map.
@@ -232,6 +232,11 @@ func _static() -> void:
 		if ground != null and (terrain or mi.name == "shore_water"):
 			mi.visible = false      # the experimental ground and its water take their place
 			continue
+		# A building that is round, or stood in the air, is drawn in the shape made for the
+		# experimental ground.  What one walks into stays the game's own.
+		var solid: Mesh = mi.mesh
+		if ground != null and ground.shapes.has(String(mi.name)):
+			mi.mesh = ground.shapes[String(mi.name)]
 		for s in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(s) as BaseMaterial3D
 			if mat == null:
@@ -258,7 +263,7 @@ func _static() -> void:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			continue
 		# Bake the node transform into the shape so the static body stays unscaled.
-		var tris := mi.mesh.get_faces()
+		var tris := solid.get_faces()
 		var xf := mi.global_transform
 		for k in tris.size():
 			tris[k] = xf * tris[k]
@@ -465,7 +470,12 @@ func _update_face(f: Dictionary) -> void:
 	for t in rec.tris:      # stored counter-clockwise; Godot's front faces are clockwise
 		index.append_array([int(t[0]), int(t[2]), int(t[1])])
 		soup.append_array([wv[int(t[0])], wv[int(t[2])], wv[int(t[1])]])
-	if f.mesh != null:
+	var rounded: Mesh = ground.shapes.get("face_" + key_of(rec.id).replace(".", "_")) if ground != null else null
+	if f.mesh != null and rounded != null:      # part of a round wall: drawn in the shape made for it
+		f.mesh.mesh = rounded
+		f.mesh.transform = ground.shape_place
+		f.mesh.set_surface_override_material(0, _material(f.tex))
+	elif f.mesh != null:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX] = wv
