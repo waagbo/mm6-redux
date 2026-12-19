@@ -678,6 +678,7 @@ class Build:
                 missing.add(o.name)
                 continue
             boards.append(dict(kind="decoration", name=o.name, index=index, event=o.extra[1], pos=to_godot(o.pos),
+                               yaw=o.yaw,    # 0-2047 for a full turn, 0 along game +x: for a 3D model of it
                                radius=rec["radius"] * SCALE, height=rec["height"] * SCALE,
                                solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr,
                                **({"sound": rec["sound"]} if rec.get("sound") else {})))

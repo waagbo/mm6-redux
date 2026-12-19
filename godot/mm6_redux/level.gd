@@ -671,6 +671,10 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 	_boards.add_child(s)
 	if b.has("sound") and game.sounds != null:      # a fountain, a campfire: heard near it
 		game.sounds.ambient(int(b.sound), s)
+	var scenery := _scenery_model(b)
+	if scenery != null:      # the model stands in for the picture; collision and events stay the sprite's
+		s.texture = null
+		s.add_child(scenery)
 	if textures.size() > 1:
 		animated.append([s, textures, times, 0, times[0]])
 	if b.has("index"):
@@ -715,6 +719,69 @@ func set_sprite(index: int, shown: bool, sprite: String) -> void:
 	s.texture = load("res://assets/" + first.file)
 	s.pixel_size = info.pixel / info.factor * float(first.scale)
 	s.offset = Vector2(0.0, first.h * info.factor / 2.0)
+
+
+# ---- scenery with a 3D model -----------------------------------------------------------------
+
+static var _scenery = null      # res://models/decorations.json, by decoration name (lower case)
+
+
+## The model res://models/decorations.json lists for this decoration (the ship), at the size of
+## the sprite's drawn figure and turned the way the map places it, or null.  Scenery keeps its
+## heading: unlike creatures it is never turned towards the player.
+func _scenery_model(b: Dictionary) -> Node3D:
+	if b.kind != "decoration":
+		return null
+	if _scenery == null:
+		_scenery = {}
+		var path := "res://models/decorations.json"
+		var listing = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		if listing is Dictionary:
+			for key in listing:
+				_scenery[String(listing[key].get("decoration", key)).to_lower()] = listing[key]
+	var entry = _scenery.get(String(b.name).to_lower())
+	if entry == null or not ResourceLoader.exists("res://models/" + String(entry.model)):
+		return null
+	var model := (load("res://models/" + String(entry.model)) as PackedScene).instantiate() as Node3D
+	var box := AABB()
+	var first_box := true
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		var xf := Transform3D.IDENTITY
+		var up: Node = mi
+		while up != model:
+			xf = (up as Node3D).transform * xf
+			up = up.get_parent()
+		box = xf * mi.get_aabb() if first_box else box.merge(xf * mi.get_aabb())
+		first_box = false
+	if first_box or box.size.y <= 0.0:
+		model.free()
+		return null
+	var frame: Dictionary = b.frames[0]
+	var unit: float = info.pixel * float(frame.scale)             # metres per sprite pixel
+	var k: float = float(frame.body[0]) * unit / box.size.y
+	model.scale = Vector3.ONE * k
+	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
+	var holder := Node3D.new()
+	holder.name = "Model"
+	holder.position = Vector3(0.0, float(frame.body[1]) * unit, 0.0)
+	# The model's front is +Z.  The game's yaw runs from game +x (Godot +x) towards game +y
+	# (Godot -z), 2048 to a turn; a builder that predates the yaw field leaves it to the listing.
+	holder.rotation.y = float(_scenery_yaw(b, entry)) / 2048.0 * TAU + PI / 2.0
+	holder.add_child(model)
+	return holder
+
+
+## The decoration's yaw: from the build when it carries one, else from the placements listed with
+## the model (by map and place, to the nearest metre), else 0.
+func _scenery_yaw(b: Dictionary, entry: Dictionary) -> int:
+	if b.has("yaw"):
+		return int(b.yaw)
+	for p in entry.get("placements", []):
+		if String(p.map) == map and absf(float(p.pos[0]) * info.pixel - float(b.pos[0])) < 1.0 \
+				and absf(-float(p.pos[1]) * info.pixel - float(b.pos[2])) < 1.0:
+			return int(p.yaw)
+	return 0
 
 
 # ---- creatures with a 3D model ---------------------------------------------------------------
