@@ -551,6 +551,12 @@ func new_game() -> void:
 	enter(world.start, {})
 
 
+## Rooms of buildings are shown with their wide, high resolution picture where there is
+## one: with the upscaled textures (T), not with the game's own.
+func hd_rooms() -> bool:
+	return Level.hd_textures
+
+
 ## Draw the world or not: behind the picture of a room it is not seen.
 func show_world(on: bool) -> void:
 	_view.visible = on

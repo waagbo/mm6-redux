@@ -3,17 +3,28 @@ extends Control
 ## opening of the screen frame while the party is inside.  tools/build_godot.py stores
 ## each video as one sheet of its frames in res://assets/rooms, with its sound beside it;
 ## the folder is hidden from Godot's importer and read as it is.
+##
+## Not the game's: where res://houses_hd has a wide, high resolution still of the room
+## (tools/hd_houses.py) and `hd` is on, the still fills the opening, also a wide one,
+## and the video only adds what moves in it (room.gdshader).
 
 const DIR := "res://assets/rooms/"
+const HD_DIR := "res://houses_hd/"
 const SIZE := Vector2(460.0, 344.0)
+const HD_WIDE := 804.0      # how wide a still is, in pixels of the game's screen
+const Blend := preload("res://room.gdshader")
 
 var video := ""             # the one that is playing, "" for none
 var frames := 0
 var cols := 1
 var fps := 10.0
 var frame := 0
+var hd := true              # show the wide still where there is one
+var wide := 0.0             # how much wider than the video the opening is, in pixels of the game's screen
 
 var _sheet: ImageTexture
+var _still: ImageTexture
+var _blend: ShaderMaterial
 var _time := 0.0
 var _voice: AudioStreamPlayer
 
@@ -30,6 +41,11 @@ static func listing() -> Dictionary:
 
 static func has(name: String) -> bool:
 	return listing().has(name) and FileAccess.file_exists(DIR + name + ".webp")
+
+
+## True if the room has a wide, high resolution still.
+static func has_still(name: String) -> bool:
+	return FileAccess.file_exists(HD_DIR + name + ".webp")
 
 
 func _init() -> void:
@@ -52,6 +68,12 @@ func play(name: String, heard: bool, bus := "Master") -> bool:
 		return false
 	var meta: Dictionary = listing()[name]
 	_sheet = ImageTexture.create_from_image(picture)
+	_still = null
+	if hd and has_still(name):
+		var still := Image.new()
+		if still.load_webp_from_buffer(FileAccess.get_file_as_bytes(HD_DIR + name + ".webp")) == OK:
+			still.generate_mipmaps()
+			_still = ImageTexture.create_from_image(still)
 	video = name
 	frames = int(meta.frames)
 	cols = int(meta.cols)
@@ -73,6 +95,8 @@ func stop() -> void:
 	_voice.stop()
 	_voice.stream = null
 	_sheet = null
+	_still = null
+	material = null
 	video = ""
 	frames = 0
 	visible = false
@@ -89,6 +113,11 @@ func playing_sound() -> bool:
 	return _voice.playing
 
 
+## True while the wide still shows, with the video's motion on it.
+func shows_still() -> bool:
+	return _still != null and _sheet != null
+
+
 func _process(delta: float) -> void:
 	if _sheet == null or frames < 2:
 		return
@@ -100,6 +129,23 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if shows_still():
+		if _blend == null:
+			_blend = ShaderMaterial.new()
+			_blend.shader = Blend
+		var rows := ceili(float(frames) / cols)
+		_blend.set_shader_parameter("sheet", _sheet)
+		_blend.set_shader_parameter("still", _still)
+		_blend.set_shader_parameter("cell", Vector2(1.0 / cols, 1.0 / rows))
+		_blend.set_shader_parameter("now", Vector2(float(frame % cols) / cols, float(frame / cols) / rows))
+		_blend.set_shader_parameter("texel", Vector2.ONE / SIZE)
+		_blend.set_shader_parameter("room", SIZE.x + wide)
+		_blend.set_shader_parameter("video", SIZE.x)
+		_blend.set_shader_parameter("picture", HD_WIDE)
+		material = _blend
+		draw_texture_rect(_still, Rect2(Vector2.ZERO, size), false)
+		return
+	material = null
 	draw_rect(Rect2(Vector2.ZERO, size), Color.BLACK)
 	if _sheet == null:
 		return

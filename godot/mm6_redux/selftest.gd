@@ -53,7 +53,7 @@ func run(game: Node, out_dir: String) -> void:
 	g.use()
 	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
 	_check("the clerk is listed inside", g.house.residents().has(291))
-	_house_screen()
+	await _house_screen()
 	g.house.talk(291)
 	g.house.ask(0)
 	_check("her first topic hands over the key and says something", g.items.has(489) and g.house.text() != "")
@@ -576,6 +576,13 @@ func _menus() -> void:
 	await _frames(30)
 	_check("Escape opens the menu and the world stands still", g.menu_open() and m.page == "main"
 		and g.player.global_position.distance_to(before) < 0.01)
+	if DirAccess.dir_exists_absolute(m.HD_DIR + "menu"):
+		_check("with the upscaled textures the menu's pictures are the enlarged ones (%d of %d)" % [m._hd.size(), m._pic.size()],
+			m.hd and m._hd.size() == m._pic.size())
+	if FileAccess.file_exists(m.HD_DIR + "options.webp"):
+		_check("with the upscaled textures the menu fills the wide opening with its widened background (%d wider)" % m._wide,
+			m.shows_wide() and m._wide == g.overlay.wide and m._hd.size() == m._pic.size()
+			and absf(m._back.size.x - (m.VIEW.size.x + g.overlay.wide) * g.overlay.unit) <= 1.0)
 	await _snap("00_menu")
 	m.click(m.spot("save"))
 	_check("saving says that it is not implemented", g.menu_open() and g.last_message.contains("not implemented"))
@@ -940,6 +947,24 @@ func _house_screen() -> void:
 		h.room.visible and h.room.video == "citymid" and h.room.frames > 1 and not g._view.visible and g.framed
 		and h.room.position.is_equal_approx((h.origin + h.VIEW.position * h.unit).floor())
 		and absf(h.room.size.x - (h.VIEW.size.x + h.wide) * h.unit) <= 1.0)
+	if h.room.has_still("citymid"):
+		_check("with the upscaled textures the room is its wide, high resolution picture, as wide as the opening (%d + %d)"
+			% [h.room.SIZE.x, h.room.wide], h.room.shows_still() and h.room.wide == h.wide)
+		g.house.close(false)
+		g.level.set_hd_textures(false)
+		g.house.open(89)
+		await _frames(3)
+		var plain: bool = h.visible and not h.room.shows_still() and h.room.video == "citymid"
+		g.set_interface_visible(true)
+		await _snap("01_town_hall_original")
+		g.set_interface_visible(false)
+		g.house.close(false)
+		g.level.set_hd_textures(true)
+		g.house.open(89)
+		await _frames(3)
+		_check("with the game's own textures (T) it is the game's video alone, and back", plain and h.room.shows_still())
+	else:
+		print("SKIP  the wide room pictures: res://houses_hd has none for the town hall")
 	var all: Array = h.people()
 	_check("the two people there hang where the game hangs two portraits, nobody turned to yet (%s, %s)"
 		% [all[0].name, all[-1].name],
