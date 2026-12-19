@@ -53,7 +53,7 @@ func run(game: Node, out_dir: String) -> void:
 	g.use()
 	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
 	_check("the clerk is listed inside", g.house.residents().has(291))
-	_house_screen()
+	await _house_screen()
 	g.house.talk(291)
 	g.house.ask(0)
 	_check("her first topic hands over the key and says something", g.items.has(489) and g.house.text() != "")
@@ -939,6 +939,25 @@ func _house_screen() -> void:
 		h.room.visible and h.room.video == "citymid" and h.room.frames > 1 and not g._view.visible and g.framed
 		and h.room.position.is_equal_approx((h.origin + h.VIEW.position * h.unit).floor())
 		and absf(h.room.size.x - (h.VIEW.size.x + h.wide) * h.unit) <= 1.0)
+	if h.room.has_still("citymid"):
+		await _frames(2)        # until the room has been drawn
+		_check("with the upscaled textures the room is its wide, high resolution picture, as wide as the opening (%d + %d)"
+			% [h.room.SIZE.x, h.room.wide], h.room.shows_still() and h.room.wide == h.wide and h.room.material != null)
+		g.house.close(false)
+		g.level.set_hd_textures(false)
+		g.house.open(89)
+		await _frames(3)
+		var plain: bool = h.visible and not h.room.shows_still() and h.room.material == null and h.room.video == "citymid"
+		g.set_interface_visible(true)
+		await _snap("01_town_hall_original")
+		g.set_interface_visible(false)
+		g.house.close(false)
+		g.level.set_hd_textures(true)
+		g.house.open(89)
+		await _frames(3)
+		_check("with the game's own textures (T) it is the game's video alone, and back", plain and h.room.shows_still())
+	else:
+		print("SKIP  the wide room pictures: res://houses_hd has none for the town hall")
 	var all: Array = h.people()
 	_check("the two people there hang where the game hangs two portraits, nobody turned to yet (%s, %s)"
 		% [all[0].name, all[-1].name],

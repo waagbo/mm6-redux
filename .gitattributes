@@ -1,3 +1,4 @@
-# Made with paid services (Meshy models, Topaz upscales) and too large for plain git.
+# Made with paid services (Meshy models, Topaz upscales, widened rooms) and too large for plain git.
 assets/models/** filter=lfs diff=lfs merge=lfs -text
 assets/textures_hd/** filter=lfs diff=lfs merge=lfs -text
+assets/houses_hd/** filter=lfs diff=lfs merge=lfs -text

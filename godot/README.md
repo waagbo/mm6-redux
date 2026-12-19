@@ -139,9 +139,10 @@ Buildings
   the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
   "Do you wish to leave ...?" on the same board, with the world still in view. A
   castle's gate asks and then leads into the throne room.
-- In a wide window the board moves out with the right-hand panel. The room's video
-  keeps its shape in the middle of the wider opening, black beside it, and the leather
-  strip runs the whole width.
+- In a wide window the board moves out with the right-hand panel and the leather strip
+  runs the whole width. The room fills the wider opening with its wide, high
+  resolution picture ("Wide rooms" below); with the game's own textures (T) the video
+  keeps its shape in the middle, black beside it.
 - A build made before this screen existed has no pictures for it: `tools/build_godot.py
   --houses-only` adds them (about two minutes; it needs `ffmpeg` for the videos, and
   without it the rooms stay black).
@@ -328,6 +329,26 @@ The world textures that have an upscaled version in `assets/textures_hd`
 pictures (enlarged with a plain filter) and back; `-- --original-textures` starts with
 those.
 
+## Wide rooms
+
+The game's room videos are 460 x 344 and fill the opening of a 4:3 screen. For each of
+the 64 rooms the built maps lead into, `assets/houses_hd` has one still picture, 3618 x
+1548: the video's first frame enlarged four times by a learned upscaler (Topaz "Low
+Resolution V2"), and the room continued to the left and right by an image model
+(Gemini "nano banana 3"), both run through ElevenLabs by `tools/hd_houses.py` (its
+header has the steps and the prompt). **What lies beyond the video's edges is invented
+by the image model; it is not in the game.**
+
+With the upscaled textures on (the default; T outside a building switches), a room is
+shown with its picture, 804 pixels of the game's screen wide: enough for a 21:9 window,
+and in a 16:9 or 4:3 one the middle of it. The video still plays: where its frame
+differs from its first frame the video shows, elsewhere the still, lit as the frame is
+(`room.gdshader`). So people move at the video's resolution in a room that is sharp.
+In a window wider than the picture the room is mirrored at the picture's ends and goes
+dark. With the game's own textures the video is shown alone, as the game shows it.
+
+The pictures are read as they are; Godot does not import that folder.
+
 ## High resolution terrain
 
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
@@ -454,7 +475,8 @@ with New Game. The frame's layout is also checked for five window shapes from 4:
 48:9. After that come the sound effects: the test is silent, and checks what would
 have sounded for the menu, the frame, walking, scripts, buildings, a door and a chest.
 The building screen is checked in the town hall (video, board, topics, the strip, a
-click on Exit; `01_town_hall.png`), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
+click on Exit; `01_town_hall.png`, and `01_town_hall_original.png` with the game's
+video alone), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
 Cancel, then Yes), on the way out of the dungeon, on the ship and at Castle Ironfist's
 gate (`16_throne_room.png`).
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about

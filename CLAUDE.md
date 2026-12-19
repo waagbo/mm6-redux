@@ -40,8 +40,9 @@ worktree, never in the main checkout (which stays on `main`).
   `textures_bump/`, `.godot/`. The repository is public and the game's files are
   copyrighted, so they and the data decoded from them are never committed.
   `make init`, `make build` and `make hd` make all of it again.
-- Creature models and upscaled textures in `assets/models/` and `assets/textures_hd/`
-  are Git LFS files (`.gitattributes`). They are AI-generated, inspired by the game
+- Creature models, upscaled textures and wide room pictures in `assets/models/`,
+  `assets/textures_hd/` and `assets/houses_hd/` are Git LFS files (`.gitattributes`). They are AI-generated, inspired by the game
   rather than copied from it, and are meant to be published. They cost credits to
-  make: commit every new or changed one with the feature that made it. The Godot folders `models/` and
-  `textures_hd/` hold symlinks into `assets/`; commit the links and the `.import` files.
+  make: commit every new or changed one with the feature that made it. The Godot folders `models/`,
+  `textures_hd/` and `houses_hd/` hold symlinks into `assets/`; commit the links and the
+  `.import` files (`houses_hd/` has none: Godot does not import it).
