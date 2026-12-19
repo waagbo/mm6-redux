@@ -39,7 +39,7 @@ step afterwards only redoes what changed.
 | mouse | look |
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
-| E / left click | use what the crosshair names: doors, switches, chests, buildings, trees |
+| E / left click | use what the crosshair names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | Tab | gold, food, what you carry, open quests |
 | M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
@@ -172,10 +172,37 @@ Creatures
 - Creatures are put down where the game's movement would leave them: lifted onto the
   ground if stored below it, dropped onto what is under them if stored in the air,
   flyers left at their height. Members of a group that overlap step apart once, since
-  nobody walks here.
+  the viewer's creatures keep out of each other's way but do not push.
+- Creatures walk about by the rule the game has for its peaceful ones (read from
+  `MM6.exe`; `docs/FORMATS.md`, "Creatures that wander"). When one has finished what it
+  was doing it stands for a second or two, one time in four, or else walks: towards the
+  place it started from, give or take 22.5 degrees, for a quarter of the time its
+  distance from there plus a random share of its range would take. So it goes to and
+  fro through its starting place. Range and speed are the monster table's: a peasant
+  strays up to 51 m at 1.4 m a second, a goblin 26 m at 1.6. Only the 30 creatures
+  nearest to you within 102.4 m do this, as in the game; the others stand. A map you
+  come back to has everyone where they had walked to.
+- Nobody walks through a wall or a closed door, up a ledge higher than 0.3 m, off a
+  drop higher than 0.5 m, up a steep slope, into another creature or into you, and
+  outdoors nobody walks into water. Flying creatures keep their height and rise with
+  the ground. One that meets a wall walks along it, or stops.
+- A creature keeps the heading it walked in; it does not turn to you by itself. Point
+  at one and its name shows, as the game names what the mouse is on; use it (E or a
+  click) and it stops, turns to you and looks at you for four seconds, or until you are
+  8 m away. Then it goes back to its own business.
 - A creature listed in `models/monsters.json` is shown as its 3D model, wearing the
-  texture of its strength tier and scaled to the height of its sprite's drawn figure;
-  it faces you at once within 30 m. Any other creature stays a sprite.
+  texture of its strength tier and scaled to the height of its sprite's drawn figure.
+  It plays its walking clip while it walks, faster for a faster creature, and its
+  fidget clip half the times it stops, where the model has them; a model without a
+  walking clip (bat, spider, cobra) glides. Any other creature is the game's sprite,
+  seen from the side it turns to you: the build writes the game's eight views of it,
+  standing and walking (five drawn, three mirrored).
+- Not the game's: the game turns every creature that stands or fidgets towards the
+  party, and sends its hostile ones after it. Here hostile creatures wander like the
+  peaceful ones. A turn takes a moment instead of none, a creature at its starting
+  place sets off in any direction, and the game fidgets only creatures that are hostile
+  or far away. How creatures avoid walls, drops, water and each other is the viewer's
+  own; the game has its own collision code for that.
 
 Music
 - Each map plays the track the game's map table gives it ("Redbook Track"), from the
@@ -213,8 +240,9 @@ Sound effects
 
 ## What does not
 
-- No combat, no statistics, no clock. Creatures do not walk or attack, and make no
-  sound; the walking and running clips that exist for some models are not used.
+- No combat, no statistics, no clock. Creatures do not attack, chase, flee or die,
+  and make no sound; the running, attack, flinch and death clips that exist for some
+  models are not used.
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
   are no saved games. On the Controls page, Char. Voice Volume and Show Damage can be
   set and are kept, but have nothing to act on yet (no voices, no fighting).
@@ -237,7 +265,8 @@ Sound effects
   the ship Zephyr go back to New Sorpigal, and the Zephyr also to the Misty Islands;
   the five places its entrances lead into are not built (Shadow Guild Hideout,
   Snergle's Caverns, Dragoons' Caverns, Corlagon's Estate, Temple of Baa).
-- Townsfolk in the street cannot be talked to.
+- Townsfolk in the street cannot be talked to: one that is used stops and looks at
+  you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
   clock here. Item spawn points (loot lying about) are not filled.
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
@@ -428,6 +457,14 @@ The building screen is checked in the town hall (video, board, topics, the strip
 click on Exit; `01_town_hall.png`), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
 Cancel, then Yes), on the way out of the dungeon, on the ship and at Castle Ironfist's
 gate (`16_throne_room.png`).
+In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
+and nobody further off sets out, that nobody is faster than its kind, strays beyond its
+range, walks into water or ends up in the air, and that they do not turn to the party.
+Then it uses one and checks that it is named, stops and turns to look, and goes back to
+its business (`00_creature_walking.png`, `00_creature_fidget.png` where a model has the
+clip, `00_creature_used.png`). In the forge it turns a sprite creature in eighths and
+checks the side it shows. The test's pictures of single creatures are taken after using
+them, so they face the camera there.
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
 with the game's ground and with the experimental one, and checks that the experimental ground can be stood and walked

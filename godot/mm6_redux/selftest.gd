@@ -3,6 +3,7 @@ extends RefCounted
 ## saves screenshots to <dir>, prints one line per check, and quits (exit code 1 on failure).
 
 const Sounds := preload("res://sounds.gd")
+const Creatures := preload("res://creatures.gd")
 
 var g: Node
 var dir: String
@@ -34,6 +35,7 @@ func run(game: Node, out_dir: String) -> void:
 		int(kinds.get("goblinc", 0)) >= 8 and int(kinds.get("peasantm2c", 0)) >= 8)
 	var town: Array = g.level.population.duplicate()
 	await _crowd("00_crowd")
+	await _wandering()
 	var from: Vector3 = g.player.global_position
 	await _walk(3.0)
 	_check("walks forward (%.1f m in 3 s)" % from.distance_to(g.player.global_position),
@@ -143,10 +145,13 @@ func run(game: Node, out_dir: String) -> void:
 		g.house.key(_key(KEY_Y))
 	await _frames(120)
 	_check("the exit door leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
-	var same: bool = g.level.population.size() == town.size()
-	for k in mini(town.size(), g.level.population.size()):
-		same = same and town[k][0].monster == g.level.population[k][0].monster and town[k][1] == g.level.population[k][1]
-	_check("the town keeps the creatures it rolled (%d)" % town.size(), same)
+	# `town` holds the records the map was left with; each creature is put down where it had
+	# walked to, and still belongs to the place it started from.
+	var same: bool = g.level.population.size() == town.size() and g.level.herd.all.size() == town.size()
+	for k in mini(town.size(), g.level.herd.all.size()):
+		var back: RefCounted = g.level.herd.all[k]
+		same = same and town[k][0].monster == back.rec.monster and town[k][1] == back.start and town[k][2].home == back.home
+	_check("the town keeps the creatures it rolled, each where it had walked to (%d)" % town.size(), same)
 	g.qbits[300] = ""       # as if the key had just been used again
 	_through(101)
 	await _frames(40)
@@ -191,6 +196,7 @@ func run(game: Node, out_dir: String) -> void:
 	_check("stands on the forge floor", g.player.is_on_floor())
 	await _snap("04_d18_start")
 	await _creatures("05_d18_creature", 2)
+	await _sides()
 	await _frame_time("d18")
 	_through(_event_leading_to("oute3"))
 	await _frames(120)
@@ -330,6 +336,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	g.get_tree().create_timer(240.0).timeout.connect(func() -> void:
 		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
 		g.get_tree().quit(2))
+	Creatures.still = true      # this run compares where the creatures stand on either ground
 	await _frames(60)
 	var map: String = g.level.map
 	_check("%s has experimental terrain" % map, g.Level.Terrain.available(map))
@@ -1057,9 +1064,173 @@ func _creatures(name: String, count: int) -> void:
 				room = free
 				best = way
 		_aim(mid + best * clampf(room - 0.4, 0.8, 4.0) + Vector3(0, 0.3, 0), p + Vector3(0, 0.6, 0))
-		await _frames(70)      # time for the creature to turn towards the camera
+		var who: RefCounted = g.level.herd.of(c)
+		if who != null:
+			g.level.herd.greet(who)     # as if it had been used: it stops and turns to the camera
+		await _frames(70)      # time for it to turn
 		await _snap("%s_%d_%s" % [name, shown, b.monster])
 		shown += 1
+
+
+## Creatures walk about by the game's rules and stay on the ground, they do not turn to
+## the party by themselves, and one that is used stops and looks at whoever used it.
+func _wandering() -> void:
+	var herd: Node = g.level.herd
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	# Watch from above the biggest gathering, so that there are creatures near.
+	var middle := Vector3.ZERO
+	var most := 0
+	for c in herd.all:
+		var around := 0
+		for o in herd.all:
+			around += 1 if c.place.distance_squared_to(o.place) < 400.0 else 0
+		if around > most:
+			most = around
+			middle = c.place
+	_aim(middle + Vector3(0.0, 12.0, 0.0), middle + Vector3(1.0, 0.0, 0.0))
+	await _drawn(30)
+	var was := {}
+	var far_off := {}
+	for c in herd.all:
+		was[c] = c.place
+		# (one that was near a moment ago may still be finishing its walk)
+		far_off[c] = c.place.distance_to(g.player.global_position) > herd.NEAR + 5.0 and c.state != herd.WALK
+	var seen := 0
+	var staring := 0
+	var began := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - began < 6000:
+		await _drawn(20)
+		for c in herd.all:
+			var to: Vector3 = g.player.global_position - c.place
+			if Vector2(to.x, to.z).length() < 30.0 and Vector2(to.x, to.z).length() > 1.0:
+				seen += 1
+				staring += 1 if absf(angle_difference(c.facing, atan2(to.x, to.z))) < 0.05 else 0
+	var seconds := (Time.get_ticks_msec() - began) / 1000.0 + 0.5
+	var moved := 0
+	var near := 0
+	var within := 0
+	var too_fast := 0
+	var far_moved := 0
+	var astray := 0
+	var afloat := 0
+	for c in herd.all:
+		var went: float = c.place.distance_to(was[c])
+		moved += 1 if went > 0.3 else 0
+		near += 1 if c.near else 0
+		within += 1 if maxf(c.place.distance_to(g.player.global_position) - float(c.rec.radius), 0.0) < herd.NEAR else 0
+		too_fast += 1 if went > float(c.rec.speed) * seconds else 0
+		far_moved += 1 if went > 0.01 and far_off[c] else 0
+		var from_home := Vector2(c.place.x - c.home.x, c.place.z - c.home.z).length()
+		astray += 1 if from_home > float(c.rec.roam) * 1.25 + 1.0 else 0
+		# In the water: on ground the sea covers, or on the ground of a square of water
+		# (not on a quay or a bridge over one).
+		var under := _ray(c.place + Vector3(0.0, 0.3, 0.0), c.place - Vector3(0.0, 0.5, 0.0))
+		var wet: bool = c.place.y <= g.level.SEA + herd.SUNK \
+			or (herd._wet(c.place) and not under.is_empty() and under.collider == g.level._terrain)
+		afloat += 1 if went > 0.3 and not c.rec.fly and wet and not herd._wet(was[c]) and was[c].y > g.level.SEA + herd.SUNK else 0
+	_check("creatures walk about (%d of %d moved in %.0f s)" % [moved, herd.all.size(), seconds], moved >= 5)
+	_check("at any time the %d nearest within %.1f m do (%d of the %d within; %d further off set out)" % [
+		herd.NEAR_MOST, herd.NEAR, near, within, far_moved], near == mini(herd.NEAR_MOST, within) and far_moved == 0)
+	_check("nobody walks faster than its kind does (%d did)" % too_fast, too_fast == 0)
+	_check("nobody strays beyond its range (%d did)" % astray, astray == 0)
+	_check("nobody walks into the water (%d did)" % afloat, afloat == 0)
+	_check("creatures do not turn to the party by themselves (%d of %d looks at creatures within 30 m met one facing it)" % [staring, seen],
+		seen > 0 and staring * 4 < seen)
+	_population("oute3, after they walked")
+	for c in herd.all:      # one that is walking, from its side
+		var side := Vector3(sin(c.facing + PI / 2.0), 0.0, cos(c.facing + PI / 2.0))
+		var mid: Vector3 = c.place + Vector3(0.0, 0.8, 0.0)
+		if c.state == herd.WALK and c.left > 1.0 and c.body == "walking" and _ray(mid + side * 3.5, mid).is_empty():
+			_aim(mid + side * 3.5 + Vector3(0.0, 0.3, 0.0), mid)
+			await _drawn(8)
+			_aim(c.place + side * 3.5 + Vector3(0.0, 1.1, 0.0), c.place + Vector3(0.0, 0.8, 0.0))
+			await _snap("00_creature_walking")
+			break
+
+	# The gesture a creature makes while it stands, for a model that has the clip.
+	var gestures := false
+	for c in herd.all:
+		if c.clips.has("fidget") and c.place.distance_to(middle) < 60.0:
+			gestures = true
+			var began_it: bool = herd.fidget(c)
+			var long: float = c.left
+			await _drawn(3)
+			var playing: bool = c.body == "fidget" and c.players["fidget"][0].is_playing()
+			_aim(c.place + Vector3(sin(c.facing), 0.4, cos(c.facing)) * 3.0, c.place + Vector3(0.0, 0.8, 0.0))
+			await _snap("00_creature_fidget")
+			var until := Time.get_ticks_msec() + int(long * 1000.0) + 1500
+			while c.state == herd.FIDGET and Time.get_ticks_msec() < until:
+				await _drawn(5)
+			await _drawn(3)
+			_check("a standing creature makes its gesture (%s, %.2f s) and stands again" % [c.title, long],
+				began_it and playing and long > 0.1 and c.state != herd.FIDGET and c.body != "fidget")
+			break
+	if not gestures:
+		print("  no model here has a fidget clip, so the gesture is not checked")
+
+	# One of them is used: it is named, stops and looks; and goes back to its business.
+	var who: RefCounted = null
+	var eye := Vector3.ZERO
+	for c in herd.all:
+		if c.sprite != null or c.place.distance_to(middle) > 40.0:
+			continue
+		# From its side, where nothing else is in the way.
+		var side := Vector3(sin(c.facing + 2.0), 0.0, cos(c.facing + 2.0))
+		eye = c.place + side * 2.5 + Vector3(0.0, 1.0, 0.0)
+		var aim: Vector3 = c.place + Vector3(0.0, 0.6, 0.0)
+		if not _ray(eye, aim).is_empty() or herd.aimed(eye, eye + (aim - eye) * 1.6) != c:
+			continue
+		who = c
+		_aim(eye, aim)
+		break
+	_check("the crosshair finds a creature (%s)" % (who.title if who != null else "none could be looked at"),
+		who != null and g.creature() == who)
+	if who != null:
+		g.use()
+		_check("using it makes it stop for you", who.state == herd.ATTEND)
+		await _drawn(60)
+		var to: Vector3 = g.player.global_position - who.place
+		_check("it turns to look at you, and is named as the game names it (\"%s\")" % g._hint.text,
+			absf(angle_difference(who.facing, atan2(to.x, to.z))) < 0.1 and g._hint.text == "E: " + who.title)
+		await _snap("00_creature_used")
+		_aim(eye + Vector3(0.0, 30.0, 0.0), who.place)
+		await _drawn(10)
+		_check("it goes back to its own business when you leave", who.state != herd.ATTEND)
+	g.player.set_flying(false)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	await _frames(20)
+
+
+## A creature without a model is the game's sprite, seen from the side it turns to the
+## camera: the front when it faces the camera, then on in steps of 45 degrees to its back.
+func _sides() -> void:
+	var herd: Node = g.level.herd
+	var who: RefCounted = null
+	for c in herd.all:
+		if c.sprite != null and (who == null or c.place.distance_to(g.player.global_position) < who.place.distance_to(g.player.global_position)):
+			who = c
+	if who == null:
+		print("  %s: no creature is shown as a sprite, so the sides of one are not checked" % g.level.map)
+		return
+	_check("%s: a sprite creature has every side of it, standing and walking" % g.level.map,
+		who.views.has("walk") and who.views.stand.size() == 8 and who.views.walk.size() == 8)
+	Creatures.still = true
+	var ok := true
+	var said := ""
+	var eye: Vector3 = g.player.camera.global_position
+	var to: Vector3 = eye - who.place
+	for k in 8:
+		who.heading = atan2(to.x, to.z) + k * TAU / 8.0
+		await _drawn(3)
+		ok = ok and who.side == k
+		said += str(who.side)
+	Creatures.still = false
+	_check("%s: it shows the side that is turned to the camera (%s, turning in eighths)" % [g.level.map, said], ok)
+	_check("%s: its right and left flanks are one picture, mirrored" % g.level.map,
+		who.views.stand[2][0] == who.views.stand[6][0] and who.views.stand[6][3] != who.views.stand[2][3])
 
 
 ## How many of each creature the current map holds.

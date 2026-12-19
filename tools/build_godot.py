@@ -82,6 +82,10 @@ HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, lea
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
+MIRROR_VIEW = 0x100   # DSFT flag, shifted left by the view (0-7): that view is the mirror image of view 8 - n
+# How far a creature strays from where it starts, by the "Move" column of the monster table
+# (MM6.exe 0x402635 and 0x407677; see "Creatures that wander" in docs/FORMATS.md).
+ROAM = {"short": 1024, "med": 2560, "long": 5120, "free": 10240}
 PAD = 4               # source pixels of context around an image while it is enlarged
 
 
@@ -422,14 +426,23 @@ class Build:
         self.stats = {r[2].strip().lower().split(".")[0]: r for r in rows(ex / "tables" / "mapstats.csv")}
         self.flyers = {r[1].strip().lower() for r in rows(ex / "tables" / "monsters.csv")
                        if len(r) > 9 and r[9].strip().upper() == "Y"}
+        # per creature: the name shown for it, how fast it walks and how far it strays
+        self.habits = {r[1].strip().lower(): dict(title=r[2].strip(), speed=int(r[13] or 0) * SCALE,
+                                                  roam=ROAM.get(r[10].strip().lower(), 0) * SCALE)
+                       for r in rows(ex / "tables" / "monsters.csv") if len(r) > 13}
+        # creatures the viewer shows as a 3D model need no pictures beyond the one they stand in
+        listing = Path(__file__).resolve().parent.parent / "assets" / "models" / "monsters.json"
+        models = json.loads(listing.read_text()) if listing.exists() else {}
+        self.modelled = {t["monster"].lower() for e in models.values() if "model" in e for t in e.get("tiers", [])}
         self.quests, self.awards, self.topics = col("quests", 1), col("awards", 1), col("npctopic", 1)
         self.sprites = {}
         self.wrap_tex, self.terrain_tex = set(), set()
 
     # ---- sprites ----------------------------------------------------------------
-    def sprite(self, frame):
-        """Enlarged PNG for a DSFT frame (front view), using the palette the frame assigns."""
-        name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else "0")
+    def sprite(self, frame, view=0):
+        """Enlarged PNG for a DSFT frame, using the palette the frame assigns.  `view` is the
+        side it is seen from: 0 = from the front, 4 = from behind."""
+        name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else str(view))
         key = (name, frame["palette"])
         if key not in self.sprites:
             src = self.ex / "sprites" / "recolored" / f"{name}.p{frame['palette']:03d}.png"
@@ -445,22 +458,51 @@ class Build:
                 self.sprites[key] = dict(file=f"sprites/{fn}", w=w, h=h, body=[box[3] - box[1], h - box[3]])
         return self.sprites[key]
 
-    def frames(self, index):
+    def frames(self, index, view=0):
         res = []
         while True:
             f = self.sft[index]
-            s = self.sprite(f)
+            s = self.sprite(f, view)
             if s:
                 res.append(dict(s, time=max(f["time"], 1) * TICK, scale=f["scale"], glow=f["light"] > 0))
             if not f["flags"] & MORE_FRAMES:
                 return res
             index += 1
 
+    def views(self, index):
+        """An animation as seen from each of the game's eight sides, for a creature shown as a
+        sprite: [frames, mirrored] per side.  Side 0 is the creature seen from the front, and
+        the sides go on in steps of 45 degrees as it turns to its left (so side 2 shows its
+        right flank and 4 its back).  The game draws five and mirrors three of them (MIRROR_VIEW)."""
+        flags = self.sft[index]["flags"]
+        if flags & SINGLE_VIEW:
+            return [[self.frames(index), False]] * 8
+        drawn = {}
+        out = []
+        for side in range(8):
+            mirrored = bool(flags & (MIRROR_VIEW << side))
+            image = 8 - side if mirrored else side
+            if image not in drawn:
+                drawn[image] = self.frames(index, image)
+            if not drawn[image]:                    # no picture from this side: the front will do
+                image, mirrored = 0, False
+                drawn.setdefault(0, self.frames(index))
+            out.append([drawn[image], mirrored])
+        return out
+
     def monster(self, rec):
         g = self.groups.get(rec["actStand"].lower())
         fr = self.frames(g) if g is not None else []
-        return dict(kind="actor", name=rec["name"], monster=rec["name"], frames=fr, height=rec["height"] * SCALE,
-                    radius=rec["radius"] * SCALE, solid=False, fly=rec["name"].lower() in self.flyers) if fr else None
+        if not fr:
+            return None
+        key = rec["name"].lower()
+        out = dict(kind="actor", name=rec["name"], monster=rec["name"], frames=fr, height=rec["height"] * SCALE,
+                   radius=rec["radius"] * SCALE, solid=False, fly=key in self.flyers,
+                   **self.habits.get(key, dict(title=rec["name"], speed=rec["velocity"] * SCALE, roam=0)))
+        if key not in self.modelled:                # stays a sprite: every side of it, standing and walking
+            walk = self.groups.get(rec["actWalk"].lower())
+            out["views"] = dict(stand=self.views(g), walk=self.views(walk if walk is not None else g))
+        return out
 
     def encounters(self, stem):
         """The map's three encounter slots from MapStats: strength setting, group size, and

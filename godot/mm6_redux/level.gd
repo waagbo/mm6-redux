@@ -7,13 +7,13 @@ extends Node3D
 ## retextured and recognised when the player points at them.
 
 const Terrain := preload("res://terrain_hd.gd")
+const Creatures := preload("res://creatures.gd")
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const S := 0.01             # game units -> metres
 const L_WORLD := 1          # solid geometry
 const L_GHOST := 2          # invisible faces that can only be pointed at
 const L_PLAYER := 4
 const L_TERRAIN := 8        # the outdoor ground alone, to ask how high it is
-const WATCH_RANGE := 30.0   # metres within which creatures turn towards the player
 
 # Filling spawn points, as the game's own routine does it (MM6.exe 0x455910).
 const TIER_ODDS := [[0, 0], [90, 8], [70, 20], [50, 30], [30, 40]]   # by strength setting: % A, % B; the rest is C
@@ -35,7 +35,8 @@ var swapped := {}           # face id -> texture set by a script
 var animated: Array = []    # [sprite, [textures], [durations], frame, time left]
 var timers: Array = []      # [event id, interval, time left]
 var creatures: Array = []   # creatures shown as 3D models
-var population: Array = []  # every creature on the map: [record, where it stands]
+var population: Array = []  # every creature on the map: [record, where it is, what is kept of it (creatures.gd)]
+var herd: Node3D            # the creatures themselves: what they do and how they are shown (creatures.gd)
 var populated := false      # false for the first moments on a map, until the creatures are put down
 var rng := RandomNumberGenerator.new()
 var sprite_swaps := {}       # decoration index -> [visible, sprite name] set by a script
@@ -60,7 +61,6 @@ var ground: RefCounted      # the experimental ground while it is shown, else nu
 var _materials := {}
 var _textured: Array = []   # [material, texture name, the enlarged original] of every textured surface
 var _water: ShaderMaterial
-var _skins := {}
 var _solid: StaticBody3D
 var _terrain: StaticBody3D
 var _ghost: StaticBody3D
@@ -555,6 +555,13 @@ func pick(from: Vector3, to: Vector3) -> int:
 	return int(owner_node.get_meta("event", 0))
 
 
+## The creature the segment from..to reaches before anything else, or null.
+func creature_at(from: Vector3, to: Vector3) -> RefCounted:
+	var q := PhysicsRayQueryParameters3D.create(from, to, L_WORLD | L_GHOST)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return herd.aimed(from, to if hit.is_empty() else hit.position)
+
+
 # ---- doors, textures, timers ----------------------------------------------------------
 
 ## state: 0 = back to the stored position, 1 = to the far position, anything else = toggle.
@@ -598,7 +605,6 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
-	_watch(delta)
 	for a in animated:
 		a[4] -= delta
 		if a[4] <= 0.0:
@@ -621,6 +627,10 @@ func _billboards() -> void:
 	_board_solids = _body("BillboardSolids", L_WORLD)
 	for b in info.billboards:
 		add_billboard(b, on_ground(Vector3(b.pos[0], b.pos[1], b.pos[2])))
+	herd = Creatures.new()
+	herd.name = "Creatures"
+	add_child(herd)
+	herd.setup(self, [_board_solids.get_rid()] as Array[RID])
 
 
 ## A place given for the game's own ground, moved up or down to the ground that is shown.
@@ -637,9 +647,6 @@ func ground_height(x: float, z: float) -> float:
 
 
 func add_billboard(b: Dictionary, at: Vector3) -> void:
-	if b.has("monster") and _add_model(b, at):
-		return
-	sprite_count += 1 if b.kind == "actor" else 0
 	var px: float = info.pixel / info.factor
 	var textures: Array = []
 	var times: Array = []
@@ -712,66 +719,8 @@ func set_sprite(index: int, shown: bool, sprite: String) -> void:
 
 # ---- creatures with a 3D model ---------------------------------------------------------------
 
-## Put the model listed for this creature in res://models/monsters.json where its sprite
-## would stand, at the size of the sprite's drawn figure.  False if there is no model.
-func _add_model(b: Dictionary, at: Vector3) -> bool:
-	var entry = game.models.get(String(b.monster).to_lower())
-	if entry == null or not ResourceLoader.exists(entry.scene):
-		return false
-	var packed := load(entry.scene) as PackedScene
-	if packed == null:
-		return false
-	var model := packed.instantiate() as Node3D
-	var box := AABB()
-	var first_box := true
-	for node in model.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		var xf := Transform3D.IDENTITY
-		var up: Node = mi
-		while up != model:
-			xf = (up as Node3D).transform * xf
-			up = up.get_parent()
-		box = xf * mi.get_aabb() if first_box else box.merge(xf * mi.get_aabb())
-		first_box = false
-		if entry.skin != "":
-			for s in mi.mesh.get_surface_count():
-				mi.set_surface_override_material(s, _skin(entry.skin, mi.mesh.surface_get_material(s)))
-	if first_box or box.size.y <= 0.0:
-		model.free()
-		return false
-	var frame: Dictionary = b.frames[0]
-	var unit: float = info.pixel * float(frame.scale)             # metres per sprite pixel
-	var k: float = float(frame.body[0]) * unit / box.size.y
-	model.scale = Vector3.ONE * k
-	model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z) * k
-	var holder := Node3D.new()
-	holder.name = b.name
-	holder.position = at + Vector3(0.0, float(frame.body[1]) * unit, 0.0)
-	holder.rotation.y = fposmod(at.x * 12.9898 + at.z * 78.233, TAU)      # until the player comes near
-	holder.add_child(model)
-	_boards.add_child(holder)
-	creatures.append(holder)
-	return true
-
-
-func _skin(path: String, base: Material) -> Material:
-	if not _skins.has(path):
-		var m := base.duplicate() as BaseMaterial3D
-		if m != null and ResourceLoader.exists(path):
-			m.albedo_texture = load(path)
-		_skins[path] = m if m != null else base
-	return _skins[path]
-
-
-## Creatures do not walk, but they face a player who comes near.  The turn is over in
-## a few frames (about 0.06 s), so it reads as instant without popping in a single frame.
-func _watch(delta: float) -> void:
-	var eye: Vector3 = game.player.global_position
-	var ease := 1.0 - exp(-40.0 * delta)
-	for c in creatures:
-		var to: Vector3 = eye - c.global_position
-		if to.length_squared() < WATCH_RANGE * WATCH_RANGE and Vector2(to.x, to.z).length_squared() > 0.04:
-			c.rotation.y = lerp_angle(c.rotation.y, atan2(to.x, to.z), ease)
+# A creature is shown, moved and turned by creatures.gd (`herd`): as the model that
+# res://models/monsters.json lists for it, or else as the game's sprite.
 
 
 # ---- putting creatures on the map -------------------------------------------------------------
@@ -798,7 +747,7 @@ func _populate() -> void:
 					p.y = t.surface(p.x, p.z, ground != null)
 				else:
 					p = _settle(p, c[0].fly)
-			_add_creature(c[0], p)
+			_add_creature(c[0], p, c[2] if c.size() > 2 else {})
 	else:
 		for a in info.actors:
 			_add_creature(a, _settle(Vector3(a.pos[0], a.pos[1], a.pos[2]), a.fly))
@@ -810,9 +759,10 @@ func _populate() -> void:
 	_waiting.clear()
 
 
-func _add_creature(rec: Dictionary, at: Vector3) -> void:
-	population.append([rec, at])
-	add_billboard(rec, at)
+func _add_creature(rec: Dictionary, at: Vector3, kept := {}) -> void:
+	var entry := [rec, at, kept]
+	population.append(entry)
+	herd.add(entry)
 
 
 ## Strength tier (0-2 = A-C) for a map's strength setting (1-4).
@@ -883,7 +833,7 @@ func _open_floor(at: Vector3, p: Vector3):
 
 
 ## The game lets creatures overlap when they appear, and they push each other apart as soon
-## as they move.  Creatures stand still here, so that happens once, now: a member of the new
+## as they move.  Here they only keep out of each other's way, so that happens once, now: a member of the new
 ## group that overlaps another creature steps straight away from it, if the step stays in
 ## the open.  The first member only gives way to creatures that were there before the group.
 func _step_apart(at: Vector3, group: Array) -> void:

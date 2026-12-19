@@ -303,9 +303,22 @@ func target() -> int:
 	return event if level.info.events.has(str(event)) else 0
 
 
+## The creature under the crosshair, if it is nearer than anything that can be used, or null.
+func creature() -> RefCounted:
+	var cam: Camera3D = player.camera
+	var from: Vector3 = cam.global_position
+	return level.creature_at(from, from - cam.global_transform.basis.z * REACH)
+
+
+## Use what the crosshair is on.  A creature stops and looks at you; anything else runs its script.
 func use() -> void:
+	if _changing or house.visible:
+		return
+	var who := creature()
 	var event := target()
-	if event != 0 and not _changing and not house.visible:
+	if who != null:
+		level.herd.greet(who)
+	elif event != 0:
 		events.run(event)
 
 
@@ -609,8 +622,9 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0:
 			_lay_message()
 	var event := target()
-	var usable := event != 0 and not house.visible and not menu_open()
-	var hint: String = level.info.events[str(event)].hint if usable else ""
+	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
+	var usable := (event != 0 or who != null) and not house.visible and not menu_open()
+	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
 	_hint.text = "E: " + (hint if hint != "" else "use") if usable and not named else ""
