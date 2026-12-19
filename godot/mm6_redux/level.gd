@@ -833,7 +833,7 @@ func _open_floor(at: Vector3, p: Vector3):
 
 
 ## The game lets creatures overlap when they appear, and they push each other apart as soon
-## as they move.  Creatures stand still here, so that happens once, now: a member of the new
+## as they move.  Here they only keep out of each other's way, so that happens once, now: a member of the new
 ## group that overlaps another creature steps straight away from it, if the step stays in
 ## the open.  The first member only gives way to creatures that were there before the group.
 func _step_apart(at: Vector3, group: Array) -> void:

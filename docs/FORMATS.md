@@ -112,6 +112,35 @@ from 0x455498 indoors and 0x469ea5 outdoors, and by the `SummonMonsters` script 
 - Many outdoor spawn points are stored at z = 0, under the ground, and one in New Sorpigal 175 m above it: the
   routine does not correct height; the game's actor movement does that afterwards.
 
+**Creatures that wander** (`MM6.exe`; the actors are 548-byte records from 0x56f478, laid out as in the map files):
+
+- Fields the routines below use, by offset in the record. 0x24 `u32` flags (0x400: one of the near ones this tick).
+  0x2C: a copy of the creature's 72-byte row of the monster table, in it 0x34 `u8` monster number, 0x3C `u8` movement
+  type (0 short, 1 medium, 2 long, 3 global, 4 free: the "Move" column of `monsters`), 0x3E `u8` hostility now
+  (4 = hostile; 0 for the peasants), 0x68 `i32` speed ("Spd"). 0x78 `u16` radius, 0x7A height, 0x7C walking speed.
+  0x7E `i16[3]` position, 0x84 `i16[3]` velocity, 0x8A `i16` yaw (0-2047, 0 = +x, towards +y), 0x8C pitch, 0x90 `i16`
+  length of the current action in ticks, 0x92 `i16[3]` where it started, 0xA0 `u16` state (0 standing, 1 walking
+  about, 4 dying, 5 dead, 9 fidgeting, 11 gone), 0xA8 `i32` ticks into the current action. In the map files every
+  actor looked at has yaw 0 and started where it stands; 0x7C is 140 and 0x68 is 8, 10, 14 or 140.
+- Speed: 0x44bf50 writes radius and height from DMONLIST and 0x7C from the monster table's "Spd". The spawn routine
+  (0x455910) first writes DMONLIST's `velocity`, which is 140 for every creature, and then calls it.
+- Who is near (0x401290 outdoors; 0x401030 indoors was not read): every living actor whose distance to the party,
+  less its radius, is under 10240, sorted by that distance; the first 30 of them that are flagged 0x8000 or pass
+  the test at 0x407720 (not read) get the full routine. That limit is `cmp ebp, 0x1e` at 0x4014ff.
+- Every tick (0x4017a0), an actor that is not near and has finished its action either fidgets (0x4035e0: yaw towards
+  the party, state 9, for the length of its fidget frames) or stands, yaw towards the party, for 256 ticks; one
+  time in two each. A near actor that has finished its action and is not hostile (0x3E is not 4, at 0x4020ad)
+  walks about: the switch at 0x402635 on the movement type calls 0x403b60 with a range of 1024, 2560, 5120 or
+  10240 for types 0, 1, 2 and 4 (type 3 goes to 0x4038f0, not read). What a hostile one does was not read.
+- Walking about (0x403b60, range in the first stack argument): d = start - position; distance = the larger of |dx|
+  and |dy| plus half the smaller; distance += range x (rand() & 15) / 16; direction = atan2 towards the start.
+  If rand() % 4 is 0 it stands: state 0, velocity 0, for 128 + rand() % 128 ticks, yaw unchanged. Otherwise
+  yaw = direction + rand() % 256 - 128, state 1, for 32 x distance / speed ticks (0 if the speed is 0); two times
+  in a hundred it also makes its fidget sound. The yaw is set at once: there is no turning.
+- Taken from what is known of this engine, not measured here: a tick is 1/128 s, and a speed is in units a second
+  (so a walk covers a quarter of `distance`). How the game moves an actor along (collisions, slopes, water) was
+  not read; the viewer has rules of its own for that (`godot/mm6_redux/creatures.gd`).
+
 ### glTF export
 
 Buffers keep game units; the root node converts to y-up and scales by 1/100. Indoor nodes are `sector_N` and `door_N`
@@ -136,7 +165,8 @@ face normals match the stored ones across about 126,000 polygons.
 Inferred, so check before relying on them:
 
 - Which resistance and which of Speed / Accuracy each script variable means. Skill and condition numbers are not named.
-- Most actor fields (only name, HP, level, AC, XP, size and position are decoded), most object fields, DSOUNDS type and flags,
+- Most actor fields (the extractor decodes only name, HP, level, AC, XP, size and position; the ones under "Creatures
+  that wander" were read off the code that uses them), most object fields, DSOUNDS type and flags,
   and DLV/DDM time data.
 - `facet` and `decoration` ids in scripts are printed as stored.
 
@@ -179,6 +209,10 @@ Inferred
 - A DSFT frame without flag `0x10` has one image per viewing angle (`<sprite>0` front to
   `<sprite>4` back); flag `0x01` means the next record continues the animation; one
   frame-time tick is taken as 1/16 s.
+- Which image shows which side was read off the pictures, not off the game's code: image 2
+  shows a creature's right flank, so the images go on as it turns to its left, and the
+  mirrored views 5-7 show its left flank. The viewer picks the view by the angle between
+  the creature's heading and the direction to the camera, to the nearest eighth of a turn.
 
 Buildings, people and dialogue (checked by playing the Goblinwatch key quest end to end)
 - `EnterHouse n` refers to row `n` of `2DEvents.txt`: kind, name, keeper, keeper's title.

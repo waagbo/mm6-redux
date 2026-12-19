@@ -1123,7 +1123,12 @@ func _wandering() -> void:
 		far_moved += 1 if went > 0.01 and far_off[c] else 0
 		var from_home := Vector2(c.place.x - c.home.x, c.place.z - c.home.z).length()
 		astray += 1 if from_home > float(c.rec.roam) * 1.25 + 1.0 else 0
-		afloat += 1 if went > 0.3 and not c.rec.fly and c.place.y < g.level.SEA + herd.SHORE else 0
+		# In the water: on ground the sea covers, or on the ground of a square of water
+		# (not on a quay or a bridge over one).
+		var under := _ray(c.place + Vector3(0.0, 0.3, 0.0), c.place - Vector3(0.0, 0.5, 0.0))
+		var wet: bool = c.place.y <= g.level.SEA + herd.SUNK \
+			or (herd._wet(c.place) and not under.is_empty() and under.collider == g.level._terrain)
+		afloat += 1 if went > 0.3 and not c.rec.fly and wet and not herd._wet(was[c]) and was[c].y > g.level.SEA + herd.SUNK else 0
 	_check("creatures walk about (%d of %d moved in %.0f s)" % [moved, herd.all.size(), seconds], moved >= 5)
 	_check("at any time the %d nearest within %.1f m do (%d of the %d within; %d further off set out)" % [
 		herd.NEAR_MOST, herd.NEAR, near, within, far_moved], near == mini(herd.NEAR_MOST, within) and far_moved == 0)

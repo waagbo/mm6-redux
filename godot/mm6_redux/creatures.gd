@@ -33,7 +33,8 @@ const SET_OFF := 1.0        # radians: a model walks once it has turned this clo
 const STEP_UP := 0.3        # metres a walking creature steps up without help
 const DROP := 0.5           # and steps down; it does not walk off anything higher
 const STEEP := 0.7          # the upward part of the ground's normal below which it is too steep
-const SHORE := 0.05         # metres above the sea below which the ground counts as water
+const SUNK := 0.005         # metres above the sea's level up to which ground counts as under it
+const WATER := 78           # "N": how the build's grid of footsteps (scene.json "steps") marks a square of water
 const LOOK := 4.0           # seconds a creature looks at you after you used it
 const LOOK_REACH := 8.0     # metres: further away than this it stops looking
 
@@ -377,7 +378,7 @@ func _process(delta: float) -> void:
 				c.sprite.position = c.place
 			var to := eye - c.place
 			# The side the camera sees: 0 when the creature faces it, then on in steps of 45
-			# degrees as the creature turns to its left (the game: MM6.exe picks the picture so).
+			# degrees as the creature turns to its left (side 2 is drawn showing its right flank).
 			c.side = posmod(roundi(angle_difference(atan2(to.x, to.z), c.facing) / (TAU / 8.0)), 8)
 			_picture(c, delta)
 		else:
@@ -529,11 +530,27 @@ func _step(c: Creature, motion: Vector3, party: Vector3) -> bool:
 	# What is under the next step, looked for from chest height so that nothing low is missed:
 	# no ledge, no drop, nothing steep, and outdoors no water.
 	var under := _cast(q + chest, q - Vector3(0.0, DROP, 0.0), _scenery)
-	if under.is_empty() or under.position.y - p.y > STEP_UP or under.normal.y < STEEP \
-			or (not level.inside and under.position.y < level.SEA + SHORE):
+	if under.is_empty() or under.position.y - p.y > STEP_UP or under.normal.y < STEEP:
 		return false
+	# Outdoors nobody walks into water: onto the ground of a square of it (the game's coast
+	# is level with its sea), or onto ground the sea covers.  One that was put down in
+	# water may wade about and out.
+	if not level.inside:
+		var sunk: bool = under.position.y <= level.SEA + SUNK and p.y > level.SEA + SUNK
+		var pool: bool = under.collider == level._terrain and _wet(q) and not _wet(p)
+		if sunk or pool:
+			return false
 	_to = under.position
 	return true
+
+
+## True in a map square of water (the squares are 5.12 m; the grid is the one sounds.gd reads).
+func _wet(at: Vector3) -> bool:
+	if not level.info.has("steps"):
+		return false
+	var col := floori(at.x * 100.0 / 512.0) + 64
+	var row := 63 - floori(-at.z * 100.0 / 512.0)
+	return col >= 0 and col < 128 and row >= 0 and row < 128 and level.info.steps.unicode_at(row * 128 + col) == WATER
 
 
 ## The direction away from whoever a step to `q` would walk into, or zero.
