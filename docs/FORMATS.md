@@ -375,6 +375,36 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   with a black shadow). The "other exit" columns of `2DEvents.txt` hold words, not
   numbers, in every row the built maps use, so no room there has a way on.
 
+Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
+- The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the
+  book: a window of the whole screen, kind 9 (0x42f125). Opening it plays 230
+  ("openbook", 0x40d01e) and makes the Exit button: 55 x 17 at (360, 332), status
+  "Exit" (`global.txt` 79). The picture `townport` is loaded at 0x40dd11.
+- Drawn at 0x40ebd0, in this order: `book` (460 x 344) at (8, 8); `tabexit` at
+  (360, 332), colour 0 see-through; `border5` at (7, 8) and `border6` at (461, 8);
+  then for the Town Portal (0x40ec5d) `townport` at (8, 8), see-through at its edges
+  so the book's binding shows; `tabexit` again; and the title, `global.txt` 10 "Town
+  Portal", in `book2.fnt`, centred over x 8-468 at y 30 (22 below the opening), colour
+  0 (taken to be the font's own white). Nothing is lit under the mouse.
+- The six towns are buttons made at 0x40dd34 from four tables of int16 by town: x at
+  0x4bcae4, y at 0x4bcaf0, width at 0x4bcafc, height at 0x4bcb08. A box of w from x
+  takes x to x + w - 1. In button order: New Sorpigal (346, 280, 62, 31), Mist (360,
+  186, 46, 42), Silver Cove (318, 121, 52, 26), Free Haven (223, 156, 51, 30),
+  Blackshire (113, 150, 51, 33), White Cap (192, 81, 54, 30). Over one the status bar
+  says "Town Portal to %s" (`global.txt` 35) with its name (546, 554, 552, 547, 549,
+  551); there is no sound.
+- A click (0x42e5e3) leads to a row of the table of places at 0x4c1f98: button 0 to
+  row 3, 1 to 2, 2 to 4, 3 to 1, 4 to 0, 5 to 5. A row is 20 bytes: x, y, z (int32),
+  yaw, pitch (int16) and the map's row of `MapStats.txt` (int32, read as int16). On
+  the map one is in, the party is only moved; another map is loaded with the place as
+  the target of a `MoveToMap`. Then 20 spell points are taken (209 if there are not
+  enough, the move has happened all the same) and message 0x71 closes the book, with
+  231 ("closebook", 0x40cdc5). Esc and the Exit tab send 0x71 too.
+- No town is ever left out: no quest bit, visit or skill is tested. Below Master the
+  spell does not open the book but goes straight to the last town whose map had a
+  building entered (byte 0x908cfb, set at 0x43c3d8). Not traced: the right mouse
+  button over the book, and the cursor.
+
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
   one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives

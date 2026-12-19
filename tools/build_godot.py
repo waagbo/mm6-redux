@@ -63,6 +63,18 @@ PLATE_MAX = 560                        # widest blank plate (enough for a 32:9 w
 LIST_MARBLE = (16, 191, 192, 328)
 LIST_LINES = range(208, 329, 20)       # first of the three rows of each line
 MENU_TEXTS = dict(quit=82, new_game=201)      # lines of global.txt: "Are you sure?  Click again to ..."
+# The book of the Town Portal spell (docs/FORMATS.md, "Town Portal").  Its six towns are
+# buttons whose boxes MM6.exe keeps in four tables of int16, x, y, width and height, one
+# entry per town (created at 0x40dd34).  A click on town n leads to row PORTAL_ROWS[n] of
+# the table of places (the switch at 0x42e5e3); a row is x, y, z, yaw, pitch and the row
+# of mapstats.txt of the map.  The names are lines of global.txt.
+PORTAL_BOXES = (0x4BCAE4, 0x4BCAF0, 0x4BCAFC, 0x4BCB08)
+PORTAL_PLACES = 0x4C1F98
+PORTAL_ROWS = (3, 2, 4, 1, 0, 5)
+PORTAL_NAMES = (546, 554, 552, 547, 549, 551)          # New Sorpigal, Mist, Silver Cove, Free Haven, Blackshire, White Cap
+PORTAL_TEXTS = dict(title=10, to=35, exit=79)          # "Town Portal", "Town Portal to %s", "Exit"
+BOOK_PICS = ("book", "townport", "tabexit")            # the open book, the map on its pages, the Exit tab
+BOOK_FONT = "book2"                                    # the book's title
 GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
 # The screen shown inside a building (docs/FORMATS.md, "Buildings").  MM6.exe has a record of
 # 16 bytes for every room picture - the "Picture" column of 2DEvents: the name of the video,
@@ -196,8 +208,8 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 75, 200, 208, 217, 218, 232, 5044, 20001]    # enter, door close, click, gold, chest,
-#                                       harp, church bell, teleport, a voice (the volume samples), quest
+SOUND_IDS = [6, 7, 75, 200, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, click, gold, chest,
+#                   harp, church bell, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -903,7 +915,27 @@ class Build:
             upscale(icons / f"{name}.png", d / "menu" / f"{name}.png", self.factor, False)
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
-        return len(small) + 1 + len(MENU_PICS)
+        return len(small) + 1 + len(MENU_PICS) + self.book(d, lines)
+
+    def book(self, d, lines):
+        """The Town Portal book in ui/book: its pictures, the font of its title, and in
+        portal.json its texts and its six towns, each with the box it is clicked in, its name
+        and where it leads (map, place and facing), as MM6.exe has them."""
+        icons = self.ex / "images" / "icons"
+        for name in BOOK_PICS:
+            upscale(icons / f"{name}.png", d / "book" / f"{name}.png", self.factor, False)
+        self.font(BOOK_FONT, d)
+        at = exe_reader(self.games_dir / "MM6.exe")
+        boxes = [struct.unpack("<6h", at(a, 12)) for a in PORTAL_BOXES]
+        by_number = {int(row[0]): stem for stem, row in self.stats.items() if row[0].strip().isdigit()}
+        towns = []
+        for n, (row, line) in enumerate(zip(PORTAL_ROWS, PORTAL_NAMES)):
+            x, y, z, yaw, pitch, stats = struct.unpack("<iiihhi", at(PORTAL_PLACES + 20 * row, 20))
+            towns.append(dict(name=lines.get(line, ""), box=[b[n] for b in boxes], map=by_number.get(stats & 0xFFFF, ""),
+                              x=x, y=y, z=z, yaw=yaw, pitch=pitch))
+        (d / "book" / "portal.json").write_text(json.dumps(
+            dict(texts={k: lines.get(n, "") for k, n in PORTAL_TEXTS.items()}, towns=towns), indent=1))
+        return len(BOOK_PICS)
 
     def plates(self, frame, icons, d):
         """The blank plates beside the portraits on a wide screen: `plate_l` and `plate_r`,

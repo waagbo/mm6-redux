@@ -42,7 +42,8 @@ step afterwards only redoes what changed.
 | E / left click | use what the crosshair names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | Tab | gold, food, what you carry, open quests |
-| M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
+| M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
+| Shift+M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
 | Shift | run |
 | Space | jump (up, when flying) |
 | F | fly through walls; C goes down |
@@ -116,6 +117,23 @@ The Escape menu and its Controls page
     shadows.
 - The settings are kept between runs in `user://options.cfg` (Godot's folder for the
   project's own data). The self-test runs neither read nor write that file.
+
+The Town Portal book
+- M opens the book of the Town Portal spell, the game's map of its six towns: New
+  Sorpigal, Mist, Silver Cove, Free Haven, Blackshire and White Cap. It is laid out as
+  `MM6.exe` draws it (`docs/FORMATS.md`, "Town Portal"), with the game's pictures, the
+  title in the game's book font, and the towns' click boxes from the game. The world
+  stands still meanwhile, and the frame is switched on while the book is open, also
+  when U has turned it off. In a wide window the book is in the middle of the opening.
+- Pointing at a town says "Town Portal to ..." in the status bar. A click takes the
+  party to the game's place and facing for that town, on its map; on the map one is in
+  it only moves the party. The book opens and closes with the game's sounds; Esc, M
+  and the Exit tab close it.
+- Not as in the game: M opens it without casting the spell (Water Magic at Master),
+  and a town costs no spell points (the game takes 20). A town whose map is not part
+  of the build says so and the book stays open: the standard build has New Sorpigal
+  (`oute3`) and Mist (`oute2`); add `outd1 outc2 outb2 outc1` to `--maps` (or `MAPS`
+  in `make build`) for the others. Shift+M has the viewer's list of built maps.
 
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
@@ -291,7 +309,9 @@ Sound effects
   map's picture are enlarged like the textures and go into `assets/ui` and
   `assets/<map>/minimap.png`.
   The pictures of the Escape menu and its Controls page go into `assets/ui/menu`, with
-  the two lines of `global.txt` the menu asks with. `tools/build_godot.py --ui-only`
+  the two lines of `global.txt` the menu asks with. The Town Portal book's pictures go
+  into `assets/ui/book`, with `portal.json`: its texts and its six towns, each with its
+  click box, name, map, place and facing, read from `MM6.exe`. `tools/build_godot.py --ui-only`
   makes `assets/ui` again in a build that is already there (a few seconds).
 - The music is not changed: the tracks the built maps play are copied from
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
@@ -487,7 +507,10 @@ The building screen is checked in the town hall (video, board, topics, the strip
 click on Exit; `01_town_hall.png`, and `01_town_hall_original.png` with the game's
 video alone), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
 Cancel, then Yes), on the way out of the dungeon, on the ship and at Castle Ironfist's
-gate (`16_throne_room.png`).
+gate (`16_throne_room.png`). The Town Portal book is opened with M in New Sorpigal
+(`12_town_portal.png`): its towns, the status bar over them, a town that is not built,
+a click on Mist that arrives at the game's place there, Mist again from Mist, Esc,
+Exit and Shift+M, and New Sorpigal to go home.
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
 and nobody further off sets out, that nobody is faster than its kind, strays beyond its
 range, walks into water or ends up in the air, and that they do not turn to the party.

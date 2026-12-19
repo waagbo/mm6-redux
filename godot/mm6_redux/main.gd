@@ -11,6 +11,7 @@ const SelfTest := preload("res://selftest.gd")
 const House := preload("res://house.gd")
 const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
+const Book := preload("res://book.gd")
 const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -30,6 +31,7 @@ var npc_topics := {}        # NPC number -> [event, event, event], where a scrip
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
+var book: Control           # the book of the Town Portal spell (M); null if the build has none
 var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
 var original_shape := false  # O: the game's 4:3 screen in a wide window instead of the wide layout
 var framed := false         # the frame is on, and the world is seen through its opening
@@ -250,14 +252,16 @@ func travel(o: Dictionary, then := Callable()) -> void:
 
 
 ## Go where a MoveToMap leads.  A script goes on only where its map is still there; one
-## that names no map and no place (a castle's doorway) only asked.
-func go(o: Dictionary, then := Callable()) -> void:
+## that names no map and no place (a castle's doorway) only asked.  `quiet`: a move within
+## the map without the sound a script's move makes (the Town Portal makes none).
+func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 	var target := str(o.map)
 	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0)}
 	if target in ["", "0", level.map]:
 		if at.pos != Vector3.ZERO or int(at.yaw) != 0:
 			place(at)
-			sound(Sounds.TELEPORT)
+			if not quiet:
+				sound(Sounds.TELEPORT)
 		if then.is_valid():
 			then.call()
 	elif world.maps.has(target):
@@ -313,7 +317,7 @@ func creature() -> RefCounted:
 
 ## Use what the crosshair is on.  A creature stops and looks at you; anything else runs its script.
 func use() -> void:
-	if _changing or house.visible:
+	if _changing or house.visible or book_open():
 		return
 	var who := creature()
 	var event := target()
@@ -467,6 +471,11 @@ func _interface() -> void:
 	house = House.new()
 	_panels.add_child(house)
 	house.setup(self)
+	if Book.available():
+		book = Book.new()
+		book.name = "Book"
+		_panels.add_child(book)
+		book.setup(self)
 
 
 ## The game's Escape menu, over a world that stands still while it is open.  A build
@@ -474,7 +483,7 @@ func _interface() -> void:
 func open_menu() -> void:
 	if menu == null or house.visible or menu_open():
 		return
-	_world.process_mode = Node.PROCESS_MODE_DISABLED
+	hold_world(true)
 	menu.open()
 	if not testing:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -484,13 +493,30 @@ func close_menu() -> void:
 	if not menu_open():
 		return
 	menu.close()
-	_world.process_mode = Node.PROCESS_MODE_INHERIT
+	hold_world(false)
 	if not testing:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func menu_open() -> bool:
 	return menu != null and menu.page != ""
+
+
+## The book of the Town Portal spell, over a world that stands still while it is open.
+## A build without the book's pictures has none.
+func open_book() -> void:
+	if book == null or _changing or house.visible or menu_open() or book_open():
+		return
+	book.open()
+
+
+func book_open() -> bool:
+	return book != null and book.visible
+
+
+## Stop the world, or let it go on: it stands still behind the menu and the book.
+func hold_world(on: bool) -> void:
+	_world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
 
 ## A setting of the Controls page has changed, or is being applied at the start.  Voice
@@ -638,7 +664,7 @@ func _process(delta: float) -> void:
 			_lay_message()
 	var event := target()
 	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var usable := (event != 0 or who != null) and not house.visible and not menu_open()
+	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open()
 	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
@@ -647,8 +673,10 @@ func _process(delta: float) -> void:
 		overlay.status = _message.text if _in_bar else (overlay.trimmed(hint) if named else "")
 		if house.visible and not _in_bar:
 			overlay.status = overlay.trimmed(house.hint())
+		elif book_open() and not _in_bar:
+			overlay.status = overlay.trimmed(book.hint())
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: Town Portal · Shift+M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
 		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", "menu" if menu != null else "free mouse",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
@@ -661,6 +689,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The menu has the mouse and Esc.  A click beside it still reaches the frame's own buttons.
 		if not menu.handle(event) and event is InputEventMouseButton and event.pressed and framed:
 			overlay.press(event.position)
+		return
+	if book_open():
+		# The book takes the mouse itself; of the keys it has Esc, and M that opened it.
+		if event is InputEventKey and event.pressed and not event.echo:
+			book.key(event)
 		return
 	# A click on one of the frame's own buttons, while the mouse is free, is not a click into the world.
 	if event is InputEventMouseButton and event.pressed and framed and not house.visible \
@@ -685,7 +718,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_TAB:
 				show_party()
 			KEY_M:
-				house.open_maps()
+				if event.shift_pressed or book == null:
+					house.open_maps()
+				else:
+					open_book()
 			KEY_R:
 				place(entry)
 			KEY_H:
