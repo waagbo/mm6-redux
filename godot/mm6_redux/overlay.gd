@@ -34,6 +34,7 @@ var game: Node
 var status := ""            # the line in the status bar
 var unit := 1.0             # window pixels per pixel of the game's screen
 var origin := Vector2.ZERO  # where the game's screen starts in the window
+var original := false       # keep the game's 4:3 screen in a wide window, with bars beside it
 var wide := 0.0             # how much wider than the game's 640 the screen is laid out: 0, or WIDE_MIN and up
 var zoom := {false: 512, true: 1024}    # of the small map: outdoors, indoors
 
@@ -94,7 +95,7 @@ func set_map(level: Node) -> void:
 func fit(size: Vector2) -> Rect2:
 	unit = minf(size.x / SCREEN.x, size.y / SCREEN.y)
 	wide = 0.0
-	if _pic.has("pillar"):
+	if _pic.has("pillar") and not original:
 		# Whole pixels of the game's screen, the same number on both sides of the portraits.
 		var spare := floorf((size.x / unit - SCREEN.x) / 2.0) * 2.0
 		if spare >= WIDE_MIN:

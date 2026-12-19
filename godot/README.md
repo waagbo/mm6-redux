@@ -48,6 +48,7 @@ step afterwards only redoes what changed.
 | R | back to where you entered the map |
 | H | hide the text |
 | U | the game's screen frame on / off (off: the world fills the window) |
+| O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | + / - | zoom the small map in the frame (or click the + and - on its arch while the menu is open) |
 | P | music on / off |
 | G | Outdoors: the game's ground / the experimental high resolution ground, on maps that have one |
@@ -82,6 +83,8 @@ The screen frame
   is made from). It applies from about 16:10 (a window at least 116 game pixels wider
   than 4:3) up to a little beyond 32:9 (3.7:1); windows between 4:3 and 16:10, and
   wider ones than that, keep bars. The menu sits in the middle of the wider opening.
+  O switches the wide layout off and on: off, the screen keeps the game's 4:3 shape
+  whatever the window, with the frame and without it.
 
 The Escape menu and its Controls page
 - Esc opens the game's menu over the world, which stands still meanwhile, and frees the
