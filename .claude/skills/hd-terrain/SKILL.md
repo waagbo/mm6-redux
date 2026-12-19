@@ -142,13 +142,16 @@ it looks right. What to look for:
   stretched grass.
 - Everything that is not ground (buildings, trees, creatures, ships) is in the same
   place in both pictures and none of it floats or is buried.
-- `b_...`: what the game builds round from flat sides (towers, lighthouses, wells,
-  fountains, gate pillars) is round in the lower picture, all the way up, roof and door
-  frame included, with the texture where it was. A wall or house whose foot hangs in
-  the air in the upper picture goes down into the ground in the lower one. Faults: a
-  building with square corners that bulges; a round wall with one flat side or a ledge
-  where round meets flat; sky showing through a seam; a curtain under a bridge or a
-  pier that closes what was open.
+- `b_...`: what the game builds on a circle from up to eight flat sides (towers,
+  lighthouses, fountains, gate pillars) keeps its flat sides in the lower picture, with
+  every corner between them rounded, all the way up and down the roof; with more sides
+  (wells) it is round. The texture stays where it was. A wall or house whose foot hangs
+  in the air in the upper picture goes down into the ground in the lower one. Faults: a
+  building with square corners that bulges or has rounded corners; a sharp corner left
+  on a tower; sky showing through a seam; a curtain under a bridge or a pier that closes
+  what was open.
+- `button` (New Sorpigal): the dragon tower's red button and keyhole sit on its flat west
+  side exactly as in the upper picture, with the rounded corner beside them.
 
 Meant to differ from the game, so not faults: the sea bed showing through clear shallow
 water; steep faces in earth where the game paints grass down them, dark where they face

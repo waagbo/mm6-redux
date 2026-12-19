@@ -71,6 +71,19 @@ change to the generator or the shaders does not bring them back.
   well of radius 0.95 m has corners at 93 and 96), and a post standing on a rim puts its
   own corners on the rim's edge. Too tight a test leaves the top of a well flat on the
   two sides where its posts stand.
+- **A tower of eight sides is a polygon on purpose: round its corners, not the tower.**
+  The first version drew the dragon tower as a cylinder; the user asked for it to stay
+  an eight-sided tower with rounded corners. Up to `POLYGON` sides the sides stay flat
+  and only a band `CORNER` x the distance from the axis wide bends onto an arc at each
+  corner, up the walls and down the roof's hips. More sides (a well of twelve) stand for
+  a circle and are drawn round.
+- **A face with an event that moves must go into buildings.gltf.** The viewer draws such
+  faces itself, from the game's shape, unless there is a `face_<model>_<face>` for it.
+  The cylinder moved the dragon tower's west side 30 cm out and its button's niche with
+  it, but the button (a face with an event) was not written out, so the viewer drew it
+  where the game has it: 26 cm behind the niche, seen through a gap inside the tower.
+  Faces with an event that any rounding moves are now written out; on the polygons the
+  button side does not move at all.
 - **A round wall has things set into it.** A tower's door stands in a flat side: its
   frame, the panels around it and the corners of the neighbouring faces all lie on that
   flat side and must move out onto the curve together, the door in its recess by the

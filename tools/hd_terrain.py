@@ -688,7 +688,7 @@ def build(a):
     grid = fine[::FINE, ::FINE]
     moved = np.abs(grid - t.base)[t.base > 0]
     print(f"  stored heights moved by at most {moved.max():.2f} m (mean {moved.mean():.3f} m)")
-    print(f"  buildings: {len(remade['names'])} of {remade['models']} drawn again: {remade['round']} with round walls, "
+    print(f"  buildings: {len(remade['names'])} of {remade['models']} drawn again: {remade['round']} round or with rounded corners, "
           f"{remade['founded']} with {remade['walls']} walls taken down into the ground; {remade['triangles']} triangles")
     print(f"  written to {out}")
 
