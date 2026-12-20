@@ -27,7 +27,6 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 - Quest #82 (bring the letter to Wilbur Humphrey)
 - Quest #83 (the Goblinwatch combination)
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
-- Quest #86 (Lord Kilburn's Shield from Blackshire)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
@@ -38,21 +37,13 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 
 ### Every map built, not yet proven
 
-These need nothing the viewer lacks, as far as the scripts show. Those without a
-scenario yet (#107, #114, #122, #140) go into `tests/quests_test.gd`. The three through
-Bootleg Bay (#107, #112, #140) get there by ship: the Zephyr from Castle Ironfist or the
-Adventure from the Misty Islands.
+These need nothing the viewer lacks, as far as the scripts show. Bootleg Bay is reached
+by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
 
-- Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
-  13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
-  in `outc1` Frozen Highlands.
 - Quest #112 (the Crystal of Terrax): Albert Newton offers it after #111; the crystal is
   in chest 9 of `d11` Corlagon's Estate (the self-test takes it). Its test stops in `d11`:
   the bot's way to the chest crosses the teleport pads of events 69 and 70, which send the
   party back and forth, and it does not walk round them yet.
-- Quest #140 (rescue Sherell from the cannibals): Carlo Tormini in `outc2` Free Haven gives
-  it; Sherell joins on the floor of event 30 in `t3` Temple of Tsantsa (the self-test frees
-  her). See Features: hired people.
 - Quest #88 (rescue Melody Silver, return her to Wilbur Humphrey): she joins in `d07`
   Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`. Its test
   stops in `d07`: the bot does not climb the stairs to her yet. Their steps start inside
@@ -65,10 +56,6 @@ Adventure from the Misty Islands.
   stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
   lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
   does not solve that yet.
-- Quest #114 (Chadwick's nomination): Osric Temper and Chadwick Blackpoole (Rockham's
-  Pride tavern) are both in `outc2` Free Haven.
-- Quest #122 (reset all the Dragon Towers): the towers are on `oute3`, `oute2`, `outd1`,
-  `outc2`, `outb2` and `outc1`, all built.
 - Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
   List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
 
@@ -76,7 +63,8 @@ Adventure from the Misty Islands.
 
 - Quest #96 (the Third Eye) lacks access to map `oracle` Oracle of Enroth: the eye is in the
   well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
-  spoken (event 77).
+  spoken (event 77). Its test stops before that, at the coach to Free Haven (see Features:
+  walking from one map into the next).
 - Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
   (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
 - Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
@@ -120,9 +108,11 @@ Adventure from the Misty Islands.
   entrance on `outb3` Dragonsand) and `oracle`.
 - Quest #200 (a cure for Slicker Silvertongue) lacks access to map `t7` Superior Temple of
   Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1`. Wilbur
-  Humphrey in `outd3` is built.
+  Humphrey in `outd3` is built. Its test plays #86 first and stops where #86 does, at the
+  coach to Free Haven.
 - Quest #201 (the letter to the High Council) lacks access to map `t7`. Slicker
-  Silvertongue, in the High Council in `outc2` Free Haven, is built.
+  Silvertongue, in the High Council in `outc2` Free Haven, is built. Its test plays #200
+  first.
 - Quest #204 (destroy the Book of Liches) lacks access to maps `cd2` Castle Darkmoor (event
   34; entrance on `outc3`) and `outc3` Mire of the Damned (Terry Ros).
 - Quest #219 (Twillen's statuettes) lacks access to maps `outa1` Sweet Water, `outb1`
@@ -133,6 +123,13 @@ Adventure from the Misty Islands.
 
 ### Blocked by a missing feature only
 
+- Quests #86 (Lord Kilburn's Shield from Blackshire), #107 (the Sacred Chalice, for Temple
+  Stone in Free Haven; it is in the cabinet of `t4`, event 13), #114 (Chadwick's
+  nomination, Osric Temper and Chadwick Blackpoole in Free Haven), #122 (reset the Dragon
+  Towers of `oute3`, `oute2`, `outd1`, `outc2`, `outb2` and `outc1`) and #140 (Sherell,
+  for Carlo Tormini in Free Haven; she joins on the floor of event 30 in `t3`) lack walking
+  from one map into the next (see Features): their maps are built, but the party cannot
+  get to Free Haven. #86 has a test, which stops at the board of Royal Lines in `outd3`.
 - Quest #89 (slay Longfang Witherhide) lacks combat. The Dragon Claw is in no chest:
   Longfang carries it, in `zddb01` Dragon's Lair (entrance on `outc3`), which is not
   built either.
@@ -156,6 +153,14 @@ Adventure from the Misty Islands.
 ## Features
 
 
+- **Walking from one map into the next.** The party cannot cross a map's edge into the
+  map beside it. In the game that is how a party first gets to Free Haven: Royal Lines in
+  Castle Ironfist goes there only once the party has been there (quest bit 178, set when
+  `outc2` loads, event 212), and every other way to Free Haven, Blackshire, the Frozen
+  Highlands and Silver Cove leaves from Free Haven (the Adventure from Mist goes to Silver
+  Cove only after a visit too, bit 179, `outd1` event 223). Every quest that goes through
+  Free Haven waits for it: the tests of #86, #96, #200 and #201 stop at the Royal Lines
+  board, and #105, #107, #114, #122 and #140 need it too.
 - **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
   Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.
 - **What creatures carry.** `tools/extract.py` does not decode the item a map's creature

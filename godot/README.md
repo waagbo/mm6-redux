@@ -731,13 +731,12 @@ plays the first quests a new party meets, each from New Game, and fails if one c
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
 twelve minutes for its 22 quests, most of it walking and loading maps.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111, 200
-after 86)
-starts from a party that has solved the earlier one: the dialogue scripts that give it and take it back run as the
-people's own topics run them, with what it fetches in the party's hands in between
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111)
+starts from a party that has solved the earlier one: the dialogue scripts that give it
+and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89, 95, 201) plays it.
+proves are taken as solved: one that follows a blocked quest (89, 95, 200, 201) plays it.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -758,7 +757,6 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
-| 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | the coach to Free Haven and on to Blackshire, the shield from its chest there, back the same way |
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
@@ -773,10 +771,9 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
-| 96 Find the Third Eye | the Oracle, which is not built |
+| 86 Find Lord Kilburn's Shield, 96 Find the Third Eye, 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the coach from Castle Ironfist to Free Haven: it goes there only once the party has been there, and the first time a party walks there, over the edge of the map, which the viewer cannot do yet (after Free Haven, 96 needs the Oracle and 200 and 201 Kriegspire, neither built) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 | 130 Kill the Queen of the Spiders | combat |
-| 200 Find a cure for Slicker Silvertongue, 201 the letter of his treason (after 200) | Kriegspire, on the way to the Superior Temple of Baa: not built |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
 and the run fails. If it gets through, the run fails too and says so: it is solvable now,
