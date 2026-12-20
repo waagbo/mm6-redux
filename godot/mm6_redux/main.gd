@@ -106,7 +106,9 @@ func _ready() -> void:
 	player.name = "Player"
 	_world.add_child(player)
 	player.used.connect(use)
-	player.mouse_look = func() -> bool: return mouse_look
+	# A click captures the mouse again while mouse look is on; never in a test, which leaves
+	# the mouse alone (a test's click would take the real mouse, and its moves turn the party).
+	player.mouse_look = func() -> bool: return mouse_look and not testing
 	combat = Combat.new()
 	combat.name = "Combat"
 	combat.setup(self)

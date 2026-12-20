@@ -1106,6 +1106,8 @@ func _creature_info(_o: Control) -> void:
 	right.position = g.view_rect().get_center()
 	g._unhandled_input(right)
 	await _drawn(3)
+	_check("a test's click leaves the real mouse alone (were it captured, its moves would turn the party)",
+		Input.mouse_mode != Input.MOUSE_MODE_CAPTURED)
 	# Where it opens: right of the pointer (here the crosshair) on the left half of the screen.
 	var at: Vector2 = (box.at - box._origin) / box.unit
 	var pointer: float = (right.position.x - box._origin.x) / box.unit
