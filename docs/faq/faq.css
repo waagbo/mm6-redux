@@ -1,0 +1,157 @@
+/* The FAQ: a plain text document of 79 columns, with a map for every area. */
+:root {
+  --paper: #fbfaf4;
+  --ink: #1f1f1c;
+  --dim: #6b6a62;
+  --rule: #a3a196;
+  --link: #1c4fae;
+  --hi: #fff1a8;
+  --card: #ffffff;
+  --mapbg: #15171c;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #16171a;
+    --ink: #dcdad2;
+    --dim: #8f8d85;
+    --rule: #5c5b55;
+    --link: #8fb4ff;
+    --hi: #4a4120;
+    --card: #222429;
+  }
+}
+
+* { box-sizing: border-box; }
+html { font-size: 14px; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  line-height: 1.4;
+  -webkit-text-size-adjust: 100%;
+}
+main { width: min(80ch, 100% - 2rem); margin: 2rem auto 8rem; }
+.t, pre { font: inherit; white-space: pre-wrap; margin: 0; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+b, strong { font-weight: 700; }
+.dim { color: var(--dim); }
+.rule { color: var(--rule); white-space: pre; overflow: hidden; }
+h2, h3 { font: inherit; font-weight: 700; margin: 0; white-space: pre-wrap; }
+section { margin: 0 0 3rem; scroll-margin-top: 1rem; }
+section > .t + .t { margin-top: 0.2rem; }
+.para { margin: 0.9rem 0; white-space: normal; }
+.field { padding-left: 15ch; text-indent: -15ch; }
+.para + .para { margin-top: 0.5rem; }
+
+/* the contents */
+.toc a { display: inline; }
+.toc .line { white-space: pre; overflow: hidden; text-overflow: clip; }
+
+/* search */
+.search { margin: 1rem 0 2rem; }
+.search label { white-space: pre; }
+.search input {
+  font: inherit; color: inherit; background: var(--card);
+  border: 1px solid var(--rule); padding: 0.25rem 0.5rem; width: 36ch; max-width: 100%;
+}
+.search input:focus { outline: 2px solid var(--link); outline-offset: 1px; }
+.results { margin-top: 0.5rem; }
+.results .line { white-space: pre-wrap; padding-left: 4ch; text-indent: -4ch; }
+
+/* lists of a map */
+.list { margin: 0.4rem 0 1.4rem; }
+.entry { padding: 0.1rem 0.3rem 0.1rem calc(6ch + 0.3rem); text-indent: -6ch; border-radius: 3px; scroll-margin-top: 30vh; }
+.entry > * { text-indent: 0; }
+.entry .id { display: inline-block; width: 6ch; text-indent: 0; font-weight: 700; cursor: pointer; }
+.entry .id:hover { text-decoration: underline; }
+.entry.sel { background: var(--hi); }
+.entry .sub { display: block; }
+.entry .way { display: block; padding-left: 2ch; text-indent: -2ch; }
+.entry .tag { font-size: 0.86em; letter-spacing: 0.02em; }
+.entry details { margin: 0.1rem 0 0.2rem; }
+.entry summary { cursor: pointer; color: var(--dim); list-style: none; }
+.entry summary::-webkit-details-marker { display: none; }
+.entry summary::before { content: "[+] "; }
+.entry details[open] summary::before { content: "[-] "; }
+.entry details pre { color: var(--dim); font-size: 0.9em; padding: 0.2rem 0 0.3rem 2ch; white-space: pre; overflow-x: auto; }
+.person { display: block; padding-left: 4ch; text-indent: -2ch; }
+.facepic { width: 22px; height: 26px; vertical-align: -7px; margin-right: 0.4ch; image-rendering: auto; border-radius: 2px; }
+
+/* the map */
+.mapwrap {
+  position: relative;
+  left: 50%;
+  width: min(1000px, 100vw - 2rem);
+  transform: translateX(-50%);
+  margin: 0.8rem 0 0.6rem;
+}
+.layers { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4ch; margin: 0 0 0.4rem; }
+.layers label { cursor: pointer; white-space: nowrap; user-select: none; }
+.layers input { position: absolute; opacity: 0; pointer-events: none; }
+.layers .box::before { content: "[ ]"; }
+.layers input:checked + .box::before { content: "[x]"; }
+.layers input:focus-visible + .box { outline: 2px solid var(--link); }
+.layers .sw { display: inline-block; width: 0.8em; height: 0.8em; border-radius: 2px; margin: 0 0.4ch 0 0.6ch; vertical-align: -0.05em; }
+.levels { margin: 0 0 0.4rem; }
+.levels button, .zoom button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0 0.2ch; cursor: pointer;
+}
+.levels button[aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
+.frame {
+  position: relative;
+  height: min(78vh, 1000px);
+  background: var(--mapbg);
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+}
+.frame.drag { cursor: grabbing; }
+.frame svg { display: block; width: 100%; height: 100%; }
+.frame .note {
+  position: absolute; left: 0.6rem; bottom: 0.5rem; color: #c9c7bd; font-size: 0.86em;
+  text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none;
+}
+.zoom { position: absolute; right: 0.5rem; top: 0.4rem; display: flex; gap: 0.2rem; }
+.zoom button {
+  background: rgba(20, 22, 27, 0.82); color: #e9e7de; border: 1px solid #5a5a55; border-radius: 3px;
+  min-width: 2.2em; padding: 0.1rem 0.4rem;
+}
+.card {
+  position: absolute; left: 0.6rem; top: 0.6rem; max-width: min(48ch, 70%); max-height: calc(100% - 1.2rem); overflow: auto;
+  background: var(--card); color: var(--ink); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 0.5rem 0.7rem 0.6rem; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); font-size: 0.93em;
+}
+.card[hidden] { display: none; }
+.card .close { float: right; margin-left: 1ch; cursor: pointer; color: var(--dim); }
+.card .entry { padding-left: 6ch; }
+
+/* markers: kept the same size on screen whatever the zoom (faq.js scales them) */
+.mk { cursor: pointer; }
+.mk .shape { stroke: #fff; stroke-width: 1.4; }
+.mk text {
+  font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #fff;
+  paint-order: stroke; stroke: #000; stroke-width: 3px; stroke-linejoin: round; pointer-events: none;
+}
+.nolabels .mk text { display: none; }
+.mk:hover text, .mk.sel text { display: inline; }
+.mk.sel .shape { stroke: #ffe14d; stroke-width: 2.6; }
+.mk.faded { opacity: 0.18; }
+.link { fill: none; stroke: #ffe14d; stroke-width: 1.8; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.target .shape { fill: #ffe14d; stroke: #000; stroke-width: 1; }
+.geo-floor { stroke: none; }
+.geo-line { fill: none; vector-effect: non-scaling-stroke; stroke-width: 1; }
+.dimmed { opacity: 0.12; }
+
+@media (max-width: 640px) {
+  html { font-size: 12px; }
+  .frame { height: 70vh; }
+  .card { max-width: calc(100% - 1.2rem); }
+}
+@media print {
+  .mapwrap, .search { display: none; }
+  details > pre { display: block; }
+}
