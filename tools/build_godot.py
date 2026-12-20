@@ -33,7 +33,8 @@ from mm6.lod import Lod, unpack_map  # noqa: E402
 # face attribute bits (the same in indoor and outdoor faces)
 F_PORTAL, F_ALIGN_DOWN, F_ALIGN_LEFT, F_INVISIBLE = 0x1, 0x8, 0x1000, 0x2000
 F_ALIGN_RIGHT, F_ALIGN_BOTTOM, F_MOVE_WITH_DOOR = 0x8000, 0x20000, 0x40000
-F_CLICK, F_TOUCH = 0x02000000, 0x04000000
+F_CLICK, F_TOUCH, F_UNTOUCHABLE = 0x02000000, 0x04000000, 0x20000000
+D_HIDDEN = 0x20       # decoration flag: not shown until a script shows it (SetSprite)
 
 SCALE = 0.01          # game units -> metres, same as the glTF export
 
@@ -552,6 +553,8 @@ class Build:
         rec = dict(id=fid, tex=tex, pos=P.tolist(), n=n.tolist(), tris=tris, uv=np.column_stack([us, vs]).tolist(), shown=shown)
         if f.event:
             rec.update(event=f.event, click=bool(a & F_CLICK), touch=bool(a & F_TOUCH))
+        if inside and a & F_UNTOUCHABLE:      # indoors: passed through (the stair risers have it)
+            rec["untouchable"] = True
         mine = [k for k, d in enumerate(doors) if fid in d["faces"]]
         if mine:
             owner = {v: k for k, d in enumerate(doors) for v in d["vertices"]}
@@ -611,6 +614,8 @@ class Build:
                 elif op == "SetTexture":
                     o["texture"] = o["texture"].lower()
                     notes["textures"].add(o["texture"])
+                    notes["facets"].add(o["facet"])
+                elif op == "SetFacetBit":
                     notes["facets"].add(o["facet"])
                 elif op == "SetTextureOutdoors":
                     o["texture"] = o["texture"].lower()
@@ -693,7 +698,8 @@ class Build:
                                yaw=o.yaw,    # 0-2047 for a full turn, 0 along game +x: for a 3D model of it
                                radius=rec["radius"] * SCALE, height=rec["height"] * SCALE,
                                solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr,
-                               **({"sound": rec["sound"]} if rec.get("sound") else {})))
+                               **({"sound": rec["sound"]} if rec.get("sound") else {}),
+                               **({"hidden": True} if o.flags & D_HIDDEN else {})))
         # creatures: the ones stored with the map, and the spawn points the viewer fills on entry
         actors = []
         for a in delta.actors:
@@ -1030,7 +1036,8 @@ def main():
     ap.add_argument("--game", type=Path, default=Path("game"))
     ap.add_argument("--extracted", type=Path, default=Path("extracted"))
     ap.add_argument("--project", type=Path, default=Path("godot/mm6_redux"))
-    ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3", "outd1", "outc2", "outb2", "outc1"],
+    ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3", "outd1", "outc2", "outb2", "outc1",
+                                                  "d03", "d05", "d06", "d11", "t1"],
                     help="first one is where the viewer starts")
     ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
     ap.add_argument("--music-only", action="store_true",

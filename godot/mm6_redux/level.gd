@@ -14,6 +14,8 @@ const L_WORLD := 1          # solid geometry
 const L_GHOST := 2          # invisible faces that can only be pointed at
 const L_PLAYER := 4
 const L_TERRAIN := 8        # the outdoor ground alone, to ask how high it is
+const F_INVISIBLE := 0x2000         # face attribute bits a script may switch (SetFacetBit)
+const F_UNTOUCHABLE := 0x20000000
 
 # Filling spawn points, as the game's own routine does it (MM6.exe 0x455910).
 const TIER_ODDS := [[0, 0], [90, 8], [70, 20], [50, 30], [30, 40]]   # by strength setting: % A, % B; the rest is C
@@ -43,7 +45,9 @@ var rng := RandomNumberGenerator.new()
 ## repeated exactly (the quest test prints the seed it used).
 static var dice := 0
 var sprite_swaps := {}       # decoration index -> [visible, sprite name] set by a script
+var facet_bits := {}        # face id -> {bit: on} set by a script (SetFacetBit)
 var _board_by_index := {}   # decoration index -> Sprite3D
+var _board_shapes := {}     # decoration index -> its collision shapes, off while it is hidden
 var sprite_count := 0       # creatures still shown as sprites
 
 ## Show the upscaled textures of res://textures_hd (tools/hd_textures.py) where there is
@@ -91,6 +95,7 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 	_ghost = _body("Ghost", L_GHOST)
 	vars = saved.get("vars", {}).duplicate()
 	swapped = saved.get("swapped", {}).duplicate()
+	var bits: Dictionary = saved.get("facet_bits", {})
 	var was: Dictionary = saved.get("doors", {})
 	for d in info.doors:
 		var length := float(d.length)
@@ -101,6 +106,9 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 	_environment()
 	_static()
 	_faces()
+	for key in bits:
+		for bit in bits[key]:
+			set_facet_bit(key, bit, bits[key][bit])
 	_billboards()
 	if dice != 0:       # the same creatures every time this map is first entered
 		rng.seed = dice + hash(map)
@@ -138,7 +146,8 @@ func snapshot() -> Dictionary:
 	var d := {}
 	for door in doors:
 		d[door.id] = door.target
-	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, hd = ground != null}
+	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
+		hd = ground != null}
 	if populated:
 		state.population = population
 	elif _kept != null:
@@ -349,6 +358,8 @@ func _faces() -> void:
 				doors[d].faces.append(key)
 		faces[key] = f
 		_update_face(f)
+		if rec.get("untouchable", false):
+			_pass_through(f, true)
 		if f.area != null:      # attached only now, when the hull has its points
 			var owner_area: Area3D = f.area.get_meta("area")
 			owner_area.add_child(f.area)
@@ -599,6 +610,35 @@ func set_texture(key: String, tex: String) -> void:
 		_update_face(faces[key])
 
 
+## SetFacetBit: switch one of a face's attribute bits.  Two of them change what is seen
+## and walked into: 0x2000 hides the face, 0x20000000 lets everyone pass through it (the
+## game's stair risers have it from the start).  The others have nothing to act on here.
+func set_facet_bit(key: String, bit: int, on: bool) -> void:
+	if not faces.has(key):
+		return
+	var f: Dictionary = faces[key]
+	var mine: Dictionary = facet_bits.get(key, {})
+	mine[bit] = on
+	facet_bits[key] = mine
+	if bit == F_INVISIBLE and f.mesh != null:
+		f.mesh.visible = not on
+	elif bit == F_UNTOUCHABLE:
+		_pass_through(f, on)
+
+
+## Let everyone walk through a shown face, or not.  One that starts an event can still be
+## pointed at: its shape moves to the layer that is only pointed at.
+func _pass_through(f: Dictionary, on: bool) -> void:
+	if f.shape == null or not f.rec.shown:
+		return
+	if not f.rec.get("click", false):
+		f.shape.disabled = on
+		return
+	var body: StaticBody3D = _ghost if on else _solid
+	if f.shape.get_parent() != body:
+		f.shape.reparent(body, false)
+
+
 func _physics_process(delta: float) -> void:
 	var dirty := {}
 	for d in doors:
@@ -690,6 +730,7 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 		_board_by_index[int(b.index)] = s
 	var event := int(b.get("event", 0))
 	var solid: bool = b.get("solid", false)
+	var shapes: Array = []
 	if solid or event != 0:
 		var cyl := CylinderShape3D.new()
 		cyl.radius = b.radius if solid else maxf(first.w * s.pixel_size * info.factor / 2.0, 0.3)
@@ -700,6 +741,7 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 		if event != 0:
 			cs.set_meta("event", event)
 		(_board_solids if solid else _ghost).add_child(cs)
+		shapes.append(cs)
 	if solid and event != 0:      # the picture is taller than what blocks the way: point at any of it
 		var whole := CylinderShape3D.new()
 		whole.radius = maxf(first.w * s.pixel_size * info.factor / 4.0, 0.3)
@@ -709,6 +751,13 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 		pick_shape.position = at + Vector3(0.0, whole.height / 2.0, 0.0)
 		pick_shape.set_meta("event", event)
 		_ghost.add_child(pick_shape)
+		shapes.append(pick_shape)
+	if b.has("index"):
+		_board_shapes[int(b.index)] = shapes
+	if b.get("hidden", false):      # kept out of sight, and out of the way, until a script shows it
+		s.visible = false
+		for cs in shapes:
+			cs.disabled = true
 
 
 ## SetSprite: show or hide a decoration, or give it another picture (a picked fruit tree).
@@ -718,6 +767,8 @@ func set_sprite(index: int, shown: bool, sprite: String) -> void:
 		return
 	sprite_swaps[index] = [shown, sprite]
 	s.visible = shown
+	for cs in _board_shapes.get(index, []):
+		cs.disabled = not shown
 	var frames: Array = info.sprites.get(sprite, [])
 	if frames.is_empty():
 		return
