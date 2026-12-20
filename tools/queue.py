@@ -112,6 +112,10 @@ def memory():
     return level, pressure or 1
 
 
+def pressure_name(pressure):
+    return {1: "normal", 2: "warning"}.get(pressure, "critical")
+
+
 def load():
     try:
         return os.getloadavg()[0]
@@ -165,7 +169,7 @@ def status(d, slots):
         if not p.name.startswith(".") and (who := holder(p)):
             print(f"waiting: {who}")
     level, pressure = memory()
-    print(f"memory {level}% available, pressure {'normal' if pressure == 1 else 'WARNING' if pressure == 2 else 'CRITICAL'}; "
+    print(f"memory {level}% available, pressure {pressure_name(pressure)}; "
           f"load {load():.1f} on {os.cpu_count()} cores; disk {shutil.disk_usage('.').free / 2**30:.1f} GB free")
 
 
@@ -260,12 +264,12 @@ def main():
             waited = (time.time() - started) / 60.0
             if waited >= a.wait_mem:
                 say(f"starting anyway after {waited:.0f} min: memory {level}% available, pressure "
-                    f"{'warning' if pressure == 2 else 'critical'}; something outside the queue holds it "
+                    f"{pressure_name(pressure)}; something outside the queue holds it "
                     "(see Activity Monitor, or ps -Ao pid,etime,pcpu,command -r | head)")
                 break
             if time.time() - said_at > SAY_EVERY:
                 say(f"waiting for memory: {level}% available (need {a.free_mem:.0f}%), pressure "
-                    f"{'normal' if pressure == 1 else 'warning' if pressure == 2 else 'critical'}, load {load():.0f}")
+                    f"{pressure_name(pressure)}, load {load():.0f}")
                 said_at = time.time()
             time.sleep(POLL * 3)
 
