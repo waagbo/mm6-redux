@@ -15,8 +15,10 @@ const Book := preload("res://book.gd")
 const Maps := preload("res://maps.gd")
 const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
+const Info := preload("res://info.gd")
 const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
+const SEEN := 200.0         # how far a right click finds a creature: anything in view, in the game
 const MUSIC_DB := -6.0      # the tracks are loud as they come
 const NEW_PARTY := {Gold = 200, Food = 7}
 ## The game's clock (docs/FORMATS.md, "Travel by coach and ship"): a new game starts at
@@ -44,6 +46,7 @@ var time := START_TIME      # game minutes since midnight before day 0
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
+var info: Control           # the box a right click on a creature shows (info.gd); null if the build has none
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var book: Control           # the book of the Town Portal spell (M); null if the build has none
 var maps: Control           # the viewer's list of the built maps (Shift+M)
@@ -241,6 +244,8 @@ func enter(map: String, at: Dictionary) -> void:
 		level.queue_free()
 	if combat != null:
 		combat.clear()
+	if info != null:
+		info.close()
 	level = Level.new()
 	level.name = "Level"
 	_world.add_child(level)
@@ -414,6 +419,13 @@ func creature(at = null, reach := REACH) -> RefCounted:
 	return null if ray.is_empty() else level.creature_at(ray[0], ray[1])
 
 
+## The box of the creature at the pointer (`at`, a window position) or the crosshair
+## (null), or none if no creature is there.
+func look_at_creature(at = null) -> void:
+	var who = creature(at, SEEN)
+	info.show_for(who, at if at != null else view_rect().get_center())
+
+
 ## Alt: mouse look on (the mouse turns the view, the crosshair aims) or off (a free pointer
 ## that names and uses what it is on, as in the game).  Not part of the game.
 func set_mouse_look(on: bool) -> void:
@@ -572,6 +584,11 @@ func _stage() -> void:
 		overlay.name = "Frame"
 		screen.add_child(overlay)
 		overlay.setup(self)
+	if Info.available():
+		info = Info.new()
+		info.name = "Info"
+		screen.add_child(info)
+		info.setup(self)
 	if Menu.available():
 		menu = Menu.new()
 		menu.name = "Menu"
@@ -781,6 +798,8 @@ func _fit() -> void:
 		box = Rect2(((box.size - shape) / 2.0).floor(), shape)
 	_view.position = box.position
 	_view.size = box.size
+	if info != null:
+		info.fit(get_viewport().get_visible_rect().size, overlay if framed else null)
 	if menu != null:
 		menu.fit(get_viewport().get_visible_rect().size, overlay if framed else null)
 	_hud.custom_minimum_size.x = maxf(box.size.x - 32.0, 200.0)
@@ -865,6 +884,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
 		return
 	player.handle_input(event)
+	# The right button held on a creature shows its box, as in the game (0x41161b).
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and info != null:
+		if event.pressed and not house.visible:
+			look_at_creature(null if mouse_look else event.position)
+		else:
+			info.close()
 	# With mouse look off, a click into the world uses what the pointer is on, as in the game.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and not mouse_look and not house.visible and view_rect().has_point(event.position):

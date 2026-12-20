@@ -56,6 +56,7 @@ step afterwards only redoes what changed.
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
 | E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
+| Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); let go, it closes |
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
@@ -135,6 +136,22 @@ Fighting
   its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
+
+The creature's box
+- Holding the right button on a creature (at the crosshair, or under the free pointer,
+  as far as can be seen) opens the box the game shows (`info.gd`; `docs/FORMATS.md`,
+  "the creature's box"): the parchment in its frame, 256 pixels square, 40 from the top,
+  30 pixels right of the pointer on the left half of the screen and 286 left of it on
+  the right half. On it the creature's own pictures from the front, at their own size
+  and moved up or down as the game moves that kind: it fidgets first, then stands a
+  second or two and attacks or fidgets, in turn. Over them its name in the game's comic
+  font, and its health bar: as wide as its full hit points (25 to 200 pixels), green,
+  yellow at two thirds, red at a third. A model creature shows its sprites here too, as
+  the game has no other picture of it.
+- With the Horn of Ros in the party it also says the hit points, as in the game. The
+  lines for spells on the creature (Charmed, Slowed, ...) never show: there are no
+  spells. A creature that is someone (an NPC) would be named "Name the Profession" in
+  the game; the maps' creatures here are none.
 - Food and gold are the party's and change as scripts change them.
 - The status bar names what the crosshair is on, as the game does for what the mouse is
   on, and shows one-line messages ("+1 food"). Longer text stays over the world.
@@ -414,7 +431,9 @@ Sound effects
   click box, name, map, place and facing, read from `MM6.exe`. The three gems and the
   six pictures of the gold frame round the selected face (`aframe1`-`aframe6`, from the
   sprites), the three health bars, the gravestone and the members' unconscious faces
-  go into `assets/ui` as well. `tools/build_godot.py --ui-only`
+  go into `assets/ui` as well, and the creature's box (its parchment, frame and health
+  bar, with the line "Hit Points") into `assets/ui/info`, its font `comic` into
+  `assets/ui`. `tools/build_godot.py --ui-only`
   makes `assets/ui` again in a build that is already there (a few seconds).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
   party with its numbers for fighting (worked out from the Quick Start party and tables
@@ -425,7 +444,9 @@ Sound effects
   fight shows. `tools/build_godot.py --world-only` writes it again in a build that is
   already there. A creature shown as a sprite also gets its attack, stagger, dying and
   dead pictures from every side, and every creature its four sounds; the fight's sounds
-  (blows, the bow, a member being hit) go into `assets/sounds`.
+  (blows, the bow, a member being hit) go into `assets/sounds`. Every creature's record
+  has the front of its attack and fidget (`front`) for the box of a right click, and
+  each kind in `creatures` how far its picture is moved there (`lower`).
 - The music is not changed: the tracks the built maps play are copied from
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.
@@ -626,7 +647,9 @@ status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
 `02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers, a blow with Q and its recovery, a goblin
 killed and its body searched, an arrow from Alexis, a goblin striking back, members
-falling, and the party waking in New Sorpigal. Outside those checks the creatures keep
+falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
+(`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
+its pictures in turn and the Horn of Ros line. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part

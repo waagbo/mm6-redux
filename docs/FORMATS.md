@@ -373,6 +373,31 @@ The screen frame (the game draws at 640x480)
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
+- Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
+  has no Identify Monster skill, so everyone sees the same):
+  - While the right button is held in the 3D view the thing under the pointer is read
+    from the pick buffer (0x41161b); a creature opens a box 256x256 at y 40, x = pointer
+    + 30 if the pointer is at 320 or left of it, else pointer - 286 (0x411620), kept on
+    the screen (0x40fae0).
+  - The box (0x40f710): `parchment` tiled from its corner, `cornr_ul`, `cornr_ll`,
+    `cornr_ur`, `cornr_lr` at its corners (32x32), then `edge_top` and `edge_btm` (10
+    high) from x 32 cut to w - 64, and `edge_lf` and `edge_rt` (10 wide) from y 32 cut
+    to h - 64; slots loaded at 0x418227.
+  - Its contents (0x41ce20): the creature's pictures from the front at their own size,
+    middle on the box's, top at 50 + the kind's offset (int8 table 0x4bd10c, by
+    (number in monsters.txt - 1) / 3: -40 archers, -120 gargoyles, +30 spiders), cut off
+    12 pixels inside the box (14 on the right and below). First shown it fidgets for 128
+    + rand % 256 ticks; then it stands 128 + rand % 128 ticks and attacks (30 in 100) or
+    fidgets once, in turn. The name centred at y 12 in comic.fnt, RGB(255, 255, 155); a
+    creature that is an NPC is "%s the %s" (global.txt 429).
+  - The health bar (0x417ab0): W = full hit points within 25..200; `mhp_bg` cut to W at
+    ((256 - W) / 2, 32) with `mhp_capl` left of it and `mhp_capr` right of it; over it at
+    y 34 `mhp_grn`, `mhp_yel` or `mhp_red` cut to W x hit points / full: red at 0.34 of
+    them or less, yellow at 0.67 or less (doubles at 0x4b9390, 0x4b9388).
+  - Then, in smallnum.fnt from the bottom up, the spells on it (Charmed, Cursed, Shrunk,
+    Afraid, Stoned, Paralyzed, Slowed, Feebleminded), and only if a member carries item
+    435 (Horn of Ros) "Hit Points: N" (global.txt 108) centred at the bottom. Nothing
+    else: no level, armour class, resistances or attacks.
 - Read from `MM6.exe`, the Escape menu: the draw code at 0x410128 puts `options`
   (460x344) at (8, 8), the frame's opening, and the pressed picture of the button under
   the mouse at `resume1` (18, 160), `control1` (242, 160), `new1` (18, 213), `load1`
