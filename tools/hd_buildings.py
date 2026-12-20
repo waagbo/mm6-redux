@@ -13,7 +13,8 @@ models that need it:
   the corners between them are rounded, over `CORNER` of their distance from the axis on
   either side.  Everything else keeps its flat sides and sharp corners.
 - Founded: a wall whose lower edge is open, and no more than `FOOT_REACH` above the
-  ground or the water, is continued down into the ground with its own texture.
+  ground or the water, is continued down into the ground with its own texture.  Not on
+  what stands on wheels (`ON_WHEELS`): the room under a wagon is open in the game.
 
 Only the shapes that are drawn change.  What one walks into and clicks on stays the
 game's model.  The result is `buildings.gltf` beside the map's high resolution ground,
@@ -33,6 +34,12 @@ CORNER = 0.1                    # ... over this share of the corner's distance f
 FOOT_REACH = 100                # game units (cm): a wall's foot this far above the ground is taken down to it
 FOOT_DEPTH = 40                 # how far into the ground it goes
 UNDERSIDE = 150                 # a face under a wall's foot wider than this is a deck: nothing is built below it
+# Models that stand on wheels, by the start of their name: the circus wagons of Bootleg Bay
+# (body, left and right wheels).  Their frame, axles, drawbar and the flat bottom of each
+# wheel hang a little above the ground like a wall's foot on a slope, and taking them down
+# closed the room under the wagon.  No measure of the shape tells them from the walls that
+# are taken down elsewhere (a pier's deck or a guild's foot is as narrow and as high).
+ON_WHEELS = ("wag_",)
 
 
 def circle(p):
@@ -658,7 +665,7 @@ def build(m, textures, tex_uri, path, title, dynamic, ground, sea):
     done = dict(models=len(m.models), round=0, founded=0, walls=0, faces=0, triangles=0, names=[])
     for index, mod in enumerate(m.models):
         model = Model(mod, index, dynamic)
-        walls = model.found(ground, sea)
+        walls = 0 if mod.name.lower().startswith(ON_WHEELS) else model.found(ground, sea)
         model.corners()
         static, own, any_changed = [], [], False
         for f in model.faces:
