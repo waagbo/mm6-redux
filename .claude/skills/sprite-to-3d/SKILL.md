@@ -1,6 +1,6 @@
 ---
 name: sprite-to-3d
-description: Convert a Might and Magic VI sprite creature (monster, peasant, NPC) or scenery sprite into a 3D model for the mm6-redux Godot viewer with the Meshy MCP server - model, tier skins, rig, and walking, running, attack, flinch, fidget and death clips - and check the result against the sprite. Use this whenever someone asks to convert, model, rig, animate, redo or fix a creature or its clips ("do all the enemies in <map>", "generate a 3D model of the <sprite>", "the sword cuts through his feet", "she is lacking an arm", "add the attacks", "add the hit and idle animations"), asks whether a conversion is complete or true to the original, or touches assets/models, monsters.json or the tools fix_rig, add_clip, steady_weapon, lay_weapon, nock_arrow or monster_skins, even if they do not say "skill" or "Meshy".
+description: Convert a Might and Magic VI sprite creature (monster, peasant, NPC) or scenery sprite into a 3D model for the mm6-redux Godot viewer with the Meshy MCP server - model, tier skins, rig, and walking, running, attack, flinch, fidget and death clips - and check the result against the sprite. Use this whenever someone asks to convert, model, rig, animate, redo or fix a creature or its clips ("do all the enemies in <map>", "generate a 3D model of the <sprite>", "the sword cuts through his feet", "she is lacking an arm", "add the attacks", "add the hit and idle animations", "high-res reimagined creatures"), asks whether a conversion is complete or true to the original, or touches assets/models, assets/models_hd, monsters.json or the tools fix_rig, add_clip, steady_weapon, lay_weapon, nock_arrow or monster_skins, even if they do not say "skill" or "Meshy".
 ---
 
 # Turning a sprite creature into a 3D model
@@ -231,6 +231,41 @@ Do not write "no collisions" for a clip you did not run `clip_hits.py` on and wh
 you did not open. If the viewer does not
 play a clip yet, say so; the viewer's scripts belong to another session and are not yours to
 change for this.
+
+## High-resolution models (`assets/models_hd/`)
+
+Asked for high-res, HD or "reimagined" creatures, make the reference views new instead of
+enlarging the sprite's: an image model redraws the four views as one 4K turnaround sheet, and
+Meshy builds from that. The models are far sharper (a steel blade instead of a blurry pink
+plane) and keep the sprite's pose and proportions. They go in `assets/models_hd/`, beside the
+old ones, which they do not replace until the owner says so; nothing lists them in
+`monsters.json` yet, and the viewer does not show them.
+
+1. Step 2 as usual (`ref_views.py`), then the layout guide, the four views unstretched on grey:
+   `.venv/bin/python <skill>/scripts/hd_views.py canvas <scratch>/<name>_views <name> <scratch>/<name>_canvas.png`
+2. On ElevenLabs (it charges the owner's credits: 859 a sheet; say so and wait for a yes):
+   upload the canvas to a flow, and run `gemini-nano-banana-3` on it at 4K, 1:1, background
+   transparent. The prompt says that image 1 is a layout guide of four views in a 2x2 grid,
+   asks for a high-resolution turnaround sheet of this one character in modern stylised CGI
+   with natural colours, then describes the character exactly from the sprite sheet (hair, every
+   garment and its colour, what is in which hand). It ends: use the guide for layout only, keep
+   each figure's pose, proportions and position in its quadrant, nothing stretched; draw every
+   pixel new; even light, no shadow, no floor, transparent background; no text.
+3. Download the sheet into an empty scratch folder, then
+   `hd_views.py split <sheet> <name> <scratch>/<name>_hd_views` and
+   `hd_views.py check <scratch>/<name>_views <name> <sheet>`. `check` compares each redrawn
+   outline with the sprite's (0.97-0.99 so far; below 0.9 it says so). It cannot see colour:
+   put the sheet beside the canvas and compare every garment. The Goblin's first sheet made
+   its blackened iron light steel; an edit of the sheet with the canvas as a second input
+   ("make the armour dark iron as in image 2, change nothing else", 1,031 credits) fixed it.
+4. Step 3 with the four `_hd_views` pictures (front first), downloaded to its own folder and
+   compared with `clip_sheet.py --glb ... --monster ...`. `glb_info.py` should give about the
+   old model's size.
+5. Save `assets/models_hd/<name>.glb` and the sheet as `assets/models_hd/refs/<name>_sheet.png`
+   (both Git LFS; the sheet is the paid picture the model can be made again from). Never commit
+   the canvas or the sprite views: they are the game's pixels.
+
+Rigging and clips follow steps 4 and 5, when the owner asks for them.
 
 ## Scenery
 
