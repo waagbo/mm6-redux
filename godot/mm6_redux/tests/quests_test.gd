@@ -11,15 +11,41 @@ extends SceneTree
 ## `--fixed-fps 60` lets the walks run as fast as the computer can go (a minute of
 ## walking takes a few seconds) with the same physics steps as in play.  Name quest
 ## numbers after `--` to play only those.  Exits non-zero if any quest cannot be solved.
+##
+## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
+## Those the viewer cannot solve yet are in BLOCKED: they are played as far as they go,
+## and have to stop at the thing TODO.md says is missing.
 
 const Bot := preload("res://tests/party_bot.gd")
 const Level := preload("res://level.gd")
+
+## Quests that cannot be solved yet, and what is in the way (TODO.md): a map or a feature
+## the viewer lacks, or a dungeon puzzle the bot cannot find its way through yet.  The
+## scenario has to stop there, with a failure that names it.  One that stops anywhere
+## else is not solved (a step before the missing thing has broken); one that gets through
+## fails the run too, so that it is taken off this list (and TODO.md moves it to the
+## proven quests).
+const BLOCKED := {
+	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
+	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
+	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then combat
+	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
+	95: "resting",      # ... the quest that follows from it
+	96: "oracle",       # Nicolai offers it once the Oracle has spoken (event 77)
+	111: "outd2",       # the Fountain of Magic is in Bootleg Bay
+	112: "outd2",       # Albert offers it after 111
+	130: "combat",      # the Queen Spider carries her heart
+	134: "outd2",       # Winston Schezar lives in Bootleg Bay
+	200: "outb1",       # Kriegspire, on the way to the Superior Temple of Baa
+	201: "outb1",       # the letter it carries is in that temple
+}
 
 var main: Node
 var bot: RefCounted
 var failed_checks := 0
 var solved: Array = []
 var unsolved: Array = []
+var blocked: Array = []
 
 
 func _initialize() -> void:
@@ -66,6 +92,23 @@ func _run() -> void:
 		[128, "Retrieve Andrew Besper's harp from the Dragoons' Caverns", _quest_128],
 		[138, "Rescue Sharry from the Shadow Guild Hideout", _quest_138],
 		[84, "Get the Chime of Harmony from the Temple of Baa", _quest_84],
+		[130, "Kill the Queen of the Spiders in the Abandoned Temple", _quest_130],
+		# given in Castle Ironfist
+		[86, "Find Lord Kilburn's Shield", _quest_86],
+		[88, "Rescue a damsel in distress", _quest_88],
+		[89, "Slay Longfang Witherhide", _quest_89],
+		[90, "Entertain Nicolai", _quest_90],
+		[95, "Find and return Prince Nicolai", _quest_95],
+		[96, "Find the Third Eye", _quest_96],
+		[200, "Find a cure for Slicker Silvertongue", _quest_200],
+		[201, "Bring the letter of Silvertongue's treason to the High Council", _quest_201],
+		# given in Mist
+		[110, "Find the Hourglass of Time", _quest_110],
+		[111, "Drink from the Fountain of Magic", _quest_111],
+		[112, "Retrieve the Crystal of Terrax", _quest_112],
+		[125, "Find evidence against the Silver Helms", _quest_125],
+		# given in Bootleg Bay
+		[134, "Destroy the crystal in the Temple of the Fist", _quest_134],
 	]
 	for q in quests:
 		if not only.is_empty() and not only.has(q[0]):
@@ -76,15 +119,27 @@ func _run() -> void:
 		bot.begin()
 		var before := failed_checks
 		var done: bool = await q[2].call()
+		var why: String = bot.failure
 		if done and failed_checks == before:
-			solved.append(q[0])
-			print("SOLVED quest %d (%.0f m on foot, %d creatures stayed where they were put)" % [
-				q[0], bot.walked, bot.watched])
+			if BLOCKED.has(q[0]):
+				unsolved.append(q[0])
+				print("UNBLOCKED quest %d: it can be solved now; take it off BLOCKED in tests/quests_test.gd and move it to the proven quests in TODO.md" % q[0])
+			else:
+				solved.append(q[0])
+				print("SOLVED quest %d (%.0f m on foot, %d creatures stayed where they were put)" % [
+					q[0], bot.walked, bot.watched])
+		elif BLOCKED.has(q[0]) and why.contains(BLOCKED[q[0]]) and failed_checks == before:
+			blocked.append(q[0])
+			print("BLOCKED quest %d, as TODO.md says: %s" % [q[0], why])
 		else:
 			unsolved.append(q[0])
-			print("NOT SOLVED quest %d%s" % [q[0], (": " + bot.failure) if bot.failure != "" else ""])
-	print("\nQUESTS %d of %d solvable%s" % [solved.size(), solved.size() + unsolved.size(),
-		(", not: %s" % ", ".join(unsolved.map(func(n): return str(n)))) if not unsolved.is_empty() else ""])
+			print("NOT SOLVED quest %d%s%s" % [q[0], (": " + why) if why != "" else "",
+				(" (expected to stop at: %s)" % BLOCKED[q[0]]) if BLOCKED.has(q[0]) else ""])
+	var numbers := func(list: Array) -> String: return ", ".join(list.map(func(n): return str(n)))
+	print("\nQUESTS %d of %d solvable%s; %d blocked as TODO.md says%s" % [
+		solved.size(), solved.size() + unsolved.size(),
+		(", not: %s" % numbers.call(unsolved)) if not unsolved.is_empty() else "",
+		blocked.size(), (" (%s)" % numbers.call(blocked)) if not blocked.is_empty() else ""])
 	bot.release()
 	quit(1 if not unsolved.is_empty() else 0)
 
@@ -180,6 +235,26 @@ func _open_chest_with(item: int, name: String) -> bool:
 ## From New Sorpigal to Castle Ironfist by the coach at the stables, or back.
 func _coach(to: String) -> bool:
 	return await bot.enter_house(48 if to == "outd3" else 49) and await bot.sail(to)
+
+
+## By a coach or a boat of the current map that has a route to `to`: walk in and go.
+func _travel(to: String) -> bool:
+	var houses := {}
+	for id in main.level.info.events:
+		for o in main.level.info.events[id].ops:
+			if o.op == "EnterHouse":
+				houses[int(o.house)] = true
+	for h in houses:
+		for r in main.world.houses.get(str(h), {}).get("routes", []):
+			if str(r.get("map", "")) == to:
+				return await bot.enter_house(h) and await bot.sail(to)
+	return bot.fail("no coach or boat in %s goes to %s" % [main.level.map, to])
+
+
+## A step the viewer cannot take yet: the scenario stops here, saying what is missing
+## (BLOCKED holds the word it has to name).
+func _lacks(what: String) -> bool:
+	return bot.fail("the viewer lacks " + what)
 
 
 ## The first event of the current map that takes the party to `map`.
@@ -406,3 +481,344 @@ func _quest_84() -> bool:
 		and _check("the clerk takes the chime", not main.items.has(475)) \
 		and _check("award 54: returned with the Chime of Harmony", main.awards.has(54)) \
 		and _check("quest 84 is done", not _quest(84))
+
+
+## Use the thing or step on the floor that starts `event` in the current map.
+func _use_or_step(event: int, what: String) -> bool:
+	if not bot.floors_with(event).is_empty():
+		return await bot.step_on(event, what)
+	return await bot.go_and_use(event, what)
+
+
+func _hired() -> int:
+	return int(main.party.get("NpcHired", 0))
+
+
+## 130, "Kill the Queen of the Spiders in the Abandoned Temple in New Sorpigal and return with
+## her heart to Buford T. Allman": Buford gives the quest in his house; the Queen Spider in
+## the temple carries the heart, which no chest holds.
+func _quest_130() -> bool:
+	if not await _ask(207, 308):
+		return false
+	if not _check("quest 130 is given", _quest(130)):
+		return false
+	if not await _go_to("d02"):
+		return false
+	if not _lacks("combat: the Queen Spider carries her heart (item 481), and the party cannot fight her"):
+		return false
+	if not await _go_to("oute3"):
+		return false
+	var gold := _gold()
+	if not await _ask(207, 309):
+		return false
+	return _check("Buford pays 1000 gold (%+d)" % (_gold() - gold), _gold() == gold + 1000) \
+		and _check("he takes the heart", not main.items.has(481)) \
+		and _check("award 42: killed the Spider Queen", main.awards.has(42)) \
+		and _check("quest 130 is done", not _quest(130))
+
+
+# ---- given in Castle Ironfist --------------------------------------------------------------
+
+## 86, "Find Lord Kilburn's Shield and return to Wilbur Humphrey in Castle Ironfist": the
+## regent's first topic after the letter (82); the shield is in a chest of Blackshire,
+## by coach through Free Haven.
+func _quest_86() -> bool:
+	if not await _quest_82():
+		return false
+	if not await _ask(4, 10):
+		return false
+	if not _check("quest 86 is given", _quest(86)):
+		return false
+	if not (await _travel("outc2") and await _travel("outb2")):
+		return false
+	if not await _open_chest_with(499, "Lord Kilburn's Shield"):
+		return false
+	if not (await _travel("outc2") and await _travel("outd3")):
+		return false
+	var gold := _gold()
+	if not await _ask(4, 11):
+		return false
+	return _check("Wilbur pays 5000 gold (%+d)" % (_gold() - gold), _gold() == gold + 5000) \
+		and _check("he takes the shield", not main.items.has(499)) \
+		and _check("award 2: retrieved Lord Kilburn's Shield", main.awards.has(2)) \
+		and _check("quest 86 is done", not _quest(86))
+
+
+## 88, "Rescue a Damsel in Distress and return with her to Wilbur Humphrey": the regent's
+## second topic; Melody Silver joins the party where the ruffians hold her in the Silver
+## Helm Outpost on the Misty Islands (d07 event 56), by the Zephyr from Castle Ironfist.
+func _quest_88() -> bool:
+	if not await _coach("outd3"):
+		return false
+	if not await _ask(4, 13):
+		return false
+	if not _check("quest 88 is given", _quest(88)):
+		return false
+	if not (await _travel("oute2") and await _go_to("d07")):
+		return false
+	if not await _use_or_step(56, "where Melody Silver is held"):
+		return false
+	await bot.frames(10)
+	if not _check("Melody joins the party", _hired() == 11):
+		return false
+	if not (await _go_to("oute2") and await _travel("outd3")):
+		return false
+	var gold := _gold()
+	if not await _ask(4, 14):
+		return false
+	return _check("Wilbur pays 5000 gold (%+d)" % (_gold() - gold), _gold() == gold + 5000) \
+		and _check("Melody goes home", _hired() != 11) \
+		and _check("award 8 or 9: promoted to (honorary) crusader", main.awards.has(8) or main.awards.has(9)) \
+		and _check("quest 88 is done", not _quest(88))
+
+
+## 89, "Slay Longfang Witherhide in his cave near Castle Darkmoor and return to Wilbur
+## Humphrey": the regent's second topic after 88; Longfang's lair is reached from the Mire
+## of the Damned, by coach through Free Haven, and he carries the Dragon Claw.
+func _quest_89() -> bool:
+	if not await _quest_88():
+		return false
+	if not await _ask(4, 15):
+		return false
+	if not _check("quest 89 is given", _quest(89)):
+		return false
+	if not (await _travel("outc2") and await _travel("outc3") and await _go_to("zddb01")):
+		return false
+	if not _lacks("combat: Longfang Witherhide carries the Dragon Claw (item 455)"):
+		return false
+	if not (await _go_to("outc3") and await _travel("outc2") and await _travel("outd3")):
+		return false
+	if not await _ask(4, 16):
+		return false
+	return _check("Wilbur takes the claw", not main.items.has(455)) \
+		and _check("award 10 or 11: promoted to (honorary) hero", main.awards.has(10) or main.awards.has(11)) \
+		and _check("quest 89 is done", not _quest(89))
+
+
+## 90, "Entertain Nicolai": the prince asks to be taken out of the castle and joins the
+## party; the quest ends when he slips away while the party rests (event 20, which no
+## script starts: the game's own code does).
+func _quest_90() -> bool:
+	if not await _coach("outd3"):
+		return false
+	if not await _ask(13, 18):
+		return false
+	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _hired() == 13)):
+		return false
+	if not _lacks("resting: Nicolai slips away while the party rests (event 20, started by the game's own code)"):
+		return false
+	return _check("Nicolai is gone", _hired() != 13) \
+		and _check("quest 90 is done", not _quest(90)) \
+		and _check("quest 95 is given: find him", _quest(95))
+
+
+## 95, "Find and return Prince Nicolai to Castle Ironfist": after 90 he is at the Circus,
+## which stands in Blackshire on given days of the year; he comes along again, and the
+## castle's gate takes him home (outd3 event 43).
+func _quest_95() -> bool:
+	if not await _quest_90():
+		return false
+	if not (await _travel("outc2") and await _travel("outb2")):
+		return false
+	if not await _ask(13, 21):
+		return false
+	if not _check("Nicolai joins the party again", _hired() == 13):
+		return false
+	if not (await _travel("outc2") and await _travel("outd3")):
+		return false
+	if not await bot.go_and_use(43, "the castle's gate"):
+		return false
+	await bot.frames(10)
+	if main.house.visible:
+		await bot.leave_house()
+	return _check("Nicolai goes home", _hired() != 13) \
+		and _check("quest 95 is done", not _quest(95))
+
+
+## 96, "Find the Third Eye and bring it to Prince Nicolai": he offers it once the Oracle
+## beneath the High Council in Free Haven has told the party to free Archibald (event 77);
+## the eye is in the well of Castle Ironfist (event 231) and buys Tanir's Bell.
+func _quest_96() -> bool:
+	if not (await _coach("outd3") and await _travel("outc2") and await _go_to("oracle")):
+		return false
+	if not await _ask(8, 77):
+		return false
+	if not (await _go_to("outc2") and await _travel("outd3")):
+		return false
+	if not await _ask(13, 26):
+		return false
+	if not _check("quest 96 is given", _quest(96)):
+		return false
+	if not await bot.go_and_use(231, "the well"):
+		return false
+	if not _check("the well gives the Third Eye", main.items.has(446)):
+		return false
+	if not await _ask(13, 27):
+		return false
+	return _check("Nicolai takes the eye", not main.items.has(446)) \
+		and _check("and gives Tanir's Bell", main.items.has(461)) \
+		and _check("quest 96 is done", not _quest(96))
+
+
+## 200, "Find a cure for Slicker Silvertongue in the Superior Temple of Baa ... and return
+## to Wilbur Humphrey": after the shield (86) Slicker, on the High Council in Free Haven,
+## refuses the regent's order, and the regent sends the party to the temple beyond
+## Kriegspire, where the Letter from Zenofex lies in a chest.
+func _quest_200() -> bool:
+	if not await _quest_86():
+		return false
+	if not (await _travel("outc2") and await _ask(304, 380)):
+		return false
+	if not (await _travel("outd3") and await _ask(4, 101)):
+		return false
+	if not (_check("quest 200 is given", _quest(200)) and _check("with the Cloak of Baa", main.items.has(485))):
+		return false
+	if not (await _travel("outc2") and await _travel("outb1") and await _go_to("t7")):
+		return false
+	if not await _open_chest_with(502, "the Letter from Zenofex"):
+		return false
+	if not (await _go_to("outb1") and await _travel("outc2") and await _travel("outd3")):
+		return false
+	if not await _ask(4, 102):
+		return false
+	return _check("quest 200 is done", not _quest(200)) \
+		and _check("quest 201 is given: take the letter to the High Council", _quest(201))
+
+
+## 201, "Bring the letter detailing Silvertongue's treason to the High Council in Free
+## Haven": after 200, the letter shown to Slicker himself, who flees.
+func _quest_201() -> bool:
+	if not await _quest_200():
+		return false
+	if not (await _travel("outc2") and await _ask(304, 380)):
+		return false
+	return _check("the letter is taken", not main.items.has(502)) \
+		and _check("award 32: exposed the traitor on the High Council", main.awards.has(32)) \
+		and _check("quest 201 is done", not _quest(201))
+
+
+# ---- given in Mist ---------------------------------------------------------------------------
+
+## 110, "Find and return the Hourglass of Time to Lord Albert Newton in Mist": the hourglass
+## is in a chest of Gharik's Forge near New Sorpigal, behind a door that takes the Key to
+## Gharik's Laboratory, which is in a chest of the Silver Helm Outpost on the Misty Islands.
+func _quest_110() -> bool:
+	if not await _travel("oute2"):
+		return false
+	if not await _ask(5, 51):
+		return false
+	if not _check("quest 110 is given", _quest(110)):
+		return false
+	if not await _go_to("d07"):
+		return false
+	if not await _open_chest_with(487, "the Key to Gharik's Laboratory"):
+		return false
+	if not (await _go_to("oute2") and await _travel("outd3") and await _coach("oute3") and await _go_to("d18")):
+		return false
+	if not await _open_chest_with(433, "the Hourglass of Time"):
+		return false
+	if not (await _go_to("oute3") and await _travel("oute2")):
+		return false
+	if not await _ask(5, 52):
+		return false
+	return _check("Albert takes the hourglass", not main.items.has(433)) \
+		and _check("award 3: retrieved the Hourglass of Time", main.awards.has(3)) \
+		and _check("quest 110 is done", not _quest(110))
+
+
+## 111, "Drink from the Fountain of Magic and return to Lord Albert Newton in Mist": the
+## fountain is in Bootleg Bay (outd2 event 220), beyond the north edge of Castle Ironfist's
+## map; the Valkyrie sails from there back to the castle.
+func _quest_111() -> bool:
+	if not await _travel("oute2"):
+		return false
+	if not await _ask(5, 55):
+		return false
+	if not (_check("quest 111 is given", _quest(111)) and await _travel("outd3")):
+		return false
+	if not _lacks("crossing a map's edge, and map outd2: Bootleg Bay lies beyond Castle Ironfist's north edge"):
+		return false
+	if not await bot.go_and_use(220, "the Fountain of Magic"):
+		return false
+	if not (await _travel("outd3") and await _travel("oute2")):
+		return false
+	if not await _ask(5, 58):
+		return false
+	return _check("award 12 or 13: promoted to (honorary) wizard", main.awards.has(12) or main.awards.has(13)) \
+		and _check("quest 111 is done", not _quest(111))
+
+
+## 112, "Retrieve the Crystal of Terrax and return to Lord Albert Newton in Mist": Albert's
+## topic after 111; the crystal is in a chest of Corlagon's Estate, whose doorway is on
+## Castle Ironfist's map.
+func _quest_112() -> bool:
+	if not await _quest_111():
+		return false
+	if not await _ask(5, 59):
+		return false
+	if not _check("quest 112 is given", _quest(112)):
+		return false
+	if not (await _travel("outd3") and await _go_to("d11")):
+		return false
+	if not await _open_chest_with(457, "the Crystal of Terrax"):
+		return false
+	if not (await _go_to("outd3") and await _travel("oute2")):
+		return false
+	if not await _ask(5, 60):
+		return false
+	return _check("Albert takes the crystal", not main.items.has(457)) \
+		and _check("award 14 or 15: promoted to (honorary) archmage", main.awards.has(14) or main.awards.has(15)) \
+		and _check("quest 112 is done", not _quest(112))
+
+
+## 125, "Storm the Silver Helm Outpost near Mist and return with evidence of their
+## corruption to the Constable of Mist": Charles D'Sorpigal at the town hall; the Enemies
+## List is in a chest of the outpost.
+func _quest_125() -> bool:
+	if not await _travel("oute2"):
+		return false
+	if not await _ask(37, 292):
+		return false
+	if not _check("quest 125 is given", _quest(125)):
+		return false
+	if not await _go_to("d07"):
+		return false
+	if not await _open_chest_with(503, "the Enemies List"):
+		return false
+	if not await _go_to("oute2"):
+		return false
+	var gold := _gold()
+	if not await _ask(37, 293):
+		return false
+	return _check("Charles pays 3000 gold (%+d)" % (_gold() - gold), _gold() == gold + 3000) \
+		and _check("he takes the list", not main.items.has(503)) \
+		and _check("award 38: saved the Mayor of Mist", main.awards.has(38)) \
+		and _check("quest 125 is done", not _quest(125))
+
+
+# ---- given in Bootleg Bay --------------------------------------------------------------------
+
+## 134, "Destroy the crystal in the Temple of the Fist and return to Winston Schezar in
+## Bootleg Bay": Winston gives the quest in his house; the crystal is in the temple, whose
+## doorway is on Bootleg Bay's map (t2 event 9).
+func _quest_134() -> bool:
+	if not await _coach("outd3"):
+		return false
+	if not _lacks("crossing a map's edge, and map outd2: Bootleg Bay lies beyond Castle Ironfist's north edge"):
+		return false
+	if not await _ask(290, 315):
+		return false
+	if not _check("quest 134 is given", _quest(134)):
+		return false
+	if not (await _go_to("t2") and await bot.go_and_use(9, "the evil crystal")):
+		return false
+	if not _check("the crystal is destroyed", _quest(21)):
+		return false
+	if not await _go_to("outd2"):
+		return false
+	var gold := _gold()
+	if not await _ask(290, 316):
+		return false
+	return _check("Winston pays 3000 gold (%+d)" % (_gold() - gold), _gold() == gold + 3000) \
+		and _check("award 45: destroyed the wicked crystal", main.awards.has(45)) \
+		and _check("quest 134 is done", not _quest(134))
