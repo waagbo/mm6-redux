@@ -48,3 +48,17 @@ worktree, never in the main checkout (which stays on `main`).
   make: commit every new or changed one with the feature that made it. The Godot folders `models/`,
   `textures_hd/` and `houses_hd/` hold symlinks into `assets/`; commit the links and the
   `.import` files (`houses_hd/` has none: Godot does not import it).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `waagbo/mm6-redux`, through the `gh` CLI; `TODO.md` stays the list of quest blockers. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, each named for its role: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root, made when first needed. See `docs/agents/domain.md`.
