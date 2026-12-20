@@ -95,6 +95,13 @@ change to the generator or the shaders does not bring them back.
 - **Two faces must cut the edge they share alike.** Each round edge of one axis is drawn
   in the same number of pieces whatever angle it spans; cut by its own angle, the gallery
   of the dragon tower (two rings whose corners do not line up) opened hairline gaps.
+- **What stands on wheels is open underneath.** Bootleg Bay's circus wagons (`Wag_*`)
+  were founded like walls: their trim, axle beams and the flat bottoms of their wheels
+  were carried down to the ground and closed the room under the wagon. No measure of the
+  shape tells them apart (a pier's deck or a guild's foot is as narrow and hangs as
+  high, and Misty Islands' lighthouse hangs 16 cm on every side), so they are named:
+  `ON_WHEELS` in `hd_buildings.py`. A new map with carts or wagons may need its models
+  added there; look at every `b_` view.
 - **Only what is drawn changes.** The collision shape and the faces one clicks stay the
   game's, so nothing about walking, doors or scripts depends on the new shapes; the test
   checks that.

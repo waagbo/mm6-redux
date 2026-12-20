@@ -18,7 +18,8 @@ Work from the repository root. Paths below are relative to it.
   does not survive from one command to the next, so start each command with
   `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`
 - `<scratch>` is your scratch folder. Nothing made while checking belongs in the repository.
-- Map names are the game's file stems: `oute3` New Sorpigal, `oute2` Misty Islands.
+- Map names are the game's file stems: `oute3` New Sorpigal, `oute2` Misty Islands,
+  `outd2` Bootleg Bay. Those three have high resolution terrain (`HD_MAPS` in the `Makefile`).
   `godot/mm6_redux/assets/world.json` lists the maps of the current build with their titles.
 
 ## Steps
@@ -32,8 +33,8 @@ Work from the repository root. Paths below are relative to it.
 It answers in a line and writes nothing. Three outcomes:
 
 - **"can be done"**: go on.
-- **"ground this tool cannot read"**: the map has snow, sand, swamp or another ground the
-  tool has not been taught. Stop and tell the user which squares, or, if they asked for
+- **"ground this tool cannot read"**: the map has snow, sand, swamp, cracked earth or
+  another ground the tool has not been taught. Stop and tell the user which squares, or, if they asked for
   that map knowing this, read `references/new-ground.md`. It is real work, not a flag.
 - **Pictures missing**: the game's bitmaps have not been extracted. That is the
   project's extraction step (see `README.md`), not something to work around.
@@ -61,7 +62,7 @@ coast is the earth of the game's shore squares.
 shader patterns are the same for every map and live in
 `godot/mm6_redux/terrain_hd/materials/`. The tool makes only the ones that are missing
 and prints which it made and which it kept; for a second map the line should read
-"0 made ... 11 already there and kept". That line is the evidence to quote; for proof,
+"0 made (none), 13 already there and kept". That line is the evidence to quote; for proof,
 compare `shasum godot/mm6_redux/terrain_hd/materials/*` from before and after. Leave it
 that way:
 
@@ -113,7 +114,8 @@ $GODOT --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map <ma
 The test saves each view twice, `game_<view>.png` and `hd_<view>.png`; `compare.py`
 stacks them (game above, new below) as `compare_<view>.png`. `start` is the map's start
 marker; the others the tool picked from the map and wrote to `terrain.json`: `above`,
-`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road` and `meet`; then one
+`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road`, `meet` and `leaves`
+(tropical ground); then one
 of each kind of building that was drawn again, `b_<kind>` (`b_antiflye3w` is New
 Sorpigal's dragon tower). The pictures are made even while the window is covered.
 `--only <start of a view's name>` after `--terrain <dir>` takes just those views, e.g.
@@ -146,7 +148,8 @@ it looks right. What to look for:
   lighthouses, fountains, gate pillars) keeps its flat sides in the lower picture, with
   every corner between them rounded, all the way up and down the roof; with more sides
   (wells) it is round. The texture stays where it was. A wall or house whose foot hangs
-  in the air in the upper picture goes down into the ground in the lower one. Faults: a
+  in the air in the upper picture goes down into the ground in the lower one, except
+  under what stands on wheels (Bootleg Bay's circus wagons stay open underneath). Faults: a
   building with square corners that bulges or has rounded corners; a sharp corner left
   on a tower; sky showing through a seam; a curtain under a bridge or a pier that closes
   what was open.
