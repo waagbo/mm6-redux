@@ -28,29 +28,28 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 - Quest #83 (the Goblinwatch combination)
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
 - Quest #86 (Lord Kilburn's Shield from Blackshire)
+- Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
 - Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
+- Quest #134 (destroy the evil crystal in the Temple of the Fist, for Winston Schezar)
 - Quest #138 (rescue Sharry from the Shadow Guild Hideout)
 - Quest #139 (rescue Angela from the Abandoned Temple)
 
 ### Every map built, not yet proven
 
 These need nothing the viewer lacks, as far as the scripts show. Those without a
-scenario yet (#107, #114, #122, #140) go into `tests/quests_test.gd`. The five through
-Bootleg Bay (#107, #111, #112, #134, #140) get there by ship: the Zephyr from Castle
-Ironfist or the Adventure from the Misty Islands.
+scenario yet (#107, #114, #122, #140) go into `tests/quests_test.gd`. The three through
+Bootleg Bay (#107, #112, #140) get there by ship: the Zephyr from Castle Ironfist or the
+Adventure from the Misty Islands.
 
 - Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
   13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
   in `outc1` Frozen Highlands.
-- Quest #111 (drink from the Fountain of Magic): the fountain is event 220 of `outd2`
-  Bootleg Bay (the self-test drinks from it); Albert Newton in `oute2` gives the quest
-  and rewards it.
 - Quest #112 (the Crystal of Terrax): Albert Newton offers it after #111; the crystal is
-  in chest 9 of `d11` Corlagon's Estate (the self-test takes it).
-- Quest #134 (destroy the crystal in the Temple of the Fist): Winston Schezar in `outd2`
-  gives it and takes it back; the crystal is event 9 of `t2` (the self-test destroys it).
+  in chest 9 of `d11` Corlagon's Estate (the self-test takes it). Its test stops in `d11`:
+  the bot's way to the chest crosses the teleport pads of events 69 and 70, which send the
+  party back and forth, and it does not walk round them yet.
 - Quest #140 (rescue Sherell from the cannibals): Carlo Tormini in `outc2` Free Haven gives
   it; Sherell joins on the floor of event 30 in `t3` Temple of Tsantsa (the self-test frees
   her). See Features: hired people.

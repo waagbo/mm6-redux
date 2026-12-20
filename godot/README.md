@@ -731,12 +731,13 @@ plays the first quests a new party meets, each from New Game, and fails if one c
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
 twelve minutes for its 22 quests, most of it walking and loading maps.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 200 after 86)
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111, 200
+after 86)
 starts from a party that has solved the earlier one: the dialogue scripts that give it and take it back run as the
 people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89, 95, 112, 201) plays it.
+proves are taken as solved: one that follows a blocked quest (89, 95, 201) plays it.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -758,6 +759,8 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | the coach to Free Haven and on to Blackshire, the shield from its chest there, back the same way |
+| 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
+| 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
@@ -771,7 +774,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
 | 96 Find the Third Eye | the Oracle, which is not built |
-| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | the ship to Bootleg Bay: its routes name no map square yet, so no dock lists it |
+| 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 | 130 Kill the Queen of the Spiders | combat |
 | 200 Find a cure for Slicker Silvertongue, 201 the letter of his treason (after 200) | Kriegspire, on the way to the Superior Temple of Baa: not built |
 
@@ -796,14 +799,16 @@ which
   the Temple of Baa, after a door, in under a second instead of eight;
 - uses things the way E does: from a spot within reach, with the crosshair on them;
 - goes into buildings through their doors (a ship at its dock is a decoration: it walks up
-  to it), talks to the people listed inside and chooses topics as the panel does, and
+  to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
+  to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
   where it does not leave today, it waits for the next day it does, as a party would rest
   in the game (it moves the clock on by whole days);
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
-  before tiles that move the party elsewhere in the map), or steps on a floor that moves
-  doors, and looks again, until it can get there or nothing is left to try. It leaves
+  before tiles that move the party elsewhere in the map), uses a decoration that opens the
+  way (a torch that is pulled), or steps on a floor that moves doors, and looks again,
+  until it can get there or nothing is left to try. It leaves
   alone a locked door it has no key for and one that hurts the party when it is used out of turn (the four
   doors of the Temple of Baa); a quest that needs keys fetches them itself, in order;
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
