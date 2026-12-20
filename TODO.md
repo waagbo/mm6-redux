@@ -11,8 +11,9 @@ means a creature carries it). The maps built today are `oute3` New Sorpigal, `d0
 Goblinwatch, `d02` Abandoned Temple, `d18` Gharik's Forge, `oute2` Misty Islands, `d07`
 Silver Helm Outpost, `outd3` Castle Ironfist and its five dungeons (`d03` Shadow Guild
 Hideout, `d05` Snergle's Caverns, `d06` Dragoons' Caverns, `d11` Corlagon's Estate, `t1`
-Temple of Baa), and the towns `outd1` Silver Cove, `outc2` Free Haven, `outb2` Blackshire
-and `outc1` Frozen Highlands.
+Temple of Baa), the towns `outd1` Silver Cove, `outc2` Free Haven, `outb2` Blackshire
+and `outc1` Frozen Highlands, and `outd2` Bootleg Bay and its four dungeons (`d04` Hall of
+the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of the Sun).
 
 ## Quests
 
@@ -30,7 +31,23 @@ and `outc1` Frozen Highlands.
 ### Every map built, not yet proven
 
 These need nothing the viewer lacks, as far as the scripts show. Add them to
-`tests/quests_test.gd`.
+`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) need
+the ships that go there (see Features: ships to Bootleg Bay) before the quest test can
+reach it.
+
+- Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
+  13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
+  in `outc1` Frozen Highlands.
+- Quest #111 (drink from the Fountain of Magic): the fountain is event 220 of `outd2`
+  Bootleg Bay (the self-test drinks from it); Albert Newton in `oute2` gives the quest
+  and rewards it.
+- Quest #112 (the Crystal of Terrax): Albert Newton offers it after #111; the crystal is
+  in chest 9 of `d11` Corlagon's Estate (the self-test takes it).
+- Quest #134 (destroy the crystal in the Temple of the Fist): Winston Schezar in `outd2`
+  gives it and takes it back; the crystal is event 9 of `t2` (the self-test destroys it).
+- Quest #140 (rescue Sherell from the cannibals): Carlo Tormini in `outc2` Free Haven gives
+  it; Sherell joins on the floor of event 30 in `t3` Temple of Tsantsa (the self-test frees
+  her). See Features: hired people.
 
 - Quest #86 (Lord Kilburn's Shield): the shield is in chest 1 of `outb2` Blackshire.
 - Quest #88 (rescue Melody Silver, return her to Wilbur Humphrey): she joins in `d07`
@@ -51,13 +68,6 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
   spoken (event 77).
 - Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
   (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
-- Quest #107 (the Sacred Chalice) lacks access to map `t4` Temple of the Sun (the chalice,
-  event 13; entrance on `outd2`, not built either). `outc2` and `outc1` are built.
-- Quest #111 (drink from the Fountain of Magic) lacks access to map `outd2` Bootleg Bay:
-  the fountain is there. Albert Newton in `oute2` is built.
-- Quest #112 (the Crystal of Terrax) lacks access to map `outd2` Bootleg Bay: Albert
-  Newton in `oute2` offers it only after #111, whose fountain is there. The crystal is in
-  chest 9 of `d11` Corlagon's Estate, which is built (the self-test takes it).
 - Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
   (entrance on `outb1`). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
   in no chest: a creature carries them (see Features: combat).
@@ -81,14 +91,10 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
   combat.
 - Quest #131 (deface the Monolith's altar) lacks access to map `d13` The Monolith (the
   altar, event 24). Its entrance on `outd1` is built.
-- Quest #134 (destroy the crystal in the Temple of the Fist) lacks access to maps `t2`
-  Temple of the Fist (event 9; entrance on `outd2`) and `outd2` Bootleg Bay.
 - Quest #136 (rescue Emmanuel) lacks access to map `t8` Temple of the Snake (event 25). Its
   entrance on `outb2` is built.
 - Quest #137 (the lost artifact, Mordred) lacks access to map `d10` Dragoons' Keep (chest
   10). Its entrance on `outc2` is built.
-- Quest #140 (rescue Sherell from the cannibals) lacks access to map `t3` Temple of Tsantsa
-  (event 30; entrance on `outd2`, not built either). `outc2` is built.
 - Quest #141 (destroy the werewolves' altar) lacks access to map `d17` Lair of the Wolf
   (event 54). Its entrance on `outb2` is built.
 - Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
@@ -96,8 +102,6 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
   only speaks through SpeakNPC. It needs combat and SpeakNPC.
 - Quest #144 (the jewelled egg) lacks access to maps `cd3` Castle Kriegspire (chest 2;
   entrance on `outb1`) and `outb1` Kriegspire (Emil Lime).
-- Quest #145 (unward the Fire Lord's doors) lacks access to map `d04` Hall of the Fire Lord
-  (entrance on `outd2`). The Lord of Fire only speaks through SpeakNPC.
 - Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
   Oracle of Enroth (entrance on `outc2`, built), `t6` Supreme Temple of Baa, `cd1` Castle Alamos,
   `cd2` Castle Darkmoor and `cd3` Castle Kriegspire.
@@ -111,8 +115,8 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
 - Quest #204 (destroy the Book of Liches) lacks access to maps `cd2` Castle Darkmoor (event
   34; entrance on `outc3`) and `outc3` Mire of the Damned (Terry Ros).
 - Quest #219 (Twillen's statuettes) lacks access to maps `outa1` Sweet Water, `outb1`
-  Kriegspire, `outb3` Dragonsand, `outc3` Mire of the Damned and `outd2` Bootleg Bay (one
-  statuette each). Twillen in `outb2` Blackshire is built.
+  Kriegspire, `outb3` Dragonsand and `outc3` Mire of the Damned (one statuette each; the
+  one in `outd2` Bootleg Bay is built). Twillen in `outb2` Blackshire is built.
 - Quest #235 (Arcane Magic from Archibald) lacks access to map `oracle`: the Oracle gives the
   quest (event 77). Archibald in the King's Library in `outd3` is built.
 
@@ -132,8 +136,17 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
   stands in `outb2` Blackshire and the other circus towns on given days of the year.
 - Quest #130 (the spider queen's heart) lacks combat, although its maps are built. The
   heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
+- Quest #145 (unward the Fire Lord's doors) lacks SpeakNPC (see Features): the Lord of
+  Fire gives the quest and takes it back only through it. The Hall of the Fire Lord
+  (`d04`) is built: its two wards each take an Amber (item 482) once quest bit 41 is set.
 
 ## Features
+
+- **Ships to Bootleg Bay.** The routes to it in `2DEvents.txt` ("Bootleg Bay East" on the
+  Zephyr and the Adventure, "Bootleg Bay West" on the Tsunami) name no map square, so the
+  build does not know where they go and the docks do not list them. `MM6.exe` has the
+  routes with their maps (`docs/FORMATS.md`, travel by coach and ship). Until then only the
+  list of maps (Shift+M) goes there.
 
 - **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
   Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.
@@ -197,11 +210,23 @@ The Temple of Baa is the slowest map to draw: about 34 ms a frame at its entranc
 self-test, where the other dungeons take 8 to 9 ms and the towns up to 14. It has 254
 lights and 382 sprites, most of them torches.
 
+## Still sprites in Bootleg Bay and its dungeons
+
+These creatures of `outd2` and its four dungeons are shown as the game's pictures. Each
+wants a 3D model with every clip (the `sprite-to-3d` skill). The peasants placed in the
+town, the Lizardmen, goblins, rats and cobras have models already.
+
+| Creatures (the three tiers) | Monster, sprite | Where |
+|---|---|---|
+| Cannibal, Head Hunter, Witch Doctor | `PeasantM4`, `natmsta`; `PeasantF4`, `natfsta` | `outd2` Bootleg Bay, `t3` Temple of Tsantsa |
+| Ogre, Ogre Raider, Ogre Chieftain | `Ogre`, `ogAstda` | `d04` Hall of the Fire Lord |
+| Defender, Sentinel, Guardian of VARN | `Jackalman`, `jak1sta` | `d04` (one placed) |
+| Novice, Initiate, Master Monk | `Monk`, `mnk1sta` | `t2` Temple of the Fist, `t4` Temple of the Sun |
+
 ## Maps not built, by the quests they block
 
 | Map | Quests |
 |---|---|
-| `outd2` Bootleg Bay | #107 (via `t4`), #111, #112 (via #111), #134, #140 (via `t3`), #219; the entrances to `t2`, `t3`, `t4`, `d04` |
 | `outb1` Kriegspire | #113 (via `zdwj02`), #120, #144, #219; the entrances to `t7`, `cd3`, `zdwj02` |
 | `outc3` Mire of the Damned | #124, #204, #219; the entrances to `cd2`, `zddb01` |
 | `oracle` Oracle of Enroth | #96, #162–#166, #235 |
@@ -210,7 +235,7 @@ lights and 382 sprites, most of them torches.
 | `cd3` Castle Kriegspire | #144, #165 |
 | `cd2` Castle Darkmoor | #164, #204 |
 | `outa1` Sweet Water, `outb3` Dragonsand | #219; `outb3` also #166 (`pyramid`) |
-| `t2`, `t3`, `t4`, `t5`, `t6`, `t8`, `d04`, `d10`, `d13`, `d14`, `d15`, `d16`, `cd1`, `pyramid`, `sewer`, `zdwj02`, `zddb01` | one quest each, listed above |
+| `t5`, `t6`, `t8`, `d10`, `d13`, `d14`, `d15`, `d16`, `cd1`, `pyramid`, `sewer`, `zdwj02`, `zddb01` | one quest each, listed above |
 
 Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5`, `d10`
 and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on

@@ -22,6 +22,11 @@ Built by default:
 | Corlagon's Estate | `d11` | its entrance on the Castle Ironfist map |
 | Temple of Baa | `t1` | its entrance on the Castle Ironfist map |
 | Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M) |
+| Bootleg Bay | `outd2` | the list of maps (Shift+M); the ships that go there are not followed yet (their routes name no map square) |
+| Hall of the Fire Lord | `d04` | its entrance on the Bootleg Bay map |
+| Temple of the Fist | `t2` | its entrance on the Bootleg Bay map |
+| Temple of Tsantsa | `t3` | its entrance on the Bootleg Bay map |
+| Temple of the Sun | `t4` | its entrance on the Bootleg Bay map |
 
 ## Build and run
 
@@ -34,9 +39,10 @@ Built by default:
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
 Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
-outc1 d03 d05 d06 d11 t1` is the standard set (the first is where you start; `outd1` to
-`outc1` are the towns of the Town Portal book besides New Sorpigal and Mist, and the
-last five the dungeons whose entrances are on Castle Ironfist's map). A script or a ship that leads
+outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4` is the standard set (the first is where you start;
+`outd1` to `outc1` are the towns of the Town Portal book besides New Sorpigal and Mist,
+`d03` to `t1` the dungeons whose entrances are on Castle Ironfist's map, and `outd2`
+Bootleg Bay with the four whose entrances are on its map). A script or a ship that leads
 to a map that was not built says so.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
@@ -194,7 +200,9 @@ Dungeons
   chests, teleporters, exits, floor and wall triggers, timers, and scripts that run on
   entering a map. A map remembers its doors, switches and script variables while the
   viewer runs.
-- Lights sit where the map puts them; the party carries its own light indoors.
+- Lights sit where the map puts them; the party carries its own light indoors. Scripts
+  switch them off and on (the Temple of the Sun puts out two of its lights for the night
+  when it is entered), and the map remembers it.
 - Scripts can make a face see-through or let the party pass through it (the lifts of
   the Dragoons' Caverns do that with the seam at their top), and faces the map marks as
   passed through from the start, such as stair risers, are not solid.
@@ -253,8 +261,9 @@ Creatures
 Music
 - Each map plays the track the game's map table gives it ("Redbook Track"), from the
   game's own MP3 files: New Sorpigal and the Misty Islands share track 2, Goblinwatch
-  has 8, the Abandoned Temple 9, the forge, the outpost and four of Castle Ironfist's
-  dungeons 7, the Temple of Baa 14. A track repeats, and it
+  has 8, the Abandoned Temple 9, the forge, the outpost, four of Castle Ironfist's
+  dungeons and the Hall of the Fire Lord 7, the Temple of Baa and the three temples of
+  Bootleg Bay 14. A track repeats, and it
   carries on when the next map plays the same one. Switching the music off and on
   again (Shift+P) starts the track from its beginning. The self-test runs are silent.
 
@@ -268,8 +277,8 @@ Sound effects
     mud, road, water, snow, desert, swamp, cooled lava, badlands), with the running set when you run
     (Shift); on anything built, and everywhere indoors, wood. The game listens for
     steps again half a second after you stood still, so the first step can be that late.
-  - Doors: each dungeon has its door sound (Goblinwatch, the forge and the Temple of Baa
-    stone, the other dungeons wood). It goes round while the door moves and comes from the door;
+  - Doors: each dungeon has its door sound (Goblinwatch, the forge, the Temple of Baa,
+    the Temple of the Fist and the Temple of Tsantsa stone, the other dungeons wood). It goes round while the door moves and comes from the door;
     when the door arrives the game's latch or thud follows. Doors the map marks as
     silent make no sound.
   - Buildings, chests, scripts: the two door sounds on entering and leaving a building,
@@ -348,12 +357,12 @@ Sound effects
 - What the screen inside a building is drawn from goes into `assets/ui` (the fonts
   `arrus` and `create`, `house/` with the boards, buttons, the leather strip and the
   pictures of ways, `faces/` with the portraits of everybody in the built maps'
-  buildings), enlarged like the textures. The room videos (96 for the sixteen maps) go
+  buildings), enlarged like the textures. The room videos (103 for the 21 maps) go
   into `assets/rooms`: each video's frames, unchanged, side by side in one lossless
   WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
   speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
 - The sound effects the viewer plays and the voices of the buildings the maps lead into
-  (261 for the sixteen maps) go into `assets/sounds` as
+  (271 for the 21 maps) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
@@ -559,6 +568,14 @@ mined out; a lift lever of the Dragoons' Caverns moving its doors and making the
 the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
 of the Temple of Baa zapping when used out of turn and opening in the order of the
 seasons.
+Last, the list of maps takes it to Bootleg Bay (`18_outd2_start.png`, `18_outd2_above.png`),
+where the Circus has moved on out of its season and the Fountain of Magic marks Albert
+Newton's quest done and gives him his next topic, and it goes through the doorways of its
+four dungeons the same way (`19_d04_start.png` and so on): a warded door of the Hall of
+the Fire Lord staying shut and one of its teleporters; the evil crystal of the Temple of
+the Fist destroyed; the cell of the Temple of Tsantsa locked and Sherell joining the
+party; the Temple of the Sun with two lights out and the night sky, as its script has it
+on entering, and the Sacred Chalice in its cabinet. The list of maps brings it home.
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
 and nobody further off sets out, that nobody is faster than its kind, strays beyond its
 range, walks into water or ends up in the air, and that they do not turn to the party.
