@@ -27,7 +27,12 @@ Method
    the sides.  Saying "keep the middle exactly" made it keep the low-resolution pixels
    in a visible box; even the "redraw" wording did that for the star field of s01a.
    There the stretched first keyframe was squeezed back to 4:3 (`unstretch`), put on
-   the grey canvas, and the model filled only the sides (CANVAS_FILL prompt).
+   the grey canvas, and the model filled only the sides (CANVAS_FILL prompt).  That
+   squeeze was too much: the model had widened that keyframe by about 1.19, not 4/3, so
+   the planet came out an upright egg (0.89 as wide as tall), in the keyframe made from
+   it (s01b end) and in both clips.  `unstretch` now takes the factor to undo (measure
+   the round thing's width over height); the clips of s01a and s01b are widened back
+   by 1.12 in the cut (cut.json "widen"), which crops only star field at the sides.
    Every keyframe is checked with `stretch` (edges of the source frame against the
    middle of the keyframe, as is and squeezed back by 3/4); a STRETCHED verdict is
    redone, and round things (planet, sun, moon, shields, the well) are looked at by
@@ -51,7 +56,7 @@ Method
     python tools/hd_intro_remake.py check SHOT TAKE   # original vs take, side by side
     python tools/hd_intro_remake.py canvas N [N ...]  # frame N centred on a 16:9 canvas
     python tools/hd_intro_remake.py stretch KF N      # was keyframe KF stretched from frame N?
-    python tools/hd_intro_remake.py unstretch KF      # stretched keyframe back to 4:3 on a canvas
+    python tools/hd_intro_remake.py unstretch KF F    # keyframe stretched by F squeezed back, on a canvas
 
 Everything it reads and writes is under intro_hd/ (ignored: derived from the game).
 
@@ -200,12 +205,14 @@ def canvas(numbers, work):
         print(dest)
 
 
-def unstretch(keyframe):
-    """A keyframe the model stretched from 4:3 to 16:9, squeezed back to 4:3 and centred
-    on a flat grey 16:9 canvas of the same size -> remake/shots/canvas_<name>_unstretched.jpg."""
+def unstretch(keyframe, factor):
+    """A keyframe the model stretched sideways by `factor` (measure it: the width over the
+    height of something round in it; a full 4:3 -> 16:9 stretch is 4/3), squeezed back by
+    that much and centred on a flat grey canvas of the same size
+    -> remake/shots/canvas_<name>_unstretched.jpg."""
     from PIL import Image
     im = Image.open(keyframe).convert("RGB")
-    mid = im.resize((im.height * 4 // 3, im.height), Image.LANCZOS)
+    mid = im.resize((round(im.width / float(factor)), im.height), Image.LANCZOS)
     c = Image.new("RGB", im.size, (128, 128, 128))
     c.paste(mid, ((im.width - mid.width) // 2, 0))
     dest = REMAKE / "shots" / f"canvas_{Path(keyframe).stem}_unstretched.jpg"
@@ -291,10 +298,12 @@ def render_segment(seg, cut, tmp):
     clip = REMAKE / choice["clip"]
     offset = choice.get("offset", 0.0)          # seconds into the clip where the shot's first frame is
     speed = choice.get("speed", 1.0)            # >1 plays the clip faster
+    widen = choice.get("widen", 1.0)            # >1 pulls the picture wider, cropping the sides
     lead = seg["first"] / FPS_OUT - s["start"] / FPS_IN   # negative: dissolve handle before the shot
     start = max(0.0, offset + lead * speed)
     vf = (f"trim=start={start:.4f},setpts=(PTS-STARTPTS)/{speed},fps={FPS_OUT},"
-          f"scale={W}:{H}:flags=lanczos,tpad=stop_mode=clone:stop_duration=10,"
+          f"scale={round(W * widen / 2) * 2}:{H}:flags=lanczos,crop={W}:{H},"
+          f"tpad=stop_mode=clone:stop_duration=10,"
           f"trim=end_frame={n},setpts=PTS-STARTPTS,format=yuv420p")
     run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", vf, "-an",
          "-c:v", "libx264", "-crf", "10", "-preset", "fast", dest])
@@ -377,7 +386,7 @@ def main():
     elif a.cmd == "stretch":
         stretch(a.args[0], a.args[1])
     elif a.cmd == "unstretch":
-        unstretch(a.args[0])
+        unstretch(a.args[0], a.args[1])
 
 
 if __name__ == "__main__":
