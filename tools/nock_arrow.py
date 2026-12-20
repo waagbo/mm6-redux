@@ -94,6 +94,7 @@ ELBOW = {"rest": ("chest", (-0.6, -0.2, -0.75)), "quiver": ("chest", (-0.55, 0.4
          "flung": ("chest", (-0.5, -0.6, -0.6))}
 QUIVER_FROM = ("Head",)                 # bones the rigging service hung part of the quiver on; it goes to the shoulder
 TICKS = None                            # the attack's length in the ticks above; None: the sprite's own (the archer's)
+STRING_TIPS = False                     # take the string from tip to tip of the bow, not from the straight line found on it
 
 # Other archers: what differs from the archer's numbers above, measured on their own models.
 CREATURES = {
@@ -109,8 +110,13 @@ CREATURES = {
         OUT_FRONT=(-0.250, 0.800, 0.150), ABOVE=(-0.200, 1.050, -0.150), IN_FRONT=(-0.170, 0.990, 0.220),
         LOWERED=(-0.180, 0.855, 0.250), FLUNG=(-0.300, 0.800, 0.000),
         # his shoulders are twice as far apart as hers: the bow comes in before the chest while the arrow is laid on
-        # and drawn, or the string is out of the other hand's reach
-        NEAR=(4.5, 8.0, 12.0, 14.0), NEAR_ACROSS=0.2),
+        # and drawn, or the string is out of the other hand's reach; only a little across, or its lower limb and
+        # string cut his hips
+        NEAR=(4.5, 8.0, 12.0, 14.0), NEAR_ACROSS=0.05,
+        # the generator fused the lower half of his string into the forearm: the straight line found on the bow is
+        # only its upper half, whose middle lies far up the upper limb, so the arrow crossed the bow there and not
+        # at the grip in his hand; the string runs from tip to tip
+        STRING_TIPS=True),
 }
 
 
@@ -271,6 +277,17 @@ def fit(glb, attack):
     arm = weight[:, f.names.index("LeftHand")] + weight[:, f.names.index("LeftForeArm")]
     f.old_string = np.flatnonzero((off_line < STRING_NEAR * h) & (arm > 0.5)
                                   & (reach > lo + STRING_ENDS * h) & (reach < hi - STRING_ENDS * h))
+    if STRING_TIPS:                                             # the bow's two tips: its two points farthest apart
+        first = p[np.argmax(np.linalg.norm(p - p.mean(0), axis=1))]
+        second = p[np.argmax(np.linalg.norm(p - first, axis=1))]
+        a, d = first, (second - first) / np.linalg.norm(second - first)
+        lo, hi = 0.0, float(np.linalg.norm(second - first))
+        f.string_ends = (first, second)
+        f.string_mid = (first + second) / 2
+        reach = (pos - a) @ d
+        off_line = np.linalg.norm((pos - a) - np.outer(reach, d), axis=1)
+        f.old_string = np.union1d(f.old_string, np.flatnonzero(
+            (off_line < STRING_NEAR * h) & (arm > 0.5) & (reach > lo + STRING_ENDS * h) & (reach < hi - STRING_ENDS * h)))
 
     # the grip: the bow's own vertices level with the middle of the string, farthest from it
     level = np.abs((p - f.string_mid) @ d) < 0.02 * h
