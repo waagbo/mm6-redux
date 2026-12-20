@@ -62,6 +62,9 @@ func _run() -> void:
 		[83, "Find the Goblinwatch combination", _quest_83],
 		[126, "Retrieve the candelabra from the Abandoned Temple", _quest_126],
 		[139, "Rescue Angela from the Abandoned Temple", _quest_139],
+		[128, "Retrieve Andrew Besper's harp from the Dragoons' Caverns", _quest_128],
+		[138, "Rescue Sharry from the Shadow Guild Hideout", _quest_138],
+		[84, "Get the Chime of Harmony from the Temple of Baa", _quest_84],
 	]
 	for q in quests:
 		if not only.is_empty() and not only.has(q[0]):
@@ -146,6 +149,11 @@ func _open_chest_with(item: int, name: String) -> bool:
 	if key == "" or not await bot.use_face(key, "the chest with " + name):
 		return false
 	return _check("the party carries %s" % name, main.items.has(item))
+
+
+## From New Sorpigal to Castle Ironfist by the coach at the stables, or back.
+func _coach(to: String) -> bool:
+	return await bot.enter_house(48 if to == "outd3" else 49) and await bot.sail(to)
 
 
 ## The first event of the current map that takes the party to `map`.
@@ -267,3 +275,108 @@ func _quest_139() -> bool:
 		and _check("Angela goes home", int(main.party.get("NpcHired", 0)) != 195) \
 		and _check("award 49: rescued Angela", main.awards.has(49)) \
 		and _check("quest 139 is done", not _quest(139))
+
+
+## 128, "Retrieve the harp from the Dragoon's Caverns south of Castle Ironfist and return it
+## to Andrew Besper in Castle Ironfist": Andrew, in his house there, gives the quest; the harp
+## is in a chest of the caverns, whose doorway is on the same map.
+func _quest_128() -> bool:
+	if not await _coach("outd3"):
+		return false
+	if not await _ask(77, 303):
+		return false
+	if not _check("quest 128 is given", _quest(128)):
+		return false
+	if not await _go_to("d06"):
+		return false
+	if not await _open_chest_with(479, "the Harp"):
+		return false
+	if not await _go_to("outd3"):
+		return false
+	var gold := _gold()
+	if not await _ask(77, 304):
+		return false
+	return _check("Andrew pays 5000 gold (%+d)" % (_gold() - gold), _gold() == gold + 5000) \
+		and _check("he takes the harp", not main.items.has(479)) \
+		and _check("award 40: retrieved Andrew's harp", main.awards.has(40)) \
+		and _check("quest 128 is done", not _quest(128))
+
+
+## 138, "Rescue Sharry from the Shadow Guild Hideout and return with her to Frank Fairchild in
+## New Sorpigal": the mayor gives the quest at the town hall; Sharry joins the party where she
+## is held in the hideout, whose doorway is on Castle Ironfist's map.
+func _quest_138() -> bool:
+	if not await _ask(3, 324):
+		return false
+	if not _check("quest 138 is given", _quest(138)):
+		return false
+	if not await _coach("outd3"):
+		return false
+	if not await _go_to("d03"):
+		return false
+	# She is held behind a locked door, whose key lies in a chest of the hideout.
+	if not await _open_chest_with(560, "the Guild Key"):
+		return false
+	if not await bot.step_on(22, "the floor where Sharry is held"):
+		return false
+	await bot.frames(10)
+	if not _check("Sharry joins the party", int(main.party.get("NpcHired", 0)) == 193):
+		return false
+	if not await _go_to("outd3"):
+		return false
+	if not await _coach("oute3"):
+		return false
+	var gold := _gold()
+	if not await _ask(3, 325):
+		return false
+	return _check("Frank pays 2000 gold (%+d)" % (_gold() - gold), _gold() == gold + 2000) \
+		and _check("Sharry goes home", int(main.party.get("NpcHired", 0)) != 193) \
+		and _check("award 48: rescued Sharry", main.awards.has(48)) \
+		and _check("quest 138 is done", not _quest(138))
+
+
+## 84, "Get the Chime of Harmony from the Temple of Baa and return to the New Sorpigal Town
+## Hall": after 83 the clerk offers it; the chime is in a chest of the temple, whose doorway
+## is on Castle Ironfist's map.
+func _quest_84() -> bool:
+	if not await _quest_83():
+		return false
+	if not await _ask(291, 5):
+		return false
+	if not _check("quest 84 is given", _quest(84)):
+		return false
+	if not await _coach("outd3"):
+		return false
+	if not await _go_to("t1"):
+		return false
+	# The chime lies behind two locked doors, and their keys behind others: the Secret Door
+	# Key at the end of the Store Room and Bathhouse keys, the statue giving the first; a
+	# Treasure Room Key behind the second Bathhouse door, whose key lies in the room of four
+	# doors, which open in the order of the seasons (the signs' riddle).
+	if not await bot.go_and_use(32, "the statue"):
+		return false
+	if not _check("the statue gives the Store Room Key", main.items.has(556)):
+		return false
+	for k in [[561, "a Bathhouse Key"], [562, "a Store Room Key"], [558, "the Secret Door Key"]]:
+		if not await _open_chest_with(k[0], k[1]):
+			return false
+	for e in [22, 19, 21, 20]:
+		if not await bot.go_and_use(e, "door %d of the four" % e):
+			return false
+	await bot.doors_rest()
+	if not _check("the four doors open", main.level.door(19).target > 0.0):
+		return false
+	for k in [[555, "a Bathhouse Key"], [563, "a Treasure Room Key"], [475, "the Chime of Harmony"]]:
+		if not await _open_chest_with(k[0], k[1]):
+			return false
+	if not await _go_to("outd3"):
+		return false
+	if not await _coach("oute3"):
+		return false
+	var gold := _gold()
+	if not await _ask(291, 6):
+		return false
+	return _check("the town pays 5000 gold (%+d)" % (_gold() - gold), _gold() == gold + 5000) \
+		and _check("the clerk takes the chime", not main.items.has(475)) \
+		and _check("award 54: returned with the Chime of Harmony", main.awards.has(54)) \
+		and _check("quest 84 is done", not _quest(84))

@@ -16,7 +16,15 @@ const CELL_INSIDE := 0.08
 const CELL_OUTSIDE := 0.2    # both cells divide RADIUS: the baker rounds it up to whole cells
 const CELL_HEIGHT := 0.05
 const AREA_MARGIN := 60.0   # outdoors only the box around the party and the goal is baked
+const CHUNK := 51.2         # ... in squares of ten map squares, each its own region (see bake())
+const CHUNK_BORDER := 1.6   # baked beyond each square and cut off again, so neighbours meet edge to edge
+const SHIFTS := [0.0, 0.5, 0.25, 0.75]     # where the squares start, in squares: tried in turn (see reach_face())
+const PROGRESS := 5.0       # metres nearer the goal a walk towards it has to bring the party
 const WALK_LIMIT := 120.0   # game seconds for one walk before it counts as stuck
+const DROP_STEP := 1.0      # indoors, a drop off a ledge is looked for every metre of it (_drops())
+const DROP_OUT := 1.0       # ... this far out from the mesh's edge
+const DROP_MAX := 8.0       # ... and taken down to this many metres
+const DROP_COST := 20.0     # ... costing this many metres of walking more
 
 var g: Node                 # the game: res://main.gd
 var tree: SceneTree
@@ -24,6 +32,9 @@ var steps: Array[String] = []
 var failure := ""           # why the last action failed; "" if it did not
 
 var _region: NavigationRegion3D
+var _chunks: Array = []     # outdoors: the regions of the squares baked last
+var _shift := 0             # index into SHIFTS of the squares baked next
+var _links: Array[RID] = [] # indoors: the drops off ledges baked last (_drops())
 var _nav: RID
 var _level: Node            # the level the mesh was baked for
 var _cell := CELL_INSIDE
@@ -57,7 +68,14 @@ func frames(count: int) -> void:
 
 # ---- the navigation mesh ----------------------------------------------------------------
 
-## Bake the current map as it stands.  Outdoors only the box around `around` is baked.
+## Bake the current map as it stands.  Outdoors only the box around `around` is baked,
+## in squares of CHUNK metres that become regions of their own and are joined at their
+## edges by the navigation server.  Baked whole, a box of a few hundred metres at this
+## cell size outgrows the baker's 16-bit counts, and parts of the mesh go missing without
+## a word (on Castle Ironfist the way south over the pass to the Temple of Baa did).
+## Each square also has a few edges the navigation server fails to join (it warns about
+## them, see tests/quests_test.gd); where one cuts a way, the squares laid elsewhere
+## (`_shift`) do not.
 func bake(around: Array = []) -> void:
 	var lvl: Node = g.level
 	_cell = CELL_INSIDE if lvl.inside else CELL_OUTSIDE
@@ -70,33 +88,114 @@ func bake(around: Array = []) -> void:
 	nm.agent_max_slope = rad_to_deg(g.player.floor_max_angle)
 	nm.cell_size = _cell
 	nm.cell_height = CELL_HEIGHT
-	if not lvl.inside:
+	var src := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nm, src, lvl)
+	var meshes: Array = []
+	if lvl.inside:
+		NavigationServer3D.bake_from_source_geometry_data(nm, src)
+		meshes.append(nm)
+	else:
 		var box := AABB(g.player.global_position, Vector3.ZERO)
 		for p in around:
 			box = box.expand(p)
 		box = box.grow(AREA_MARGIN)
-		box.position.y = -100.0
-		box.size.y = 400.0
-		nm.filter_baking_aabb = box
-	var src := NavigationMeshSourceGeometryData3D.new()
-	NavigationServer3D.parse_source_geometry_data(nm, src, lvl)
-	NavigationServer3D.bake_from_source_geometry_data(nm, src)
+		var shift: float = SHIFTS[_shift % SHIFTS.size()] * CHUNK
+		for cx in range(floori((box.position.x - shift) / CHUNK), ceili((box.end.x - shift) / CHUNK)):
+			for cz in range(floori((box.position.z - shift) / CHUNK), ceili((box.end.z - shift) / CHUNK)):
+				var part: NavigationMesh = nm.duplicate()
+				var square := AABB(Vector3(cx * CHUNK + shift, -100.0, cz * CHUNK + shift), Vector3(CHUNK, 400.0, CHUNK))
+				part.filter_baking_aabb = square.grow(CHUNK_BORDER)
+				part.border_size = CHUNK_BORDER
+				NavigationServer3D.bake_from_source_geometry_data(part, src)
+				meshes.append(part)
 	if _level != lvl or not is_instance_valid(_region):
 		_region = NavigationRegion3D.new()
 		_region.name = "TestNavigation"
 		lvl.add_child(_region)
+		_chunks = [_region]
 		_level = lvl
+	while _chunks.size() < meshes.size():
+		var r := NavigationRegion3D.new()
+		r.name = "TestNavigation%d" % _chunks.size()
+		lvl.add_child(r)
+		_chunks.append(r)
 	_nav = lvl.get_world_3d().navigation_map
 	NavigationServer3D.map_set_cell_size(_nav, _cell)
 	NavigationServer3D.map_set_cell_height(_nav, CELL_HEIGHT)
+	if not _links.is_empty():
+		for rid in _links:
+			NavigationServer3D.free_rid(rid)
+		_links.clear()
+		await _synced()
 	var before := NavigationServer3D.map_get_iteration_id(_nav)
-	_region.navigation_mesh = nm
-	# The region and then the map take their new mesh over a few frames.
+	for k in _chunks.size():
+		_chunks[k].navigation_mesh = meshes[k] if k < meshes.size() else null
+	await _synced(before)
+	# The drops join the new mesh: made once the map has it, as the regions take their
+	# meshes over a few frames of their own and the map would count the links as its new
+	# iteration.
+	if lvl.inside:
+		_drops(meshes[0])
+		if not _links.is_empty():
+			await _synced()
+
+
+## Wait until the navigation map has taken in what was changed since its iteration `before`
+## (by default the one it is at now).
+func _synced(before := -1) -> void:
+	if before < 0:
+		before = NavigationServer3D.map_get_iteration_id(_nav)
 	for i in 600:
 		await tree.physics_frame
 		if NavigationServer3D.map_get_iteration_id(_nav) > before \
 				and NavigationServer3D.map_get_closest_point(_nav, g.player.global_position) != Vector3.ZERO:
 			return
+
+
+## Indoors: one-way links from the open edges of mesh `nm` down to the floor below them,
+## where the party lands by walking off.  The baker knows only walking, but the game lets
+## the party step off any ledge, and some ways need it (Dragoons' Caverns: down the shaft
+## of a lift that is not there).  A drop counts as DROP_COST metres more than its length,
+## so the party walks round where that is not much longer.
+func _drops(nm: NavigationMesh) -> void:
+	var verts := nm.get_vertices()
+	var edges := {}         # Vector2i(vertex, vertex) -> polygons it borders
+	var centres: Array[Vector3] = []
+	for i in nm.get_polygon_count():
+		var poly := nm.get_polygon(i)
+		var c := Vector3.ZERO
+		for k in poly.size():
+			c += verts[poly[k]]
+			var key := Vector2i(mini(poly[k], poly[(k + 1) % poly.size()]), maxi(poly[k], poly[(k + 1) % poly.size()]))
+			edges[key] = edges.get(key, []) + [i]
+		centres.append(c / poly.size())
+	var nav: RID = g.level.get_world_3d().navigation_map
+	var knee: float = g.player.STEP + 0.05
+	for key in edges:
+		if edges[key].size() != 1:
+			continue
+		var a := verts[key.x]
+		var b := verts[key.y]
+		var out := Vector3(b.z - a.z, 0.0, a.x - b.x).normalized()
+		if out.dot((a + b) / 2.0 - centres[edges[key][0]]) < 0.0:
+			out = -out
+		var n := maxi(1, int(a.distance_to(b) / DROP_STEP))
+		for j in n:
+			var s := a.lerp(b, (j + 0.5) / n)
+			var q := s + out * DROP_OUT
+			if not g.level._ray(s + Vector3(0, knee, 0), q + Vector3(0, knee, 0), g.level.L_WORLD).is_empty() \
+					or not g.level._ray(s + Vector3(0, 1.5, 0), q + Vector3(0, 1.5, 0), g.level.L_WORLD).is_empty():
+				continue        # a wall, not a ledge
+			var hit: Dictionary = g.level._ray(q + Vector3(0, knee, 0), q - Vector3(0, DROP_MAX, 0), g.level.L_WORLD)
+			if hit.is_empty() or hit.normal.y < 0.7 or s.y - hit.position.y < knee:
+				continue
+			var link := NavigationServer3D.link_create()
+			NavigationServer3D.link_set_map(link, nav)
+			NavigationServer3D.link_set_bidirectional(link, false)
+			NavigationServer3D.link_set_start_position(link, s)
+			NavigationServer3D.link_set_end_position(link, hit.position)
+			NavigationServer3D.link_set_enter_cost(link, DROP_COST)
+			_links.append(link)
 
 
 func _path(to: Vector3) -> PackedVector3Array:
@@ -257,14 +356,17 @@ func doors_rest(limit := 20.0) -> void:
 # ---- getting to things ------------------------------------------------------------------------
 
 ## What using `event` would do to the doors: 0 = nothing (or it is not a door or switch the
-## bot may use on the way), 1 = only opens doors, 2 = also closes some.
+## bot may use on the way: a locked one the party has no key for, one that hurts the party
+## when it is used out of turn), 1 = only opens doors, 2 = also closes some.
 func _door_kind(event: int) -> int:
 	var e = g.level.info.events.get(str(event))
 	if e == null:
 		return 0
 	var kind := 0
 	for o in e.ops:
-		if o.op in ["MoveToMap", "EnterHouse", "OpenChest"]:
+		if o.op in ["MoveToMap", "EnterHouse", "OpenChest", "DamagePlayer"]:
+			return 0
+		if o.op == "Compare" and o.var == "Item" and not g.items.has(int(o.value)):
 			return 0
 		if o.op == "SetDoorState":
 			kind = maxi(kind, 1 if int(o.state) == 1 else 2)
@@ -279,6 +381,7 @@ func reach_face(keys: Array, what: String) -> String:
 		return ""
 	var goal: Vector3 = g.level.face_centre(keys[0])
 	var used := {}
+	var shifted := 0
 	for round in 80:
 		await bake([goal])
 		for key in keys:
@@ -289,6 +392,21 @@ func reach_face(keys: Array, what: String) -> String:
 				look_at_point(g.level.face_centre(key))
 				await frames(3)
 				return key
+		# Outdoors, far off: walk as near as the mesh leads and look again from there, or
+		# lay the squares of the mesh elsewhere (bake()).
+		if not g.level.inside:
+			var path := _path(goal)
+			var here: Vector3 = g.player.global_position
+			if path.size() > 1 and path[path.size() - 1].distance_to(goal) < here.distance_to(goal) - PROGRESS:
+				note("walk towards %s as far as the mesh leads" % what)
+				if not await walk_to(path[path.size() - 1]):
+					return ""
+				shifted = 0
+				continue
+			if shifted < SHIFTS.size() - 1:
+				shifted += 1
+				_shift += 1
+				continue
 		# Out of reach: use the nearest door or switch that can be reached and has not been
 		# used yet; plain doors before switches that also close something.
 		var best := []
