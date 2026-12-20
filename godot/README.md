@@ -679,8 +679,8 @@ again, checking where the exit puts the party, the creatures and the frame time
 (`17_d03_start.png` and so on), and in each what it adds: the six barrels the Shadow
 Guild Hideout keeps hidden, Sharry joining the party, and the barrels shown and in the
 way on the next visit; a gold vein of Snergle's Caverns paying out or caving in, then
-mined out; a lift lever of the Dragoons' Caverns moving its doors and making the seam at
-the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
+mined out; the lift of the Dragoons' Caverns starting at the top, where the map keeps it, and
+its lever sending it down and making the seam at the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
 of the Temple of Baa zapping when used out of turn and opening in the order of the
 seasons.
 From Castle Ironfist the Zephyr takes it to Bootleg Bay on the Tuesday after (`18_outd2_start.png`, `18_outd2_above.png`),
