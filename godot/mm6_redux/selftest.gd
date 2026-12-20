@@ -878,6 +878,7 @@ func _screen_frame() -> void:
 	await _snap("00_frame")
 	await _party_focus(o)
 	await _combat(o)
+	await _creature_info(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1074,6 +1075,98 @@ func _combat(o: Control) -> void:
 	g.player.rotation = turn
 	g.player.camera.rotation = Vector3.ZERO
 	await _frames(12)
+
+
+## The box a right click on a creature shows (info.gd): where it opens, the creature's
+## name and pictures, the health bar's width and colour, the Horn of Ros line, and that it
+## closes when the button is let go.  Run with the frame on.
+func _creature_info(_o: Control) -> void:
+	var box: Control = g.info
+	if box == null:
+		print("SKIP  the creature's box: this build has no pictures for it")
+		return
+	var herd: Node = g.level.herd
+	var goblins: Array = herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c))
+	if goblins.is_empty():
+		_check("a Goblin to look at with the right button", false)
+		return
+	var c = goblins[0]
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	_face(c, 4.0)
+	await _frames(2)
+	_turn(g.player.global_position + Vector3(0.0, g.player.EYE, 0.0), c.place + Vector3(0.0, 0.7, 0.0))
+	await _frames(2)
+	var right := InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	right.position = g.view_rect().get_center()
+	g._unhandled_input(right)
+	await _drawn(3)
+	# Where it opens: right of the pointer (here the crosshair) on the left half of the screen.
+	var at: Vector2 = (box.at - box._origin) / box.unit
+	var pointer: float = (right.position.x - box._origin.x) / box.unit
+	var expect: float = pointer + 30.0 if pointer <= box._width / 2.0 else pointer - 286.0
+	_check("the right button on a Goblin opens its box at the game's place (%.0f %.0f for the pointer at %.0f), its name on it (%s)" % [
+		at.x, at.y, pointer, ", ".join(box.lines())],
+		box.visible and box.who == c and absf(at.x - clampf(expect, 0.0, box._width - 256.0)) < 1.0 and absf(at.y - 40.0) < 1.0
+		and box.lines() == ["Goblin"])
+	box.show_for(c, box._origin + Vector2(100.0, 200.0) * box.unit)
+	var left_side: float = (box.at.x - box._origin.x) / box.unit
+	box.show_for(c, box._origin + Vector2(box._width - 40.0, 200.0) * box.unit)
+	var right_side: float = (box.at.x - box._origin.x) / box.unit
+	box.show_for(c, right.position)
+	_check("left of the middle it opens 30 to the right of the pointer, right of it 286 to the left, kept on the screen (%.0f, %.0f)" % [
+		left_side, right_side], absf(left_side - 130.0) < 1.0 and absf(right_side - (box._width - 256.0)) < 1.0)
+	# The health bar: as wide as its full hit points (25 to 200), green, yellow, red.
+	var full := int(c.kind.hp)
+	var was: int = c.hp
+	var bars := []
+	for hp in [full, int(full * 0.6), int(full * 0.3), 0]:
+		c.hp = hp
+		var b: Dictionary = box.bar()
+		bars.append("%d: %d of %d %s" % [hp, b.fill, b.wide, b.colour.trim_prefix("mhp_")])
+	c.hp = was
+	_check("its health bar is as wide as its hit points within 25 and 200, green, yellow below 67%%, red below 34%% (%s)" % ", ".join(bars),
+		bars[0] == "%d: %d of %d grn" % [full, clampi(full, 25, 200), clampi(full, 25, 200)] and bars[1].ends_with("yel")
+		and bars[2].ends_with("red") and bars[3].begins_with("0: 0 of"))
+	# Its pictures from the front: first it fidgets, then stands, then attacks or fidgets.
+	var first: String = box.doing
+	var seen := {}
+	for k in 40:
+		box._left = 0.0
+		await _drawn(2)
+		seen[box.doing] = String(box.picture().get("file", ""))
+		if seen.size() == 3:
+			break
+	_check("its picture fidgets first, then stands and attacks or fidgets in turn, from the front (%s first; %s)" % [
+		first, ", ".join(seen.keys().map(func(k): return "%s %s" % [k, seen[k].get_file()]))],
+		first == "fidget" and seen.has("stand") and seen.has("attack") and seen.has("fidget")
+		and seen.stand != "" and seen.stand != seen.attack)
+	# With the Horn of Ros the box gives the hit points too.
+	g.items[box.HORN] = "Horn of Ros"
+	await _drawn(2)
+	await _snap("00_creature_info")
+	var said: Array = box.lines()
+	g.items.erase(box.HORN)
+	_check("with the Horn of Ros in the party the box says its hit points (%s)" % ", ".join(said),
+		said.size() == 2 and said[1] == "Hit Points: %d" % c.hp)
+	right.pressed = false
+	g._unhandled_input(right)
+	await _drawn(2)
+	var closed: bool = not box.visible
+	# Nothing there: no box.
+	_turn(g.player.global_position + Vector3(0.0, g.player.EYE, 0.0), g.player.global_position + Vector3(0.0, 50.0, 1.0))
+	right.pressed = true
+	g._unhandled_input(right)
+	await _drawn(2)
+	_check("let go, the box closes; on the sky the right button opens none", closed and not box.visible)
+	right.pressed = false
+	g._unhandled_input(right)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	await _frames(4)
 
 
 ## Stand the party `metres` from creature `c`'s rim, facing it.
