@@ -21,6 +21,7 @@ func run(game: Node, out_dir: String) -> void:
 	g.get_tree().create_timer(420.0).timeout.connect(func() -> void:
 		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
 		g.get_tree().quit(2))
+	Creatures.truce = true      # hostile creatures leave the party alone, but in the fighting checks
 	await _frames(90)
 	_check("stands on the ground at the start marker", g.player.is_on_floor())
 	await _screen_frame()
@@ -876,6 +877,7 @@ func _screen_frame() -> void:
 	await _frames(20)
 	await _snap("00_frame")
 	await _party_focus(o)
+	await _combat(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -940,6 +942,144 @@ func _party_focus(o: Control) -> void:
 	g.player.global_position = keep
 	t.choose(1)
 	await _frames(12)
+
+
+## Fighting (combat.gd, creatures.gd, party.gd), with the frame on: the party's numbers
+## are the game's; Q makes the selected member strike the creature in front, after which
+## it recovers and the frame moves on; a creature at 0 hit points dies and its body is
+## searched for its gold; the archer shoots from afar; a hostile creature next to the party
+## strikes it; members fall unconscious or dead; and a party that is all down wakes in New
+## Sorpigal.  The New Game of the menu checks afterwards puts everything back.
+func _combat(o: Control) -> void:
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var cb: Node = g.combat
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var gold := int(g.party.get("Gold", 0))
+	cb.rng.seed = 7
+	var numbers: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.full_hp), int(m.full_sp), int(m.ac)])
+	_check("the party has the game's numbers: hit points, spell points and armour class %s" % [numbers],
+		numbers == [[31, 7, 14], [31, 7, 0], [24, 22, 0], [24, 22, 0]] and t.members[1].ranged != null)
+	var goblins: Array = herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c))
+	if goblins.size() < 2:
+		_check("New Sorpigal has goblins to fight", false)
+		return
+	goblins.sort_custom(func(a, b) -> bool: return a.place.distance_to(keep) < b.place.distance_to(keep))
+	var gob = goblins[0]
+	# A blow: two metres from it, facing it.
+	_face(gob, 2.0)
+	await _frames(3)
+	for m in t.members:
+		m.recovery = 0.0
+	t.choose(1)
+	if g.sounds != null:
+		g.sounds.heard.clear()
+	var was: int = gob.hp
+	g._unhandled_input(_key(KEY_Q))
+	var rest: float = t.members[0].recovery
+	_check("Q: Roderick strikes the Goblin in front with his sword's sound, recovers 2 s (120 x 2.1333 ticks), the frame moves on (%.2f s, member %d)" % [
+		rest, t.selected], absf(rest - 120.0 * 128.0 / 60.0 / 128.0) < 0.01 and t.selected == 2
+		and (g.sounds == null or g.sounds.heard.has(84)))
+	var tries := 0
+	while gob.hp == was and tries < 30:
+		t.members[0].recovery = 0.0
+		t.choose(1)
+		cb.attack()
+		tries += 1
+	_check("a blow that hits takes the sword's 3d3+2 off its hit points (%d to %d) and says so (%s)" % [was, gob.hp, g.last_message],
+		was - gob.hp >= 1 and was - gob.hp <= 11 and g.last_message.contains("Roderick"))
+	gob.hp = 1
+	tries = 0
+	while herd.alive(gob) and tries < 30:
+		t.members[0].recovery = 0.0
+		t.choose(1)
+		cb.attack()
+		tries += 1
+	await _frames(90)
+	_check("at no hit points it dies, the line says so, and its body stays (%s)" % g.last_message,
+		not herd.alive(gob) and gob.state == herd.DEAD and herd.all.has(gob) and g.last_message.contains("killing"))
+	# The body is searched with a click, looking down at it.
+	_face(gob, 1.2)
+	g.player.camera.rotation.x = -atan2(1.6 - 0.3, 1.2 + gob.radius)
+	await _frames(3)
+	g.use()
+	var found := int(g.party.get("Gold", 0)) - gold
+	_check("using the body searches it: the gold of its Treasure (4D4: %d) and the body is gone" % found,
+		found >= 4 and found <= 16 and not herd.all.has(gob) and not g.level.population.has(gob.entry))
+	g.player.camera.rotation = Vector3.ZERO
+	# A shot: Alexis with her crossbow, twenty metres off.
+	var far = goblins[1]
+	_face(far, 20.0)
+	await _frames(3)
+	for m in t.members:
+		m.recovery = 0.0
+	t.choose(2)
+	g._unhandled_input(_key(KEY_Q))
+	var shot: bool = cb.missiles.size() == 1
+	rest = t.members[1].recovery
+	await _frames(20)
+	await _snap("00_combat_arrow")
+	var flew := 0
+	while not cb.missiles.is_empty() and flew < 420:
+		await _frames(1)
+		flew += 1
+	_check("Q with Alexis twenty metres off: her crossbow shoots an arrow that flies and lands, she recovers 1.67 s (%.2f)" % rest,
+		shot and cb.missiles.is_empty() and absf(rest - 100.0 / 60.0) < 0.01)
+	# A hostile creature next to the party comes for it and strikes.
+	for m in t.members:
+		m.hp = m.full_hp
+	far.recovery = 0.0
+	_face(far, 2.5)
+	Creatures.truce = false
+	var waited := 0
+	var hurt := func() -> bool: return t.members.any(func(m: Dictionary) -> bool: return int(m.hp) < int(m.full_hp))
+	while not hurt.call() and waited < 600:
+		await _frames(1)
+		waited += 1
+	Creatures.truce = true
+	var who: Array = t.members.filter(func(m: Dictionary) -> bool: return int(m.hp) < int(m.full_hp))
+	_check("a hostile Goblin next to the party strikes it (%s, after %.1f s)" % [
+		", ".join(who.map(func(m: Dictionary) -> String: return "%s %d of %d" % [m.name, m.hp, m.full_hp])), waited / 60.0],
+		not who.is_empty())
+	# Falling, and the whole party down.
+	t.hurt(3, 30)
+	t.hurt(4, 50)
+	await _drawn(2)
+	await _snap("00_combat_down")
+	_check("below 1 hit point a member is unconscious, below minus its Endurance dead; neither can be chosen or has a gem",
+		t.members[2].down == t.OUT and t.members[3].down == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
+	t.hurt(1, 100)
+	t.hurt(2, 100)
+	var all_down: bool = t.all_down() and t.selected == 0
+	g.party.Gold = 500
+	cb.party_down()
+	await _frames(30)
+	var p: Vector3 = g.player.global_position
+	_check("a party that is all down wakes in New Sorpigal where the game puts it, 1 hit point each, its gold gone (%s; %d %d)" % [
+		g.last_message, p.x * 100.0, -p.z * 100.0], all_down and g.level.map == "oute3"
+		and absf(p.x * 100.0 + 9728.0) < 5.0 and absf(-p.z * 100.0 + 11319.0) < 5.0 and int(g.party.Gold) == 0
+		and t.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 1 and m.down == t.UP) and t.selected == 1
+		and g.last_message.contains("cheated death"))
+	t.setup(g.world.get("party", []))
+	g.party.Gold = gold
+	g.clear_message()
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	await _frames(12)
+
+
+## Stand the party `metres` from creature `c`'s rim, facing it.
+func _face(c, metres: float) -> void:
+	var away := Vector3(1.0, 0.0, 0.0)
+	var to: Vector3 = g.player.global_position - c.place
+	if Vector2(to.x, to.z).length() > 0.1:
+		away = Vector3(to.x, 0.0, to.z).normalized()
+	g.player.global_position = g.level.on_ground(c.place + away * (metres + c.radius)) + Vector3(0.0, 0.05, 0.0)
+	g.player.rotation = Vector3(0.0, atan2(away.x, away.z), 0.0)
+	g.player.camera.rotation = Vector3.ZERO
+	g.player.reset_physics_interpolation()
 
 
 ## How far the nearest hostile creature's rim is from `at` (metres), in game units.
