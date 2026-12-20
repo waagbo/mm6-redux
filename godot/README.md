@@ -39,11 +39,12 @@ Built by default:
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
 Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
-outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4` is the standard set (the first is where you start;
-`outd1` to `outc1` are the towns of the Town Portal book besides New Sorpigal and Mist,
-`d03` to `t1` the dungeons whose entrances are on Castle Ironfist's map, and `outd2`
-Bootleg Bay with the four whose entrances are on its map). A script or a ship that leads
-to a map that was not built says so.
+outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4 outa1 outa2 outa3 outb1 outb3 outc3 oute1` is the
+standard set (the first is where you start; `outd1` to `outc1` are the towns of the Town
+Portal book besides New Sorpigal and Mist, `d03` to `t1` the dungeons whose entrances are
+on Castle Ironfist's map, `outd2` Bootleg Bay with the four whose entrances are on its
+map, and the last seven the rest of the outdoor maps, so that every one can be walked
+to). A script, a ship or a walk that leads to a map that was not built says so.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
 step afterwards only redoes what changed.
@@ -250,6 +251,15 @@ Buildings
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
+- On foot from one outdoor map to the next, as in the game (`docs/FORMATS.md`, "Travel
+  on foot"): the fifteen outdoor maps lie in a grid of five columns and three rows, and
+  past 22528 game units from a map's middle (about 225 m), north, south, east or west,
+  the game's screen asks "It will take 5 days to travel to Misty Islands. Do you wish to
+  leave New Sorpigal?". Yes lets five days go by and eats a food a day, and the party
+  arrives on the ground of the map beside, as far back across the line as it was past
+  it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
+  the border. Where there is no map, at the edge of the world, the party stops at the
+  border. Not while flying (Shift+F).
 - A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
   the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
   "Do you wish to leave ...?" on the same board, with the world still in view. A
@@ -399,8 +409,9 @@ Sound effects
   of its map.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
-  journey in the game (a navigator, a horseman) do not here. Routes whose map is not
-  built say so.
+  journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
+  do not here. Routes whose map is not built say so. A party without the food for a
+  walk to the next map is not made Weak, as there are no such conditions yet.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -651,7 +662,10 @@ status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
 killed and its body searched, an arrow from Alexis, a goblin striking back, members
 falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
-its pictures in turn and the Horn of Ros line. Outside those checks the creatures keep
+its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
+(`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
+and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
+and five food later. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
