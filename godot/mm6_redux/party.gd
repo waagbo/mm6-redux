@@ -1,31 +1,58 @@
 extends RefCounted
-## The four members of the party in play, as MM6.exe keeps them: which one is selected
-## (the gold frame round a face, 0x4353f0), which are ready to act (their recovery has run
-## out), and the danger the gem beside each ready face shows (0x401290, drawn at 0x486c06).
-## See docs/FORMATS.md, "The party in play".
+## The four members of the party in play, as MM6.exe keeps them: their hit points and
+## spell points, which one is selected (the gold frame round a face, 0x4353f0), which are
+## ready to act (their recovery has run out), who is down, and the danger the gem beside
+## each ready face shows (0x401290, drawn at 0x486c06).  See docs/FORMATS.md, "The party
+## in play" and "Fighting".
 
+const TICK := 1.0 / 128.0       # the game's clock, in seconds
+const REAL_TIME := 128.0 / 60.0 # ticks per point of a delay in real time (the double 2.1333 at 0x4b9318)
 const RED := 307.2          # game units: a hostile creature this near (to its rim) lights the red gem
 const YELLOW := 5120.0      # and this near, the yellow one
 const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
+const UP := ""              # what a member is: able to act,
+const OUT := "unconscious"  # down with hit points below 1,
+const DEAD := "dead"        # or dead: hit points and Endurance together below 1 (0x47fee0)
+# The letters of a creature's Pref column: the class it goes for first (0x4219b0), looked
+# for in the order of their bits.  M and F (male, female) find Knights and Cavaliers: the
+# game compares the wrong byte for them (0x421a69).  The starting party has neither.
+const PREFER_ORDER := ["K", "P", "A", "D", "C", "S", "M", "F"]
+const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "Cleric", S = "Sorcerer",
+	M = "Knight", F = "Cavalier"}
 
-var members: Array = []     # {name, cls, portrait, recovery}: recovery in seconds, 0 = ready
+## {name, cls, portrait, unconscious (picture), full_hp, full_sp, ac, endurance, melee,
+## ranged, stun (the build's party), hp, sp, recovery (seconds, 0 = ready), down (UP, OUT, DEAD)}
+var members: Array = []
 var selected := 0           # 1-4, or 0 while nobody is ready
 var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE (red)
+var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
 
 
 func setup(party: Array) -> void:
 	members.clear()
 	for p in party:
-		members.append({name = p.name, cls = p.cls, portrait = p.portrait, recovery = 0.0})
-	selected = 1 if not members.is_empty() else 0
+		var m: Dictionary = p.duplicate(true)
+		m.hp = int(p.get("full_hp", 1))
+		m.sp = int(p.get("full_sp", 0))
+		m.recovery = 0.0
+		m.down = UP
+		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
+		members.append(m)
+	_acted = [false, false, false, false]
+	selected = 1 if not members.is_empty() else 0      # New Game selects the first (0x485fae)
 
 
-## Member `n` (1-4) can act: its recovery has run out.
+## Member `n` (1-4) can act at all: not unconscious or dead (0x4876e0).
+func able(n: int) -> bool:
+	return n >= 1 and n <= members.size() and members[n - 1].down == UP
+
+
+## Member `n` can act now: able, and its recovery has run out.
 func is_ready(n: int) -> bool:
-	return n >= 1 and n <= members.size() and float(members[n - 1].recovery) <= 0.0
+	return able(n) and float(members[n - 1].recovery) <= 0.0
 
 
 ## Choose member `n` (the keys 1-4, a click on a face): only one that is ready, as the
@@ -46,8 +73,118 @@ func cycle() -> void:
 			return
 
 
-## The gem beside member `n`'s face: "" while it recovers (the game draws none), else
-## "gem" (green), "gem_yel" or "gem_red" for the danger.
+## Time passes: recovery runs down (0x482bb0), and when nobody is selected the next
+## ready member is.
+func tick(delta: float) -> void:
+	for m in members:
+		m.recovery = maxf(float(m.recovery) - delta, 0.0)
+	if selected == 0 or not able(selected):
+		selected = next_up()
+
+
+## Member `n` has acted and waits `delay` (the game's points of delay) before it can act
+## again; the frame moves on to whoever is next (SetRecoveryDelayRaw 0x482c80).
+func rest(n: int, delay: float) -> void:
+	members[n - 1].recovery = delay * REAL_TIME * TICK
+	if n == selected:
+		selected = next_up()
+
+
+## Who is selected next (0x487780): the first ready member who has not had a turn this
+## round; when all have, a new round starts.  Nobody ready: 0.
+func next_up() -> int:
+	for k in members.size():
+		if not able(k + 1):
+			_acted[k] = true
+	var pick := 0
+	for k in members.size():
+		if not _acted[k] and is_ready(k + 1):
+			_acted[k] = true
+			pick = k + 1
+			break
+	if not _acted.slice(0, members.size()).has(false):
+		_acted = [false, false, false, false]
+	if pick == 0:
+		# Nobody new: the readiest of the rest.  The game takes the one with the highest
+		# Speed bonus field, which is 0 for everyone here, so the first.
+		for k in members.size():
+			if is_ready(k + 1):
+				return k + 1
+	return pick
+
+
+## Damage to member `n` (DoDamage 0x47fee0).  Hit points below 1 knock it out; below 1
+## with its Endurance added, it is dead.  Hit points are not stopped at 0.
+func hurt(n: int, damage: int) -> void:
+	var m: Dictionary = members[n - 1]
+	if m.down == DEAD:
+		return
+	m.hp = int(m.hp) - damage
+	if int(m.hp) < 1:
+		# Dead also once the hit points are down to minus their full number (0x488793).
+		var gone := int(m.hp) + int(m.endurance) < 1 or int(m.hp) <= -int(m.full_hp)
+		m.down = DEAD if gone else OUT
+		m.recovery = 0.0
+		if selected == n:
+			selected = next_up()
+
+
+## A blow in melee stuns the member it hits for a moment (0x431be0).
+func stun(n: int) -> void:
+	var m: Dictionary = members[n - 1]
+	m.recovery = maxf(float(m.recovery), float(m.stun) * REAL_TIME * TICK)
+
+
+## Which member a creature hits (0x4219b0): one that can be hit (not unconscious or dead;
+## a sleeper can) of the class its Pref column names first, else any.  0: nobody.
+func target(prefers: String, rng: RandomNumberGenerator) -> int:
+	var open: Array = []
+	for k in members.size():
+		if able(k + 1):
+			open.append(k + 1)
+	if open.is_empty():
+		return 0
+	var wanted := Array(prefers.to_upper().replace(" ", "").split(",", false))
+	for letter in PREFER_ORDER:     # in the order of the bits, not as the column lists them
+		if not wanted.has(letter):
+			continue
+		var cls: String = PREFERS.get(letter, "")
+		var those := open.filter(func(n: int) -> bool: return members[n - 1].cls == cls)
+		if not those.is_empty():
+			return those[rng.randi() % those.size()]
+	return open[rng.randi() % open.size()]
+
+
+## A kill's experience (0x421520): shared equally among the members who are not
+## unconscious or dead.
+func gain(exp: int) -> void:
+	var sharing: Array = members.filter(func(m: Dictionary) -> bool: return m.down == UP)
+	if sharing.is_empty():
+		return
+	for m in sharing:
+		m.exp = int(m.exp) + exp / sharing.size()
+
+
+## After the whole party was down (0x453e3d): every condition gone, 1 hit point each,
+## spell points as they were, the first member selected.
+func revive() -> void:
+	for m in members:
+		m.hp = 1
+		m.down = UP
+		m.recovery = 0.0
+	_acted = [false, false, false, false]
+	selected = 1 if not members.is_empty() else 0
+
+
+func all_down() -> bool:
+	for k in members.size():
+		if able(k + 1):
+			return false
+	return true
+
+
+## The gem beside member `n`'s face: "" while it recovers or is down (the game draws
+## none), else "gem" (green), "gem_yel" or "gem_red" for the danger.
 func gem(n: int) -> String:
 	if not is_ready(n):
 		return ""
@@ -68,7 +205,7 @@ static func distance(d: Vector3) -> float:
 func look(herd: Node, at: Vector3) -> void:
 	danger = GREEN
 	for c in herd.all:
-		if herd.hostility(c) == 0:
+		if herd.hostility(c) == 0 or not herd.alive(c):
 			continue
 		var d := distance((c.place - at) * 100.0)
 		if d > LOOK:
