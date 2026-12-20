@@ -729,7 +729,7 @@ Headless, it makes no sound.
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
-five minutes, most of it walking and loading maps.
+twelve minutes for its 22 quests, most of it walking and loading maps.
 
 A quest that follows another (82 after 81, 84 after 83, 86 after 82, 200 after 86)
 starts from a party that has solved the earlier one: the dialogue scripts that give it and take it back run as the
