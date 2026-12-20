@@ -45,28 +45,35 @@ step afterwards only redoes what changed.
 | Key | Action |
 |---|---|
 | W A S D, Up / Down | move |
-| mouse | look |
+| mouse | look, while mouse look is on |
+| Alt | mouse look on / off. Off, the mouse is the game's free pointer: what it is on is named in the status bar and a left click uses it; the crosshair goes |
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
-| E / left click | use what the crosshair names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
+| E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
-| Tab | gold, food, what you carry, open quests |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
-| Shift+M | list of built maps, to jump straight to one (a viewer shortcut, not in the game) |
 | Shift | run |
 | Space | jump (up, when flying) |
-| F | fly through walls; C goes down |
-| R | back to where you entered the map |
-| H | hide the text |
-| U | the game's screen frame on / off (off: the world fills the window) |
-| O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | + / - | zoom the small map in the frame (or click the + and - on its arch while the menu is open) |
-| P | music on / off |
-| G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
-| B | relief on walls, floors and ground off / on (see "Relief") |
 | F11 | fullscreen |
 
-Your position is shown top left in game coordinates. Fly (F) to cross a map quickly.
+The viewer's own keys, which the game does not have, all go with Shift:
+
+| Key | Action |
+|---|---|
+| Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
+| Shift+F | fly through walls; Space goes up, C down |
+| Shift+R | back to where you entered the map |
+| Shift+Tab | gold, food, what you carry, open quests |
+| Shift+H | hide the text |
+| Shift+U | the game's screen frame on / off (off: the world fills the window) |
+| Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
+| Shift+P | music on / off |
+| Shift+T | the high resolution textures / the game's own |
+| Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
+| Shift+B | relief on walls, floors and ground off / on (see "Relief") |
+
+Your position is shown top left in game coordinates. Fly (Shift+F) to cross a map quickly.
 In a wide window the frame is as wide as the window (see "The screen frame").
 
 ## What works
@@ -94,7 +101,7 @@ The screen frame
   is made from). It applies from about 16:10 (a window at least 116 game pixels wider
   than 4:3) up to a little beyond 32:9 (3.7:1); windows between 4:3 and 16:10, and
   wider ones than that, keep bars. The menu sits in the middle of the wider opening.
-  O switches the wide layout off and on: off, the screen keeps the game's 4:3 shape
+  Shift+O switches the wide layout off and on: off, the screen keeps the game's 4:3 shape
   whatever the window, with the frame and without it.
 
 The Escape menu and its Controls page
@@ -102,7 +109,7 @@ The Escape menu and its Controls page
   mouse. The pictures are the game's; the buttons, the lit choices, the ticks and the
   slider knobs sit where `MM6.exe` puts them (see `docs/FORMATS.md`). A button shows
   its pressed picture while the mouse is down and acts when it is let go on it. Esc
-  again, on either page, goes back to the game. Without the frame (U) the menu is
+  again, on either page, goes back to the game. Without the frame (Shift+U) the menu is
   shown in the middle of the window.
 - Resume Game goes back. Quit and New Game ask first with the game's own line ("Are
   you sure?  Click again to quit") and act on the second click. New Game forgets
@@ -168,7 +175,7 @@ Buildings
   castle's gate asks and then leads into the throne room.
 - In a wide window the board moves out with the right-hand panel and the leather strip
   runs the whole width. The room fills the wider opening with its wide, high
-  resolution picture ("Wide rooms" below); with the game's own textures (T) the video
+  resolution picture ("Wide rooms" below); with the game's own textures (Shift+T) the video
   keeps its shape in the middle, black beside it.
 - A build made before this screen existed has no pictures for it: `tools/build_godot.py
   --houses-only` adds them (about two minutes; it needs `ffmpeg` for the videos, and
@@ -249,7 +256,7 @@ Music
   has 8, the Abandoned Temple 9, the forge, the outpost and four of Castle Ironfist's
   dungeons 7, the Temple of Baa 14. A track repeats, and it
   carries on when the next map plays the same one. Switching the music off and on
-  again (P) starts the track from its beginning. The self-test runs are silent.
+  again (Shift+P) starts the track from its beginning. The self-test runs are silent.
 
 Sound effects
 - The sounds are the game's own, and each is played where the game's code plays it
@@ -298,7 +305,9 @@ Sound effects
   every building is always open. The shopkeepers' lines for a party that bought or
   sold something are never heard. The Exit, Yes and Cancel buttons do not show their
   pressed picture.
-- The list of maps (M) borrows the building screen's board; it is not the game's.
+- The list of maps (Shift+M) is the viewer's own plain panel over the darkened world, not
+  one of the game's screens: outdoor maps first, then the dungeons, each going to the start
+  of its map.
 - Travel is instant and free, and you arrive at the map's start marker; the real arrival
   points and schedule are not decoded. Coaches and ships list every place the game
   lists; the ones whose map is not built say so. From Castle Ironfist the coach and
@@ -356,14 +365,15 @@ Sound effects
   the stone from the Load Game screen's list.
 
 Added by the viewer, not in the game: sun light and shadows, ambient occlusion, haze,
-a moving two-layer water surface, open sea beyond the map edge, the map list.
+a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
+(Alt).
 
 `assets/` and `.godot/` hold converted game data.
 
 ## Upscaled textures
 
 The world textures that have an upscaled version in `assets/textures_hd`
-(`tools/hd_textures.py`) are shown with it from the start. T switches to the game's own
+(`tools/hd_textures.py`) are shown with it from the start. Shift+T switches to the game's own
 pictures (enlarged with a plain filter) and back; `-- --original-textures` starts with
 those.
 
@@ -398,7 +408,7 @@ The pictures are read as they are; Godot does not import that folder.
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
     Godot --headless --path godot/mm6_redux --import
 
-The viewer shows this ground on every map that has one; G switches to the game's own
+The viewer shows this ground on every map that has one; Shift+G switches to the game's own
 ground and back where you stand, and `-- --original-terrain` starts on the game's
 (`--map oute2` starts in another map of the build). In both, buildings, scripts
 and creatures are the same in both. `terrain_hd/` lies outside `assets/`, so a rebuild
@@ -471,7 +481,7 @@ refused until that ground is added (`.claude/skills/hd-terrain/references/new-gr
     .venv/bin/python tools/bump_maps.py                   # fills godot/mm6_redux/textures_bump
     Godot --headless --path godot/mm6_redux --import
 
-The viewer shows the relief from the start; B switches it off and on, and `-- --no-bump`
+The viewer shows the relief from the start; Shift+B switches it off and on, and `-- --no-bump`
 starts without. Off, the world is drawn as before; nothing of the pictures themselves
 is changed, and `textures_bump/` lies outside `assets/`, so a
 rebuild keeps it. The tool makes only the maps that are missing (`--remake` makes all
@@ -532,7 +542,14 @@ built, a town that is not (Free Haven, left out of the map list for one click), 
 click on Mist that arrives at the game's place there, Mist again from Mist, Esc, Exit
 and Shift+M, then Silver Cove, Free Haven, Blackshire and White Cap, each at the
 game's place and facing (`12_town_portal_outd1.png` and so on), and New Sorpigal to go
-home.
+home. Before that, on the Misty Islands, Shift+M opens the viewer's list of maps
+(`12_map_list.png`: every built map, outdoors first, the one the party is in marked, the
+world standing still) and its New Sorpigal button takes the party home; the viewer's
+keys are then pressed without Shift (nothing happens) and with it (Shift+F flies and
+lands, Shift+U switches the frame, Shift+Tab lists the party's gold). At the Goblinwatch
+entrance Alt switches mouse look off and on: with it off, the free pointer in the middle
+of the view finds the entrance as the crosshair does, and a pointer off the world
+finds nothing.
 From Castle Ironfist it goes through the doorway of each of its five dungeons and out
 again, checking where the exit puts the party, the creatures and the frame time
 (`17_d03_start.png` and so on), and in each what it adds: the six barrels the Shadow
