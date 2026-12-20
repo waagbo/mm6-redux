@@ -19,7 +19,7 @@ PYTHON    ?= python3
 GODOT     ?= $(HOME)/Applications/Godot_4.7.2.app/Contents/MacOS/Godot
 GAME      ?= game
 INSTALLER ?= $(firstword $(wildcard assets/setup_mm6*.exe))
-MAPS      ?= oute3 d01 d02 d18 oute2 d07 outd3
+MAPS      ?= oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2 outc1
 HD_MAPS   ?= oute3 oute2
 
 VENV    := .venv

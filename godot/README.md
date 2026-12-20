@@ -27,8 +27,10 @@ Built by default:
     ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot --path godot/mm6_redux
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
-Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3` (the first is
-where you start). A script or a ship that leads to a map that was not built says so.
+Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
+outc1` is the standard set (the first is where you start; the last four are the towns
+of the Town Portal book besides New Sorpigal and Mist). A script or a ship that leads
+to a map that was not built says so.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
 step afterwards only redoes what changed.
@@ -130,10 +132,10 @@ The Town Portal book
   it only moves the party. The book opens and closes with the game's sounds; Esc, M
   and the Exit tab close it.
 - Not as in the game: M opens it without casting the spell (Water Magic at Master),
-  and a town costs no spell points (the game takes 20). A town whose map is not part
-  of the build says so and the book stays open: the standard build has New Sorpigal
-  (`oute3`) and Mist (`oute2`); add `outd1 outc2 outb2 outc1` to `--maps` (or `MAPS`
-  in `make build`) for the others. Shift+M has the viewer's list of built maps.
+  and a town costs no spell points (the game takes 20). The standard build has all six
+  towns' maps (`oute3 oute2 outd1 outc2 outb2 outc1`); in a build with fewer, a town
+  whose map is not part of it says so and the book stays open. Shift+M has the
+  viewer's list of built maps.
 
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
@@ -508,9 +510,12 @@ click on Exit; `01_town_hall.png`, and `01_town_hall_original.png` with the game
 video alone), at Goblinwatch's doorway (`01_goblinwatch_door.png`:
 Cancel, then Yes), on the way out of the dungeon, on the ship and at Castle Ironfist's
 gate (`16_throne_room.png`). The Town Portal book is opened with M in New Sorpigal
-(`12_town_portal.png`): its towns, the status bar over them, a town that is not built,
-a click on Mist that arrives at the game's place there, Mist again from Mist, Esc,
-Exit and Shift+M, and New Sorpigal to go home.
+(`12_town_portal.png`): its towns, the status bar over them, that every town's map is
+built, a town that is not (Free Haven, left out of the map list for one click), a
+click on Mist that arrives at the game's place there, Mist again from Mist, Esc, Exit
+and Shift+M, then Silver Cove, Free Haven, Blackshire and White Cap, each at the
+game's place and facing (`12_town_portal_outd1.png` and so on), and New Sorpigal to go
+home.
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
 and nobody further off sets out, that nobody is faster than its kind, strays beyond its
 range, walks into water or ends up in the air, and that they do not turn to the party.
