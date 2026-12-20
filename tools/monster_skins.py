@@ -32,6 +32,7 @@ MONSTERS = {
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
+    "guard": "Guard", "cannibal": "PeasantM4",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
