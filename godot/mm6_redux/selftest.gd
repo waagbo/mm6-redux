@@ -1042,12 +1042,15 @@ func _combat(o: Control) -> void:
 	_check("a hostile Goblin next to the party strikes it (%s, after %.1f s)" % [
 		", ".join(who.map(func(m: Dictionary) -> String: return "%s %d of %d" % [m.name, m.hp, m.full_hp])), waited / 60.0],
 		not who.is_empty())
-	# Falling, and the whole party down.
+	# Falling, and the whole party down (from full health: the Goblin may have struck anyone).
+	for m in t.members:
+		m.hp = m.full_hp
 	t.hurt(3, 30)
 	t.hurt(4, 50)
 	await _drawn(2)
 	await _snap("00_combat_down")
-	_check("below 1 hit point a member is unconscious, below minus its Endurance dead; neither can be chosen or has a gem",
+	_check("below 1 hit point a member is unconscious, below minus its Endurance dead; neither can be chosen or has a gem (%s)" % [
+		", ".join(t.members.map(func(m: Dictionary) -> String: return "%s %d/%d %s" % [m.name, m.hp, m.endurance, m.down]))],
 		t.members[2].down == t.OUT and t.members[3].down == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
 	t.hurt(1, 100)
 	t.hurt(2, 100)
