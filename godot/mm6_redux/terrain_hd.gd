@@ -11,6 +11,9 @@ const DIR := "res://terrain_hd/%s/"
 const SHARED := "res://terrain_hd/materials/"       # ground materials and patterns, the same for every map
 
 const RELIEF_BUMP := 4.0   # the shader's `relief` while the level's relief switch is on
+## The layers of a map whose terrain.json names none (made before maps had their own).
+const LAYERS := [{name = "dirt", grows = false}, {name = "grass", grows = true},
+	{name = "rock", grows = false}, {name = "cobble", grows = false}]
 
 static var _open := {}      # map -> this object, kept for the session
 
@@ -128,14 +131,23 @@ func _materials() -> void:
 	var slope_image := Image.create_from_data(fine, fine, false, Image.FORMAT_RGH,
 		FileAccess.get_file_as_bytes(dir + "slope.rgh"))
 	slope_image.generate_mipmaps()
+	# The four materials this map mixes: earth, its two kinds of ground, cobbles.  The
+	# pictures are shared by all maps; a map made before maps had a list of their own has
+	# grass and rock.
 	var colours: Array[Image] = []
 	var surfaces: Array[Image] = []
 	var across := PackedVector2Array()
+	var grows := PackedFloat32Array()
 	var shared: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SHARED + "materials.json"))
+	var known := {}
 	for layer in shared.layers:
+		known[layer.name] = layer
+	for layer in meta.get("layers", LAYERS):
 		colours.append(_layer(SHARED + "%s_a.png" % layer.name))
 		surfaces.append(_layer(SHARED + "%s_n.png" % layer.name))
-		across.append(Vector2(layer.across[0], layer.across[1]))
+		var size_of: Array = known[layer.name].across
+		across.append(Vector2(size_of[0], size_of[1]))
+		grows.append(1.0 if layer.grows else 0.0)
 	var colour_array := Texture2DArray.new()
 	colour_array.create_from_images(colours)
 	var surface_array := Texture2DArray.new()
@@ -177,6 +189,7 @@ func _materials() -> void:
 	ground.set_shader_parameter("ground_colour", colour_array)
 	ground.set_shader_parameter("ground_surface", surface_array)
 	ground.set_shader_parameter("across", across)
+	ground.set_shader_parameter("grows", grows)
 	ground.set_shader_parameter("origin", origin)
 	ground.set_shader_parameter("extent", extent)
 	ground.set_shader_parameter("cell", cell)

@@ -2,12 +2,13 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 // High resolution ground (tools/hd_terrain.py, terrain_hd.gd).  A flat grid is lifted to the
-// height map; what the ground shows is mixed per pixel from four materials - earth, grass,
-// volcanic rock, cobbles - by a map read from the game's own ground squares.
+// height map; what the ground shows is mixed per pixel from four materials - earth, the
+// map's two kinds of ground (grass, volcanic rock or tropical leaves), cobbles - by a map
+// read from the game's own ground squares.
 
 uniform sampler2D height_map : filter_nearest, repeat_disable;
 uniform sampler2D slope_map : filter_linear_mipmap, repeat_disable;      // rise per metre east and south
-uniform sampler2D splat_map : filter_linear_mipmap, repeat_disable;      // grass, rock, cobbles, distance to the water line
+uniform sampler2D splat_map : filter_linear_mipmap, repeat_disable;      // layers 1 and 2, cobbles, distance to the water line
 uniform sampler2D shade_map : filter_linear_mipmap, repeat_disable;      // sky seen, crest or hollow, shade under trees
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D caustics : source_color, filter_linear_mipmap, repeat_enable;
@@ -22,6 +23,8 @@ uniform float shore_shift = 1.28;
 uniform float square = 5.12;
 uniform vec3 rim_colour : source_color = vec3(0.26, 0.28, 0.28);
 uniform vec2 across[4];             // metres one repeat of each material covers
+uniform float grows[4];             // 1 for a layer that grows (grass, tropical leaves): it gives way on
+                                    // cliffs and at the water and has drier and lusher patches
 uniform vec2 origin;
 uniform float extent;
 uniform float cell;
@@ -33,9 +36,7 @@ uniform float edge = 0.14;          // width of the band in which two materials 
 
 varying vec3 world;
 
-const int EARTH = 0;
-const int GRASS = 1;
-const int ROCK = 2;
+const int EARTH = 0;               // layers 1 and 2 are the map's own kinds of ground
 const int COBBLE = 3;
 const mat2 TURN = mat2(vec2(0.7986, 0.6018), vec2(-0.6018, 0.7986));     // 37 degrees
 
@@ -111,8 +112,8 @@ void fragment() {
 		vec4 mid = textureGrad(noise_map, p / 23.0 + 0.31, dx / 23.0, dy / 23.0);
 		vec4 fine = textureGrad(noise_map, p / 5.3 + 0.67, dx / 5.3, dy / 5.3);
 
-		// What lies here.  The outlines of grass and rock are pushed about by up to 1.5 m so
-		// the game's square-by-square steps do not show; roads and the shore keep their place.
+		// What lies here.  The outlines of the two kinds of ground are pushed about by up to
+		// 1.5 m so the game's square-by-square steps do not show; roads and the shore keep their place.
 		vec2 push = (wide.rg - 0.5) * 3.0 + (mid.rg - 0.5) * 2.0 + (fine.rg - 0.5) * 0.8;
 		vec4 here = textureGrad(splat_map, at, dx / extent, dy / extent);
 		vec4 pushed = textureGrad(splat_map, at + push / extent, dx / extent, dy / extent);
@@ -125,16 +126,20 @@ void fragment() {
 		vec3 shade = textureGrad(shade_map, at, dx / extent, dy / extent).rgb;
 
 		float cobble = here.b;
-		float grass = pushed.r;
-		float rock = pushed.g;
-		// Grass does not hold on a cliff, nor where the sea washes over it.
-		float cliff = smoothstep(0.85, 1.5, steep + (mid.a - 0.5) * 0.5);
-		grass *= (1.0 - cliff) * smoothstep(0.1, 0.9, shore + (mid.b - 0.5) * 1.2);
 		float amount[4];
-		amount[EARTH] = clamp(1.0 - grass - rock - cobble, 0.0, 1.0);
-		amount[GRASS] = grass;
-		amount[ROCK] = rock;
+		amount[1] = pushed.r;
+		amount[2] = pushed.g;
+		// What grows does not hold on a cliff, nor where the sea washes over it.
+		float cliff = smoothstep(0.85, 1.5, steep + (mid.a - 0.5) * 0.5);
+		float holds = (1.0 - cliff) * smoothstep(0.1, 0.9, shore + (mid.b - 0.5) * 1.2);
+		for (int i = 1; i < 3; i++) {
+			if (grows[i] > 0.5) {
+				amount[i] *= holds;
+			}
+		}
+		amount[EARTH] = clamp(1.0 - amount[1] - amount[2] - cobble, 0.0, 1.0);
 		amount[COBBLE] = cobble;
+		float growth = amount[1] * grows[1] + amount[2] * grows[2];
 
 		// Read the materials that are present, and let the one that stands highest win where
 		// two meet: grass grows into the cracks of the earth, earth fills the joints of cobbles.
@@ -157,7 +162,7 @@ void fragment() {
 			if (amount[i] > 0.004) {
 				float share = max(amount[i] + colour[i].a * 0.4 - (top - edge), 0.0);
 				vec3 c = colour[i].rgb;
-				if (i == GRASS) {       // drier and lusher patches
+				if (grows[i] > 0.5) {       // drier and lusher patches
 					c *= mix(vec3(1.13, 1.05, 0.80), vec3(0.84, 0.97, 0.92), smoothstep(0.3, 0.7, wide.a + (mid.a - 0.5) * 0.4));
 				}
 				albedo += c * share;
@@ -191,7 +196,7 @@ void fragment() {
 		float grain = textureGrad(noise_map, p / 1.9 + 0.13, dx / 1.9, dy / 1.9).a
 			+ textureGrad(noise_map, p.yx / 0.53 + 0.71, dx.yx / 0.53, dy.yx / 0.53).a - 1.0;
 		float under = smoothstep(0.02, -0.08, line);            // 1 where water lies over the ground
-		albedo *= 1.0 + grain * mix(0.3, 0.55, amount[GRASS]) * (1.0 - under);
+		albedo *= 1.0 + grain * mix(0.3, 0.55, growth) * (1.0 - under);
 
 		// Broad variation: a little lighter on crests, darker in hollows, never one flat tone.
 		albedo *= mix(0.90, 1.10, shade.g) * mix(0.93, 1.07, mid.a);
