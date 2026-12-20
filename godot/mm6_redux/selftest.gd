@@ -1226,6 +1226,9 @@ func _timetable() -> void:
 	_check("on Monday (%s) the Odyssey does not sail: the board says so in the game's words, and that line is not chosen" % g.date(),
 		g.weekday() == 0 and _lines() == [h._texts.get("another_day", "Sorry, come back another day")]
 		and not h.lines[0].act.is_valid() and (not h.available() or h.thing_at(h.lines[0].box.get_center()) == ""))
+	g.set_interface_visible(true)
+	await _snap("06_dock_another_day")
+	g.set_interface_visible(false)
 	var shift_c := _key(KEY_C)
 	shift_c.shift_pressed = true
 	g._unhandled_input(shift_c)
