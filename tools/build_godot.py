@@ -16,6 +16,7 @@ into the static mesh.
 import argparse
 import csv
 import json
+import re
 import shutil
 import struct
 import subprocess
@@ -42,6 +43,34 @@ SCALE = 0.01          # game units -> metres, same as the glTF export
 # Portraits 0-7 are the male faces a-h, 8-11 the female faces a-d.
 START_PARTY = ((9, 0), (12, 11), (3, 9), (6, 7))
 START_NAMES = 506
+# What they are like: the Quick Start party (0x485540), which is the party of a new game.
+# Base Might, Intellect, Personality, Endurance, Accuracy, Speed and Luck, and the skills
+# it gives each member, all at level 1.  A skill that has an item puts it in the member's
+# hands or on its back (jump table 0x485ec0).  The random ring each also gets (0x4857d3)
+# is not rolled here.
+QUICK_START = (((17, 5, 15, 15, 15, 13, 6), ("Sword", "Shield", "Chain", "Spirit")),
+               ((14, 15, 5, 15, 17, 13, 6), ("Axe", "Bow", "Air", "Perception")),
+               ((11, 7, 17, 15, 13, 11, 12), ("Mace", "Mind", "Body", "Meditation")),
+               ((11, 17, 7, 15, 13, 13, 9), ("Dagger", "Fire", "Water", "Meditation")))
+SKILL_ITEM = dict(Staff=61, Sword=1, Dagger=15, Axe=23, Spear=31, Bow=47, Mace=50, Shield=84, Leather=66, Chain=71, Plate=76)
+STAT_STEPS, STAT_BONUS, STAT_COUNT = 0x4C2860, 0x4C289C, 29     # a stat's bonus: thresholds, bonuses (0x482dc0)
+HP_PER_LEVEL, HP_BASE = 0x4C2640, 0x4C2630     # bytes by class; by class / 3 (GetFullHP 0x481ea0)
+SP_PER_LEVEL, SP_BASE = 0x4C2654, 0x4C2638     # (GetFullSP 0x482090)
+SP_STAT = {3: 2, 9: 2, 6: 1, 12: 1}    # Cleric and Paladin cast with Personality, Sorcerer and Archer with Intellect
+DELAYS = 0x4C2750                      # int16 recovery by an item's skill group (GetAttackDelay 0x481a80)
+GROUPS = ("Club", "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate")
+SWING = dict(Club=83, Staff=81, Sword=84, Dagger=85, Axe=78, Spear=80, Mace=83)   # a blow's sound (0x42a353); bare hands 83
+SHOOT_SOUND = 71                       # "shoot bow01"
+STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chain or plate or not (0x431be0)
+LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
+STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
+COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524)     # lines of global.txt
+# A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
+# 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
+MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
+MISSILES_2 = dict(arrow=500, firear=510, fire=520, elec=530, cold=540, poison=550, ener=560, magic=570, rock=580)
+LASER_KINDS, LASER = (148, 149, 150), 590      # whose energy shot is the laser bolt (0x404f84)
+FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
 # The Escape menu and its Controls page: the two backgrounds, the pressed picture of each
 # button of the menu, the lit picture of each choice, the tick, the pressed arrows and the
@@ -318,7 +347,7 @@ def sounds(ex, out):
     """
     table = {x["id"]: x["name"] for x in json.loads((ex / "tables" / "dsounds.json").read_text()) if x["name"]}
     files = {f.name.lower(): f for f in (ex / "sounds").glob("*.wav")}
-    want = set(SOUND_IDS) | set(STEP_WALK) | {i - STEP_RUN_LESS for i in STEP_WALK}
+    want = set(SOUND_IDS) | set(STEP_WALK) | {i - STEP_RUN_LESS for i in STEP_WALK} | FIGHT_SOUNDS
     want |= {i + k for i in set(DOOR_SOUNDS) for k in (0, 1)}
     world = json.loads((out / "world.json").read_text()) if (out / "world.json").exists() else {}
     for h in world.get("houses", {}).values():         # what is said on entering and on leaving (0x496520, 0x496310)
@@ -328,6 +357,9 @@ def sounds(ex, out):
     for scene in sorted(out.glob("*/scene.json")):
         info = json.loads(scene.read_text())
         want |= {int(b["sound"]) for b in info["billboards"] if b.get("sound")}
+        # what its creatures sound of when they attack, die, are hit and fidget
+        kinds = info.get("actors", []) + [t for e in info.get("encounters", {}).values() for t in e["tiers"] if t]
+        want |= {int(s) for c in kinds for s in c.get("sounds", []) if s}
         scripts.append(info["events"])
     scripts.append(world.get("dialogue", {}))
     for events in scripts:
@@ -526,9 +558,17 @@ class Build:
         out = dict(kind="actor", name=rec["name"], monster=rec["name"], frames=fr, height=rec["height"] * SCALE,
                    radius=rec["radius"] * SCALE, solid=False, fly=key in self.flyers,
                    **self.habits.get(key, dict(title=rec["name"], speed=rec["velocity"] * SCALE, roam=0)))
-        if key not in self.modelled:                # stays a sprite: every side of it, standing and walking
-            walk = self.groups.get(rec["actWalk"].lower())
-            out["views"] = dict(stand=self.views(g), walk=self.views(walk if walk is not None else g))
+        # its sounds when it attacks, dies, is hit and fidgets (the game's monster list)
+        out["sounds"] = [rec["soundAttack"], rec["soundDie"], rec["soundGetHit"], rec["soundFidget"]]
+        if key not in self.modelled:                # stays a sprite: every side of each thing it does
+            out["views"] = {}
+            for kind, act in (("stand", "actStand"), ("walk", "actWalk"), ("attack", "actAttack"), ("shoot", "actShoot"),
+                              ("stun", "actStun"), ("die", "actDie"), ("dead", "actDead")):
+                group = self.groups.get(rec[act].lower())
+                if kind == "shoot" and rec[act].lower() == rec["actAttack"].lower():
+                    continue                        # the same pictures as its attack
+                if group is not None or kind in ("stand", "walk"):
+                    out["views"][kind] = self.views(group if group is not None else g)
         return out
 
     def encounters(self, stem):
@@ -817,7 +857,8 @@ class Build:
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     start_quests=start_quests, party=self.party(), calendar=calendar,
-                    creatures=self.creatures())
+                    creatures=self.creatures(), missiles=self.missiles(),
+                    combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
 
     def transport(self, lines):
         """Building number -> its routes by coach or ship, as MM6.exe has them: the map
@@ -841,23 +882,43 @@ class Build:
 
     def creatures(self):
         """Every kind of creature in the game's table (monsters.csv), by its picture name in
-        lower case, as the maps' creatures name their kind: what it is called, how strong it
-        is, how it fights and what it carries.  Damage is dice as written ("1D6+1")."""
+        lower case, as the maps' creatures name their kind: its number, what it is called,
+        how strong it is, how it fights and what it carries.  Each attack has its Type, its
+        dice as written ("1D6+1") and as [count, sides, add], and the object it shoots (0 for
+        a blow)."""
         num = lambda c: int(c.strip()) if c.strip().lstrip("-").isdigit() else 0
+
+        def attack(r, at, second):
+            text = r[at + 1].strip().lower().replace(" ", "")
+            hit = re.match(r"(\d+)d(\d+)([+-]\d+)?$", text)     # a plain number N is N dice of 1 side (0x447a46)
+            dice = [int(hit.group(1)), int(hit.group(2)), int(hit.group(3) or 0)] if hit else [num(text), 1, 0]
+            obj = (MISSILES_2 if second else MISSILES_1).get(r[at + 2].strip().lower(), 0)
+            if obj == MISSILES_1["ener"] and int(r[0]) in LASER_KINDS:
+                obj = LASER
+            return dict(type=r[at].strip(), damage=r[at + 1].strip(), dice=dice, missile=r[at + 2].strip(), object=obj)
         out = {}
         for r in rows(self.ex / "tables" / "monsters.csv"):
             if len(r) < 33 or not r[0].strip().isdigit():
                 continue
-            attacks = [dict(type=r[17].strip(), damage=r[18].strip(), missile=r[19].strip(), chance=100)]
+            attacks = [dict(attack(r, 17, False), chance=100)]
             if num(r[20]) > 0:      # Att%: how often the second attack is used instead
-                attacks.append(dict(type=r[21].strip(), damage=r[22].strip(), missile=r[23].strip(), chance=num(r[20])))
+                attacks.append(dict(attack(r, 21, True), chance=num(r[20])))
             out[r[1].strip().lower()] = dict(
-                name=r[2].strip(), level=num(r[3]), hp=num(r[4]), ac=num(r[5]), exp=num(r[6]), treasure=r[7].strip(),
+                id=int(r[0]), name=r[2].strip(), level=num(r[3]), hp=num(r[4]), ac=num(r[5]), exp=num(r[6]), treasure=r[7].strip(),
                 quest=num(r[8]), fly=r[9].strip().upper() == "Y", move=r[10].strip(), ai=r[11].strip(),
                 hostility=num(r[12]), speed=num(r[13]), recovery=num(r[14]), prefers=r[15].strip(), bonus=r[16].strip(),
                 attacks=attacks, spell=r[25].strip(), spell_chance=num(r[24]),
                 resist=dict(fire=num(r[26]), elec=num(r[27]), cold=num(r[28]), poison=num(r[29]), phys=num(r[30]),
                             magic=num(r[31])), special=r[32].strip())
+        return out
+
+    def missiles(self):
+        """What creatures and bows shoot (the game's object list): how fast it flies in units
+        a second, how many ticks it lasts, and its pictures from every side."""
+        out = {}
+        for o in self.obj:
+            if o["id"] in set(MISSILES_1.values()) | {LASER} and o["speed"] > 0:
+                out[str(o["id"])] = dict(name=o["name"], speed=o["speed"], lifetime=o["lifetime"], views=self.views(o["sft"]))
         return out
 
     def entered(self, stems):
@@ -928,14 +989,62 @@ class Build:
         print(f"buildings: {len(shown)} to enter, {len(listing)} room videos, {len(faces - {0})} portraits")
 
     def party(self):
-        """The four people of a new game: name, class and portrait picture."""
+        """The four people of a new game: name, class, portrait picture and the face it has
+        while unconscious (expression 11, 0x4849b4), and what they fight with (fighters())."""
         with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
             classes = [r[0].strip() for r in csv.reader(f) if r][1:]
         names = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         out = []
-        for k, (cls, face) in enumerate(START_PARTY):
-            stem = ("male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]) + "01"
-            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}.png"))
+        for k, ((cls, face), numbers) in enumerate(zip(START_PARTY, self.fighters())):
+            stem = "male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]
+            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}01.png",
+                            unconscious=f"ui/{stem}11.png", **numbers))
+        return out
+
+    def fighters(self):
+        """The numbers of each member of a new party, worked out by the game's rules from
+        the Quick Start party and the tables in MM6.exe: full hit points and spell points,
+        armour class, Endurance, and for a blow and for a shot the attack bonus, the dice
+        [count, sides, add], the recovery and the sound; how long a blow on it stuns it, and
+        the sound of being hit."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+        steps = struct.unpack(f"<{STAT_COUNT}h", at(STAT_STEPS, 2 * STAT_COUNT))
+        gains = struct.unpack(f"<{STAT_COUNT}b", at(STAT_BONUS, STAT_COUNT))
+        bonus = lambda v: next((b for t, b in zip(steps, gains) if v >= t), gains[-1])
+        per_hp, base_hp, per_sp, base_sp = at(HP_PER_LEVEL, 18), at(HP_BASE, 6), at(SP_PER_LEVEL, 18), at(SP_BASE, 6)
+        delay = struct.unpack(f"<{len(GROUPS)}h", at(DELAYS, 2 * len(GROUPS)))
+        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7}
+        group = lambda r: r[5].strip()
+        dice = lambda r: [int(x) for x in r[6].strip().lower().split("d")] + [int(r[7] or 0)]
+        out = []
+        for (cls, _), (stats, skills) in zip(START_PARTY, QUICK_START):
+            might, intellect, personality, endurance, accuracy, speed, luck = stats
+            gear = [items[SKILL_ITEM[s]] for s in skills if s in SKILL_ITEM]
+            hand = next((r for r in gear if r[4].strip() in ("Weapon", "Weapon2", "Weapon1or2")), None)
+            bow = next((r for r in gear if r[4].strip() == "Missile"), None)
+            worn = [r for r in gear if r[4].strip() in ("Armor", "Shield")]
+            # Armour class (0x482700): the Speed bonus, a skill level for each piece worn (a
+            # shield's times its mastery + 1, which is 1 here) and the armour's own (Mod1 + Mod2).
+            ac = max(0, bonus(speed) + len(worn) + sum(int(r[6] or 0) + int(r[7] or 0) for r in worn))
+            # Recovery (0x481a80): the weapon's, the armour's, less the Speed bonus.
+            armour = sum(delay[GROUPS.index(group(r))] for r in worn)
+            swing = delay[GROUPS.index(group(hand))] if hand else delay[0]
+            # A blow (0x47e270, 0x47e410): Accuracy bonus and weapon skill to hit; the weapon's
+            # dice and the Might bonus for damage.
+            melee = dict(attack=bonus(accuracy) + (1 if hand else 0),
+                         dice=dice(hand)[:2] + [dice(hand)[2] + bonus(might)] if hand else [0, 1, bonus(might)],
+                         delay=max(LEAST_BLOW, swing + armour - bonus(speed)), sound=SWING.get(group(hand), 83) if hand else 83)
+            # A shot (0x47e810, 0x47ead0): the same with the bow skill, and no Might bonus.
+            ranged = dict(attack=bonus(accuracy) + 1, dice=dice(bow), delay=max(0, delay[GROUPS.index("Bow")] + armour - bonus(speed)),
+                          sound=SHOOT_SOUND) if bow else None
+            hp = per_hp[cls] * (1 + bonus(endurance)) + base_hp[cls // 3]
+            sp = 0
+            if cls in SP_STAT:
+                meditation = per_sp[cls] if "Meditation" in skills else 0
+                sp = max(0, per_sp[cls] * (1 + bonus(stats[SP_STAT[cls]])) + meditation + base_sp[cls // 3])
+            heavy = any(group(r) in ("Chain", "Plate") for r in worn)
+            out.append(dict(full_hp=max(1, hp), full_sp=sp, ac=ac, endurance=endurance, melee=melee, ranged=ranged,
+                            stun=STUN - bonus(endurance), struck=list(STRUCK[0 if heavy else 1])))
         return out
 
     # ---- the game's screen frame -------------------------------------------------------
@@ -959,10 +1068,11 @@ class Build:
         upscale(frame, d / "frame.png", self.factor, False)
         self.plates(frame, icons, d)
         # The ready gems: green, and yellow and red for creatures near and close (MM6.exe 0x486c06).
-        small = dict(hitsfull="hp", manafull="sp", buttgem="gem", buttyel="gem_yel", buttred="gem_red",
-                     compass="compass", mapback="mapback")
+        # The health bar in its three colours, and the gravestone of a dead member (0x417c10, 0x486930).
+        small = dict(hitsfull="hp", hitshalf="hp_half", hitsqtr="hp_quarter", manafull="sp", buttgem="gem",
+                     buttyel="gem_yel", buttred="gem_red", dead="dead", compass="compass", mapback="mapback")
         small.update({f"mapdir{k}": f"mapdir{k}" for k in range(1, 9)})
-        small.update({Path(p["portrait"]).stem: Path(p["portrait"]).stem for p in self.party()})
+        small.update({Path(p[face]).stem: Path(p[face]).stem for p in self.party() for face in ("portrait", "unconscious")})
         for src, dst in small.items():
             upscale(icons / f"{src}.png", d / f"{dst}.png", self.factor, False)
         # The gold frame round the selected member's face, six pictures in turn (0x4353f0).

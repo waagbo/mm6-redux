@@ -55,7 +55,8 @@ step afterwards only redoes what changed.
 | Alt | mouse look on / off. Off, the mouse is the game's free pointer: what it is on is named in the status bar and a left click uses it; the crosshair goes |
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
-| E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
+| E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
+| Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
 | 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
@@ -103,8 +104,37 @@ The screen frame
   within 5120 game units (about 51 m), yellow when one is, red when one is within 307.2
   (3 m, a creature's reach), measured as the game does (`docs/FORMATS.md`). Which kinds
   are hostile comes from the game's creature table (Hst), written by the build into
-  `world.json` as `creatures`. A member who is recovering has no gem; nobody recovers
-  yet, as there is no fighting yet.
+  `world.json` as `creatures`. A member who is recovering, unconscious or dead has no gem.
+- The health and spell bars beside each face are as tall as what is left, green, yellow
+  or red as the game draws them; an unconscious member shows the game's face with closed
+  eyes, a dead one the gravestone.
+
+Fighting
+- In real time, by the game's rules, read out of `MM6.exe` (`docs/FORMATS.md`,
+  "fighting in real time"; `combat.gd`). The party's numbers are worked out from the
+  game's Quick Start party and the program's tables: 31, 31, 24 and 24 hit points,
+  armour class 14 for Roderick in his chain mail and shield, a longsword, a hand axe
+  and a crossbow, a mace and a dagger.
+- Q, or a click (or E) on a hostile creature, makes the selected member attack: a blow
+  within 4 m of the creature, else Alexis shoots her crossbow and the others pass. The
+  game's roll to hit, the weapon's dice, the Might bonus for a blow, the creature's
+  resistance; Show Damage on the Controls page puts "Roderick hits Goblin for 7 damage"
+  in the status bar. The member then recovers for the game's time (2 s for Roderick, 1.7
+  s for Alexis) and the gold frame moves to the next member who has not acted this round.
+- A hostile creature within 51 m comes for the party at twice its walking pace, straight
+  from close by and in zig-zags from further, and strikes when it is within 3 m; the
+  blow lands when its swing ends. Archers and casters of bolts shoot the game's missiles
+  (arrows, fire, lightning, ...) whenever they see the party, and go round it while they
+  recover. Each has its own sounds for attacking, being hit and dying.
+- A creature that is hit turns hostile, and so does its kind around it; it staggers. Low
+  on hit points the timid ones run. At none it dies and its body stays; click it (within
+  5 m) to search it for the gold of the game's treasure dice.
+- Members who are hit lose hit points and are stunned for a moment; below 1 they are
+  unconscious, and dead once below minus their Endurance. If all four are down the party
+  wakes a week later in New Sorpigal where the game puts it, with 1 hit point each and
+  its gold gone.
+- Models play their running, attack, flinch and death clips where they have them; the
+  game's sprites play their attack, stagger, dying and dead pictures from every side.
 - Food and gold are the party's and change as scripts change them.
 - The status bar names what the crosshair is on, as the game does for what the mouse is
   on, and shows one-line messages ("+1 food"). Longer text stays over the world.
@@ -276,15 +306,15 @@ Creatures
   seen from the side it turns to you: the build writes the game's eight views of it,
   standing and walking (five drawn, three mirrored).
 - Not the game's: the game turns every creature that stands or fidgets towards the
-  party, and sends its hostile ones after it. Here hostile creatures wander like the
-  peaceful ones. A turn takes a moment instead of none, a creature at its starting
-  place sets off in any direction, and the game fidgets only creatures that are hostile
-  or far away. How creatures avoid walls, drops, water and each other is the viewer's
-  own; the game has its own collision code for that.
+  party. A turn takes a moment instead of none, a creature at its starting place sets
+  off in any direction, and the game fidgets only creatures that are hostile or far
+  away. How creatures avoid walls, drops, water and each other is the viewer's own; the
+  game has its own collision code for that.
 - `-- --calm` starts with calm creatures: everyone stands exactly where they were put,
-  does not wander, fidget or turn to look at you, and leaves the party alone. The tests
-  run that way (`Creatures.calm` in `creatures.gd`); anything hostile added later, such
-  as chasing or attacking, has to respect it too.
+  does not wander, fidget or turn to look at you, and leaves the party alone; hit, they
+  still stagger and die. The quest tests run that way (`Creatures.calm` in
+  `creatures.gd`). The self-test keeps a truce instead (`Creatures.truce`): hostile
+  creatures wander like the others, except during its fighting checks.
 
 Music
 - Each map plays the track the game's map table gives it ("Redbook Track"), from the
@@ -324,17 +354,22 @@ Sound effects
 
 ## What does not
 
-- No combat, no statistics, no resting or waiting. Creatures do not attack, chase, flee or die,
-  and make no sound; the running, attack, flinch and death clips that exist for some
-  models are not used.
+- No spells, no items in hand, no statistics screen, no resting or waiting. Creatures
+  cast no spells (one whose roll picks its spell makes its first attack), and their
+  special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
+  kill's experience is shared and kept, but not shown. Searching a body gives its gold;
+  the item it may carry is not rolled. The members' faces do not change when they are
+  hit or miss. Each member's random ring from the Quick Start is not rolled. Turn-based
+  mode is not there.
+- When the whole party is down the game first plays its "losegame" video; the viewer
+  does not (the week that passes, it does).
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
-  are no saved games. On the Controls page, Char. Voice Volume and Show Damage can be
-  set and are kept, but have nothing to act on yet (no voices, no fighting).
+  are no saved games. On the Controls page, Char. Voice Volume can be set and is kept,
+  but has nothing to act on yet (no voices).
 - The frame is a display. Its books and buttons do nothing, and a portrait cannot be
-  opened: the party has faces and names but no numbers, so the health and spell bars are
-  always full and the gem beside each portrait always green. The two windows for hired
-  people stay empty. The arch over the small map always has its daytime sky, and the
-  world its daylight, whatever the hour. The small map shows a whole map from the start; the game reveals it as you
+  opened. The two windows for hired people stay empty. The arch over the small map
+  always has its daytime sky, and the world its daylight, whatever the hour. The small
+  map shows a whole map from the start; the game reveals it as you
   explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
@@ -378,13 +413,19 @@ Sound effects
   into `assets/ui/book`, with `portal.json`: its texts and its six towns, each with its
   click box, name, map, place and facing, read from `MM6.exe`. The three gems and the
   six pictures of the gold frame round the selected face (`aframe1`-`aframe6`, from the
-  sprites) go into `assets/ui` as well. `tools/build_godot.py --ui-only`
+  sprites), the three health bars, the gravestone and the members' unconscious faces
+  go into `assets/ui` as well. `tools/build_godot.py --ui-only`
   makes `assets/ui` again in a build that is already there (a few seconds).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
-  party, and since the gems the game's creature table (`creatures`, from `monsters.txt`:
-  name, level, hit points, armour class, hostility, speed, recovery, attacks, treasure,
-  resistances, by picture name). `tools/build_godot.py --world-only` writes it again in
-  a build that is already there.
+  party with its numbers for fighting (worked out from the Quick Start party and tables
+  in `MM6.exe`), the game's creature table (`creatures`, from `monsters.txt`: number,
+  name, level, hit points, armour class, hostility, speed, recovery, attacks with their
+  dice and missile, treasure, resistances, by picture name), the missiles (`missiles`:
+  speed, lifetime and pictures from the object list) and the lines of `global.txt` a
+  fight shows. `tools/build_godot.py --world-only` writes it again in a build that is
+  already there. A creature shown as a sprite also gets its attack, stagger, dying and
+  dead pictures from every side, and every creature its four sounds; the fight's sounds
+  (blows, the bow, a member being hit) go into `assets/sounds`.
 - The music is not changed: the tracks the built maps play are copied from
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.
@@ -582,7 +623,11 @@ every map and prints how many of each it rolled. Add `--disable-vsync` before th
 for frame times that are not capped by the display. The runs show the bare world; the
 first one switches the frame on at the start to check it (layout, party, compass,
 status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
-`02_d01_frame.png`. It then goes through the Escape menu and the Controls page, clicking
+`02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
+`00_combat_down.png`): the party's numbers, a blow with Q and its recovery, a goblin
+killed and its body searched, an arrow from Alexis, a goblin striking back, members
+falling, and the party waking in New Sorpigal. Outside those checks the creatures keep
+a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
 with New Game. The frame's layout is also checked for five window shapes from 4:3 to

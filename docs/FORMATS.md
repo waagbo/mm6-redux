@@ -286,6 +286,93 @@ The screen frame (the game draws at 640x480)
     whose Hst is not 0, its distance to the party less its radius below 307.2 sets red,
     below 5120 yellow. The distance is the game's quick one (0x445420): with the three
     sides sorted a >= b >= c, a + 11b/32 + c/4.
+- Read from `MM6.exe`, fighting in real time (the viewer's `combat.gd`, `creatures.gd`
+  and `party.gd`). A tick is 1/128 s (GetTickCount ms x 128 / 1000, 0x420d70); a delay
+  of n in the game's tables lasts n x 2.1333 ticks (the double at 0x4b9318), so 100 is
+  1.67 s. Distances are game units (100 to a metre here).
+  - The party a new game starts with is the Quick Start party (0x485540): Roderick 17 5
+    15 15 15 13 6 (Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck) with
+    Sword, Shield, Chain, Spirit; Alexis 14 15 5 15 17 13 6 with Axe, Bow, Air,
+    Perception; Serena 11 7 17 15 13 11 12 with Mace, Mind, Body, Meditation; Zoltan 11
+    17 7 15 13 13 9 with Dagger, Fire, Water, Meditation; all skills at level 1. Each
+    weapon and armour skill gives its item, equipped (table 0x485ec0): Longsword 1,
+    Wooden Shield 84, Chain Mail 71; Hand Axe 23, Crossbow 47; Mace 50; Dagger 15. Each
+    member also gets a random level-2 ring (0x4857d3), which the viewer does not roll.
+  - Their numbers, from tables in `MM6.exe` that the build reads: a stat's bonus from the
+    thresholds at 0x4c2860 and bonuses at 0x4c289c (15 gives +1, 17 +2, 13 0, 11 -1, 5
+    -4); full hit points (0x481ea0) = HP per level (bytes at 0x4c2640 by class) x (level
+    + Endurance bonus) + the base (0x4c2630 by class / 3); spell points (0x482090) the
+    same with 0x4c2654, 0x4c2638 and Personality (Cleric, Paladin) or Intellect
+    (Sorcerer, Archer), plus Meditation; armour class (0x482700) = Speed bonus + a level
+    of each armour skill worn + the armour's own; recovery (0x481a80) = the weapon's
+    (int16 by skill group at 0x4c2750: club 100, staff 100, sword 90, dagger 60, axe 100,
+    spear 80, bow 100, mace 80) + the armour's (shield 10, leather 10, chain 20, plate 30)
+    - the Speed bonus, a blow at least 30. So: hit points 31 31 24 24, spell points 7 7
+    22 22, armour class 14 0 0 0, recovery 120, 100 (bow 100), 81, 60.
+  - The attack (key A, or a click on a creature whose Hst is not 0: 0x42ae47, 0x420aef,
+    message 0x17, routine 0x429ec0): the selected member, if it can act, attacks the
+    creature under the mouse, or else the nearest one drawn within 5120 (0x42a430),
+    peaceful ones too. Within 407.2 of its rim it strikes (0x430e50); further, with a bow
+    it shoots an arrow (object 500, spell 100, from a third of the party's height); with
+    neither it passes. Then it recovers, and the selection moves to the next member who
+    is ready and has not acted this round (0x487780, one flag a member at 0x970cfc).
+  - To hit (0x421cb0): rand() % (AC + 2 x attack + 30) >= AC + 15, from range class 2
+    (a missile shot from 1024 units or more) 1.5 x that, from class 3 (2560 or more) 2
+    x. Attack = Accuracy bonus + weapon skill (melee 0x47e270, ranged 0x47e810). Damage:
+    the weapon's dice (items.txt Mod1, Mod2) + the Might bonus for a blow (0x47e410),
+    without it for an arrow (0x47ead0), at least 1. A creature's resistance to the kind
+    (0x421dc0) takes all of it from 200 up, else halves it up to four times, each time
+    rand() % (res + 30) >= 30. The status bar says "%s hits %s for %lu damage" (global.txt
+    164) or "%s inflicts %lu points killing %s" (175) when Show Damage is on. A kill's
+    experience is shared equally among the members who are not unconscious or dead
+    (0x421520).
+  - A creature that is hit (0x403730) turns hostile (Hst 4), and so does every creature
+    of its kind ((number - 1) / 3; plain peasants 40, 41, 44 together) within 4096
+    (0x432550). Unless it is attacking it turns to the party and staggers for its stagger
+    animation, with its get-hit sound. At 0 hit points it dies (state 4, then 5) and
+    the body stays until it is searched.
+  - A hostile creature (0x4017a0, 0x402135) deals with the party within 5120 of its rim.
+    It picks its attack (0x421c50): the spell with Use%, else the second with Att%, else
+    the first. A blow: within 307.2 and ready, it swings (0x404380); the blow lands when
+    the swing animation ends (DSFT total time x 8 ticks) if the party is within 5152 and
+    in sight (the attack queue, 0x430b50), with the attack chosen again. Not ready, it
+    faces the party. Further than 307.2 it comes on at twice its Spd (units a second,
+    0x4616db, at most 1000): within 1024 straight at the party for at most 32 ticks
+    (0x402960), further at 45 degrees to one side for at most 128 ticks, or 256-511
+    with its second attack in mind (0x402b30). A shooter shoots whenever it is ready and
+    sees the party (0x403d40), and goes round the party while it recovers (0x4026e0).
+    After any attack it recovers its Rec column x 2.1333 ticks. It runs when its hit
+    points fall below 0.4 (Wimp), 0.2 (Normal) or 0.1 (Aggress) of its full ones; a hit
+    while running stops that for good.
+  - The member a creature hits (0x4219b0): of those who are not unconscious or dead, one
+    of the class its Pref column names, the letters looked at in the order K, P, A, D, C,
+    S, M, F (M and F compare the wrong byte, 0x421a69, and find Knights and Cavaliers);
+    else any. To hit (0x421d50): rand() % (AC + 2 x level + 10) + 1 > AC + 5. Damage
+    (0x446c20): the attack's dice plus the first attack's add, whichever attack it is.
+    A blow stuns the member for (20 - Endurance bonus) x 2.1333 ticks and plays a sound
+    of 105-107, 45 (in chain or plate) or 108-110, 44.
+  - Missiles: the Miss column (0x447af9, 0x447e33) gives the object: Arrow 500, ArrowF
+    (in the second attack FireAr) 510, Fire 520, Elec 530, Cold 540, Pois (Poison) 550,
+    Ener 560 (590, the laser bolt, for kinds 148-150), Magic 570, Rock 580; anything
+    else, which includes the second attack's "Pois", is a blow. A missile leaves from
+    three quarters of the creature's height at the end of the shoot animation, aimed at
+    the party where it is then, and flies straight at the object list's speed in units
+    a second (0x4626b2: 6000) for its lifetime in ticks (768), but hits nothing beyond
+    5020 units from where it started (0x45c754). Only arrows and laser bolts roll to hit
+    the party; anything else always hits.
+  - A member (0x47fee0): below 1 hit point it is unconscious, and dead when its hit
+    points and Endurance together are below 1 or its hit points are down to minus its
+    full ones (0x488793). Neither can act, be chosen or be hit, nor has a gem. The
+    health bar (0x417c10) is `hitsfull` above half (40 + (r - 0.5) x 76 high), `hitshalf`
+    down to a quarter (19 + (r - 0.25) x 84), `hitsqtr` below (r x 76), none at 0; the
+    face is expression 11 (`<face>11`) while unconscious and `dead` when dead.
+  - The whole party down (0x488b1b, then 0x453ce3): the "losegame" video, a week passes,
+    the gold is lost (half kept with Guardian Angel), every condition and buff is cleared,
+    each member has 1 hit point, spell points stay, the first is selected, and the party
+    stands in New Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
+  - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
+    its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
+    P% an item of level k, and the body is gone.
 - Read from `MM6.exe`, the Escape menu: the draw code at 0x410128 puts `options`
   (460x344) at (8, 8), the frame's opening, and the pressed picture of the button under
   the mouse at `resume1` (18, 160), `control1` (242, 160), `new1` (18, 213), `load1`
