@@ -780,7 +780,7 @@ pushes the creature away; one that kills a model throws it down as a ragdoll tha
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
 party hurts every member; Meteor Shower drops 16 meteors that fall and burst on the
 ground; a creature's fire bolt turns into its explosion; and indoors Meteor Shower only
-says the game's line. With a window instead of `--headless` and `-- --shots <dir>` it
+says the game's line. With a window instead of `--headless` and `-- --pictures <dir>` it
 saves pictures of the fireball, the ragdoll and the meteors.
 
 ## Quests

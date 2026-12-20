@@ -5,11 +5,11 @@ extends SceneTree
 ## it bursts near it; an explosion that kills a model creature throws it down as a ragdoll
 ## that comes to rest on the ground and can be searched; Shift+Z drops 16 meteors that fall
 ## through creatures and burst on the ground, and indoors only says the game's line; a
-## creature's fire bolt that hits a wall turns into its explosion.
+## creature's fire bolt that hits the ground turns into its explosion.
 ##
-##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --shots <dir>]
+##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>]
 ##
-## With a window instead of --headless and `--shots <dir>` it also saves pictures of the
+## With a window instead of --headless and `--pictures <dir>` it also saves pictures of the
 ## fireball, the explosion, the ragdoll and the meteors.  Exits non-zero if a check fails.
 
 const Level := preload("res://level.gd")
@@ -26,7 +26,7 @@ var shots := ""
 func _initialize() -> void:
 	Creatures.calm = true       # nobody walks off or comes for the party; hit, they still stagger, die and are pushed
 	var args := OS.get_cmdline_user_args()
-	var k := args.find("--shots")
+	var k := args.find("--pictures")
 	if k >= 0 and k + 1 < args.size():
 		shots = args[k + 1]
 		DirAccess.make_dir_recursive_absolute(shots)
@@ -236,6 +236,7 @@ func _ragdoll() -> void:
 	var aim: Vector3 = gob.place + Vector3(0.0, 0.3, 0.0)
 	g.player.camera.rotation.x = -atan2(eye.y - aim.y, Vector2(eye.x - aim.x, eye.z - aim.z).length())
 	await _frames(2)
+	await _snap("spells_ragdoll_close")
 	g.use()
 	_check("using the body where it lies searches it (%+d gold) and the body is gone" % (int(g.party.get("Gold", 0)) - gold),
 		not herd.all.has(gob))
@@ -277,9 +278,11 @@ func _party_in_blast() -> void:
 	if gob == null:
 		return
 	gob.hp = 500
+	for m in g.team.members:
+		m.hp = 200      # they live through it, so what it takes shows
 	g._unhandled_input(_key(KEY_X))
 	await _until_quiet(120)
-	var hurt: Array = g.team.members.map(func(m: Dictionary) -> int: return int(m.full_hp) - int(m.hp))
+	var hurt: Array = g.team.members.map(func(m: Dictionary) -> int: return 200 - int(m.hp))
 	_check("a Fireball that bursts 2 m from the party hurts every member too (%s)" % [hurt],
 		hurt.all(func(h: int) -> bool: return h >= 10 and h <= 60))
 	_ready_party()
@@ -316,9 +319,12 @@ func _meteors() -> void:
 
 func _creature_missile() -> void:
 	var gob = herd.all.filter(func(c) -> bool: return herd.alive(c))[0]
-	var eye: Vector3 = g.player.global_position + Vector3(0.0, 1.0, 0.0)
-	var wall: Dictionary = g.level.ray(eye, eye + Vector3(0.0, -10.0, 0.0))
-	cb._launch(520, eye, wall.get("position", eye - Vector3(0.0, 10.0, 0.0)), {creature = gob, index = 0})
+	# Down onto the ground 4 m before the party, clear of its body (a bolt that meets the
+	# party bursts there instead).
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	var high: Vector3 = g.player.global_position + Vector3(ahead.x, 0.0, ahead.z).normalized() * 4.0 + Vector3(0.0, 2.0, 0.0)
+	var wall: Dictionary = g.level.ray(high, high + Vector3(0.0, -10.0, 0.0))
+	cb._launch(520, high, wall.get("position", high - Vector3(0.0, 10.0, 0.0)), {creature = gob, index = 0})
 	var booms := await _until_quiet(120)
 	_check("a creature's fire bolt (520) that hits the ground turns into its explosion (521) there (%s)" % [booms],
 		booms.size() == 1 and booms[0].distance_to(wall.get("position", Vector3.INF)) < 0.5)
