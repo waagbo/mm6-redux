@@ -9,7 +9,7 @@ unless the rigged model was generated separately: then it gets <name>_rigged_ski
     python tools/monster_skins.py                 # every monster in MONSTERS
     python tools/monster_skins.py goblin rat
 
-Writes <name>_skin_a.jpg (the texture as embedded), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
+Writes <name>_skin_a.jpg (the texture as embedded, or brightened to the sprite's for a model in TONE), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
 """
 import argparse
 import csv
@@ -31,6 +31,10 @@ MONSTERS = {
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
+# models whose generated texture came out much darker than the sprite (the druid's cloak: deep green where the
+# sprite's is mid green, so tier B's rose became near black): their skins, tier A's too, first get the
+# brightness of the sprite's tier A pixels, colour family by colour family
+TONE = {"druid"}
 
 
 def glb_texture(path):
@@ -120,6 +124,36 @@ def recolour(tex, src, dst, cnt):
     return Image.fromarray(np.clip(px + out, 0, 255).astype(np.uint8), "RGB")
 
 
+def hsv(rgb):
+    """Hue (0-1), saturation and value of 8-bit RGB colours."""
+    rgb = rgb / 255.0
+    mx, d = rgb.max(-1), rgb.max(-1) - rgb.min(-1)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    dd = np.maximum(d, 1e-6)
+    h = np.where(mx == r, (g - b) / dd % 6, np.where(mx == g, (b - r) / dd + 2, (r - g) / dd + 4)) / 6
+    return h, np.where(mx > 0, d / np.maximum(mx, 1e-6), 0), mx
+
+
+def match_tone(tex, src, cnt, bins=12):
+    """Give the texture's saturated colours, per hue bin, the brightness spread of the sprite's colours src
+    (pixel counts cnt), by matching quantiles; greys and near-greys keep theirs."""
+    px = np.asarray(tex, np.float32)
+    h, s, v = hsv(px)
+    hs, ss, vs = hsv(src)
+    matched, q = v.copy(), np.linspace(0, 1, 21)
+    for k in range(bins):
+        in_tex = (h >= k / bins) & (h < (k + 1) / bins) & (s > 0.2)
+        in_spr = (hs >= k / bins) & (hs < (k + 1) / bins) & (ss > 0.2)
+        if in_tex.sum() < 2000 or cnt[in_spr].sum() < 2000:
+            continue
+        order = np.argsort(vs[in_spr])
+        w = np.cumsum(cnt[in_spr][order])
+        matched[in_tex] = np.interp(v[in_tex], np.quantile(v[in_tex], q), np.interp(q, w / w[-1], vs[in_spr][order]))
+    v2 = v + (matched - v) * np.clip((s - 0.15) / 0.2, 0, 1)
+    scale = np.where(v > 1e-3, v2 / np.maximum(v, 1e-3), 1)[..., None]
+    return Image.fromarray(np.clip(px * scale, 0, 255).astype(np.uint8), "RGB")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*", default=list(MONSTERS))
@@ -140,8 +174,13 @@ def main():
         for key, source in sources.items():
             stem = name + ("_rigged" if key == "riggedSkin" else "") + "_skin_"
             raw = glb_texture(source)
-            (a.models / f"{stem}a.jpg").write_bytes(raw)
             tex = Image.open(io.BytesIO(raw)).convert("RGB")
+            if name in TONE:
+                src, _, cnt = colour_pairs(sprites, index, info[0]["palette"], info[0]["palette"])
+                tex = match_tone(tex, src, cnt)
+                tex.save(a.models / f"{stem}a.jpg", quality=93, subsampling=0)
+            else:
+                (a.models / f"{stem}a.jpg").write_bytes(raw)
             for t in info[1:]:
                 src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
                 recolour(tex, src, dst, cnt).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)

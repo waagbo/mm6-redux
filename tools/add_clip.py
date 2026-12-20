@@ -20,6 +20,9 @@ animation has in the game (DSFT ticks of 1/16 s), so an attack lasts as long as 
                                                                      # end: a death ends lying down
     python tools/add_clip.py mage death raw.glb --travel 0.3         # keep that share of how far the motion carries
                                                                      # the character over the ground
+    python tools/add_clip.py mage flinch raw.glb --stand 0.15 --hold RightShoulder RightArm RightForeArm RightHand
+                                                                     # keep the staff arm near the rest pose (the
+                                                                     # sprite's carry) with a quarter of the motion
 """
 import argparse
 import json
@@ -132,6 +135,9 @@ def main():
     ap.add_argument("--seconds", type=float, help="length of the result; default: the sprite animation's")
     ap.add_argument("--soften", nargs="+", default=[], help="bones whose motion away from their first key is reduced")
     ap.add_argument("--keep", type=float, default=0.5, help="share of that motion that is kept")
+    ap.add_argument("--hold", nargs="+", default=[], help="bones kept near the rest pose (the sprite's carry of a "
+                    "weapon) all through the clip, with --held of the motion around it")
+    ap.add_argument("--held", type=float, default=0.25, help="share of the motion kept on the --hold bones")
     ap.add_argument("--stand", type=float, default=0, help="share of the clip, at each end, eased from and to the rest pose")
     ap.add_argument("--stay", action="store_true", help="with --stand: ease from the rest pose only, not back to it")
     ap.add_argument("--cut", type=float, nargs=2, metavar=("FROM", "TO"), help="use only this stretch of the motion, in its seconds")
@@ -169,8 +175,12 @@ def main():
     node = {n.get("name"): i for i, n in enumerate(glb.doc["nodes"])}
     missing = sorted({name for name, _ in keys} - set(node))
     assert not missing, f"the rigged file has no bones named {missing}"
-    unknown = set(a.soften) - {name.split(":")[-1] for name, _ in keys}
-    assert not unknown, f"--soften: the clip moves no bones named {sorted(unknown)}"
+    unknown = set(a.soften + a.hold) - {name.split(":")[-1] for name, _ in keys}
+    assert not unknown, f"--soften/--hold: the clip moves no bones named {sorted(unknown)}"
+    for (name, path), (at, values) in keys.items():
+        if name.split(":")[-1] in a.hold and path == "rotation":
+            rest = glb.doc["nodes"][node[name]].get("rotation", [0, 0, 0, 1])
+            keys[name, path] = (at, slerp(np.broadcast_to(np.array(rest, float), values.shape), values.astype(float), a.held))
     for (name, path), (at, values) in keys.items():
         if name.split(":")[-1] in a.soften:
             first = np.broadcast_to(values[0].astype(float), values.shape)

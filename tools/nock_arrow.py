@@ -18,7 +18,8 @@ rebuilds the model's files so that the attack does what the sprites do:
     up while the arrow is laid on and stays up for the release; the bow is held nearer the body while the
     arrow is laid on, or the string would be out of the other hand's reach, and pushed out during the draw.
 
-Only the archer has a quiver and a bow so far, and the quiver's place (QUIVER_*) is measured on her model.
+The quiver's place (QUIVER_*) is measured on the archer's model; another archer (the Lizard Man) has its own
+numbers in CREATURES, and its attack, however long, is stretched over the archer's schedule.
 
 The originals are kept as assets/models/source/<name>_rigged_plain.glb and _attack_plain.glb the first time
 this runs; every run starts from those, so it can be repeated after changing the numbers below.
@@ -75,6 +76,7 @@ AIM = (5.5, 8.5, 15.0, 17.5)            # and for the bow hand holding the bow e
 ARM = (0.0, 1.5, 16.6, 18.6)            # and for the right arm following this file's path, not the plain clip's
 NEAR = (4.5, 8.0, 9.2, 12.4)            # the bow is held nearer the body while the arrow is laid on, then pushed out
 NEAR_SHARE = 0.62                       # of the bow arm's reach in the plain clip
+NEAR_ACROSS = 0.0                       # and moved this far (of the height) towards the other shoulder: for broad shoulders
 UPRIGHT = 0.85                          # how far the bow is stood upright while it is on the target (the sprite's is upright)
 T_FLUNG = 15.6                          # tick at which the right hand, having let go, is out to her side as in the sprite
 MOST_LOOK = 70.0                        # degrees the head may be turned from the chest
@@ -90,6 +92,26 @@ FLUNG = (-0.300, 0.800, 0.100)          # after the release: out to her right at
 ELBOW = {"rest": ("chest", (-0.6, -0.2, -0.75)), "quiver": ("chest", (-0.55, 0.45, 0.7)),
          "front": ("chest", (-0.9, 0.25, 0.0)), "draw": ("world", (-0.6, 0.3, -0.74)),
          "flung": ("chest", (-0.5, -0.6, -0.6))}
+QUIVER_FROM = ("Head",)                 # bones the rigging service hung part of the quiver on; it goes to the shoulder
+TICKS = None                            # the attack's length in the ticks above; None: the sprite's own (the archer's)
+
+# Other archers: what differs from the archer's numbers above, measured on their own models.
+CREATURES = {
+    # The Lizard Man: the quiver on his back runs from the left hip up behind the right shoulder, and the rigging
+    # service hung its upper part on the right upper arm. His attack is 12 ticks: bow up at 2, drawn by 6,
+    # loosed at 8 (frame 5 of 6), down at 12; the archer's schedule is stretched over it (TICKS), with the
+    # release moved to his frame.
+    "lizardman": dict(
+        QUIVER_MOUTH=(-0.130, 0.790, -0.175), QUIVER_DEEP=(-0.058, 0.640, -0.161), QUIVER_NOCK=0.925,
+        QUIVER_TOP={"behind": -0.13, "right": (0.10, 0.09), "above": 0.60}, QUIVER_FROM=("Head", "RightArm"),
+        TICKS=19.0, T_FULL=12.2, T_LOOSE=12.67, T_FLUNG=14.8,
+        WARP=((0.0, 0.0), (8.0, 8.0), (12.67, 11.5), (14.67, 12.2), (19.0, 19.0)),
+        OUT_FRONT=(-0.250, 0.800, 0.150), ABOVE=(-0.200, 1.050, -0.150), IN_FRONT=(-0.170, 0.990, 0.220),
+        LOWERED=(-0.180, 0.855, 0.250), FLUNG=(-0.300, 0.800, 0.000),
+        # his shoulders are twice as far apart as hers: the bow comes in before the chest while the arrow is laid on
+        # and drawn, or the string is out of the other hand's reach
+        NEAR=(4.5, 8.0, 12.0, 14.0), NEAR_ACROSS=0.2),
+}
 
 
 # ---- the file ---------------------------------------------------------------------------------------------
@@ -260,7 +282,7 @@ def fit(glb, attack):
     f.aim = belly / f.brace                                     # from the string to the grip: where the arrow points
     f.beside = np.cross(d, f.aim)                               # across the bow; which way round is settled in the drawn pose
     clip = Clip(attack, attack.doc["animations"][0])
-    drawn = int(np.searchsorted(clip.times, WARP[2][1] / 16))
+    drawn = int(np.searchsorted(clip.times, WARP[2][1] / WARP[-1][1] * clip.times[-1] if TICKS else WARP[2][1] / 16))
     hand = clip.world()[drawn, node_of(attack, "LeftHand"), :3, :3] @ f.rest["LeftHand"][:3, :3].T
     f.up = up = d * np.sign((hand @ d)[1])                      # along the string, towards the limb that is up when drawn
     f.string_mid = f.string_mid + up * ABOVE_HAND * h           # where the arrow sits on the string: level with the top of the bow hand
@@ -271,7 +293,7 @@ def fit(glb, attack):
     f.mouth, deep = np.array(QUIVER_MOUTH) * h, np.array(QUIVER_DEEP) * h
     f.quiver = (deep - f.mouth) / np.linalg.norm(deep - f.mouth)         # down into the tube
     f.nock = f.mouth - f.quiver * (QUIVER_NOCK * h - f.mouth[1]) / -f.quiver[1]
-    head = weight[:, f.names.index("Head")]
+    head = sum(weight[:, f.names.index(b)] for b in QUIVER_FROM)
     top = QUIVER_TOP
     share = np.clip((top["right"][0] * h - pos[:, 0]) / ((top["right"][0] - top["right"][1]) * h), 0, 1)
     f.quiver_top = np.where((head > 0) & (pos[:, 2] < top["behind"] * h) & (pos[:, 1] > top["above"] * h), share, 0.0)
@@ -354,10 +376,11 @@ def equip(glb, f):
     index = glb.get(glb.prim["indices"]).ravel().reshape(-1, 3)
 
     # the quiver's top follows the shoulder
-    head, shoulder = names.index("Head"), names.index("RightShoulder")
-    moved = weight[:, head] * f.quiver_top
-    weight[:, head] -= moved
-    weight[:, shoulder] += moved
+    shoulder = names.index("RightShoulder")
+    for bone_ in QUIVER_FROM:
+        moved = weight[:, names.index(bone_)] * f.quiver_top
+        weight[:, names.index(bone_)] -= moved
+        weight[:, shoulder] += moved
 
     # the old string goes: every triangle that lies wholly on it
     old = np.zeros(len(weight), bool)
@@ -585,7 +608,7 @@ def shoot(glb, f, plain, seconds, report=False):
     source = Clip(plain, plain.doc["animations"][0])
     count = int(round(seconds * RATE)) + 1
     time = np.linspace(0, seconds, count)
-    tick = time * 16
+    tick = time * 16 * (TICKS / (seconds * 16) if TICKS else 1)
     pose = Pose(glb, count)
     names = [n.get("name") for n in plain.doc["nodes"]]
     here = [next(i for i, n in enumerate(glb.doc["nodes"]) if n.get("name") == name) for name in names]
@@ -626,7 +649,8 @@ def shoot(glb, f, plain, seconds, report=False):
             continue
         top, elbow, wrist = (world[k, at[name], :3, 3] for name in ("LeftArm", "LeftForeArm", "LeftHand"))
         bend = elbow - top if np.linalg.norm(np.cross(elbow - top, wrist - top)) > 1e-4 else np.array([0.0, -1, 0])
-        turn_u, turn_f, _, _ = bow_arm.reach(top, top + (wrist - top) * (1 - (1 - NEAR_SHARE) * share), bend)
+        inward = unit(world[k, at["RightArm"], :3, 3] - top) * NEAR_ACROSS * h * share
+        turn_u, turn_f, _, _ = bow_arm.reach(top, top + (wrist - top) * (1 - (1 - NEAR_SHARE) * share) + inward, bend)
         hand_turn = world[k, at["LeftHand"], :3, :3]
         mine = [quaternion(world[k, at["LeftShoulder"], :3, :3].T @ turn_u), quaternion(turn_u.T @ turn_f),
                 quaternion(turn_f.T @ hand_turn)]
@@ -863,6 +887,7 @@ def main():
     ap.add_argument("--models", type=Path, default=Path("assets/models"))
     ap.add_argument("--report", action="store_true", help="list the keys where the held arrow enters the body")
     a = ap.parse_args()
+    globals().update(CREATURES.get(a.name, {}))
 
     kept = a.models / "source"
     kept.mkdir(exist_ok=True)
