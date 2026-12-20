@@ -1947,18 +1947,20 @@ func _wandering() -> void:
 	# (A hostile one would be attacked.)
 	var who: RefCounted = null
 	var eye := Vector3.ZERO
-	for c in herd.all:
-		if c.sprite != null or c.place.distance_to(middle) > 40.0 or herd.hostility(c) != 0:
-			continue
-		# From its side, where nothing else is in the way.
-		var side := Vector3(sin(c.facing + 2.0), 0.0, cos(c.facing + 2.0))
-		eye = c.place + side * 2.5 + Vector3(0.0, 1.0, 0.0)
+	var peaceful: Array = herd.all.filter(func(c) -> bool: return c.sprite == null and herd.hostility(c) == 0)
+	peaceful.sort_custom(func(a, b) -> bool: return a.place.distance_to(middle) < b.place.distance_to(middle))
+	for c in peaceful:
+		# From a side (not its front, so that it has to turn), where nothing else is in the way.
 		var aim: Vector3 = c.place + Vector3(0.0, 0.6, 0.0)
-		if not _ray(eye, aim).is_empty() or herd.aimed(eye, eye + (aim - eye) * 1.6) != c:
-			continue
-		who = c
-		_aim(eye, aim)
-		break
+		for angle in [2.0, -2.0, 2.6, -2.6, 1.5, -1.5]:
+			var side := Vector3(sin(c.facing + angle), 0.0, cos(c.facing + angle))
+			eye = c.place + side * 2.5 + Vector3(0.0, 1.0, 0.0)
+			if _ray(eye, aim).is_empty() and herd.aimed(eye, eye + (aim - eye) * 1.6) == c:
+				who = c
+				break
+		if who != null:
+			_aim(eye, aim)
+			break
 	_check("the crosshair finds a creature (%s)" % (who.title if who != null else "none could be looked at"),
 		who != null and g.creature() == who)
 	if who != null:
