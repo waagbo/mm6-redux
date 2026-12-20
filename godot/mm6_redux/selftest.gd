@@ -420,7 +420,7 @@ func _bootleg_bay() -> void:
 		g.last_message.contains("The Circus has moved") and not g.house.visible)
 	# The Fountain of Magic, while Albert Newton's quest to drink from it (111) is open:
 	# the quest is marked done (236) and Albert gets the topic that rewards it.
-	var had := g.qbits.has(111)
+	var had: bool = g.qbits.has(111)
 	var topics: Array = g.topics_of(5).duplicate()
 	g.qbits[111] = "Drink from the Fountain of Magic"
 	g.events.run(220)
