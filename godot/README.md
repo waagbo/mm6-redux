@@ -486,11 +486,12 @@ those.
 ## Wide rooms
 
 The game's room videos are 460 x 344 and fill the opening of a 4:3 screen. For each of
-the 64 rooms the built maps lead into, `assets/houses_hd` has one still picture, 3618 x
+the 103 rooms the built maps lead into, `assets/houses_hd` has one still picture, 3618 x
 1548: the video's first frame enlarged four times by a learned upscaler (Topaz "Low
 Resolution V2"), and the room continued to the left and right by an image model
 (Gemini "nano banana 3"), both run through ElevenLabs by `tools/hd_houses.py` (its
-header has the steps and the prompt). **What lies beyond the video's edges is invented
+header has the steps and the prompts: a dungeon's doorway is continued as a wall seen from
+outside, not as a room). **What lies beyond the video's edges is invented
 by the image model; it is not in the game.**
 
 With the upscaled textures on (the default; T outside a building switches), a room is
@@ -546,10 +547,11 @@ picture per square. The high resolution ground is made from the same data, held 
   from the side instead of a picture stretched down the face.
 - Which four materials a map uses is in its `terrain.json` (`layers`; without it: earth,
   grass, rock, cobbles); the pictures are shared. They are the game's own squares (the
-  upscaled ones of `assets/textures_hd` where they exist; the tropical square has none
-  yet and looks softer for it): colour, and a relief worked out from their brightness for surface
-  direction and roughness. Cobbles exist only as a strip in the road squares; the strip
-  is cut out and laid beside its mirror image.
+  upscaled ones of `assets/textures_hd` where they exist): colour, and a relief worked out from
+  their brightness for surface direction and roughness. A material made before its square was
+  upscaled (the tropical one, before 2026-12-20) is kept; the tool says so, and
+  `--remake-textures` makes the shared pictures again. Cobbles exist only as a strip in the
+  road squares; the strip is cut out and laid beside its mirror image.
 - Lighting uses the lie of the ground every 32 cm, a baked map of how much sky each spot
   sees (hills and buildings shut it out) and a soft shade under trees and rocks.
 - The water line is the game's own: the ragged outline drawn in its shore squares, kept

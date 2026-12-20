@@ -48,6 +48,26 @@ the prompt above the image model put corridors beside it.  It was made with:
     outside: no corridors, no rooms, no openings, no perspective going into the
     distance, no floor, no torches, no banners, no windows, no extra people.  Keep the
     middle part exactly as it is.  No borders, no text.  Do not change the aspect ratio.
+
+The doorways of dungeons and temples (d04, d10, d12 to d17, t2 to t5, t8) are outside
+views too.  Each was widened with this prompt, with what its picture shows put in:
+
+    Extend this pre-rendered 1990s CGI picture to the left and right, filling the two
+    flat grey areas.  The picture is a flat, straight-on view of the entrance to a
+    dungeon: <what is in the middle, e.g. "a wooden door in a dark grey stone wall, a
+    horned skull carved above it, worn stone steps before it">.  Continue <what is to
+    either side, e.g. "the same dark stone wall and stone floor"> to both sides, in the
+    same frontal plane, with the same lighting and sharpness.  It is seen from outside:
+    no corridors, no rooms, no further doors or openings, no perspective going into the
+    distance, no extra people or creatures.  Keep the middle part exactly as it is.  No
+    borders, no text.  Do not change the aspect ratio.
+
+The earlier doorways (d01 to d03, d05 to d07, d11, d18, t1) were widened with the room prompt and
+came out as walls all the same.  The training field of Riverside Academy (train6) is
+outdoors: "Extend this pre-rendered 1990s CGI outdoor scene ...: a training field of
+trampled earth with tents and wooden practice targets before snowy mountains under a
+blue sky.  Continue the same field, tents and mountains to both sides ...", the rest as
+the room prompt.
 """
 import argparse
 import json
