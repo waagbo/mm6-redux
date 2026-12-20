@@ -288,10 +288,16 @@ func run(game: Node, out_dir: String) -> void:
 		await _snap("16_throne_room")
 		g.set_interface_visible(false)
 		g.house.close()
+	# A doorway into a dungeon that is not built: d03 left out of a copy of the map list, for one use.
+	var maps: Dictionary = g.world.maps
+	g.world.maps = maps.duplicate()
+	g.world.maps.erase("d03")
 	_through(_event_leading_to("d03"))
 	await _frames(30)
+	g.world.maps = maps
 	_check("a dungeon that is not built says so and leaves the party where it is",
 		g.level.map == "outd3" and g.last_message.contains("not part of this build"))
+	await _castle_dungeons()
 	_check("the Zephyr sails to New Sorpigal and to the Misty Islands", _event_entering(58) != 0
 		and g.world.houses["58"].routes[0].map == "oute3" and g.world.houses["58"].routes[1].map == "oute2")
 	await _frame_time("outd3")
@@ -306,6 +312,135 @@ func run(game: Node, out_dir: String) -> void:
 
 	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
 	g.get_tree().quit(1 if failed > 0 else 0)
+
+
+## The five dungeons whose doorways are on Castle Ironfist's map.  Each is entered through
+## its doorway (the game asks first), its creatures are put down, one thing that is its own
+## is tried, and its exit leads back out to the place on Castle Ironfist the game gives.
+## Run on outd3; ends there.
+func _castle_dungeons() -> void:
+	for stem in ["d03", "d05", "d06", "d11", "t1"]:
+		var way := _event_leading_to(stem)
+		_through(way)
+		await _frames(90)
+		var title := str(g.world.maps.get(stem, stem))
+		_check("the doorway of event %d leads into %s (%s)" % [way, title, stem],
+			g.level.map == stem and g.player.is_on_floor())
+		_population(stem)
+		await _snap("17_%s_start" % stem)
+		await _creatures("17_%s_creature" % stem, 2)
+		g.place(g.entry)
+		await _frames(10)
+		match stem:
+			"d03":
+				await _shadow_guild()
+			"d05":
+				_gold_vein()
+			"d06":
+				await _lift_lever()
+			"d11":
+				_crystal_chest()
+			"t1":
+				await _four_doors()
+		await _frame_time(stem)
+		var out := _event_leading_to("outd3")
+		var to := _move_of(out)
+		_through(out)
+		await _frames(120)
+		var want: Vector3 = g.level.g2w([to.get("x", 0), to.get("y", 0), to.get("z", 0)])
+		var off: Vector3 = g.player.global_position - want
+		_check("%s's exit leads back to Castle Ironfist, where the game puts the party (%.1f m off)" % [
+			title, Vector2(off.x, off.z).length()],
+			g.level.map == "outd3" and g.player.is_on_floor() and Vector2(off.x, off.z).length() < 1.0)
+	# Sharry was found on the first visit: the hideout shows the barrels its script keeps for then.
+	_through(_event_leading_to("d03"))
+	await _frames(90)
+	var shown := true
+	for index in range(52, 58):
+		shown = shown and g.level._board_by_index[index].visible \
+			and g.level._board_shapes[index].all(func(cs): return not cs.disabled)
+	_check("back in the hideout after the rescue, its script shows the six barrels, and they stand in the way", shown)
+	_through(_event_leading_to("outd3"))
+	await _frames(120)
+
+
+## The MoveToMap of event `event` of the current map, or {}.
+func _move_of(event: int) -> Dictionary:
+	for o in g.level.info.events.get(str(event), {ops = []}).ops:
+		if o.op == "MoveToMap":
+			return o
+	return {}
+
+
+## Shadow Guild Hideout: six barrels the map keeps hidden (the decoration flag 0x20) until a
+## script shows them; and Sharry, who joins the party on the floor where she is held.
+func _shadow_guild() -> void:
+	var hidden := true
+	for index in range(52, 58):
+		hidden = hidden and not g.level._board_by_index[index].visible \
+			and g.level._board_shapes[index].all(func(cs): return cs.disabled)
+	_check("the six barrels the map keeps hidden are neither seen nor in the way", hidden)
+	var key := _face_with_event(22, g.player.global_position)
+	g.player.set_flying(false)
+	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
+	await _frames(30)
+	_check("on the floor where Sharry is held she speaks and joins the party (%s)" % g.last_message,
+		g.qbits.has(12) and int(g.party.get("NpcHired", 0)) == 193 and g.last_message.contains("Sharry"))
+	g.place(g.entry)
+	await _frames(10)
+
+
+## Snergle's Caverns: a gold vein gives 1 to 400, 600 or 800 gold (Add GoldRandom), or
+## caves in, once with 1000 gold; either way it is mined out and shows bare rock.
+func _gold_vein() -> void:
+	var gold := int(g.party.get("Gold", 0))
+	g.events.run(10)
+	var got := int(g.party.get("Gold", 0)) - gold
+	var caved: bool = g.last_message.contains("Cave-in")
+	_check("a gold vein gives gold or caves in (%+d gold%s), and is mined out" % [got, ", cave-in" if caved else ""],
+		((got >= 1 and got <= 800 and not caved) or (caved and (got == 0 or got == 1000)))
+		and int(g.level.vars.get("MapVar11", 0)) == 1 and g.level.faces["204"].tex == "t3ll6")
+	gold = int(g.party.get("Gold", 0))
+	g.events.run(10)
+	_check("a vein is mined once", int(g.party.get("Gold", 0)) == gold)
+
+
+## Dragoons' Caverns: the lever of the lift moves the lift and itself, and switches the
+## seam above the shaft to let the party through (SetFacetBit 0x20000000); again, back.
+func _lift_lever() -> void:
+	g.events.run(12)
+	await _until_doors_rest(15.0)
+	var lift: Dictionary = g.level.door(12)
+	_check("the lever moves the lift and itself, and opens the seam above the shaft",
+		lift.dist == lift.length and g.level.door(13).dist == g.level.door(13).length
+		and g.level.facet_bits.get("2667", {}).get(0x20000000, false))
+	g.events.run(12)
+	await _until_doors_rest(15.0)
+	_check("pulled again, it sends the lift back and closes the seam",
+		lift.dist == 0.0 and not g.level.facet_bits["2667"][0x20000000])
+
+
+## Corlagon's Estate: the chest with the Crystal of Terrax, the artifact Albert Newton asks for.
+func _crystal_chest() -> void:
+	g.events.run(50)
+	_check("the chest of event 50 holds the Crystal of Terrax (%s)" % g.last_message.replace("\n", ", "),
+		g.items.has(457) and g.qbits.has(186))
+
+
+## Temple of Baa: four doors that open only when used in the order of the signs' riddle
+## (22, 19, 21, 20); one out of turn zaps the party and starts the order again.
+func _four_doors() -> void:
+	g.events.run(19)
+	_check("a door of the four used out of turn zaps the party (%s)" % g.last_message, g.last_message.contains("Zap!"))
+	for e in [22, 19, 21]:
+		g.events.run(e)
+	_check("the first three in turn only click", g.last_message.contains("clicks") and g.level.door(20).target == 0.0)
+	g.events.run(20)
+	await _until_doors_rest(15.0)
+	var open := true
+	for d in [19, 20, 21, 22]:
+		open = open and g.level.door(d).dist == g.level.door(d).length
+	_check("the fourth in turn opens all four", open)
 
 
 ## `-- --creatures <dir>`: one screenshot of each kind of creature in every built map.
