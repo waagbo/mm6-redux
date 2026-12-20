@@ -131,7 +131,8 @@ Fighting
   5 m) to search it for the gold of the game's treasure dice.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
   unconscious, and dead once below minus their Endurance. If all four are down the party
-  wakes in New Sorpigal where the game puts it, with 1 hit point each and its gold gone.
+  wakes a week later in New Sorpigal where the game puts it, with 1 hit point each and
+  its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - Food and gold are the party's and change as scripts change them.

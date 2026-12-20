@@ -957,6 +957,7 @@ func _combat(o: Control) -> void:
 	var keep: Vector3 = g.player.global_position
 	var turn: Vector3 = g.player.rotation
 	var gold := int(g.party.get("Gold", 0))
+	var clock: float = g.time
 	cb.rng.seed = 7
 	var numbers: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.full_hp), int(m.full_sp), int(m.ac)])
 	_check("the party has the game's numbers: hit points, spell points and armour class %s" % [numbers],
@@ -1056,16 +1057,18 @@ func _combat(o: Control) -> void:
 	t.hurt(2, 100)
 	var all_down: bool = t.all_down() and t.selected == 0
 	g.party.Gold = 500
+	var before: int = g.day()
 	cb.party_down()
 	await _frames(30)
 	var p: Vector3 = g.player.global_position
-	_check("a party that is all down wakes in New Sorpigal where the game puts it, 1 hit point each, its gold gone (%s; %d %d)" % [
-		g.last_message, p.x * 100.0, -p.z * 100.0], all_down and g.level.map == "oute3"
+	_check("a party that is all down wakes a week later in New Sorpigal where the game puts it, 1 hit point each, its gold gone (%s; %d %d; day %d to %d)" % [
+		g.last_message, p.x * 100.0, -p.z * 100.0, before, g.day()], all_down and g.level.map == "oute3" and g.day() == before + 7
 		and absf(p.x * 100.0 + 9728.0) < 5.0 and absf(-p.z * 100.0 + 11319.0) < 5.0 and int(g.party.Gold) == 0
 		and t.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 1 and m.down == t.UP) and t.selected == 1
 		and g.last_message.contains("cheated death"))
 	t.setup(g.world.get("party", []))
 	g.party.Gold = gold
+	g.time = clock
 	g.clear_message()
 	g.player.global_position = keep
 	g.player.rotation = turn

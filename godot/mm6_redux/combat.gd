@@ -26,6 +26,7 @@ const RESIST := {ph = "phys", m = "magic", f = "fire", el = "elec", c = "cold", 
 const IMMUNE := 200         # a resistance this high takes all damage away (0x421dc0)
 # Where a party that is all down wakes up (0x453ec1): New Sorpigal, facing north.
 const REVIVE := {map = "oute3", x = -9728, y = -11319, z = 160, yaw = 512}
+const WEEK := 7              # days that pass while the party is down
 const SAID := 2.0           # seconds a line about a hit stays in the status bar
 
 var game: Node
@@ -340,12 +341,13 @@ func treasure_gold(text: String) -> int:
 	return roll(int(hit.get_string(1)), int(hit.get_string(2))) if hit != null else 0
 
 
-## Everyone is down (0x488b1b, then 0x453ce3): the gold is lost, every member wakes with 1
-## hit point and no condition, and the party stands in New Sorpigal again, with the game's
-## line about it.  (The game first plays its "losegame" video and lets a week pass; the
-## viewer has neither.)
+## Everyone is down (0x488b1b, then 0x453ce3): a week passes (0x453d87), the gold is lost,
+## every member wakes with 1 hit point and no condition, and the party stands in New
+## Sorpigal again, with the game's line about it.  (The game first plays its "losegame"
+## video; the viewer does not.)
 func party_down() -> void:
 	clear()
+	game.time += WEEK * game.DAY
 	game.party.Gold = 0
 	game.team.revive()
 	game.go(REVIVE, Callable(), true)
