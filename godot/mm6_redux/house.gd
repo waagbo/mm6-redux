@@ -289,9 +289,16 @@ func ask(index: int) -> void:
 		_lay()
 
 
-func sail(map: String) -> void:
+## A coach's or ship's route: the party travels (game.ride).
+func take(route: Dictionary) -> void:
 	close(false)
-	game.enter.call_deferred(map, {})
+	game.ride(route)
+
+
+## Lay the board out again: the routes of a coach or ship after Shift+C.
+func refresh() -> void:
+	if visible:
+		_lay()
 
 
 func say(line: String) -> void:
@@ -322,10 +329,15 @@ func _lay() -> void:
 				lines.append({text = _texts.get(word, word), act = _no_service})
 			if kind == 4:
 				top -= 8.0      # the general store's two lines stand a little higher (0x4a175d)
+			# Only the routes that leave today (0x49d150); with none, the game's line instead (0x49d4b1).
 			for r in h.routes:
+				if not game.runs_today(r):
+					continue
 				var place: String = r.get("name", game.world.maps.get(r.map, r.map))
 				var line: String = String(_texts.get("days", "%d days to %s")) % [int(r.get("days", 0)), place]
-				lines.append({text = line, act = sail.bind(r.map) if r.built else _not_built.bind(place), off = not r.built})
+				lines.append({text = line, act = take.bind(r) if r.built else _not_built.bind(place), off = not r.built})
+			if lines.is_empty() and not h.routes.is_empty():
+				lines.append({text = _texts.get("another_day", "Sorry, come back another day"), act = Callable()})
 	if lines.is_empty() or _arrus == null:
 		return
 	# The game's spacing (0x497705): the lines share what is left of 174 rows, no more
@@ -401,7 +413,7 @@ func thing_at(p: Vector2) -> String:
 			if Rect2(FACES[all.size()][i], FACE).has_point(p):
 				return "face:%d" % i
 	for i in lines.size():
-		if lines[i].box.has_point(p):
+		if lines[i].box.has_point(p) and lines[i].act.is_valid():     # a line that is only said is not chosen
 			return "line:%d" % i
 	return ""
 
@@ -438,6 +450,10 @@ func key(event: InputEventKey) -> bool:
 	match event.physical_keycode:
 		KEY_ESCAPE:
 			back()
+		KEY_C:
+			if not event.shift_pressed:
+				return false
+			game.toggle_any_day()
 		KEY_Y, KEY_ENTER, KEY_KP_ENTER:
 			if not asking():
 				return false

@@ -17,6 +17,12 @@ const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
 const NEW_PARTY := {Gold = 200, Food = 7}
+## The game's clock (docs/FORMATS.md, "Travel by coach and ship"): a new game starts at
+## 9:00 on day 0, a Monday, the first of January 1165; months have 28 days.  Time runs
+## 30 times as fast as in the room: half a game minute a second.
+const START_TIME := 9 * 60.0
+const CLOCK_RATE := 0.5
+const DAY := 1440.0
 
 var world: Dictionary
 var level: Node3D
@@ -29,6 +35,8 @@ var items := {}             # item number -> name: what the party carries
 var awards := {}            # award number -> text
 var npc_house := {}         # NPC number -> building, where a script has moved someone
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
+var time := START_TIME      # game minutes since midnight before day 0
+var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
@@ -279,6 +287,63 @@ func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 		say("%s is not part of this build." % (o.get("name", "") if o.get("name", "") != "" else target))
 
 
+# ---- the clock and travel -------------------------------------------------------
+
+## Days since the game began (day 0, a Monday), and the hour of the day.
+func day() -> int:
+	return int(time / DAY)
+
+
+func hour() -> int:
+	return int(time / 60.0) % 24
+
+
+## 0 = Monday ... 6 = Sunday: months have 28 days, so every month starts on a Monday.
+func weekday() -> int:
+	return day() % 7
+
+
+## "Monday 1 January 1165, 9:00 am" in the game's words (world.json's calendar).
+func date() -> String:
+	var c: Dictionary = world.get("calendar", {})
+	var days: Array = c.get("days", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])
+	var months: Array = c.get("months", [])
+	var halves: Array = c.get("halves", ["am", "pm"])
+	var d := day()
+	var month: String = months[(d / 28) % 12] if months.size() == 12 else "month %d" % ((d / 28) % 12 + 1)
+	var h := hour()
+	return "%s %d %s %d, %d:%02d %s" % [days[weekday()], d % 28 + 1, month, 1165 + d / 336,
+		(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
+
+
+## A coach's or ship's route leaves today: on the days of the game's timetable (any day
+## with Shift+C), and only once the quest bit it names is set (MM6.exe 0x49cda0).  Routes
+## of a build made before the timetable was decoded have no days and always leave.
+func runs_today(r: Dictionary) -> bool:
+	if int(r.get("qbit", 0)) != 0 and not qbits.has(int(r.qbit)):
+		return false
+	var week: Array = r.get("week", [])
+	return any_day or week.size() != 7 or int(week[weekday()]) != 0
+
+
+## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the hour stays, and
+## the party arrives where the game puts it, facing its way; on the map it is in, it is only
+## moved there.  The hired people who shorten a trip in the game are not kept here.
+func ride(r: Dictionary) -> void:
+	time += DAY * maxi(int(r.get("days", 1)), 1)
+	go({map = r.map, name = r.get("name", ""), x = r.get("x", 0), y = r.get("y", 0), z = r.get("z", 0),
+		yaw = r.get("yaw", 0)}, Callable(), true)
+
+
+## Shift+C, a switch of the viewer's, not of the game: coaches and ships leave every day
+## instead of on the days of their timetable.  An open board lists its routes again.
+func toggle_any_day() -> void:
+	any_day = not any_day
+	if house.visible:
+		house.refresh()
+	say("Coaches and ships leave %s (Shift+C)" % ("every day" if any_day else "on their days"), 3.0)
+
+
 ## Switch an outdoor map between the game's own ground and the high resolution one, staying
 ## where one is.  The map is built again; its state is carried over as on any return to it.
 func switch_terrain() -> void:
@@ -415,7 +480,9 @@ func tell(text: String) -> void:
 
 
 func show_party() -> void:
-	var lines: Array = ["Gold %d   Food %d" % [int(party.get("Gold", 0)), int(party.get("Food", 0))], "", "Carrying:"]
+	var lines: Array = [date(), "Gold %d   Food %d" % [int(party.get("Gold", 0)), int(party.get("Food", 0))], "", "Carrying:"]
+	if any_day:
+		lines.insert(1, "Coaches and ships leave every day (Shift+C)")
 	lines.append_array(items.values() if not items.is_empty() else ["nothing"])
 	var quests: Array = []
 	for q in qbits:
@@ -621,6 +688,7 @@ func new_game() -> void:
 	for kept in [qbits, items, awards, npc_house, npc_topics, saved]:
 		kept.clear()
 	party = NEW_PARTY.duplicate()
+	time = START_TIME
 	_start_party()
 	clear_message()
 	_world.remove_child(level)      # dropped as it is: nothing of it is kept for a return
@@ -708,6 +776,8 @@ func set_interface_visible(on: bool) -> void:
 func _process(delta: float) -> void:
 	if level == null:
 		return
+	if not house.visible and not menu_open() and not book_open() and not maps_open():      # the clock stands with the world
+		time += delta * CLOCK_RATE
 	if _message_time > 0.0:
 		_message_time -= delta
 		if _message_time <= 0.0:
@@ -727,9 +797,9 @@ func _process(delta: float) -> void:
 			overlay.status = overlay.trimmed(book.hint())
 	_cross.visible = mouse_look
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
-		" (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
+		"on" if any_day else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
@@ -789,6 +859,8 @@ func debug_key(key: Key) -> bool:
 	match key:
 		KEY_M:
 			open_maps()
+		KEY_C:
+			toggle_any_day()
 		KEY_F:
 			player.set_flying(not player.flying)
 		KEY_U:

@@ -31,9 +31,8 @@ the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of t
 ### Every map built, not yet proven
 
 These need nothing the viewer lacks, as far as the scripts show. Add them to
-`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) need
-the ships that go there (see Features: ships to Bootleg Bay) before the quest test can
-reach it.
+`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) get
+there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
 
 - Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
   13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
@@ -78,7 +77,7 @@ reach it.
   117, "visited all the stables") is set by no script (see Features: the game's own code).
 - Quest #119 (Altar of the Moon) lacks access to map `t5` Temple of the Moon (the altar,
   event 27; its entrance on `outc2` is built). Lady Fleise in `outd1` is built. It also
-  needs the clock and SpeakNPC.
+  needs SpeakNPC, and resting to wait for midnight (the clock runs; see Features).
 - Quest #120 (end winter for Lord Stromgard) lacks access to map `outb1` Kriegspire (the
   Hermit's Hut). Stromgard in `outc1` Frozen Highlands is built.
 - Quest #121 (the Dragon Tower keys) lacks access to map `d15` Icewind Keep (the keys,
@@ -128,10 +127,12 @@ reach it.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
   Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
   event 19), are built.
-- Quest #118 (Altar of the Sun) lacks the calendar and SpeakNPC (see Features). The altar
-  and Lady Fleise are in `outd1` Silver Cove, which is built.
-- Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack the
-  clock and resting. Nicolai slips away "while you were resting": event 20 is started
+- Quest #118 (Altar of the Sun) lacks SpeakNPC and resting (see Features). The altar
+  and Lady Fleise are in `outd1` Silver Cove, which is built; the altar answers on days 76,
+  161, 247 and 329 of the year, which the clock reaches, but only by travelling or by
+  playing on for days without resting.
+- Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack
+  resting. Nicolai slips away "while you were resting": event 20 is started
   by the game's own code, not by any script. The Circus (house 166), where he is found,
   stands in `outb2` Blackshire and the other circus towns on given days of the year.
 - Quest #130 (the spider queen's heart) lacks combat, although its maps are built. The
@@ -142,11 +143,6 @@ reach it.
 
 ## Features
 
-- **Ships to Bootleg Bay.** The routes to it in `2DEvents.txt` ("Bootleg Bay East" on the
-  Zephyr and the Adventure, "Bootleg Bay West" on the Tsunami) name no map square, so the
-  build does not know where they go and the docks do not list them. `MM6.exe` has the
-  routes with their maps (`docs/FORMATS.md`, travel by coach and ship). Until then only the
-  list of maps (Shift+M) goes there.
 
 - **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
   Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.
@@ -166,11 +162,12 @@ reach it.
 - **Hiring by profession.** Townsfolk in the street cannot be talked to or hired, and
   `HasNpcProfession` is not checked. Quest #105 needs a Stonecutter (63) and a Carpenter
   (64) with the party at Temple Stone (`outc2` event 19).
-- **Clock, calendar and resting.** There is no time. The scripts compare `DayOfYear` (the
-  Altar of the Sun on days 76, 161, 247 and 329, #118; where the Circus stands, #95),
-  `Hour` (the Altar of the Moon at midnight, #119) and `Month`. The game compares
-  `DayOfYear` as "equal": the viewer's "at least" would open the Altar of the Sun on every
-  day after day 76. Maps also refill after their "Refil Days".
+- **Resting, and the rest of the calendar.** The game's clock runs (from 9:00 on Monday
+  1 January 1165, a game day in 48 minutes, travel adds its days), coaches and ships keep
+  their timetable, and scripts compare `Hour`, `DayOfYear`, `DayOfWeek` and `Month` for
+  equality, as the game does. Missing: resting and waiting (the game's Rest screen), which
+  #95, #118 and #119 need to reach their hour or day; the light and the sky of the hour;
+  opening hours; and maps refilling after their "Refil Days".
 - **What the game does in its own code.** Two quest steps are in no script: bit 117
   ("visited all the stables", #116), and event 20 (Nicolai leaves while the party rests,
   #95). Both have to be found in `MM6.exe`.
@@ -241,4 +238,4 @@ Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5
 and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on
 `outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
 next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
-and #141, and the Oracle #96 and #235, without combat, SpeakNPC or the clock.
+and #141, and the Oracle #96 and #235, without combat, SpeakNPC or resting.

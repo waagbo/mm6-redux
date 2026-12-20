@@ -139,6 +139,16 @@ func _test(o: Dictionary) -> bool:
 			return game.items.has(value)
 		"Award":
 			return game.awards.has(value)
+		# The calendar is tested for equality (MM6.exe 0x43fe40): the hour of the day, the
+		# day of the year (1-336), the weekday (0 = Monday) and the month (0 = January).
+		"Hour":
+			return game.hour() == value
+		"DayOfYear":
+			return game.day() % 336 + 1 == value
+		"DayOfWeek":
+			return game.weekday() == value
+		"Month":
+			return (game.day() / 28) % 12 == value
 	if v.begins_with("MapVar"):
 		return int(game.level.vars.get(v, 0)) >= value
 	return int(game.party.get(v, 0)) >= value
