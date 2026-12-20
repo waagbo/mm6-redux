@@ -416,7 +416,7 @@ func cast(spell: int) -> void:
 		c = nearest_in_view()
 	var what := {member = n, spell = spell, skill = CASTER_SKILL, mastery = CASTER_MASTERY}
 	if spell == METEOR_SHOWER:
-		_meteors(int(listed.object), herd.middle(c) if c != null else _aimed_at(), what)
+		_meteors(int(listed.object), c.place if c != null else _aimed_at(), what)
 	else:
 		var cam: Camera3D = game.player.camera
 		var to: Vector3 = herd.middle(c) if c != null else cam.global_position - cam.global_transform.basis.z * PICK
