@@ -8,8 +8,8 @@ and one picture per square.  This rebuilds it the way a current game would hold 
                the stair steps of the 0.32 m rounding taken out, and a sea bed that falls
                away from the shore instead of a flat sheet at sea level
   slope.rgh    the lie of the ground 16 x finer, for lighting, with small unevenness
-  splat.png    how much of the map's two other kinds of ground (grass, volcanic rock or
-               tropical leaves: `layers` in terrain.json says which) and of cobbles each
+  splat.png    how much of the map's two other kinds of ground (grass, volcanic rock,
+               tropical leaves or swamp: `layers` in terrain.json says which) and of cobbles each
                32 cm of ground shows (the rest is earth), and how far it is from the water
                line.  Read from the game's own squares, including the shapes drawn in its
                transition squares
@@ -73,21 +73,25 @@ SHIFT_RANGE = 1.28    # metres the rounding can move the water line at most
 # square of their own: see Terrain.cobbles.  All of them are made once for every map.
 MATERIALS = dict(dirt=("dirttyl", 9.0, 0.92), grass=("grastyl", 5.0, 0.86),
                  rock=("voltyl", 6.0, 0.78), cobble=("drsrns", 12.0, 0.72),
-                 tropical=("troptyl", 7.0, 0.74))
+                 tropical=("troptyl", 7.0, 0.74), swamp=("swmtyl", 6.0, 0.8))
 PATTERNS = ("noise.png", "water_n.png", "water_tile.png")
 # The shader holds four layers: earth, two kinds of ground, cobbles.  Every map has earth
 # and roads and at most two of these kinds; which two is the map's own (Terrain.layers),
 # in this order.  A map with fewer keeps grass and rock in the free places, as before.
-KINDS = ("grass", "rock", "tropical")
+KINDS = ("grass", "rock", "tropical", "swamp")
 # Kinds that grow on the ground: they give way on cliffs and where the sea washes over the
-# shore, and show drier and lusher patches.  Volcanic rock does none of that.
-GROWS = ("grass", "tropical")
+# shore, and show drier and lusher patches.  Volcanic rock does none of that; the moss of
+# the swamp does.
+GROWS = ("grass", "tropical", "swamp")
+# Materials with standing water between what grows: the swamp's teal pools.  The water is
+# flat, smooth and shiny; what stands out of it keeps the material's own relief.
+WET = ("swamp",)
 
 
 def family(name):
     """What a ground square of the game shows besides earth: 'dirt' (nothing), 'grass',
-    'rock', 'tropical', 'cobble', 'shore' (earth and water), 'water', or None if this tool
-    has not been taught to read it."""
+    'rock', 'tropical', 'swamp', 'cobble', 'shore' (earth and water), 'water', or None if
+    this tool has not been taught to read it."""
     if name == "dirttyl":
         return "dirt"
     if name == "wtrtyl":
@@ -100,6 +104,8 @@ def family(name):
         return "rock"
     if name.startswith("trop"):
         return "tropical"
+    if name.startswith("swm"):
+        return "swamp"
     if name.startswith("drsr"):
         return "cobble"
     return None
@@ -259,10 +265,11 @@ class Terrain:
         The game's transition squares carry two materials each, one of them earth; which
         is which is read from the colour and from the see-through part of the shore
         squares, which is water.  Earth is the only red-brown one among those read so far:
-        green minus red is above -20/255 for the grass, rock, cobbles and tropical leaves
-        and below it for earth.  The tropical squares clear it widely (95 % of the leaves
-        at +0.067 or more, 95 % of the earth at -0.094 or less).  A red-brown ground such
-        as sand or cracked earth needs a rule of its own here."""
+        green minus red is above -20/255 for the grass, rock, cobbles, tropical leaves and
+        swamp and below it for earth.  The tropical squares clear it widely (95 % of the
+        leaves at +0.067 or more, 95 % of the earth at -0.094 or less), and so do the
+        swamp's (its moss and pools at +0.055 or more, its earth at -0.13 or less).  A
+        red-brown ground such as sand or cracked earth needs a rule of its own here."""
         cells = {}
 
         def cell(name):
@@ -483,6 +490,18 @@ class Terrain:
         n /= np.linalg.norm(n, axis=-1, keepdims=True)
         crevice = np.clip(0.55 + 0.9 * (relief - blur(relief, 10, True)) + 0.45 * relief, 0, 1)
         roughness = np.clip(rough + 0.12 * (0.5 - relief), 0, 1)
+        if name in WET:
+            # Standing water is bluer than anything that grows in it (blue minus red: the
+            # swamp's moss about -0.1, its pools about +0.17).  It lies flat at the foot
+            # of the relief and shines.
+            water = smoothstep(0.0, 0.12, rgb[..., 2] - rgb[..., 0])
+            water = np.maximum(water, blur(water, 1.0, True))
+            relief = relief * (1 - water) + np.percentile(relief, 5) * water
+            dx = (np.roll(relief, -1, 1) - np.roll(relief, 1, 1)) * depth / 2
+            dy = (np.roll(relief, -1, 0) - np.roll(relief, 1, 0)) * depth / 2
+            n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
+            n /= np.linalg.norm(n, axis=-1, keepdims=True)
+            roughness = roughness * (1 - water) + 0.12 * water
         # Take most of the painted shadow out of the colour; the light puts it back.
         flat = rgb / np.maximum(0.45 + 0.55 * (blur(lum, 2.5, True) / max(lum.mean(), 1e-6))[..., None], 0.2)
         flat = np.clip(0.5 * rgb + 0.5 * flat, 0, 1)
@@ -570,7 +589,7 @@ class Terrain:
         [name, eye x, metres above the ground, eye z, look-at x, metres above the ground, look-at z]
         in the viewer's metres: over the land, at the shore from three distances, at the
         highest hill, along a road, where grass or rock meets earth, and where tropical
-        leaves do."""
+        leaves and swamp do."""
         land = np.argwhere(index == 0)
         if not len(land):
             return []
@@ -611,6 +630,14 @@ class Terrain:
         if cells:
             x, z = at(*nearest(cells))
             out.append(["leaves", x + 4.0, 1.7, z + 5.0, x, 0.0, z])
+        cells = named(lambda n: n.startswith("swmdr"))
+        if cells:
+            # Swamp lies on slopes as often as not (Castle Ironfist): where it meets earth
+            # on the most level ground, so the view shows the swamp and not a bank.
+            spread = lambda rc: np.ptp(self.base[max(rc[0] - 1, 0):rc[0] + 3, max(rc[1] - 1, 0):rc[1] + 3])
+            r, c = min(cells, key=lambda rc: (round(spread(rc) / STEP), np.sum((np.asarray(rc) - mid) ** 2)))
+            x, z = at(r, c)
+            out.append(["swamp", x + 4.0, 1.7, z + 5.0, x, 0.0, z])
         return [[v[0]] + [round(float(n), 1) for n in v[1:]] for v in out]
 
 
@@ -620,7 +647,7 @@ def build(a):
     if unknown:
         listed = ", ".join(f"{n} ({k})" for n, k in unknown.most_common())
         sys.exit(f"{a.map}: {sum(unknown.values())} of its {N * N} squares show ground this tool cannot read: "
-                 f"{listed}.\nIt reads earth, grass, volcanic rock, tropical ground, roads, shore and water. "
+                 f"{listed}.\nIt reads earth, grass, volcanic rock, tropical ground, swamp, roads, shore and water. "
                  f"A new kind of ground has to be added to family(), KINDS and MATERIALS, and to the shader "
                  f"(.claude/skills/hd-terrain/references/new-ground.md).")
     if len(t.kinds()) > 2:

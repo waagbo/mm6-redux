@@ -561,9 +561,10 @@ The viewer shows this ground on every map that has one; Shift+G switches to the 
 ground and back where you stand, and `-- --original-terrain` starts on the game's
 (`--map oute2` starts in another map of the build). In both, buildings, scripts
 and creatures are the same in both. `terrain_hd/` lies outside `assets/`, so a rebuild
-keeps it. Before and after: `docs/new_sorpigal_terrain_hd.png` and
-`docs/bootleg_bay_terrain_hd.png` (the game's ground above, the high resolution one below).
-`make hd` makes it for the maps in `HD_MAPS`: New Sorpigal, Misty Islands, Bootleg Bay.
+keeps it. Before and after: `docs/new_sorpigal_terrain_hd.png`,
+`docs/bootleg_bay_terrain_hd.png` and `docs/castle_ironfist_terrain_hd.png` (the game's
+ground above, the high resolution one below). `make hd` makes it for the maps in
+`HD_MAPS`: New Sorpigal, Misty Islands, Bootleg Bay, Castle Ironfist.
 
 Each map gets its own folder. The ground materials and the shaders' patterns are the same
 for every map and lie once in `terrain_hd/materials/`; the tool makes only those that are
@@ -580,13 +581,14 @@ picture per square. The high resolution ground is made from the same data, held 
   every stored height is kept. Slopes get a little unevenness (up to about 30 cm on the
   steepest); level ground gets next to none.
 - What the ground shows is a map with a value every 32 cm: how much of the map's two
-  other kinds of ground (two of grass, volcanic rock and tropical leaves) and of cobbles,
+  other kinds of ground (two of grass, volcanic rock, tropical leaves and swamp) and of cobbles,
   the rest being earth. It is read from the game's squares, including
   the outlines drawn in its transition squares. The shader mixes four materials by it,
   lets the one that stands higher win where two meet, and shifts the outlines by up to
-  1.5 m so the square grid does not show. What grows (grass, tropical leaves) gives way
-  on cliffs and at the water and has drier and lusher patches; cliffs show earth read
-  from the side instead of a picture stretched down the face.
+  1.5 m so the square grid does not show. What grows (grass, tropical leaves, the
+  swamp's moss) gives way on cliffs and at the water and has drier and lusher patches;
+  cliffs show earth read from the side instead of a picture stretched down the face.
+  The swamp's pools lie flat between the moss and shine.
 - Which four materials a map uses is in its `terrain.json` (`layers`; without it: earth,
   grass, rock, cobbles); the pictures are shared. They are the game's own squares (the
   upscaled ones of `assets/textures_hd` where they exist): colour, and a relief worked out from
@@ -628,9 +630,10 @@ picture per square. The high resolution ground is made from the same data, held 
 Not the game's: all of the above except the ragged water line is derived, none of it is in the
 files. Known limits: grass is still a flat picture, the sea is still walked on as before,
 the west edge of New Sorpigal still ends in a drop, and the tool reads only earth, grass,
-volcanic rock, tropical ground, cobbled road, shore and water. That covers New Sorpigal,
-Misty Islands, Bootleg Bay, `oute1` and `outd1`; a map with snow, sand, swamp or cracked
-earth is refused until that ground is added (`.claude/skills/hd-terrain/references/new-ground.md`).
+volcanic rock, tropical ground, swamp, cobbled road, shore and water. That covers New
+Sorpigal, Misty Islands, Bootleg Bay, Castle Ironfist, `oute1`, `outd1` and `outc3`; a map
+with snow, sand or cracked earth is refused until that ground is added
+(`.claude/skills/hd-terrain/references/new-ground.md`).
 
 ## Relief
 

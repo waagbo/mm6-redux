@@ -19,7 +19,8 @@ Work from the repository root. Paths below are relative to it.
   `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`
 - `<scratch>` is your scratch folder. Nothing made while checking belongs in the repository.
 - Map names are the game's file stems: `oute3` New Sorpigal, `oute2` Misty Islands,
-  `outd2` Bootleg Bay. Those three have high resolution terrain (`HD_MAPS` in the `Makefile`).
+  `outd2` Bootleg Bay, `outd3` Castle Ironfist. Those four have high resolution terrain
+  (`HD_MAPS` in the `Makefile`).
   `godot/mm6_redux/assets/world.json` lists the maps of the current build with their titles.
 
 ## Steps
@@ -33,7 +34,7 @@ Work from the repository root. Paths below are relative to it.
 It answers in a line and writes nothing. Three outcomes:
 
 - **"can be done"**: go on.
-- **"ground this tool cannot read"**: the map has snow, sand, swamp, cracked earth or
+- **"ground this tool cannot read"**: the map has snow, sand, cracked earth or
   another ground the tool has not been taught. Stop and tell the user which squares, or, if they asked for
   that map knowing this, read `references/new-ground.md`. It is real work, not a flag.
 - **Pictures missing**: the game's bitmaps have not been extracted. That is the
@@ -114,8 +115,8 @@ $GODOT --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map <ma
 The test saves each view twice, `game_<view>.png` and `hd_<view>.png`; `compare.py`
 stacks them (game above, new below) as `compare_<view>.png`. `start` is the map's start
 marker; the others the tool picked from the map and wrote to `terrain.json`: `above`,
-`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road`, `meet` and `leaves`
-(tropical ground); then one
+`shore`, `rim`, `bay`, `hill`, and, where the map has them, `road`, `meet`, `leaves`
+(tropical ground) and `swamp` (where swamp meets earth, on the most level ground); then one
 of each kind of building that was drawn again, `b_<kind>` (`b_antiflye3w` is New
 Sorpigal's dragon tower). The pictures are made even while the window is covered.
 `--only <start of a view's name>` after `--terrain <dir>` takes just those views, e.g.
