@@ -118,6 +118,15 @@ CALENDAR_DAYS = (145, 230, 243, 227, 91, 188, 222)
 CALENDAR_MONTHS = tuple(range(415, 427))
 CALENDAR_HALVES = (472, 473)
 BOOK_PICS = ("book", "townport", "tabexit")            # the open book, the map on its pages, the Exit tab
+# The box a right click on a creature shows (docs/FORMATS.md, "the creature's box"): the
+# parchment and the pieces of its frame (loaded at 0x418227), the health bar's pieces,
+# the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
+# how far down its picture stands in the box (int8, 0x4bd10c).
+INFO_PICS = ("parchment", "cornr_ul", "cornr_ur", "cornr_ll", "cornr_lr", "edge_top", "edge_btm", "edge_lf", "edge_rt",
+             "mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr")
+INFO_FONT = "comic"
+INFO_TEXTS = dict(hit_points=108)       # "Hit Points"
+INFO_OFFSETS = 0x4BD10C
 BOOK_FONT = "book2"                                    # the book's title
 GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
 # The screen shown inside a building (docs/FORMATS.md, "Buildings").  MM6.exe has a record of
@@ -560,6 +569,9 @@ class Build:
                    **self.habits.get(key, dict(title=rec["name"], speed=rec["velocity"] * SCALE, roam=0)))
         # its sounds when it attacks, dies, is hit and fidgets (the game's monster list)
         out["sounds"] = [rec["soundAttack"], rec["soundDie"], rec["soundGetHit"], rec["soundFidget"]]
+        # as the box of a right click shows it: from the front, attacking and fidgeting (0x41cf21)
+        out["front"] = {kind: self.frames(self.groups[rec[act].lower()]) if rec[act].lower() in self.groups else []
+                        for kind, act in (("attack", "actAttack"), ("fidget", "actFidget"))}
         if key not in self.modelled:                # stays a sprite: every side of each thing it does
             out["views"] = {}
             for kind, act in (("stand", "actStand"), ("walk", "actWalk"), ("attack", "actAttack"), ("shoot", "actShoot"),
@@ -885,7 +897,8 @@ class Build:
         lower case, as the maps' creatures name their kind: its number, what it is called,
         how strong it is, how it fights and what it carries.  Each attack has its Type, its
         dice as written ("1D6+1") and as [count, sides, add], and the object it shoots (0 for
-        a blow)."""
+        a blow).  `lower`: how many pixels further down than others its picture stands in the
+        box of a right click (negative: higher)."""
         num = lambda c: int(c.strip()) if c.strip().lstrip("-").isdigit() else 0
 
         def attack(r, at, second):
@@ -896,6 +909,7 @@ class Build:
             if obj == MISSILES_1["ener"] and int(r[0]) in LASER_KINDS:
                 obj = LASER
             return dict(type=r[at].strip(), damage=r[at + 1].strip(), dice=dice, missile=r[at + 2].strip(), object=obj)
+        at = exe_reader(self.games_dir / "MM6.exe")
         out = {}
         for r in rows(self.ex / "tables" / "monsters.csv"):
             if len(r) < 33 or not r[0].strip().isdigit():
@@ -909,7 +923,8 @@ class Build:
                 hostility=num(r[12]), speed=num(r[13]), recovery=num(r[14]), prefers=r[15].strip(), bonus=r[16].strip(),
                 attacks=attacks, spell=r[25].strip(), spell_chance=num(r[24]),
                 resist=dict(fire=num(r[26]), elec=num(r[27]), cold=num(r[28]), poison=num(r[29]), phys=num(r[30]),
-                            magic=num(r[31])), special=r[32].strip())
+                            magic=num(r[31])), special=r[32].strip(),
+                lower=struct.unpack("<b", at(INFO_OFFSETS + (int(r[0]) - 1) // 3, 1))[0])
         return out
 
     def missiles(self):
@@ -1078,13 +1093,16 @@ class Build:
         # The gold frame round the selected member's face, six pictures in turn (0x4353f0).
         for k in range(1, 7):
             upscale(self.ex / "sprites" / f"aframe{k}.png", d / f"aframe{k}.png", self.factor, False)
-        for name in UI_FONTS:
+        for name in UI_FONTS + (INFO_FONT,):
             self.font(name, d)
+        for name in INFO_PICS:
+            upscale(icons / f"{name}.png", d / "info" / f"{name}.png", self.factor, name == "parchment")
         for name in MENU_PICS:
             upscale(icons / f"{name}.png", d / "menu" / f"{name}.png", self.factor, False)
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
-        return len(small) + 7 + len(MENU_PICS) + self.book(d, lines)
+        (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
+        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines)
 
     def book(self, d, lines):
         """The Town Portal book in ui/book: its pictures, the font of its title, and in
