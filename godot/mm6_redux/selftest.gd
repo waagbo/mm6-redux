@@ -1473,9 +1473,9 @@ func _viewer_keys() -> void:
 	var music: bool = g.music_on
 	var texts: bool = g._texts.visible
 	g.say("", 0.1)
-	for code in [KEY_F, KEY_U, KEY_T, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB]:
+	for code in [KEY_F, KEY_U, KEY_T, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB, KEY_C]:
 		g._unhandled_input(_key(code))
-	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed
+	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed and not g.any_day
 		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == "")
 	var shifted := func(code: Key) -> InputEventKey:
 		var e := _key(code)
@@ -1488,8 +1488,8 @@ func _viewer_keys() -> void:
 	var unframed: bool = g.framed != framed
 	g._unhandled_input(shifted.call(KEY_U))
 	g._unhandled_input(shifted.call(KEY_TAB))
-	_check("with Shift they work: F flies and lands, U switches the frame, Tab lists the party's gold",
-		flew and not g.player.flying and unframed and g.framed == framed and g.last_message.begins_with("Gold"))
+	_check("with Shift they work: F flies and lands, U switches the frame, Tab gives the date and the party's gold",
+		flew and not g.player.flying and unframed and g.framed == framed and g.last_message.begins_with(g.date() + "\nGold"))
 	g.clear_message()
 
 

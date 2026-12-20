@@ -289,12 +289,6 @@ func ask(index: int) -> void:
 		_lay()
 
 
-## The list of maps: straight to the start of one.
-func sail(map: String) -> void:
-	close(false)
-	game.enter.call_deferred(map, {})
-
-
 ## A coach's or ship's route: the party travels (game.ride).
 func take(route: Dictionary) -> void:
 	close(false)
