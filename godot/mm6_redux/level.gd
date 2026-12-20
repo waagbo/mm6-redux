@@ -46,6 +46,8 @@ var rng := RandomNumberGenerator.new()
 static var dice := 0
 var sprite_swaps := {}       # decoration index -> [visible, sprite name] set by a script
 var facet_bits := {}        # face id -> {bit: on} set by a script (SetFacetBit)
+var light_swaps := {}       # light index -> on, set by a script (SetLight)
+var _light_nodes: Array = []    # the map's lights in the order of its file, which SetLight counts in
 var _board_by_index := {}   # decoration index -> Sprite3D
 var _board_shapes := {}     # decoration index -> its collision shapes, off while it is hidden
 var sprite_count := 0       # creatures still shown as sprites
@@ -122,6 +124,9 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		set_sprite(index, kept[index][0], kept[index][1])
 	if inside:
 		_lights()
+		var lit: Dictionary = saved.get("lights", {})
+		for index in lit:
+			set_light(index, lit[index])
 	for id in info.events:
 		var first: Dictionary = info.events[id].ops[0]
 		if first.op == "OnTimer":
@@ -147,7 +152,7 @@ func snapshot() -> Dictionary:
 	for door in doors:
 		d[door.id] = door.target
 	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
-		hd = ground != null}
+		lights = light_swaps, hd = ground != null}
 	if populated:
 		state.population = population
 	elif _kept != null:
@@ -228,6 +233,15 @@ func _lights() -> void:
 		o.light_energy = 0.9
 		o.light_specular = 0.0
 		holder.add_child(o)
+		_light_nodes.append(o)
+
+
+## SetLight: a script switches one of the map's lights on or off (MM6.exe 0x43d666: an
+## index into the dungeon's list of lights; outdoors it does nothing).
+func set_light(index: int, on: bool) -> void:
+	light_swaps[index] = on
+	if index >= 0 and index < _light_nodes.size():
+		_light_nodes[index].visible = on
 
 
 # ---- static mesh -------------------------------------------------------------------
