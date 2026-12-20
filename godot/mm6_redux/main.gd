@@ -106,7 +106,9 @@ func _ready() -> void:
 	player.name = "Player"
 	_world.add_child(player)
 	player.used.connect(use)
-	player.mouse_look = func() -> bool: return mouse_look
+	# A click captures the mouse again while mouse look is on; never in a test, which leaves
+	# the mouse alone (a test's click would take the real mouse, and its moves turn the party).
+	player.mouse_look = func() -> bool: return mouse_look and not testing
 	combat = Combat.new()
 	combat.name = "Combat"
 	combat.setup(self)
@@ -441,7 +443,8 @@ func look_at_creature(at = null) -> void:
 
 
 ## Alt: mouse look on (the mouse turns the view, the crosshair aims) or off (a free pointer
-## that names and uses what it is on, as in the game).  Not part of the game.
+## that names what it is on, as in the game, for E to use and the frame's buttons to be
+## clicked; a click into the world turns mouse look on again).  Not part of the game.
 func set_mouse_look(on: bool) -> void:
 	mouse_look = on
 	restore_mouse()
@@ -975,10 +978,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			look_at_creature(null if mouse_look else event.position)
 		else:
 			info.close()
-	# With mouse look off, a click into the world uses what the pointer is on, as in the game.
+	# With mouse look off, a click into the world turns it on again (as Alt does); E still
+	# uses what the free pointer is on.
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
 			and not mouse_look and not house.visible and view_rect().has_point(event.position):
-		use(event.position)
+		set_mouse_look(true)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if house.visible:
 			house.key(event)

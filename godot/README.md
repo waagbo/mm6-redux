@@ -54,10 +54,10 @@ step afterwards only redoes what changed.
 |---|---|
 | W A S D, Up / Down | move |
 | mouse | look, while mouse look is on |
-| Alt | mouse look on / off. Off, the mouse is the game's free pointer: what it is on is named in the status bar and a left click uses it; the crosshair goes |
+| Alt | mouse look on / off. Off, the mouse is the game's free pointer: what it is on is named in the status bar, E uses it, and the frame's buttons and faces can be clicked; the crosshair goes. A left click into the view, or Alt again, turns mouse look back on |
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
-| E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
+| E / left click | use what the crosshair (with E, also the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
 | Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); let go, it closes |
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
@@ -690,7 +690,9 @@ keys are then pressed without Shift (nothing happens) and with it (Shift+F flies
 lands, Shift+U switches the frame, Shift+Tab lists the party's gold). At the Goblinwatch
 entrance Alt switches mouse look off and on: with it off, the free pointer in the middle
 of the view finds the entrance as the crosshair does, and a pointer off the world
-finds nothing.
+finds nothing; with it off again, a click into the view turns it back on without using
+the entrance. Alt and the click go in through Godot's input (`Input.parse_input_event`),
+as a player's do.
 From Castle Ironfist it goes through the doorway of each of its five dungeons and out
 again, checking where the exit puts the party, the creatures and the frame time
 (`17_d03_start.png` and so on), and in each what it adds: the six barrels the Shadow
