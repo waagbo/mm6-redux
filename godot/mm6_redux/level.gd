@@ -39,6 +39,9 @@ var population: Array = []  # every creature on the map: [record, where it is, w
 var herd: Node3D            # the creatures themselves: what they do and how they are shown (creatures.gd)
 var populated := false      # false for the first moments on a map, until the creatures are put down
 var rng := RandomNumberGenerator.new()
+## Not 0: every map rolls its creatures from this seed and its name, so a run can be
+## repeated exactly (the quest test prints the seed it used).
+static var dice := 0
 var sprite_swaps := {}       # decoration index -> [visible, sprite name] set by a script
 var _board_by_index := {}   # decoration index -> Sprite3D
 var sprite_count := 0       # creatures still shown as sprites
@@ -99,7 +102,10 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 	_static()
 	_faces()
 	_billboards()
-	rng.randomize()
+	if dice != 0:       # the same creatures every time this map is first entered
+		rng.seed = dice + hash(map)
+	else:
+		rng.randomize()
 	_kept = saved.get("population")
 	_kept_hd = saved.get("hd", false)
 	_populate()

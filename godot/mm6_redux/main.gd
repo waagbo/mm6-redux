@@ -95,6 +95,8 @@ func _ready() -> void:
 	Level.hd_terrain = not args.has("--original-terrain")
 	Level.bump = not args.has("--no-bump")
 	Level.hd_textures = not args.has("--original-textures")      # the upscaled textures, unless asked for the game's
+	if args.has("--calm"):       # creatures stand where they were put (tests set it themselves)
+		Level.Creatures.calm = true
 	var m := args.find("--map")                      # start in another map of this build
 	var first: String = world.start
 	if m >= 0 and m + 1 < args.size():

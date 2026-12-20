@@ -5,13 +5,14 @@ extends SceneTree
 ## and hand it in.  Each step checks what the game's scripts promise: the quest in the
 ## party's list, the item carried, the award, the gold, the quest gone when it is done.
 ##
-##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd [-- <quest> ...]
+##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd [-- <quest> ... seed=<n>]
 ##
 ## `--fixed-fps 60` lets the walks run as fast as the computer can go (a minute of
 ## walking takes a second or so) with the same physics steps as in play.  Name quest
 ## numbers after `--` to play only those.  Exits non-zero if any quest cannot be solved.
 
 const Bot := preload("res://tests/party_bot.gd")
+const Level := preload("res://level.gd")
 
 var main: Node
 var bot: RefCounted
@@ -21,6 +22,18 @@ var unsolved: Array = []
 
 
 func _initialize() -> void:
+	# Creatures stand where they were put and leave the party alone, so a quest fails only
+	# for what the quest needs.  The bot checks that they do (party_bot.gd creatures_stayed).
+	Level.Creatures.calm = true
+	# Which creatures a map rolls is chance; one seed for the whole run, printed, so a
+	# failure can be played again exactly: `-- seed=<n>`.
+	var dice := randi() % 1000000 + 1
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("seed=") and a.trim_prefix("seed=").is_valid_int():
+			dice = int(a.trim_prefix("seed="))
+	Level.dice = dice
+	seed(dice)
+	print("QUESTS seed %d (play this run again with: -- seed=%d)" % [dice, dice])
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
 	_run()
@@ -58,11 +71,13 @@ func _run() -> void:
 		await bot.frames(30)
 		bot.failure = ""
 		bot.walked = 0.0
+		bot.watched = 0
 		var before := failed_checks
 		var done: bool = await q[2].call()
 		if done and failed_checks == before:
 			solved.append(q[0])
-			print("SOLVED quest %d (%.0f m on foot)" % [q[0], bot.walked])
+			print("SOLVED quest %d (%.0f m on foot, %d creatures stayed where they were put)" % [
+				q[0], bot.walked, bot.watched])
 		else:
 			unsolved.append(q[0])
 			print("NOT SOLVED quest %d%s" % [q[0], (": " + bot.failure) if bot.failure != "" else ""])

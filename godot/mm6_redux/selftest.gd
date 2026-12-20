@@ -338,7 +338,7 @@ func terrain_only(game: Node, out_dir: String) -> void:
 	g.get_tree().create_timer(240.0).timeout.connect(func() -> void:
 		print("SELFTEST timed out after %d passed, %d failed" % [passed, failed])
 		g.get_tree().quit(2))
-	Creatures.still = true      # this run compares where the creatures stand on either ground
+	Creatures.calm = true       # this run compares where the creatures stand on either ground
 	await _frames(60)
 	var map: String = g.level.map
 	_check("%s has high resolution terrain" % map, g.Level.Terrain.available(map))
@@ -1353,7 +1353,7 @@ func _sides() -> void:
 		return
 	_check("%s: a sprite creature has every side of it, standing and walking" % g.level.map,
 		who.views.has("walk") and who.views.stand.size() == 8 and who.views.walk.size() == 8)
-	Creatures.still = true
+	Creatures.calm = true
 	var ok := true
 	var said := ""
 	var eye: Vector3 = g.player.camera.global_position
@@ -1363,7 +1363,7 @@ func _sides() -> void:
 		await _drawn(3)
 		ok = ok and who.side == k
 		said += str(who.side)
-	Creatures.still = false
+	Creatures.calm = false
 	_check("%s: it shows the side that is turned to the camera (%s, turning in eighths)" % [g.level.map, said], ok)
 	_check("%s: its right and left flanks are one picture, mirrored" % g.level.map,
 		who.views.stand[2][0] == who.views.stand[6][0] and who.views.stand[6][3] != who.views.stand[2][3])

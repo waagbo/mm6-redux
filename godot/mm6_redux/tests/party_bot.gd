@@ -28,6 +28,10 @@ var _nav: RID
 var _level: Node            # the level the mesh was baked for
 var _cell := CELL_INSIDE
 var walked := 0.0           # metres walked along paths, for the report
+var watched := 0            # creatures checked for staying where they were put, for the report
+
+var _posts := {}            # creature -> [place, heading] when the party came into the map
+var _posts_level: Node      # the level those are for
 
 
 func _init(game: Node) -> void:
@@ -148,10 +152,16 @@ func use_spot(key: String) -> Vector3:
 ## Walk to `to` along the mesh with the player's own movement.  False if the party gets
 ## stuck (after trying a fresh path a few times) or there is no path.
 func walk_to(to: Vector3) -> bool:
+	var ok: bool = await _walk_to(to)
+	return creatures_stayed() and ok
+
+
+func _walk_to(to: Vector3) -> bool:
 	var p: CharacterBody3D = g.player
 	p.set_flying(false)
 	var map_name: String = g.level.map
 	var from := p.global_position
+	await _muster()
 	for attempt in 4:
 		var path := _path(to)
 		if path.is_empty() or path[path.size() - 1].distance_to(to) > _cell * 3.0:
@@ -192,6 +202,36 @@ func walk_to(to: Vector3) -> bool:
 			walked += from.distance_to(p.global_position) if attempt == 0 and path.size() < 3 else _length(path)
 			return true
 	return fail("stuck at %s on the way to %s in %s" % [_v(p.global_position), _v(to), map_name])
+
+
+## The first time the party walks in a map: note where every creature stands.  The tests
+## run with calm creatures (creatures.gd `calm`), which must stay exactly there.
+func _muster() -> void:
+	if _posts_level == g.level:
+		return
+	for i in 300:
+		if g.level.populated:
+			break
+		await tree.physics_frame
+	_posts.clear()
+	_posts_level = g.level
+	for c in g.level.herd.all:
+		_posts[c] = [c.place, c.heading]
+	watched += _posts.size()
+
+
+## False (and a failure) if a creature of this map has left its place or turned.
+func creatures_stayed() -> bool:
+	if _posts_level != g.level:
+		return true
+	var moved: Array = []
+	for c in _posts:
+		if c.place.distance_to(_posts[c][0]) > 0.01 or absf(angle_difference(c.heading, _posts[c][1])) > 0.01:
+			moved.append("%s %s -> %s" % [c.title, _v(_posts[c][0]), _v(c.place)])
+	if moved.is_empty():
+		return true
+	return fail("%d of %d creatures in %s did not stay where they were put: %s" % [
+		moved.size(), _posts.size(), g.level.map, ", ".join(moved.slice(0, 3))])
 
 
 ## Turn the party (on foot) and its eye to look at `at`.

@@ -224,6 +224,10 @@ Creatures
   place sets off in any direction, and the game fidgets only creatures that are hostile
   or far away. How creatures avoid walls, drops, water and each other is the viewer's
   own; the game has its own collision code for that.
+- `-- --calm` starts with calm creatures: everyone stands exactly where they were put,
+  does not wander, fidget or turn to look at you, and leaves the party alone. The tests
+  run that way (`Creatures.calm` in `creatures.gd`); anything hostile added later, such
+  as chasing or attacking, has to respect it too.
 
 Music
 - Each map plays the track the game's map table gives it ("Redbook Track"), from the
@@ -553,6 +557,15 @@ Headless, it makes no sound.
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about a
 minute and a quarter.
+
+The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
+they were put and leave the party alone, so a quest fails only for what the quest needs,
+and nothing it needs walks off or hides. The test checks that: the first time the party
+walks in a map it notes where every creature stands and which way it faces, and fails
+when one has moved or turned by the end of a walk. Which creatures a map rolls is still
+chance, from one seed for the whole run. The first line of the output gives the seed,
+e.g. `QUESTS seed 655024`, and `make quests QUESTS="83 seed=655024"` plays that run
+again with the same creatures (`Level.dice` in `level.gd`).
 
 | Quest | Given by | Solved by |
 |---|---|---|
