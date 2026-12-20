@@ -376,6 +376,43 @@ The screen frame (the game draws at 640x480)
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
+- Read from `MM6.exe`, Fireball and Meteor Shower (the viewer casts them with Shift+X and
+  Shift+Z) and what missiles do when they stop:
+  - A spell's missile is the object in the table of int32 by spell number at 0x4bdbd4
+    (read at 0x43ec3d): Fireball (6) 1050, Meteor Shower (9) 1080. Its sound is the int16
+    at 0x4c28e0 + 2 x spell, played when it is cast (0x43f99c: 10050, 10080); the next
+    one (+ 1) is played where it bursts (0x45d99c: 10051, 10081).
+  - Objects fly at their speed in units a second (0x4626b2). One without the object list's
+    flag 0x20 falls as well: its upward speed loses 5 units a second every tick (0x4625b2),
+    640 units a second each second. Of the missiles only the meteor (flags 340) falls; the
+    Fireball (372) and the creatures' missiles (116) do not.
+  - Where a missile stops (0x45c670, switch on its object at 0x45c7a1) it becomes the next
+    object of the list, its number + 1 (0x45c88a, 0x45c996, 0x45d4dd), when that is an
+    explosion, which lasts as long as its pictures: the creatures' missiles 520-580 do so
+    after their hit (0x45c87d), arrows (500, 510) do not. A meteor (and Starburst, 2100)
+    passes through creatures (0x45c984: a hit on an actor, type 3, is ignored) and bursts
+    on the ground or a wall; a Fireball bursts on what it meets first.
+  - A Fireball or a meteor that bursts stops and puts an attack in the attack list
+    (0x4d6164 and on) with its place and a reach of 512 (0x45d584, 0x45ca3d). The list is
+    worked through by 0x430b50: the party is hit if it is within reach + 32 and sees the
+    place (0x4080c0); an attack from an object then hits every member who is not dead,
+    stoned or eradicated (conditions 14-16 at member + 0x1380 + 8 x n), each with its own
+    roll. Every actor that can be hit (0x409170) whose middle (z + height / 2) is within
+    reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473):
+    the spell's damage (0x47f0a0: Fireball rand() % 6 + 1 for each point of skill,
+    0x47f10a; a meteor 8 + skill, 0x47f165), halved if the caster is weak, less the
+    actor's resistance to the spell's kind (0x481a60, 0x421dc0). The status bar says
+    "%s hits %s for %lu points" (global.txt 134) with the spell's name, if Show Damage is
+    on. The actor is then pushed (0x431989): its speed (int16 at actor + 0x84, 0x86, 0x88)
+    is set to the unit vector from the burst to its middle x min(20 x damage / its full
+    hit points, 10) x 50 units a second. An actor's speed is multiplied by 55000 / 65536
+    every frame (0x461855, 0x460ad0), and it falls by the same 5 units a second a tick
+    (0x460b23).
+  - Meteor Shower (here the script command's version, 0x43edc6): 8, 12 or 16 meteors for
+    Normal, Expert or Master; indoors (0x6107d4 = 1) nothing is cast (global.txt 491 is
+    "Can't cast Meteor Shower indoors!"). All start straight above the target, 2500 units
+    higher plus rand() % 1000, at the meteor's speed (1000); the first is aimed at the
+    target, each of the others at a spot rand() % 1024 - 512 beside it in x and y.
 - Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
   has no Identify Monster skill, so everyone sees the same):
   - While the right button is held in the 3D view the thing under the pointer is read
