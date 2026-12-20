@@ -326,6 +326,16 @@ func _sprite(c: Creature) -> void:
 
 # ---- what the crosshair is on ----------------------------------------------------------------
 
+## How hostile creature `c` is, as the game's Hst: 0 never by itself, 4 hostile.  Its
+## kind's value from the game's table (world.json "creatures"), until something changes it
+## for this one, which it then keeps (`kept.hst`).
+func hostility(c: Creature) -> int:
+	if c.kept.has("hst"):
+		return int(c.kept.hst)
+	var kinds: Dictionary = level.game.world.get("creatures", {})
+	return int(kinds.get(String(c.rec.get("monster", "")).to_lower(), {}).get("hostility", 0))
+
+
 ## The creature the segment from..to meets first, or null.  A creature is an upright
 ## cylinder for this: as tall as its figure and about as wide as its body.
 func aimed(from: Vector3, to: Vector3) -> Creature:

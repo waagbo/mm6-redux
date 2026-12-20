@@ -13,6 +13,7 @@ const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
 const Maps := preload("res://maps.gd")
+const Party := preload("res://party.gd")
 const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -23,6 +24,7 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+const LOOK_ROUND := 0.1     # seconds between two looks round for the gems
 
 var world: Dictionary
 var level: Node3D
@@ -31,6 +33,7 @@ var events: RefCounted
 var qbits := {}             # quest bit -> quest text ('' if it is only a flag)
 var models := {}            # monster name (lower case) -> {scene, skin}
 var party := NEW_PARTY.duplicate()      # every other script variable
+var team := Party.new()     # the four members in play: who is selected, who is ready, the gems (party.gd)
 var items := {}             # item number -> name: what the party carries
 var awards := {}            # award number -> text
 var npc_house := {}         # NPC number -> building, where a script has moved someone
@@ -67,6 +70,7 @@ var _hint: Label
 var _message: Label
 var _message_time := 0.0
 var _changing := false
+var _look_wait := 0.0       # time to the next look round for the gems
 var _selftest: RefCounted
 
 
@@ -711,6 +715,7 @@ func show_world(on: bool) -> void:
 ## What a new party has besides gold and food: the letter it carries and the quest to
 ## show it (world.json, from the game's item and quest tables).
 func _start_party() -> void:
+	team.setup(world.get("party", []))
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
 	for q in world.get("start_quests", []):
@@ -796,6 +801,10 @@ func _process(delta: float) -> void:
 		elif book_open() and not _in_bar:
 			overlay.status = overlay.trimmed(book.hint())
 	_cross.visible = mouse_look
+	_look_wait -= delta
+	if _look_wait <= 0.0 and level.herd != null:
+		_look_wait = LOOK_ROUND
+		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
 	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
@@ -845,6 +854,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				open_menu()
 			KEY_ALT:
 				set_mouse_look(not mouse_look)
+			KEY_1, KEY_2, KEY_3, KEY_4:
+				team.choose(event.physical_keycode - KEY_1 + 1)
+			KEY_TAB:
+				team.cycle()
 			KEY_M:
 				if book != null:
 					open_book()
