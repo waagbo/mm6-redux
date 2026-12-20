@@ -63,7 +63,6 @@ camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
 scene.collection.objects.link(camera)
 scene.camera = camera
 camera.data.type = "ORTHO"
-camera.data.ortho_scale = max(high - low) * 1.12
 camera.data.clip_end = reach * 20
 scene.render.engine = "BLENDER_WORKBENCH"
 shading = scene.display.shading
@@ -74,8 +73,15 @@ scene.world.color = (0.35, 0.35, 0.42)
 for yi, (yaw, lift) in enumerate(job["views"]):
     y = math.radians(yaw)
     direction = Vector((math.sin(y), -math.cos(y), lift)).normalized()
-    camera.location = centre + direction * reach * 4
-    camera.rotation_euler = (centre - camera.location).to_track_quat("-Z", "Y").to_euler()
+    turn = (-direction).to_track_quat("-Z", "Y")
+    # Frame what this camera sees over the whole clip, not the clip's largest extent in any
+    # direction: a sword swung out sideways no longer shrinks the figure in the side views.
+    right, up = turn @ Vector((1, 0, 0)), turn @ Vector((0, 1, 0))
+    across, along = [p.dot(right) for p in seen], [p.dot(up) for p in seen]
+    camera.data.ortho_scale = max(max(across) - min(across), max(along) - min(along)) * 1.06
+    middle = right * ((max(across) + min(across)) / 2) + up * ((max(along) + min(along)) / 2)
+    camera.location = middle + direction * (direction.dot(centre) + reach * 4)
+    camera.rotation_euler = turn.to_euler()
     for si, f in enumerate(frames):
         go(f)
         scene.render.filepath = f"{out}/y{yi}_{si:02d}.png"

@@ -202,8 +202,10 @@ part and over which stretch of the clip. It does not test shin against thigh, a 
 strap that the generator fused to the body, or an archer's arrow; those are for your eyes.
 
 `clip_sheet.py` puts the sprite's frames above the model at the same moments, from the
-front, both sides and the back. **Open every sheet and read every column.** For each clip
-answer:
+front, both sides and the back, 640 pixels a picture, each side framed to what it sees. The
+owner looks at these sheets too, at full size: the old 240-pixel sheets were "way too low
+resolution to be of use for a human being" (2026-12-20), so never hand over a smaller `--tile`.
+**Open every sheet and read every column.** For each clip answer:
 
 - Does the model do what the sprite does at that moment (weapon raised when the sprite raises
   it, aimed where the sprite aims, falling the way the sprite falls, ending as the dead frame
@@ -222,7 +224,7 @@ answer:
   with `keep_ground.py --settle` (rigging.md, Repairs).
 
 Follow every finding of `clip_hits.py` to the moment it names, larger and from the side that
-shows it: `clip_sheet.py <name> running --columns 16 --views back top --tile 400 --out ...`.
+shows it: `clip_sheet.py <name> running --columns 16 --views back top --tile 800 --out ...`.
 A bow through a quiver is invisible from the front and plain from above. Then repair with
 the tool for that fault (`references/rigging.md`, "Repairs") and run both again. Repeat until
 they are clean or you can say exactly what remains and why it cannot be removed.
@@ -248,7 +250,7 @@ Lead with whether the creature is done by the four criteria. Then, briefly:
 - anything the sprite has that the model lacks (a clip that could not be made, a part the
   generator dropped);
 - credits spent and left;
-- the paths of the check sheets, so the owner can look for themselves.
+- the paths of the check sheets, at the default size, so the owner can look for themselves.
 
 Do not write "no collisions" for a clip you did not run `clip_hits.py` on and whose sheet
 you did not open. If the viewer does not
