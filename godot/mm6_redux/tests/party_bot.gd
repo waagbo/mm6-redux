@@ -122,29 +122,30 @@ func bake(around: Array = []) -> void:
 	_nav = lvl.get_world_3d().navigation_map
 	NavigationServer3D.map_set_cell_size(_nav, _cell)
 	NavigationServer3D.map_set_cell_height(_nav, CELL_HEIGHT)
-	if not _links.is_empty():
-		for rid in _links:
-			NavigationServer3D.free_rid(rid)
-		_links.clear()
-		await _synced()
-	var before := NavigationServer3D.map_get_iteration_id(_nav)
-	for k in _chunks.size():
-		_chunks[k].navigation_mesh = meshes[k] if k < meshes.size() else null
-	await _synced(before)
-	# The drops join the new mesh: made once the map has it, as the regions take their
-	# meshes over a few frames of their own and the map would count the links as its new
-	# iteration.
+	# The map and its regions take what changed in one step, not each on a thread of its
+	# own: else the map moves on to a new iteration while some squares, or the regions
+	# under the drops, are still on their old mesh, and a path found then is not there
+	# a moment later.
+	NavigationServer3D.map_set_use_async_iterations(_nav, false)
+	release()
 	if lvl.inside:
 		_drops(meshes[0])
-		if not _links.is_empty():
-			await _synced()
+	var before := NavigationServer3D.map_get_iteration_id(_nav)
+	for k in _chunks.size():
+		NavigationServer3D.region_set_use_async_iterations(_chunks[k].get_rid(), false)
+		_chunks[k].navigation_mesh = meshes[k] if k < meshes.size() else null
+	await _synced(before)
 
 
-## Wait until the navigation map has taken in what was changed since its iteration `before`
-## (by default the one it is at now).
-func _synced(before := -1) -> void:
-	if before < 0:
-		before = NavigationServer3D.map_get_iteration_id(_nav)
+## Let go of the drops made for the last mesh: the navigation server keeps them until then.
+func release() -> void:
+	for rid in _links:
+		NavigationServer3D.free_rid(rid)
+	_links.clear()
+
+
+## Wait until the navigation map has taken in what was changed since its iteration `before`.
+func _synced(before: int) -> void:
 	for i in 600:
 		await tree.physics_frame
 		if NavigationServer3D.map_get_iteration_id(_nav) > before \

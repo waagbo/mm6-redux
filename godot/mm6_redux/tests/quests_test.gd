@@ -86,6 +86,7 @@ func _run() -> void:
 			print("NOT SOLVED quest %d%s" % [q[0], (": " + bot.failure) if bot.failure != "" else ""])
 	print("\nQUESTS %d of %d solvable%s" % [solved.size(), solved.size() + unsolved.size(),
 		(", not: %s" % ", ".join(unsolved.map(func(n): return str(n)))) if not unsolved.is_empty() else ""])
+	bot.release()
 	quit(1 if not unsolved.is_empty() else 0)
 
 
