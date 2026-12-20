@@ -34,12 +34,12 @@ const BLOCKED := {
 	86: FREE_HAVEN,     # by coach through Free Haven to Blackshire
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
-	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then combat
+	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
 	96: FREE_HAVEN,     # then the Oracle beneath its High Council, not built
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
-	130: "combat",      # the Queen Spider carries her heart
+	130: "what creatures carry",        # the Queen Spider carries her heart
 	200: FREE_HAVEN,    # it plays 86 first; then Kriegspire (outb1), not built
 	201: FREE_HAVEN,    # it plays 200 first
 }
@@ -512,7 +512,7 @@ func _quest_130() -> bool:
 		return false
 	if not await _go_to("d02"):
 		return false
-	if not _lacks("combat: the Queen Spider carries her heart (item 481), and the party cannot fight her"):
+	if not _lacks("what creatures carry: the Queen Spider carries her heart (item 481), and a body gives nothing yet"):
 		return false
 	if not await _go_to("oute3"):
 		return false
@@ -592,7 +592,7 @@ func _quest_89() -> bool:
 		return false
 	if not (await _travel("outc2") and await _travel("outc3") and await _go_to("zddb01")):
 		return false
-	if not _lacks("combat: Longfang Witherhide carries the Dragon Claw (item 455)"):
+	if not _lacks("what creatures carry: Longfang Witherhide carries the Dragon Claw (item 455)"):
 		return false
 	if not (await _go_to("outc3") and await _travel("outc2") and await _travel("outd3")):
 		return false

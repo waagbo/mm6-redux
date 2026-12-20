@@ -773,7 +773,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
 | 86 Find Lord Kilburn's Shield, 96 Find the Third Eye, 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the coach from Castle Ironfist to Free Haven: it goes there only once the party has been there, and the first time a party walks there, over the edge of the map, which the viewer cannot do yet (after Free Haven, 96 needs the Oracle and 200 and 201 Kriegspire, neither built) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
-| 130 Kill the Queen of the Spiders | combat |
+| 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
 and the run fails. If it gets through, the run fails too and says so: it is solvable now,

@@ -84,8 +84,9 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the bot walks over them. Its path should go round in-map teleport faces unless they are
   the goal.
 
-The viewer has no combat (#89, #130), no resting (#90, #95), and no walking over a map's
-edge. That last one blocks everything that goes through Free Haven.
+The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
+out of reach (#89, #130). The viewer also has no resting (#90, #95), and no walking over
+a map's edge. That last one blocks everything that goes through Free Haven.
 
 ## Viewer bugs the tests found
 

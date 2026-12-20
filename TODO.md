@@ -69,7 +69,7 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
 - Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
   (entrance on `outb1`). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
-  in no chest: a creature carries them (see Features: combat).
+  in no chest: a creature carries them (see Features: what creatures carry).
 - Quest #115 (defeat the Warlord) lacks access to map `d16` Warlord's Fortress (the
   Discharge Papers, chest 11). Its entrance on `outd1` and `outc2` are built.
 - Quest #116 (fix the prices of all 9 stables) lacks access to the stables of the towns
@@ -84,10 +84,10 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   chest 5). Its entrance on `outc1` is built.
 - Quest #124 (kill Snergle) lacks access to map `outc3` Mire of the Damned (Avinril
   Smythers). Snergle, who carries the axe, is in `d05` Snergle's Caverns, which is built.
-  It also needs combat.
+  It also needs what creatures carry (see Features).
 - Quest #129 (Ethric's skull) lacks access to map `d14` Tomb of Ethric the Mad (Ethric
   carries it). Its entrance on `outc2` and Gabriel Cartman there are built. It also needs
-  combat.
+  what creatures carry (see Features).
 - Quest #131 (deface the Monolith's altar) lacks access to map `d13` The Monolith (the
   altar, event 24). Its entrance on `outd1` is built.
 - Quest #136 (rescue Emmanuel) lacks access to map `t8` Temple of the Snake (event 25). Its
@@ -98,7 +98,7 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   (event 54). Its entrance on `outb2` is built.
 - Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
   `d17` Lair of the Wolf. The pearl is in no chest (a creature carries it), and the ghost
-  only speaks through SpeakNPC. It needs combat and SpeakNPC.
+  only speaks through SpeakNPC. It needs what creatures carry and SpeakNPC.
 - Quest #144 (the jewelled egg) lacks access to maps `cd3` Castle Kriegspire (chest 2;
   entrance on `outb1`) and `outb1` Kriegspire (Emil Lime).
 - Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
@@ -130,7 +130,7 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   for Carlo Tormini in Free Haven; she joins on the floor of event 30 in `t3`) lack walking
   from one map into the next (see Features): their maps are built, but the party cannot
   get to Free Haven. #86 has a test, which stops at the board of Royal Lines in `outd3`.
-- Quest #89 (slay Longfang Witherhide) lacks combat. The Dragon Claw is in no chest:
+- Quest #89 (slay Longfang Witherhide) lacks what creatures carry. The Dragon Claw is in no chest:
   Longfang carries it, in `zddb01` Dragon's Lair (entrance on `outc3`), which is not
   built either.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
@@ -144,8 +144,9 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   resting. Nicolai slips away "while you were resting": event 20 is started
   by the game's own code, not by any script. The Circus (house 166), where he is found,
   stands in `outb2` Blackshire and the other circus towns on given days of the year.
-- Quest #130 (the spider queen's heart) lacks combat, although its maps are built. The
-  heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
+- Quest #130 (the spider queen's heart) lacks what creatures carry, although its maps are
+  built. The heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
+  The party can fight her now, but her body gives nothing.
 - Quest #145 (unward the Fire Lord's doors) lacks SpeakNPC (see Features): the Lord of
   Fire gives the quest and takes it back only through it. The Hall of the Fire Lord
   (`d04`) is built: its two wards each take an Amber (item 482) once quest bit 41 is set.
@@ -161,9 +162,9 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
   Cove only after a visit too, bit 179, `outd1` event 223). Every quest that goes through
   Free Haven waits for it: the tests of #86, #96, #200 and #201 stop at the Royal Lines
   board, and #105, #107, #114, #122 and #140 need it too.
-- **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
-  Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.
-- **What creatures carry.** `tools/extract.py` does not decode the item a map's creature
+- **What creatures carry.** The party fights in real time (#36), but a body gives nothing:
+  the item a creature carries is not rolled. Quests #89, #113, #124, #129, #130 and #143
+  need an item that only a creature has. Also, `tools/extract.py` does not decode the item a map's creature
   holds (the map files' creature records), so the Spider Queen's Heart, the Dragon Claw,
   Snergle's Axe, Ethric's Skull, the Devil Plans and the Pearl of Putrescence appear
   nowhere in `extracted/`. Needed before those quests can be checked at all.
@@ -255,4 +256,4 @@ Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5
 and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on
 `outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
 next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
-and #141, and the Oracle #96 and #235, without combat, SpeakNPC or resting.
+and #141, and the Oracle #96 and #235, without what creatures carry, SpeakNPC or resting.
