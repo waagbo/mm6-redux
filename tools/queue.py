@@ -143,7 +143,8 @@ def describe(cmd):
 def status(d, slots):
     for k in range(slots):
         print(f"place {k + 1}: {holder(d / f'slot{k}.lock') or 'free'}")
-    print(f"window: {holder(d / 'window.lock') or 'free'}")
+    outside = [f"{w}  [outside the queue]" for w in other_windows()]
+    print(f"window: {holder(d / 'window.lock') or (outside or ['free'])[0]}")
     for p in sorted((d / "wait").iterdir()):
         if not p.name.startswith(".") and (who := holder(p)):
             print(f"waiting: {who}")
