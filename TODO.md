@@ -193,6 +193,10 @@ The kegs of `d05` (events 21 to 23) and the barrels already use the keg and barr
 Everything else the party uses in these dungeons (doors, levers, switches, chests, gold
 veins, the statue, the fountain, the signs) is part of the map's own geometry.
 
+The Temple of Baa is the slowest map to draw: about 34 ms a frame at its entrance in the
+self-test, where the other dungeons take 8 to 9 ms and the towns up to 14. It has 254
+lights and 382 sprites, most of them torches.
+
 ## Maps not built, by the quests they block
 
 | Map | Quests |
