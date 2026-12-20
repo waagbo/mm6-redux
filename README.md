@@ -27,6 +27,10 @@ If you have the game installed instead of the installer, copy its folder to `gam
 The viewer, its keys and its tools are described in [godot/README.md](godot/README.md),
 the game's file formats in [docs/FORMATS.md](docs/FORMATS.md).
 
+`make faq` writes an interactive FAQ of the whole game from your copy: every map with its
+people, buildings, secrets, triggers and traps marked and explained. Open
+`docs/faq/index.html` (see [docs/faq/README.md](docs/faq/README.md)).
+
 ## License
 
 The source code in this repository is licensed under the GNU General Public License (GPL), version 3 or later. See LICENSE for the full text.
