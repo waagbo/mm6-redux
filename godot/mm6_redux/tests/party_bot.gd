@@ -30,6 +30,7 @@ const DROP_STEP := 1.0      # indoors, a drop off a ledge is looked for every me
 const DROP_OUT := 1.0       # ... this far out from the mesh's edge
 const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
+const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
 
 var g: Node                 # the game: res://main.gd
 var tree: SceneTree
@@ -848,6 +849,59 @@ func arrive(map: String) -> bool:
 			await frames(30)        # land on the ground
 			return true
 	return fail("did not arrive in %s (in %s)" % [map, g.level.map])
+
+
+## Walk off this outdoor map into `map`, the one beside it, as a player goes on foot from
+## one map to the next: to a point a few metres inside the edge, `along` game units along
+## it, then straight on over the line, and Yes on the screen that asks to leave.  The days
+## the screen names go by.
+func cross_edge(map: String, along: float) -> bool:
+	var here: String = g.level.map
+	var out := Vector2.ZERO     # the way out, in the game's x (east) and y (north)
+	for side in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		if g.beside(here, side.x * (g.BORDER + 1.0), side.y * (g.BORDER + 1.0)) == map:
+			out = side
+	if out == Vector2.ZERO:
+		return fail("%s is not beside %s" % [map, here])
+	var at: Vector2 = out * (g.BORDER - EDGE_INSIDE) + Vector2(absf(out.y), absf(out.x)) * along
+	var goal: Vector3 = g.level.floor_at(at.x / 100.0, -at.y / 100.0)
+	var what := "the edge of %s, towards %s" % [g.level.info.title, g.world.maps.get(map, map)]
+	var shifted := 0
+	while true:
+		await bake([goal])
+		var near := NavigationServer3D.map_get_closest_point(_nav, goal)
+		if _reaches(near):
+			note("walk to " + what)
+			if not await walk_to(near):
+				return false
+			break
+		# Far off: walk as near as the mesh leads and look again from there, or lay the
+		# squares of the mesh elsewhere, as reach_face() does.
+		var path := _path(near)
+		var from: Vector3 = g.player.global_position
+		if path.size() > 1 and path[path.size() - 1].distance_to(near) < from.distance_to(near) - PROGRESS:
+			note("walk towards %s as far as the mesh leads" % what)
+			if not await walk_to(path[path.size() - 1]):
+				return false
+			shifted = 0
+		elif shifted < SHIFTS.size() - 1:
+			shifted += 1
+			_shift += 1
+		else:
+			return fail("%s cannot be reached from %s" % [what, _v(from)])
+	var p: CharacterBody3D = g.player
+	p.rotation = Vector3(0.0, atan2(-out.x, out.y), 0.0)
+	p.auto_walk = Vector3.FORWARD
+	for i in 60 * 30:
+		await tree.physics_frame
+		if g.house.visible:
+			break
+	p.auto_walk = Vector3.ZERO
+	if not (g.house.visible and g.house.asking()):
+		return fail("walking over the edge of %s at %s, nothing asked to leave" % [here, _v(p.global_position)])
+	note("answer Yes: walk on to %s" % _place(g.house))
+	g.house.answer(true)
+	return await arrive(map)
 
 
 func _hint(event: int) -> String:

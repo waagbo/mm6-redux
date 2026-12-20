@@ -25,23 +25,17 @@ const Level := preload("res://level.gd")
 ## else is not solved (a step before the missing thing has broken); one that gets through
 ## fails the run too, so that it is taken off this list (and TODO.md moves it to the
 ## proven quests).
-## Free Haven: the coach from Castle Ironfist goes there only once the party has been there
-## (quest bit 178, set when `outc2` loads, event 212), and the first time a party walks
-## there, over the edge of Castle Ironfist's map; the viewer has no way over a map's edge.
-const FREE_HAVEN := "quest bit 178"
-
 const BLOCKED := {
-	86: FREE_HAVEN,     # by coach through Free Haven to Blackshire
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
-	96: FREE_HAVEN,     # then the Oracle beneath its High Council, not built
+	96: "map oracle",   # on foot to Free Haven; the Oracle beneath its High Council is not built
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	130: "what creatures carry",        # the Queen Spider carries her heart
-	200: FREE_HAVEN,    # it plays 86 first; then Kriegspire (outb1), not built
-	201: FREE_HAVEN,    # it plays 200 first
+	200: "map t7",      # it plays 86 first; the Superior Temple of Baa beyond Kriegspire is not built
+	201: "map t7",      # it plays 200 first
 }
 
 var main: Node
@@ -257,6 +251,15 @@ func _travel(to: String) -> bool:
 			if str(r.get("map", "")) == to:
 				return await bot.enter_house(h) and await bot.sail(to)
 	return bot.fail("no coach or boat in %s goes to %s" % [main.level.map, to])
+
+
+## From Castle Ironfist to Free Haven on foot, as a party first gets there: Royal Lines
+## goes there only once the party has been there (quest bit 178, set when `outc2` loads,
+## event 212).  The road over the bridge west of the castle leaves the map northwards, into
+## Bootleg Bay; there the road west past the village leaves it over its west edge.
+func _walk_to_free_haven() -> bool:
+	return await bot.cross_edge("outd2", 6400.0) and await bot.cross_edge("outc2", -6000.0) \
+		and _check("Free Haven is now one of the places Royal Lines goes (quest bit 178)", main.qbits.has(178))
 
 
 ## A step the viewer cannot take yet: the scenario stops here, saying what is missing
@@ -529,7 +532,7 @@ func _quest_130() -> bool:
 
 ## 86, "Find Lord Kilburn's Shield and return to Wilbur Humphrey in Castle Ironfist": the
 ## regent's first topic after the letter (82); the shield is in a chest of Blackshire,
-## by coach through Free Haven.
+## on foot to Free Haven and on by coach.
 func _quest_86() -> bool:
 	if not (_assume(81) and _assume(82) and await _coach("outd3")):
 		return false
@@ -537,7 +540,7 @@ func _quest_86() -> bool:
 		return false
 	if not _check("quest 86 is given", _quest(86)):
 		return false
-	if not (await _travel("outc2") and await _travel("outb2")):
+	if not (await _walk_to_free_haven() and await _travel("outb2")):
 		return false
 	if not await _open_chest_with(499, "Lord Kilburn's Shield"):
 		return false
@@ -647,7 +650,7 @@ func _quest_95() -> bool:
 ## beneath the High Council in Free Haven has told the party to free Archibald (event 77);
 ## the eye is in the well of Castle Ironfist (event 231) and buys Tanir's Bell.
 func _quest_96() -> bool:
-	if not (await _coach("outd3") and await _travel("outc2")):
+	if not (await _coach("outd3") and await _walk_to_free_haven()):
 		return false
 	if not _lacks("map oracle: the Oracle beneath the High Council in Free Haven is not built"):
 		return false
@@ -685,7 +688,11 @@ func _quest_200() -> bool:
 		return false
 	if not (_check("quest 200 is given", _quest(200)) and _check("with the Cloak of Baa", main.items.has(485))):
 		return false
-	if not (await _travel("outc2") and await _travel("outb1") and await _go_to("t7")):
+	if not (await _travel("outc2") and await _travel("outb1")):
+		return false
+	if not _lacks("map t7: the Superior Temple of Baa beyond Kriegspire is not built"):
+		return false
+	if not await _go_to("t7"):
 		return false
 	if not await _open_chest_with(502, "the Letter from Zenofex"):
 		return false
