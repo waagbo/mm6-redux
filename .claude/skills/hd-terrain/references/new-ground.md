@@ -2,8 +2,9 @@
 
 `tools/hd_terrain.py --map <map> --check` names the squares it does not know. As of now
 it reads earth (`dirttyl`), grass (`grastyl`, `grdrt*`), volcanic rock (`voltyl`,
-`voldrt*`), roads (`drsr*`), shore (`wtrdr*`) and water (`wtrtyl`). That covers
-`oute1`, `oute2`, `oute3` and `outd1`. The other outdoor maps also use:
+`voldrt*`), tropical ground (`troptyl`, `trop*`), roads (`drsr*`), shore (`wtrdr*`) and
+water (`wtrtyl`). That covers `oute1`, `oute2`, `oute3`, `outd1` and `outd2`. The other
+outdoor maps also use:
 
 | squares | ground | maps |
 | --- | --- | --- |
@@ -11,10 +12,9 @@ it reads earth (`dirttyl`), grass (`grastyl`, `grdrt*`), volcanic rock (`voltyl`
 | `sandtyl`, `sn*` (not `sno*`) | sand | outa2, outa3, outb2, outb3, outc2 |
 | `snotyl`, `sno*` | snow | outb1, outc1 |
 | `swmtyl`, `swm*` | swamp | outc3, outd3 |
-| `troptyl`, `trop*` | tropical | outd2 |
 
-Adding one has not been done yet. This is what it involves and where; none of it is
-optional, and each step has a way to see that it worked.
+Tropical ground (Bootleg Bay, `outd2`) was the first added; what was done for it is
+below each step. None of the steps is optional, and each has a way to see that it worked.
 
 ## What has to change
 
@@ -27,27 +27,40 @@ optional, and each step has a way to see that it worked.
    `extracted/images/bitmaps/` and find a rule that separates the pair, per family.
    Check: `--preview` shows the new ground where the game has it, with the wavy outline
    of the transition squares and not whole squares.
-3. **A material** in `MATERIALS` and a layer for it. The shader holds exactly four
-   layers (earth, grass, rock, cobbles), and `splat.png` has one channel each for the
-   last three plus the shore distance. Every map uses earth, roads and at most two other
-   kinds, so four layers are enough, but which two differs per map: the layer list has
-   to become per map (written to `terrain.json`, read by `terrain_hd.gd` in place of the
-   shared `materials.json` order) while the pictures stay shared in
-   `terrain_hd/materials/`, one pair per material, made only when missing.
+   *Tropical:* green leaves over red-brown earth, so the existing rule holds, by a wide
+   margin (measured over all `trop*` squares: 95 % of the leaf pixels have green minus
+   red above +0.067, 95 % of the earth pixels below -0.094). `cover()` now fills the
+   map's two layers by name.
+3. **A material** in `MATERIALS`, and the new kind in `KINDS`. The shader holds four
+   layers: earth, the map's two other kinds, cobbles; `splat.png` has a channel for each
+   of the last three plus the shore distance. Which two kinds is per map
+   (`Terrain.layers()`: the kinds the map uses, in `KINDS` order, filled up with grass
+   and rock). The list is written to `terrain.json` as `layers` and `terrain_hd.gd`
+   reads it; a `terrain.json` without it means dirt, grass, rock, cobble. The pictures
+   stay shared in `terrain_hd/materials/`, one pair per material, made only when missing.
+   A map with three kinds besides earth is refused.
+   Check: the "shared pictures" line names the new pair as made and every other picture
+   as kept, and `shasum` of the old ones is unchanged.
 4. **How the layer behaves** in `terrain_hd.gdshader`. The grass layer is treated as
    something that grows: it gives way on cliffs and at the water, and gets drier and
    lusher patches. The rock layer is not. A new ground needs one of the two behaviours
-   or its own (snow lies on everything but steep rock; swamp is wet). Today this is
-   tied to the layer's position (`GRASS`, `ROCK`); make it a per-layer uniform.
+   or its own (snow lies on everything but steep rock; swamp is wet). It is the
+   per-layer uniform `grows`, set from `terrain.json`'s `layers` (`GROWS` in the tool
+   names the kinds that grow). *Tropical* grows, like grass. A third behaviour needs
+   its own uniform beside `grows`.
 5. **The shore.** Shore squares are earth and water on every map seen so far. If a map
    has another kind of shore square (check its names), `outlines()` and `rim()` have to
-   take those in too.
+   take those in too. *Tropical:* Bootleg Bay's 572 shore squares are all `wtrdr*`.
 
 ## How to know it is right
 
 - `--check` says "can be done" and the totals per ground match what the map shows.
 - `--preview` from above against `godot/mm6_redux/assets/<map>/minimap.png`.
 - The steps of the skill from 3 on, on the new map, and again on every map that already
-  has a folder in `terrain_hd/`: their pictures must not have changed.
+  has a folder in `terrain_hd/`: their pictures must not have changed. Take their
+  pictures before the change; between two runs the sky, the water and the creatures
+  differ anyway, the ground and the buildings must not.
+- A view of the new ground up close: the tool adds a view `leaves` at the tropical
+  transition square nearest the map's middle; a new ground wants one of its own.
 
 Update the table above and the "it reads ..." message in `build()` when a ground is added.

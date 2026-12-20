@@ -8,9 +8,11 @@ and one picture per square.  This rebuilds it the way a current game would hold 
                the stair steps of the 0.32 m rounding taken out, and a sea bed that falls
                away from the shore instead of a flat sheet at sea level
   slope.rgh    the lie of the ground 16 x finer, for lighting, with small unevenness
-  splat.png    how much grass, volcanic rock and cobbles each 32 cm of ground shows
-               (the rest is earth), and how far it is from the water line.  Read from the
-               game's own squares, including the shapes drawn in its transition squares
+  splat.png    how much of the map's two other kinds of ground (grass, volcanic rock or
+               tropical leaves: `layers` in terrain.json says which) and of cobbles each
+               32 cm of ground shows (the rest is earth), and how far it is from the water
+               line.  Read from the game's own squares, including the shapes drawn in its
+               transition squares
   shore_*.r8   the ragged water line of the game's shore squares at their own resolution
                (4 cm): which kind of shore square each square of the map is, and for each
                kind the distance of every pixel to its water line
@@ -26,8 +28,8 @@ and one picture per square.  This rebuilds it the way a current game would hold 
 All of that is one map's own and goes to terrain_hd/<map>/.  The pictures every map shares
 go to terrain_hd/materials/, and are made only if they are not there yet:
 
-  <layer>_a/_n.png   the four ground materials, made from the game's own squares: colour,
-                     relief, surface direction and roughness
+  <layer>_a/_n.png   the ground materials, made from the game's own squares: colour,
+                     relief, surface direction and roughness.  A map uses four of them
   noise.png, water_n.png, water_tile.png   repeating patterns the shaders use
   materials.json     which picture each was made from
 
@@ -66,18 +68,26 @@ SHORE_REACH = 1.28    # the same for the outlines of the shore squares
 ROUNDING = 1.2        # metres: how far the corners of the coast's 5 m staircase are rounded (0 = not at all)
 SHIFT_RANGE = 1.28    # metres the rounding can move the water line at most
 
-# The ground materials, in the order the shader holds them: the square each is made from,
-# how far its relief stands out (texels) and how rough it is.  Earth is what lies under
-# the others.  Cobbles have no square of their own: see Terrain.cobbles.
+# The ground materials: the square each is made from, how far its relief stands out
+# (texels) and how rough it is.  Earth is what lies under the others.  Cobbles have no
+# square of their own: see Terrain.cobbles.  All of them are made once for every map.
 MATERIALS = dict(dirt=("dirttyl", 9.0, 0.92), grass=("grastyl", 5.0, 0.86),
-                 rock=("voltyl", 6.0, 0.78), cobble=("drsrns", 12.0, 0.72))
+                 rock=("voltyl", 6.0, 0.78), cobble=("drsrns", 12.0, 0.72),
+                 tropical=("troptyl", 7.0, 0.74))
 PATTERNS = ("noise.png", "water_n.png", "water_tile.png")
+# The shader holds four layers: earth, two kinds of ground, cobbles.  Every map has earth
+# and roads and at most two of these kinds; which two is the map's own (Terrain.layers),
+# in this order.  A map with fewer keeps grass and rock in the free places, as before.
+KINDS = ("grass", "rock", "tropical")
+# Kinds that grow on the ground: they give way on cliffs and where the sea washes over the
+# shore, and show drier and lusher patches.  Volcanic rock does none of that.
+GROWS = ("grass", "tropical")
 
 
 def family(name):
     """What a ground square of the game shows besides earth: 'dirt' (nothing), 'grass',
-    'rock', 'cobble', 'shore' (earth and water), 'water', or None if this tool has not
-    been taught to read it."""
+    'rock', 'tropical', 'cobble', 'shore' (earth and water), 'water', or None if this tool
+    has not been taught to read it."""
     if name == "dirttyl":
         return "dirt"
     if name == "wtrtyl":
@@ -88,6 +98,8 @@ def family(name):
         return "grass"
     if name == "voltyl" or name.startswith("voldrt"):
         return "rock"
+    if name.startswith("trop"):
+        return "tropical"
     if name.startswith("drsr"):
         return "cobble"
     return None
@@ -212,6 +224,21 @@ class Terrain:
         """{square name: how many} for the squares of this map `family` cannot read."""
         return collections.Counter(n for row in self.names for n in row if family(n) is None)
 
+    def kinds(self):
+        """The KINDS of ground this map shows, in KINDS order."""
+        seen = {family(n) for row in self.names for n in row}
+        return [k for k in KINDS if k in seen]
+
+    def layers(self):
+        """The four materials the shader mixes on this map: earth, the map's two kinds of
+        ground (grass and rock where it has fewer), cobbles."""
+        two = self.kinds()
+        for k in ("grass", "rock"):
+            if len(two) < 2 and k not in two:
+                two.append(k)
+        two.sort(key=KINDS.index)
+        return ["dirt", *two, "cobble"]
+
     def missing(self):
         """Square pictures this map needs that have not been extracted from the game."""
         need = {n for row in self.names for n in row} | {m[0] for m in MATERIALS.values()} | {"wtrtyl"}
@@ -225,12 +252,17 @@ class Terrain:
         return np.array(Image.open(p).convert("RGBA")).astype(np.float32) / 255
 
     # ---- what the ground is made of ---------------------------------------------------
-    def cover(self, res):
-        """Per `res` x `res` cells of a square: share of land, grass, rock and cobbles.
+    def cover(self, res, layers):
+        """Per `res` x `res` cells of a square: share of land, of the two middle `layers`
+        (the map's kinds of ground) and of cobbles.
 
-        The game's transition squares carry two materials each; which is which is read
-        from the colour (earth is the only red-brown one) and from the see-through part
-        of the shore squares, which is water."""
+        The game's transition squares carry two materials each, one of them earth; which
+        is which is read from the colour and from the see-through part of the shore
+        squares, which is water.  Earth is the only red-brown one among those read so far:
+        green minus red is above -20/255 for the grass, rock, cobbles and tropical leaves
+        and below it for earth.  The tropical squares clear it widely (95 % of the leaves
+        at +0.067 or more, 95 % of the earth at -0.094 or less).  A red-brown ground such
+        as sand or cracked earth needs a rule of its own here."""
         cells = {}
 
         def cell(name):
@@ -240,10 +272,10 @@ class Terrain:
                 zero, one = np.zeros_like(not_earth), np.ones_like(not_earth)
                 kind = family(name)
                 land = (im[..., 3] > 0.5).astype(np.float32) if kind == "shore" else (zero if kind == "water" else one)
-                grass = not_earth if kind == "grass" else zero
-                rock = not_earth if kind == "rock" else zero
+                first = not_earth if kind == layers[1] else zero
+                second = not_earth if kind == layers[2] else zero
                 cobble = not_earth if kind == "cobble" else zero
-                stack = np.stack([land, grass * land, rock * land, cobble * land])
+                stack = np.stack([land, first * land, second * land, cobble * land])
                 f = stack.shape[1] // res
                 cells[name] = stack.reshape(4, res, f, res, f).mean((2, 4))
             return cells[name]
@@ -537,7 +569,8 @@ class Terrain:
         """Places to judge the result from, picked from the map itself, as
         [name, eye x, metres above the ground, eye z, look-at x, metres above the ground, look-at z]
         in the viewer's metres: over the land, at the shore from three distances, at the
-        highest hill, along a road and where two kinds of ground meet."""
+        highest hill, along a road, where grass or rock meets earth, and where tropical
+        leaves do."""
         land = np.argwhere(index == 0)
         if not len(land):
             return []
@@ -574,6 +607,10 @@ class Terrain:
         if cells:
             x, z = at(*nearest(cells))
             out.append(["meet", x + 4.0, 1.7, z + 5.0, x, 0.0, z])
+        cells = named(lambda n: n.startswith("trop") and n != "troptyl")
+        if cells:
+            x, z = at(*nearest(cells))
+            out.append(["leaves", x + 4.0, 1.7, z + 5.0, x, 0.0, z])
         return [[v[0]] + [round(float(n), 1) for n in v[1:]] for v in out]
 
 
@@ -583,20 +620,26 @@ def build(a):
     if unknown:
         listed = ", ".join(f"{n} ({k})" for n, k in unknown.most_common())
         sys.exit(f"{a.map}: {sum(unknown.values())} of its {N * N} squares show ground this tool cannot read: "
-                 f"{listed}.\nIt reads earth, grass, volcanic rock, roads, shore and water. "
-                 f"A new kind of ground has to be added to family() and MATERIALS, and to the shader.")
+                 f"{listed}.\nIt reads earth, grass, volcanic rock, tropical ground, roads, shore and water. "
+                 f"A new kind of ground has to be added to family(), KINDS and MATERIALS, and to the shader "
+                 f"(.claude/skills/hd-terrain/references/new-ground.md).")
+    if len(t.kinds()) > 2:
+        sys.exit(f"{a.map}: it shows {', '.join(t.kinds())}: the shader holds only two kinds of ground "
+                 f"besides earth and cobbles.")
     if missing:
         sys.exit(f"{a.map}: these square pictures are not in {t.ex / 'images' / 'bitmaps'}: {', '.join(missing)}")
+    layers = t.layers()
     if a.check:
         kinds = collections.Counter(family(n) for row in t.names for n in row)
-        print(f"{a.map}: can be done. Squares: " + ", ".join(f"{k} {v}" for k, v in kinds.most_common()))
+        print(f"{a.map}: can be done. Squares: " + ", ".join(f"{k} {v}" for k, v in kinds.most_common())
+              + f". Layers: {', '.join(layers)}")
         return
     out = a.project / "terrain_hd" / a.map
     out.mkdir(parents=True, exist_ok=True)
     made, kept = t.materials(a.project / "terrain_hd" / "materials", a.remake_textures)
     res = FINE
 
-    land, grass, rock, cobble = t.cover(res)
+    land, first, second, cobble = t.cover(res, layers)
     built = t.buildings(res)
 
     # Water line: the outline the game draws in its shore squares, as it is.  This map
@@ -647,7 +690,7 @@ def build(a):
     # What the ground is made of.  The squares' outlines are softened so the shader can
     # redraw them from the relief of the materials themselves.
     soft = lambda x, s: np.clip(blur(x, s), 0, 1)
-    splat = np.dstack([to8(soft(grass, 3.0)), to8(soft(rock, 3.0)), to8(soft(cobble, 0.7)),
+    splat = np.dstack([to8(soft(first, 3.0)), to8(soft(second, 3.0)), to8(soft(cobble, 0.7)),
                        to8(0.5 + shore / (2 * SHORE_RANGE))])
     Image.fromarray(splat, "RGBA").save(out / "splat.png")
 
@@ -663,15 +706,15 @@ def build(a):
                 size=mesh.shape[0], fine_size=fine.shape[0], splat_size=N * res,
                 low=float(mesh.min()), high=float(mesh.max()), shore_range=SHORE_RANGE, shore_reach=SHORE_REACH, shore_shift=SHIFT_RANGE, rounding=ROUNDING, shore_kinds=int(outlines.shape[0]),
                 shore_pixels=int(outlines.shape[1]) if len(outlines) else 0, rim=[round(float(v), 4) for v in t.rim()],
-                views=t.views(index))
+                layers=[dict(name=n, grows=n in GROWS) for n in layers], views=t.views(index))
     (out / "terrain.json").write_text(json.dumps(meta, indent=1))
 
     if a.preview:        # a picture from above, to check the result without the viewer
         shared = a.project / "terrain_hd" / "materials"
-        mean = {n: np.array(Image.open(shared / f"{n}_a.png").convert("RGB")).reshape(-1, 3).mean(0) / 255 for n in MATERIALS}
+        mean = [np.array(Image.open(shared / f"{n}_a.png").convert("RGB")).reshape(-1, 3).mean(0) / 255 for n in layers]
         g, r, c = (splat[..., i].astype(np.float32)[..., None] / 255 for i in range(3))
         d = np.clip(1 - g - r - c, 0, 1)
-        col = d * mean["dirt"] + g * mean["grass"] + r * mean["rock"] + c * mean["cobble"]
+        col = d * mean[0] + g * mean[1] + r * mean[2] + c * mean[3]
         light = np.clip(0.75 - 0.8 * gx[:-1, :-1] - 0.5 * gy[:-1, :-1], 0.2, 1.4)[..., None]
         col = col * light * (shade[..., 0:1] / 255.0) * (1 - 0.4 * shade[..., 2:3] / 255.0)
         depth = np.clip((SEA - fine[:-1, :-1]) / 3.0, 0, 1)[..., None]
@@ -680,7 +723,8 @@ def build(a):
 
     slopes = np.hypot(gx, gy)[fine > 0.05]
     print(f"{a.map}: {mesh.shape[0]} x {mesh.shape[0]} heights ({TILE / MESH:.2f} m apart), "
-          f"{fine.shape[0]} x {fine.shape[0]} for lighting, materials every {TILE / res * 100:.0f} cm")
+          f"{fine.shape[0]} x {fine.shape[0]} for lighting, materials every {TILE / res * 100:.0f} cm "
+          f"({', '.join(layers)})")
     print(f"  ground from {mesh.min():.2f} to {mesh.max():.2f} m; steeper than 45 degrees: "
           f"{(slopes > 1).mean() * 100:.1f} % of the land")
     print(f"  shared pictures in terrain_hd/materials: {len(made)} made ({', '.join(made) or 'none'}), "
