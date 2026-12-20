@@ -20,7 +20,8 @@ worktree, never in the main checkout (which stays on `main`).
    - Godot code or a tool feeding the build: `make build` and `make selftest`, all
      checks PASS (the window must stay visible; see "Self-test" in `godot/README.md`).
    - Anything a quest goes through (scripts, buildings, doors, travel, collision, the
-     party's start): also `make quests`, every quest SOLVED (headless, about a minute).
+     party's start): also `make quests`, every quest SOLVED (headless, about twenty
+     minutes; `make quests QUESTS="83 126"` plays only some, for a first look).
    - HD terrain or relief: `make hd`, and the checks of the skill that covers it.
    - Creature models: the checks of the `sprite-to-3d` skill.
    - Docs only: none.

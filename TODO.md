@@ -9,7 +9,10 @@ person's script checks before it clears the quest (an item, a rescued person, a 
 where that comes from (a chest, the ground, a map's script, or nothing in the files, which
 means a creature carries it). The maps built today are `oute3` New Sorpigal, `d01`
 Goblinwatch, `d02` Abandoned Temple, `d18` Gharik's Forge, `oute2` Misty Islands, `d07`
-Silver Helm Outpost and `outd3` Castle Ironfist.
+Silver Helm Outpost, `outd3` Castle Ironfist and its five dungeons (`d03` Shadow Guild
+Hideout, `d05` Snergle's Caverns, `d06` Dragoons' Caverns, `d11` Corlagon's Estate, `t1`
+Temple of Baa), and the towns `outd1` Silver Cove, `outc2` Free Haven, `outb2` Blackshire
+and `outc1` Frozen Highlands.
 
 ## Quests
 
@@ -18,7 +21,10 @@ Silver Helm Outpost and `outd3` Castle Ironfist.
 - Quest #81 (show Sulman's letter to Andover Potbello)
 - Quest #82 (bring the letter to Wilbur Humphrey)
 - Quest #83 (the Goblinwatch combination)
+- Quest #84 (the Chime of Harmony from the Temple of Baa)
 - Quest #126 (the candelabra from the Abandoned Temple)
+- Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
+- Quest #138 (rescue Sharry from the Shadow Guild Hideout)
 - Quest #139 (rescue Angela from the Abandoned Temple)
 
 ### Every map built, not yet proven
@@ -26,77 +32,65 @@ Silver Helm Outpost and `outd3` Castle Ironfist.
 These need nothing the viewer lacks, as far as the scripts show. Add them to
 `tests/quests_test.gd`.
 
+- Quest #86 (Lord Kilburn's Shield): the shield is in chest 1 of `outb2` Blackshire.
 - Quest #88 (rescue Melody Silver, return her to Wilbur Humphrey): she joins in `d07`
   Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`.
 - Quest #110 (the Hourglass of Time for Albert Newton): it is in chest 5 of `d18`
   Gharik's Forge, and Albert is in the Throne Room in `oute2`.
+- Quest #114 (Chadwick's nomination): Osric Temper and Chadwick Blackpoole (Rockham's
+  Pride tavern) are both in `outc2` Free Haven.
+- Quest #122 (reset all the Dragon Towers): the towers are on `oute3`, `oute2`, `outd1`,
+  `outc2`, `outb2` and `outc1`, all built.
 - Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
   List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
 
 ### Blocked by a map that is not built
 
-- Quest #84 (Chime of Harmony) lacks access to map `t1` Temple of Baa: the chime is in its
-  chest 5. The entrance is on `outd3` Castle Ironfist, which is built.
-- Quest #86 (Lord Kilburn's Shield) lacks access to map `outb2` Blackshire: the shield is in
-  its chest 1.
 - Quest #96 (the Third Eye) lacks access to map `oracle` Oracle of Enroth: the eye is in the
   well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
   spoken (event 77).
-- Quest #98 (capture the Prince of Thieves) lacks access to maps `outc1` Frozen Highlands
-  (Lord Anthony Stone) and `sewer` Free Haven Sewer (the prince, event 8).
-- Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks access to maps `outc1`
-  Frozen Highlands and `outc2` Free Haven (Temple Stone, event 19). It also needs hiring
-  by profession (see Features).
-- Quest #107 (the Sacred Chalice) lacks access to maps `t4` Temple of the Sun (the chalice,
-  event 13; entrance on `outd2`), `outc2` Free Haven and `outc1` Frozen Highlands.
+- Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
+  (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
+- Quest #107 (the Sacred Chalice) lacks access to map `t4` Temple of the Sun (the chalice,
+  event 13; entrance on `outd2`, not built either). `outc2` and `outc1` are built.
 - Quest #111 (drink from the Fountain of Magic) lacks access to map `outd2` Bootleg Bay:
   the fountain is there. Albert Newton in `oute2` is built.
-- Quest #112 (the Crystal of Terrax) lacks access to map `d11` Corlagon's Estate: the
-  crystal is in its chest 9. The entrance is on `outd3`, which is built.
-- Quest #113 (destroy the Devil's Outpost) lacks access to maps `zdwj02` Devil Outpost
-  (entrance on `outb1`) and `outc2` Free Haven (Osric Temper). The Devil Plans are in no
-  chest: a creature carries them (see Features: combat).
-- Quest #114 (Chadwick's nomination) lacks access to map `outc2` Free Haven: both Osric
-  Temper and Chadwick Blackpoole (Rockham's Pride tavern) are there.
-- Quest #115 (defeat the Warlord) lacks access to maps `d16` Warlord's Fortress (the
-  Discharge Papers, chest 11; entrance on `outd1`) and `outc2` Free Haven.
-- Quest #116 (fix the prices of all 9 stables) lacks access to map `outd1` Silver Cove
-  (Lady Fleise) and to the stables of every town. The flag it checks (bit 117, "visited
-  all the stables") is set by no script (see Features: the game's own code).
-- Quest #118 (Altar of the Sun) lacks access to map `outd1` Silver Cove (the altar, and
-  Lady Fleise). It also needs the calendar and SpeakNPC (see Features).
-- Quest #119 (Altar of the Moon) lacks access to maps `t5` Temple of the Moon (the altar,
-  event 27; entrance on `outc2`) and `outd1` Silver Cove. It also needs the clock and
-  SpeakNPC.
-- Quest #120 (end winter for Lord Stromgard) lacks access to maps `outc1` Frozen Highlands
-  (Stromgard) and `outb1` Kriegspire (the Hermit's Hut).
-- Quest #121 (the Dragon Tower keys) lacks access to maps `d15` Icewind Keep (the keys,
-  chest 5; entrance on `outc1`) and `outc1` Frozen Highlands.
-- Quest #122 (reset all the Dragon Towers) lacks access to maps `outd1` Silver Cove,
-  `outc2` Free Haven, `outb2` Blackshire and `outc1` Frozen Highlands. The towers of
-  `oute3` and `oute2` are built.
-- Quest #124 (kill Snergle) lacks access to maps `d05` Snergle's Caverns (Snergle carries
-  the axe; entrance on `outd3`) and `outc3` Mire of the Damned (Avinril Smythers). It also
-  needs combat.
-- Quest #128 (the harp for Andrew Besper) lacks access to map `d06` Dragoons' Caverns: the
-  harp is in its chest 7. The entrance and Andrew are on `outd3`, which is built.
-- Quest #129 (Ethric's skull) lacks access to maps `d14` Tomb of Ethric the Mad (Ethric
-  carries it; entrance on `outc2`) and `outc2` Free Haven (Gabriel Cartman). It also
-  needs combat.
-- Quest #131 (deface the Monolith's altar) lacks access to maps `d13` The Monolith (the
-  altar, event 24; entrance on `outd1`) and `outd1` Silver Cove.
+- Quest #112 (the Crystal of Terrax) lacks access to map `outd2` Bootleg Bay: Albert
+  Newton in `oute2` offers it only after #111, whose fountain is there. The crystal is in
+  chest 9 of `d11` Corlagon's Estate, which is built (the self-test takes it).
+- Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
+  (entrance on `outb1`). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
+  in no chest: a creature carries them (see Features: combat).
+- Quest #115 (defeat the Warlord) lacks access to map `d16` Warlord's Fortress (the
+  Discharge Papers, chest 11). Its entrance on `outd1` and `outc2` are built.
+- Quest #116 (fix the prices of all 9 stables) lacks access to the stables of the towns
+  that are not built. Lady Fleise in `outd1` Silver Cove is built. The flag it checks (bit
+  117, "visited all the stables") is set by no script (see Features: the game's own code).
+- Quest #119 (Altar of the Moon) lacks access to map `t5` Temple of the Moon (the altar,
+  event 27; its entrance on `outc2` is built). Lady Fleise in `outd1` is built. It also
+  needs the clock and SpeakNPC.
+- Quest #120 (end winter for Lord Stromgard) lacks access to map `outb1` Kriegspire (the
+  Hermit's Hut). Stromgard in `outc1` Frozen Highlands is built.
+- Quest #121 (the Dragon Tower keys) lacks access to map `d15` Icewind Keep (the keys,
+  chest 5). Its entrance on `outc1` is built.
+- Quest #124 (kill Snergle) lacks access to map `outc3` Mire of the Damned (Avinril
+  Smythers). Snergle, who carries the axe, is in `d05` Snergle's Caverns, which is built.
+  It also needs combat.
+- Quest #129 (Ethric's skull) lacks access to map `d14` Tomb of Ethric the Mad (Ethric
+  carries it). Its entrance on `outc2` and Gabriel Cartman there are built. It also needs
+  combat.
+- Quest #131 (deface the Monolith's altar) lacks access to map `d13` The Monolith (the
+  altar, event 24). Its entrance on `outd1` is built.
 - Quest #134 (destroy the crystal in the Temple of the Fist) lacks access to maps `t2`
   Temple of the Fist (event 9; entrance on `outd2`) and `outd2` Bootleg Bay.
-- Quest #136 (rescue Emmanuel) lacks access to maps `t8` Temple of the Snake (event 25;
-  entrance on `outb2`) and `outb2` Blackshire.
-- Quest #137 (the lost artifact, Mordred) lacks access to maps `d10` Dragoons' Keep (chest
-  10; entrance on `outc2`) and `outc2` Free Haven.
-- Quest #138 (rescue Sharry) lacks access to map `d03` Shadow Guild Hideout: she joins
-  there (event 22). The entrance is on `outd3`, and Frank Fairchild in `oute3`, both built.
-- Quest #140 (rescue Sherell from the cannibals) lacks access to maps `t3` Temple of Tsantsa
-  (event 30; entrance on `outd2`) and `outc2` Free Haven.
-- Quest #141 (destroy the werewolves' altar) lacks access to maps `d17` Lair of the Wolf
-  (event 54; entrance on `outb2`) and `outb2` Blackshire.
+- Quest #136 (rescue Emmanuel) lacks access to map `t8` Temple of the Snake (event 25). Its
+  entrance on `outb2` is built.
+- Quest #137 (the lost artifact, Mordred) lacks access to map `d10` Dragoons' Keep (chest
+  10). Its entrance on `outc2` is built.
+- Quest #140 (rescue Sherell from the cannibals) lacks access to map `t3` Temple of Tsantsa
+  (event 30; entrance on `outd2`, not built either). `outc2` is built.
+- Quest #141 (destroy the werewolves' altar) lacks access to map `d17` Lair of the Wolf
+  (event 54). Its entrance on `outb2` is built.
 - Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
   `d17` Lair of the Wolf. The pearl is in no chest (a creature carries it), and the ghost
   only speaks through SpeakNPC. It needs combat and SpeakNPC.
@@ -105,20 +99,20 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
 - Quest #145 (unward the Fire Lord's doors) lacks access to map `d04` Hall of the Fire Lord
   (entrance on `outd2`). The Lord of Fire only speaks through SpeakNPC.
 - Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
-  Oracle of Enroth (entrance on `outc2`), `t6` Supreme Temple of Baa, `cd1` Castle Alamos,
+  Oracle of Enroth (entrance on `outc2`, built), `t6` Supreme Temple of Baa, `cd1` Castle Alamos,
   `cd2` Castle Darkmoor and `cd3` Castle Kriegspire.
 - Quest #166 (the Control Cube) lacks access to maps `pyramid` Tomb of VARN (chest 1;
   entrance on `outb3` Dragonsand) and `oracle`.
 - Quest #200 (a cure for Slicker Silvertongue) lacks access to map `t7` Superior Temple of
   Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1`. Wilbur
   Humphrey in `outd3` is built.
-- Quest #201 (the letter to the High Council) lacks access to maps `t7` and `outc2` Free
-  Haven (Slicker Silvertongue in the High Council).
+- Quest #201 (the letter to the High Council) lacks access to map `t7`. Slicker
+  Silvertongue, in the High Council in `outc2` Free Haven, is built.
 - Quest #204 (destroy the Book of Liches) lacks access to maps `cd2` Castle Darkmoor (event
   34; entrance on `outc3`) and `outc3` Mire of the Damned (Terry Ros).
-- Quest #219 (Twillen's statuettes) lacks access to maps `outb2` Blackshire (Twillen),
-  `outa1` Sweet Water, `outb1` Kriegspire, `outb3` Dragonsand, `outc3` Mire of the Damned
-  and `outd2` Bootleg Bay (one statuette each).
+- Quest #219 (Twillen's statuettes) lacks access to maps `outa1` Sweet Water, `outb1`
+  Kriegspire, `outb3` Dragonsand, `outc3` Mire of the Damned and `outd2` Bootleg Bay (one
+  statuette each). Twillen in `outb2` Blackshire is built.
 - Quest #235 (Arcane Magic from Archibald) lacks access to map `oracle`: the Oracle gives the
   quest (event 77). Archibald in the King's Library in `outd3` is built.
 
@@ -127,6 +121,11 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
 - Quest #89 (slay Longfang Witherhide) lacks combat. The Dragon Claw is in no chest:
   Longfang carries it, in `zddb01` Dragon's Lair (entrance on `outc3`), which is not
   built either.
+- Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
+  Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
+  event 19), are built.
+- Quest #118 (Altar of the Sun) lacks the calendar and SpeakNPC (see Features). The altar
+  and Lady Fleise are in `outd1` Silver Cove, which is built.
 - Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack the
   clock and resting. Nicolai slips away "while you were resting": event 20 is started
   by the game's own code, not by any script. The Circus (house 166), where he is found,
@@ -167,30 +166,54 @@ These need nothing the viewer lacks, as far as the scripts show. Add them to
   "Honorary" award. A real promotion needs classes and statistics, which the viewer does
   not have.
 
+## Still sprites in the dungeons of Castle Ironfist
+
+The five dungeons of `outd3` show these as the game's pictures. Each wants a 3D model with
+every clip (the `sprite-to-3d` skill). Bats (`d05`) and spiders (`t1`) have models already.
+
+| Creatures (the three tiers) | Monster, sprite | Where |
+|---|---|---|
+| Thief, Burglar, Rogue | `Thief`, `thfsta` | `d03` Shadow Guild Hideout |
+| Thug, Ruffian, Brigand | `FighterLeath`, `fgtfsta` | `d03`, `d06` Dragoons' Caverns |
+| Fighter, Soldier, Veteran | `FighterChain`, `figcsta` | `d06` |
+| Ooze, Acidic Ooze, Corrosive Ooze | `Ooze`, `oozwa` | `d06` |
+| Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf`, `dwa1sta` | `d05` Snergle's Caverns: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
+| Ghost, Evil Spirit, Specter | `Ghost`, `gstfly` | `d11` Corlagon's Estate, also called up by event 71 |
+| Skeleton, Skeleton Knight, Skeleton Lord | `Skeleton`, `skesta` | `d11`; `t1` Temple of Baa, also called up by its locked doors and chests (events 5, 6, 9, 10, 23) and by the hundred of event 52 |
+| Lich, Greater Lich, Power Lich | `Lich`, `lchstd` | `d11` |
+| Acolyte, Cleric, Priest of Baa | `Cleric`, `clesta` | `t1`, also called up by events 5, 6, 9, 10 and 23 |
+
+Things the party uses that are still pictures:
+
+- `d03`: the campfire (`CampfireOn`, event 26: an item, once).
+- `t1`: the torch on the wall (`TorcH2`, event 53: 5000 gold, once).
+- `t1`: the Temple Gong lying on the floor (an item, shown as its picture).
+
+The kegs of `d05` (events 21 to 23) and the barrels already use the keg and barrel models.
+Everything else the party uses in these dungeons (doors, levers, switches, chests, gold
+veins, the statue, the fountain, the signs) is part of the map's own geometry.
+
+The Temple of Baa is the slowest map to draw: about 34 ms a frame at its entrance in the
+self-test, where the other dungeons take 8 to 9 ms and the towns up to 14. It has 254
+lights and 382 sprites, most of them torches.
+
 ## Maps not built, by the quests they block
 
 | Map | Quests |
 |---|---|
-| `outc2` Free Haven | #98 (via the sewer), #105, #107, #113, #114, #115, #122, #129, #137, #140, #201; the entrances to `t5`, `d10`, `d14`, `oracle` |
-| `outd1` Silver Cove | #116, #118, #119, #122, #131; the entrances to `d13`, `d16` |
-| `outb2` Blackshire | #86, #122, #136, #141, #219; the entrances to `t8`, `d17` |
-| `outc1` Frozen Highlands | #98, #105, #107, #120, #121, #122; the entrance to `d15` |
-| `outd2` Bootleg Bay | #111, #134, #219; the entrances to `t2`, `t3`, `t4`, `d04` |
-| `outb1` Kriegspire | #120, #144, #219; the entrances to `t7`, `cd3`, `zdwj02` |
+| `outd2` Bootleg Bay | #107 (via `t4`), #111, #112 (via #111), #134, #140 (via `t3`), #219; the entrances to `t2`, `t3`, `t4`, `d04` |
+| `outb1` Kriegspire | #113 (via `zdwj02`), #120, #144, #219; the entrances to `t7`, `cd3`, `zdwj02` |
 | `outc3` Mire of the Damned | #124, #204, #219; the entrances to `cd2`, `zddb01` |
 | `oracle` Oracle of Enroth | #96, #162–#166, #235 |
 | `d17` Lair of the Wolf | #141, #143 |
 | `t7` Superior Temple of Baa | #200, #201 |
 | `cd3` Castle Kriegspire | #144, #165 |
 | `cd2` Castle Darkmoor | #164, #204 |
-| `t1` Temple of Baa (entrance on `outd3`) | #84 |
-| `d03` Shadow Guild Hideout (entrance on `outd3`) | #138 |
-| `d05` Snergle's Caverns (entrance on `outd3`) | #124 |
-| `d06` Dragoons' Caverns (entrance on `outd3`) | #128 |
-| `d11` Corlagon's Estate (entrance on `outd3`) | #112 |
 | `outa1` Sweet Water, `outb3` Dragonsand | #219; `outb3` also #166 (`pyramid`) |
 | `t2`, `t3`, `t4`, `t5`, `t6`, `t8`, `d04`, `d10`, `d13`, `d14`, `d15`, `d16`, `cd1`, `pyramid`, `sewer`, `zdwj02`, `zddb01` | one quest each, listed above |
 
-Five unbuilt dungeons have their entrance on `outd3`, which is built: `t1`, `d03`, `d05`,
-`d06` and `d11`. Building them is the cheapest next step. It would open quests #84, #112,
-#128 and #138 (and #124 once Mire of the Damned and combat are there).
+Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5`, `d10`
+and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on
+`outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
+next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
+and #141, and the Oracle #96 and #235, without combat, SpeakNPC or the clock.

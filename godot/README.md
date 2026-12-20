@@ -16,6 +16,12 @@ Built by default:
 | Misty Islands | `oute2` | the ship at the New Sorpigal dock |
 | Silver Helm Outpost | `d07` | its entrance on the Misty Islands |
 | Castle Ironfist | `outd3` | the coach at New Sorpigal's stables, or the ship at the Misty Islands dock |
+| Shadow Guild Hideout | `d03` | its entrance on the Castle Ironfist map |
+| Snergle's Caverns | `d05` | its entrance on the Castle Ironfist map |
+| Dragoons' Caverns | `d06` | its entrance on the Castle Ironfist map |
+| Corlagon's Estate | `d11` | its entrance on the Castle Ironfist map |
+| Temple of Baa | `t1` | its entrance on the Castle Ironfist map |
+| Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M) |
 
 ## Build and run
 
@@ -28,8 +34,9 @@ Built by default:
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
 Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
-outc1` is the standard set (the first is where you start; the last four are the towns
-of the Town Portal book besides New Sorpigal and Mist). A script or a ship that leads
+outc1 d03 d05 d06 d11 t1` is the standard set (the first is where you start; `outd1` to
+`outc1` are the towns of the Town Portal book besides New Sorpigal and Mist, and the
+last five the dungeons whose entrances are on Castle Ironfist's map). A script or a ship that leads
 to a map that was not built says so.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
@@ -181,6 +188,13 @@ Dungeons
   entering a map. A map remembers its doors, switches and script variables while the
   viewer runs.
 - Lights sit where the map puts them; the party carries its own light indoors.
+- Scripts can make a face see-through or let the party pass through it (the lifts of
+  the Dragoons' Caverns do that with the seam at their top), and faces the map marks as
+  passed through from the start, such as stair risers, are not solid.
+- Decorations the map hides until a script shows them, such as the barrels of the Shadow
+  Guild Hideout once Sharry is free, are neither seen nor in the way until then.
+- Random gold and food (gold veins, Snergle's Caverns) are 1 up to the script's amount,
+  as `MM6.exe` rolls them.
 
 Creatures
 - A map holds the creatures stored with it plus what its spawn points produce. The
@@ -232,7 +246,8 @@ Creatures
 Music
 - Each map plays the track the game's map table gives it ("Redbook Track"), from the
   game's own MP3 files: New Sorpigal and the Misty Islands share track 2, Goblinwatch
-  has 8, the Abandoned Temple 9, the forge and the outpost 7. A track repeats, and it
+  has 8, the Abandoned Temple 9, the forge, the outpost and four of Castle Ironfist's
+  dungeons 7, the Temple of Baa 14. A track repeats, and it
   carries on when the next map plays the same one. Switching the music off and on
   again (P) starts the track from its beginning. The self-test runs are silent.
 
@@ -246,8 +261,8 @@ Sound effects
     mud, road, water, snow, desert, swamp, cooled lava, badlands), with the running set when you run
     (Shift); on anything built, and everywhere indoors, wood. The game listens for
     steps again half a second after you stood still, so the first step can be that late.
-  - Doors: each dungeon has its door sound (Goblinwatch and the forge stone, the temple
-    and the outpost wood). It goes round while the door moves and comes from the door;
+  - Doors: each dungeon has its door sound (Goblinwatch, the forge and the Temple of Baa
+    stone, the other dungeons wood). It goes round while the door moves and comes from the door;
     when the door arrives the game's latch or thud follows. Doors the map marks as
     silent make no sound.
   - Buildings, chests, scripts: the two door sounds on entering and leaving a building,
@@ -287,9 +302,7 @@ Sound effects
 - Travel is instant and free, and you arrive at the map's start marker; the real arrival
   points and schedule are not decoded. Coaches and ships list every place the game
   lists; the ones whose map is not built say so. From Castle Ironfist the coach and
-  the ship Zephyr go back to New Sorpigal, and the Zephyr also to the Misty Islands;
-  the five places its entrances lead into are not built (Shadow Guild Hideout,
-  Snergle's Caverns, Dragoons' Caverns, Corlagon's Estate, Temple of Baa).
+  the ship Zephyr go back to New Sorpigal, and the Zephyr also to the Misty Islands.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -326,12 +339,12 @@ Sound effects
 - What the screen inside a building is drawn from goes into `assets/ui` (the fonts
   `arrus` and `create`, `house/` with the boards, buttons, the leather strip and the
   pictures of ways, `faces/` with the portraits of everybody in the built maps'
-  buildings), enlarged like the textures. The room videos (64 for the seven maps) go
+  buildings), enlarged like the textures. The room videos (96 for the sixteen maps) go
   into `assets/rooms`: each video's frames, unchanged, side by side in one lossless
   WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
   speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
-- The sound effects the viewer plays (66 for the seven maps, and the voices of the
-  buildings they lead into) go into `assets/sounds` as
+- The sound effects the viewer plays and the voices of the buildings the maps lead into
+  (261 for the sixteen maps) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
@@ -495,7 +508,7 @@ that file to get the sprite back.
 
     Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --shots <dir>
 
-plays a fixed route through all seven maps (the key quest in the town hall, doors, a
+plays a fixed route through the maps (the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
 Ironfist and back), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
 draws each frame it photographs itself, so the pictures are made all the same. `-- --creatures <dir>` instead saves one picture of each kind of creature in
@@ -520,6 +533,15 @@ click on Mist that arrives at the game's place there, Mist again from Mist, Esc,
 and Shift+M, then Silver Cove, Free Haven, Blackshire and White Cap, each at the
 game's place and facing (`12_town_portal_outd1.png` and so on), and New Sorpigal to go
 home.
+From Castle Ironfist it goes through the doorway of each of its five dungeons and out
+again, checking where the exit puts the party, the creatures and the frame time
+(`17_d03_start.png` and so on), and in each what it adds: the six barrels the Shadow
+Guild Hideout keeps hidden, Sharry joining the party, and the barrels shown and in the
+way on the next visit; a gold vein of Snergle's Caverns paying out or caving in, then
+mined out; a lift lever of the Dragoons' Caverns moving its doors and making the seam at
+the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
+of the Temple of Baa zapping when used out of turn and opening in the order of the
+seasons.
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
 and nobody further off sets out, that nobody is faster than its kind, strays beyond its
 range, walks into water or ends up in the air, and that they do not turn to the party.
@@ -555,8 +577,10 @@ Headless, it makes no sound.
     make quests        # or: Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
-be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about a
-minute and a quarter.
+be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about twenty
+minutes: the three quests through the dungeons of Castle Ironfist (84, 128, 138) take
+most of it, as the bot bakes a dungeon's mesh again after every door it opens; the other
+five take two.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -572,13 +596,16 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 81 Show Sulman's letter to Andover Potbello | a new party has it | showing the letter at the A Lonely Knight inn |
 | 82 Bring Sulman's letter to Wilbur Humphrey | Andover, after 81 | the coach to Castle Ironfist, the letter to the regent in the throne room |
 | 83 Find the Goblinwatch combination | Janice at the town hall, with the key | the Goblinwatch Code from its chest in Goblinwatch, back to Janice |
+| 84 Get the Chime of Harmony | Janice, after 83 | in the Temple of Baa: the statue's key, the keys behind each other's locked doors, the room of four doors opened in the order of the seasons, the chime from its chest; back to Janice |
 | 126 Retrieve the candelabra | Andover's second topic | the candelabra from its chest in the Abandoned Temple, back to Andover |
+| 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
+| 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
 
-These are the quests of New Sorpigal and the start of the main story that the built maps
-hold and that need no fighting. The next ones need what the viewer does not have yet:
-84 (the Chime of Harmony) and 86 (Lord Kilburn's shield) are in maps that are not
-built, 130 (the spider queen's heart) needs her killed.
+These are the quests of New Sorpigal, Castle Ironfist and the start of the main story
+that the built maps hold and that need no fighting. `TODO.md` lists the others and what
+each lacks: 130 (the spider queen's heart) needs her killed, 112 (the Crystal of
+Terrax) is offered only after 111, in a map that is not built.
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
@@ -593,7 +620,17 @@ plays through `tests/party_bot.gd`, which
   topics as the panel does, and travels by the routes of docks and stables;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something), and looks
-  again, until it can get there or nothing is left to try.
+  again, until it can get there or nothing is left to try. It leaves alone a locked door
+  it has no key for and one that hurts the party when it is used out of turn (the four
+  doors of the Temple of Baa); a quest that needs keys fetches them itself, in order;
+- indoors, steps off ledges where the way needs it, as a player may (one-way links from
+  the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of
+  walking so it walks round where that is not much longer);
+- outdoors, bakes only the box around the party and the goal, in squares of 51.2 m that
+  the navigation server joins: one bake a few hundred metres wide outgrows the baker's
+  16-bit counts and loses parts of the mesh without a word. Where a square's edge does
+  not join (the server warns about such edges), it walks as far as the mesh leads and
+  looks again, or lays the squares a quarter or half a square elsewhere.
 
 A quest that cannot be solved is reported with the last step taken and why the next one
 failed, e.g. `the chest with the Goblinwatch Code cannot be reached in d01: no door or

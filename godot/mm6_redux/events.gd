@@ -44,12 +44,16 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 				return
 			"Hint", "MazeInfo", "ForPlayer", "OnTimer", "OnLoadMap", "OnRefillTimer":
 				pass
+			"FaceExpression":       # a portrait's face for a moment: the frame's portraits do not change
+				pass
 			"SetDoorState":
 				game.level.door_set(int(o.door), int(o.state))
 			"SetTexture":
 				game.level.set_texture(str(int(o.facet)), o.texture)
 			"SetTextureOutdoors":
 				game.level.set_texture(o.face, o.texture)
+			"SetFacetBit":
+				game.level.set_facet_bit(str(int(o.facet)), int(o.bit), int(o.on) != 0)
 			"SetSprite":
 				game.level.set_sprite(int(o.decoration), int(o.visible) != 0, o.sprite)
 			"PlaySound":
@@ -148,6 +152,11 @@ static func chimes(v: String) -> bool:
 ## how: 0 = set, 1 = add, -1 = subtract.
 func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 	var v: String = o.var
+	# Add GoldRandom / FoodRandom: 1 to `value` gold or food, added as Add Gold and Add Food
+	# add it (MM6.exe 0x441423 and 0x441446: rand() % value + 1).
+	if how > 0 and v in ["GoldRandom", "FoodRandom"] and value > 0:
+		v = v.trim_suffix("Random")
+		value = randi() % value + 1
 	var label: String = o.get("name", "")
 	if not quiet:
 		if chimes(v):
