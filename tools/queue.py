@@ -119,20 +119,34 @@ def load():
         return 0.0
 
 
+OUTSIDE_HUNG = 60.0  # minutes after which a test window outside the queue counts as hung
+
+
+def minutes(etime):
+    """ps's elapsed time, [[dd-]hh:]mm:ss, in minutes."""
+    days, _, clock = etime.rpartition("-")
+    parts = [int(x) for x in clock.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0)
+    return (int(days or 0) * 24 + parts[0]) * 60 + parts[1] + parts[2] / 60.0
+
+
 def other_windows():
     """Godot windows that a test opened without the queue (--always-on-top), by whoever.
-    Two at once cover each other, and a covered window stops drawing."""
+    Two at once cover each other, and a covered window stops drawing. One that has been
+    up for over an hour has hung, and is not waited for."""
     # The program itself must be Godot: the shells and queues that start one (this script
     # included) carry the same words in their arguments.
     try:
-        out = subprocess.run(["ps", "-Ao", "args="], capture_output=True, text=True).stdout
+        out = subprocess.run(["ps", "-Ao", "etime=,args="], capture_output=True, text=True).stdout
     except FileNotFoundError:
         return []
     found = []
     for line in out.splitlines():
         words = line.split()
-        if words and os.path.basename(words[0]).startswith("Godot") and "--always-on-top" in words:
-            found.append(describe(words))
+        if len(words) > 1 and os.path.basename(words[1]).startswith("Godot") and "--always-on-top" in words \
+                and minutes(words[0]) < OUTSIDE_HUNG:
+            found.append(describe(words[1:]))
     return found
 
 
