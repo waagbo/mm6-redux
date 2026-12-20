@@ -4,11 +4,12 @@ extends SceneTree
 ## quest, take it, walk or travel to where the thing it asks for is, get it, come back
 ## and hand it in.  Each step checks what the game's scripts promise: the quest in the
 ## party's list, the item carried, the award, the gold, the quest gone when it is done.
+## A quest that follows another starts from a party that has solved that one (_assume()).
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd [-- <quest> ... seed=<n>]
 ##
 ## `--fixed-fps 60` lets the walks run as fast as the computer can go (a minute of
-## walking takes a second or so) with the same physics steps as in play.  Name quest
+## walking takes a few seconds) with the same physics steps as in play.  Name quest
 ## numbers after `--` to play only those.  Exits non-zero if any quest cannot be solved.
 
 const Bot := preload("res://tests/party_bot.gd")
@@ -72,9 +73,7 @@ func _run() -> void:
 		print("\nquest %d: %s" % [q[0], q[1]])
 		main.new_game()
 		await bot.frames(30)
-		bot.failure = ""
-		bot.walked = 0.0
-		bot.watched = 0
+		bot.begin()
 		var before := failed_checks
 		var done: bool = await q[2].call()
 		if done and failed_checks == before:
@@ -107,6 +106,32 @@ func _gold() -> int:
 
 
 # ---- steps more than one quest takes ------------------------------------------------------
+
+## What solving a quest leaves behind, for the quests that come after it: the dialogue
+## events that give it and take it back, and the items the party fetches in between.
+const SOLVED := {
+	81: {give = [], fetch = [], back = [1]},            # a new party has the letter and the quest
+	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
+}
+
+
+## Start from a party that has solved quest `n` before: its dialogue events run as the
+## people's own scripts run them, with what it fetches in the party's hands in between.
+## The quest a scenario plays is walked and travelled through; the ones it builds on are
+## played by their own scenarios and only taken as done here.
+func _assume(n: int) -> bool:
+	var q: Dictionary = SOLVED[n]
+	for e in q.give:
+		main.events.run_dialogue(e)
+	var given := _quest(n)
+	for it in q.fetch:
+		main.items[it[0]] = it[1]
+	for e in q.back:
+		main.events.run_dialogue(e)
+	main.clear_message()
+	return _check("quest %d is taken as solved (its own scripts give it and take it back)" % n,
+		given and not _quest(n))
+
 
 ## Walk into the building where `npc` is now (scripts move people) in the current map.
 func _visit(npc: int) -> bool:
@@ -195,7 +220,7 @@ func _quest_81() -> bool:
 ## 82, "Bring Sulman's letter to Regent Wilbur Humphrey at Castle Ironfist": after 81, the
 ## coach from New Sorpigal's stables to Castle Ironfist, and the regent in his throne room.
 func _quest_82() -> bool:
-	if not await _quest_81():
+	if not _assume(81):
 		return false
 	if not await bot.enter_house(48):
 		return false
@@ -340,7 +365,7 @@ func _quest_138() -> bool:
 ## Hall": after 83 the clerk offers it; the chime is in a chest of the temple, whose doorway
 ## is on Castle Ironfist's map.
 func _quest_84() -> bool:
-	if not await _quest_83():
+	if not _assume(83):
 		return false
 	if not await _ask(291, 5):
 		return false
