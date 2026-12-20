@@ -40,8 +40,11 @@ const LOOK_REACH := 8.0     # metres: further away than this it stops looking
 
 enum { STAND, WALK, FIDGET, ATTEND }
 
-## Self-tests that compare places switch the walking off.
-static var still := false
+## Calm creatures stand exactly where they were put and never act on the party: they do
+## not wander, fidget or turn to look, and anything hostile added later (chasing, attacking)
+## must leave them alone as well.  For tests (the quest test, runs that compare places)
+## and for `-- --calm` on the command line.
+static var calm := false
 
 static var _clips = null    # monster name (lower case) -> {walking, fidget: {scene, skin}}
 
@@ -353,6 +356,8 @@ func aimed(from: Vector3, to: Vector3) -> Creature:
 
 ## You used it: it stops and looks at you for a while.
 func greet(c: Creature) -> void:
+	if calm:
+		return
 	c.state = ATTEND
 	c.left = LOOK
 
@@ -364,7 +369,7 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.1)
 	var party: Vector3 = level.game.player.global_position
-	if not still:
+	if not calm:
 		_roll -= delta
 		if _roll <= 0.0:
 			_roll = ROLL_CALL
