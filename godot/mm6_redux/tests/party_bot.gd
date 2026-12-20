@@ -657,15 +657,33 @@ func go_through(event: int, map: String, what: String) -> bool:
 	return await arrive(map)
 
 
-## In an open dock or stable: take the route to `map`.
+## In an open dock or stable: take the route to `map` from the keeper's list.  Where it
+## does not leave today, the party waits whole days for the next day it does, as it would
+## rest in the game (the viewer has no resting; the bot moves the clock on).
 func sail(map: String) -> bool:
-	var listed := false
-	for r in g.world.houses[str(g.house.house_id)].get("routes", []):
-		listed = listed or str(r.get("map", "")) == map
-	if not listed:
-		return fail("%s has no route to %s" % [g.world.houses[str(g.house.house_id)].name, map])
-	note("travel to %s" % g.world.maps.get(map, map))
-	g.house.sail(map)
+	var h: Dictionary = g.world.houses[str(g.house.house_id)]
+	var route := {}
+	for r in h.get("routes", []):
+		if str(r.get("map", "")) == map:
+			route = r
+			break
+	if route.is_empty():
+		return fail("%s has no route to %s" % [h.name, map])
+	var waited := 0
+	while not g.runs_today(route) and waited < 7:
+		g.time += g.DAY
+		waited += 1
+	if waited > 0:
+		note("wait %d day%s, to %s" % [waited, "" if waited == 1 else "s", g.date()])
+		g.house.refresh()
+	var line := -1
+	for i in g.house.lines.size():
+		if g.house.lines[i].act.is_valid() and g.house.lines[i].act.get_bound_arguments() == [route]:
+			line = i
+	if line < 0:
+		return fail("%s does not offer the route to %s on %s" % [h.name, map, g.date()])
+	note("travel to %s (%s)" % [g.world.maps.get(map, map), g.house.lines[line].text])
+	g.house.lines[line].act.call()
 	return await arrive(map)
 
 

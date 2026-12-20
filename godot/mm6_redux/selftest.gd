@@ -209,19 +209,23 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(dock)
 	_check("the ship opens as a building with a route", g.house.visible and g.house.house_id == 57
 		and g.world.houses["57"].routes.size() == 1)
+	await _timetable()
+	var left: float = g.time
 	if g.house.available():
 		var crew: Array = g.house.people()
 		_check("its captain is there with the game's portrait, and offers the passage in the game's words (%s)"
 			% (g.house.lines[0].text if not g.house.lines.is_empty() else "nothing"),
 			crew.size() == 1 and crew[0].kind == "keeper" and crew[0].name == "Bryan" and g.house.chosen == 0
 			and ResourceLoader.exists(g.house.FACE_DIR + crew[0].face + ".png")
-			and g.house.lines.size() == 1 and g.house.lines[0].text == "3 days to Misty Islands")
+			and g.house.lines.size() == 1 and g.house.lines[0].text == "3 days to Mist")
 		g.house.press(g.house.lines[0].box.get_center())
 	else:
-		g.house.sail("oute2")
+		g.house.take(g.world.houses["57"].routes[0])
 	await _frames(120)
 	_check("the boat arrives at oute2", g.level.map == "oute2" and not g.house.visible)
 	_check("stands on the ground on the Misty Islands", g.player.is_on_floor())
+	_check("three days later at the same hour (%s), where the game lands the party and facing its way" % g.date(),
+		g.weekday() == 4 and g.time >= left + 3.0 * g.DAY and g.time < left + 3.0 * g.DAY + 30.0 and _arrived(-4225, -14604, 0))
 	_population("oute2")
 	await _snap("07_oute2_start")
 	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
@@ -243,10 +247,21 @@ func run(game: Node, out_dir: String) -> void:
 		if g.world.houses[id].kind == "Boats" and _event_entering(int(id)) != 0:
 			boat = int(id)
 	g.events.run(_event_entering(boat))
-	_check("the islands' boat lists the game's routes (Castle Ironfist and Silver Cove, both built)", g.house.visible
-		and g.world.houses[str(boat)].routes.size() == 2 and g.world.houses[str(boat)].routes[0].map == "outd3"
-		and g.world.houses[str(boat)].routes[1].map == "outd1"
-		and g.world.houses[str(boat)].routes[0].built and g.world.houses[str(boat)].routes[1].built)
+	var routes: Array = g.world.houses[str(boat)].routes
+	_check("the islands' boat has the game's routes (Castle Ironfist and Silver Cove, both built, and Bootleg Bay East)",
+		g.house.visible and routes.size() == 3 and routes[0].map == "outd3" and routes[1].map == "outd1"
+		and routes[2].map == "outd2" and routes[0].built and routes[1].built)
+	_check("on Friday it sails only to Castle Ironfist (%s)" % _lines(), g.weekday() == 4
+		and _lines() == ["2 days to Castle Ironfist"])
+	g.toggle_any_day()
+	var all_days := _lines()
+	g.qbits[179] = ""
+	g.house.refresh()
+	_check("every day (Shift+C) Silver Cove still waits for its quest bit 179, \"Visited D1\" (%s, then %s)" % [all_days, _lines()],
+		all_days == ["2 days to Castle Ironfist", "2 days to Bootleg Bay East"]
+		and _lines() == ["2 days to Castle Ironfist", "3 days to Silver Cove", "2 days to Bootleg Bay East"])
+	g.qbits.erase(179)
+	g.toggle_any_day()
 	g.house.close()
 	var shifted := _key(KEY_M)
 	shifted.shift_pressed = true
@@ -279,9 +294,12 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(stables)
 	_check("New Sorpigal's stables list Castle Ironfist", stables != 0 and g.house.visible and g.house.house_id == 48
 		and g.world.houses["48"].routes.size() == 1 and g.world.houses["48"].routes[0].map == "outd3")
-	g.house.sail("outd3")
+	_check("on Friday its coach leaves (%s)" % _lines(), g.weekday() == 4 and _lines() == ["2 days to Castle Ironfist"])
+	_take(0)
 	await _frames(120)
 	_check("the coach arrives at outd3", g.level.map == "outd3" and not g.house.visible)
+	_check("on Sunday (%s), by Castle Ironfist's stables, facing the game's way" % g.date(),
+		g.weekday() == 6 and _arrived(14317, 2696, 1024))
 	_check("stands on the ground at Castle Ironfist", g.player.is_on_floor())
 	_population("outd3")
 	await _snap("13_outd3_start")
@@ -323,9 +341,20 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(coach)
 	_check("the Castle Ironfist stables list New Sorpigal", coach != 0 and g.house.visible and g.house.house_id == 49
 		and g.world.houses["49"].routes[0].map == "oute3" and g.world.houses["49"].routes[0].built)
-	g.house.sail("oute3")
+	_check("on Sunday only the coach to the Arena leaves, which is not built (%s)" % _lines(), g.weekday() == 6
+		and _lines() == ["1 days to Arena"] and g.house.lines[0].off)
+	var shift_c := _key(KEY_C)
+	shift_c.shift_pressed = true
+	g._unhandled_input(shift_c)
+	_check("Shift+C: every coach leaves (%s)" % _lines(), g.any_day
+		and _lines() == ["2 days to New Sorpigal", "4 days to Free Haven", "1 days to Arena"])
+	_take(0)
 	await _frames(120)
 	_check("the coach brings the party back to New Sorpigal", g.level.map == "oute3" and g.player.is_on_floor())
+	_check("on Tuesday (%s), by New Sorpigal's stables, facing the game's way" % g.date(),
+		g.weekday() == 1 and _arrived(-10464, -9386, 0))
+	g._unhandled_input(shift_c)
+	_check("Shift+C again outside: back to the timetable", not g.any_day)
 	await _frame_time("oute3")
 	await _bootleg_bay()
 
@@ -927,6 +956,7 @@ func _menus() -> void:
 	g.items[489] = "a key"
 	g.qbits[9999] = "a quest"
 	g.saved["d01"] = {}
+	g.time += 9.0 * g.DAY
 	m.click(m.spot("new_game"))
 	_check("New Game asks first, in the game's words", g.menu_open() and g.last_message == m.texts.new_game and g.party.Gold == 5)
 	m.click(m.spot("new_game"))
@@ -934,6 +964,8 @@ func _menus() -> void:
 		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY
 		and g.qbits.keys() == g.world.get("start_quests", []).map(func(q): return int(q.bit))
 		and g.saved.is_empty() and not g.items.has(489))
+	_check("and the clock is back at 9 in the morning of the first Monday (%s)" % g.date(), g.day() == 0 and g.hour() == 9
+		and g.date().begins_with("Monday 1 January 1165, 9:"))
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()
 		and g.player.global_position.distance_to(before) < 0.5)
@@ -1182,6 +1214,60 @@ func _until_doors_rest(limit: float) -> void:
 			moving = moving or d.dist != d.target
 		if not moving:
 			return
+
+
+## The timetable of coaches and ships, at New Sorpigal's dock on the first Monday with the
+## Odyssey's board open: it sails to Mist on Tuesdays, Thursdays and Saturdays.  Shift+C
+## lifts the days and lays them on again, the clock stands while the board is open, and
+## scripts read the calendar.  Ends on Tuesday, a day later, with the passage on the board.
+func _timetable() -> void:
+	var h: Control = g.house
+	var start: float = g.time
+	_check("on Monday (%s) the Odyssey does not sail: the board says so in the game's words, and that line is not chosen" % g.date(),
+		g.weekday() == 0 and _lines() == [h._texts.get("another_day", "Sorry, come back another day")]
+		and not h.lines[0].act.is_valid() and (not h.available() or h.thing_at(h.lines[0].box.get_center()) == ""))
+	var shift_c := _key(KEY_C)
+	shift_c.shift_pressed = true
+	g._unhandled_input(shift_c)
+	_check("Shift+C on the board: coaches and ships leave every day, and the passage is listed at once (%s)" % _lines(),
+		g.any_day and h.visible and h.lines.size() == 1 and h.lines[0].act.is_valid())
+	g._unhandled_input(shift_c)
+	_check("Shift+C again: the timetable again", not g.any_day and h.lines.size() == 1 and not h.lines[0].act.is_valid())
+	await _frames(30)
+	_check("the clock stands while the board is open", g.time == start)
+	g.time = 3.0 * g.DAY + 13.0 * 60.0 + 5.0
+	var ev: RefCounted = g.events
+	_check("the calendar (%s): scripts compare its hour, day of the year, weekday and month for equality" % g.date(),
+		g.date() == "Thursday 4 January 1165, 1:05 pm" and ev._test({"var": "Hour", "value": 13})
+		and not ev._test({"var": "Hour", "value": 12}) and ev._test({"var": "DayOfYear", "value": 4})
+		and not ev._test({"var": "DayOfYear", "value": 3}) and ev._test({"var": "DayOfWeek", "value": 3})
+		and not ev._test({"var": "DayOfWeek", "value": 4}) and ev._test({"var": "Month", "value": 0})
+		and not ev._test({"var": "Month", "value": 6}))
+	g.time = start + g.DAY          # the party waits a day
+	h.refresh()
+	_check("on Tuesday it sails (%s)" % _lines(), g.weekday() == 1 and h.lines.size() == 1 and h.lines[0].act.is_valid())
+
+
+## The lines on the open board, as text.
+func _lines() -> Array:
+	return g.house.lines.map(func(l): return l.text)
+
+
+## Choose line `index` of the open board: with a click where the board has pictures.
+func _take(index: int) -> void:
+	if g.house.available():
+		g.house.press(g.house.lines[index].box.get_center())
+	else:
+		g.house.lines[index].act.call()
+
+
+## The party stands at game x, y (within a metre and a half) and faces `yaw` (0-2047).
+func _arrived(x: float, y: float, yaw: int) -> bool:
+	var p: Vector3 = g.player.global_position
+	var facing := fposmod(g.player.rotation_degrees.y + 90.0, 360.0)
+	var want := fposmod(yaw / 2048.0 * 360.0, 360.0)
+	return Vector2(p.x * 100.0 - x, -p.z * 100.0 - y).length() < 150.0 \
+		and absf(angle_difference(deg_to_rad(facing), deg_to_rad(want))) < 0.02
 
 
 ## Run an event that leads through a doorway, and say yes where the game asks first.
