@@ -42,10 +42,20 @@ Method
 4. Video: Kling O3 Pro, 1080p, 16:9, the shortest duration that covers the shot
    (3 s minimum), from the start keyframe (and end keyframe), the sheets as reference
    images, and a prompt describing the action and the camera move of the original shot.
-5. Logos and title text are never drawn by a model: the spans with the New World
-   Computing logo and the Might and Magic VI title come from the Topaz upscale
-   (intro_hd/upscale/intro_upscale_2k.mp4), 4:3 in the middle of the 16:9 frame over a
-   blurred, darkened copy of itself, cross-faded with the remade shots around them.
+5. Logos and title text are never drawn by a model.  The spans that carry the New
+   World Computing logo (s02) and the Might and Magic VI title (s39) are remade as clean
+   plates, with no lettering, no logo and no sword (the sword through the planet fades
+   out with the logo, so it counts as part of it): the logo and title fade-ins are added
+   in post-production.  Their keyframes are made from source frames that have lettering
+   over them, so the prompt says to leave all lettering out.  s02 is split into s02a
+   (the planet hangs among the stars, a slow push-in) and s02b (the sun rises behind it
+   and the camera closes in until the planet fills the lower left, ending on s03a's
+   framing).  s39 continues s38 in the same clip; the soft focus and the fade to black
+   at its end are done in the assembly, not by the model (cut.json "defocus" and
+   "fade_out", timed from the original).  A shot still marked upscale (method
+   "upscale" in the shot list, or "upscale": true in cut.json) comes from the Topaz
+   upscale (intro_hd/upscale/intro_upscale_2k.mp4), 4:3 in the middle of the 16:9 frame
+   over a blurred, darkened copy of itself, cross-faded with the remade shots around it.
 6. `assemble` trims every chosen take to its shot (intro_hd/remake/cut.json says which
    take, from where and at what speed), joins the shots with the original's cuts and
    dissolves, scales to 2560x1440 and lays the original audio (audio.flac) underneath.
@@ -62,13 +72,16 @@ Everything it reads and writes is under intro_hd/ (ignored: derived from the gam
 
 Cut notes
 ---------
-The shot list follows the original's cuts, with three exceptions made for the remake:
-s01 is split at its end keyframe (s01a flight, s01b planet); s27 is split at the
-cross-dissolve inside it (s27a bruiser at the cave mouth, s27b party with the
-gargoyle); s16 and s17 are generated as one clip (the fireball fills the screen and
-becomes the red flash).  s34 repeats the castle-window shot of s30 and reuses its clip.
-Takes longer than their shot are trimmed, or sped up where the action came late
-(cut.json "speed"); s20 and s23 use only the first part of their take, slowed.
+The shot list follows the original's cuts, with these exceptions made for the remake:
+s01 is split at its end keyframe (s01a flight, s01b planet), and so are s02 (s02a,
+s02b) and s22 (s22a: the warrior woman climbs down past the camera; s22b: the camera
+draws back to the others climbing down above her); s27 is split at the cross-dissolve
+inside it (s27a bruiser at the cave mouth, s27b party with the gargoyle); s16 and s17
+are generated as one clip (the fireball fills the screen and becomes the red flash),
+and so are s38 and s39 (the night cliff; s39 starts 2.3 s into the clip, cut.json
+"offset", so that its two big flashes fall in its first second as in the original).
+s34 repeats the castle-window shot of s30 and reuses its clip.  Takes longer than their
+shot are trimmed, or sped up where the action came late (cut.json "speed").
 
 Style chosen
 ------------
@@ -301,10 +314,24 @@ def render_segment(seg, cut, tmp):
     widen = choice.get("widen", 1.0)            # >1 pulls the picture wider, cropping the sides
     lead = seg["first"] / FPS_OUT - s["start"] / FPS_IN   # negative: dissolve handle before the shot
     start = max(0.0, offset + lead * speed)
+    post = ""
+    # Times below are seconds from the shot's first frame; the segment starts at `lead`.
+    if "defocus" in choice:     # [from, to, sigma]: the picture goes soft, the blur growing
+        a, b, sigma = choice["defocus"]   # to sigma (pixels at 1440 lines), then staying
+        cmds = []
+        for i in range(n):
+            k = min(1.0, max(0.0, (i / FPS_OUT + lead - a) / (b - a)))
+            cmds.append(f"{i / FPS_OUT:.4f} gblur sigma {max(0.01, sigma * k * k):.3f};")
+        cmd_file = tmp / f"{s['id']}_defocus.txt"
+        cmd_file.write_text("\n".join(cmds) + "\n")
+        post += f"sendcmd=f={cmd_file},gblur=sigma=0.01:steps=3,"
+    if "fade_out" in choice:    # [from, to]: fade to black, black from `to` on
+        a, b = choice["fade_out"]
+        post += f"fade=t=out:st={a - lead:.4f}:d={b - a:.4f},"
     vf = (f"trim=start={start:.4f},setpts=(PTS-STARTPTS)/{speed},fps={FPS_OUT},"
           f"scale={round(W * widen / 2) * 2}:{H}:flags=lanczos,crop={W}:{H},"
           f"tpad=stop_mode=clone:stop_duration=10,"
-          f"trim=end_frame={n},setpts=PTS-STARTPTS,format=yuv420p")
+          f"trim=end_frame={n},setpts=PTS-STARTPTS,{post}format=yuv420p")
     run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-vf", vf, "-an",
          "-c:v", "libx264", "-crf", "10", "-preset", "fast", dest])
     return dest
