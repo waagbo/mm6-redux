@@ -796,6 +796,8 @@ class Build:
                     faces=faces, events=events, chests=chests, sprites=swap_sprites,
                     doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
                                 close_speed=x["closeSpeed"],
+                                # the delta file's state: 0 closed, 1 opening, 2 open, 3 closing
+                                open=x.get("state", 0) in (1, 2),
                                 silent=bool(x["attributes"] & 2) or not x["vertices"]) for x in doors],
                     textures={t: self.tex[t] for t in sorted({f["tex"] for f in faces} | swaps) if t in self.tex})
         if inside:

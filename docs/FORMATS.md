@@ -181,9 +181,12 @@ Defects in the original data: a few faces name textures that do not exist (`chkb
 `godot/mm6_redux`; see `godot/README.md`. What it relies on, and how sure each point is:
 
 Checked against the data
-- Doors are stored closed: every door in `d01` and `d02` has state 0 and its vertices sit
-  exactly at the door's own offset arrays. `SetDoorState 1` moves them by `length` along
-  `direction`.
+- Doors are stored closed: every door's vertices sit exactly at the door's own offset
+  arrays. `SetDoorState 1` moves them by `length` along `direction`. The delta file's
+  door state (0 closed, 1 opening, 2 open, 3 closing) says where a door starts: most are
+  0, but 20 doors of `d07` start open (the steps of the stairs to Melody Silver, which
+  come out as the party climbs), as do 4 of `d03` and 2 of `d06`. The build marks them
+  (`open` in the map's doors) and the viewer starts them moved by `length`.
 - Texture coordinates of door faces are a projection of the vertex position: floors and
   ceilings use u = x, v = -y; other faces use u along (-ny, nx, 0)/|n_xy| and v = -z.
   With that, stored coordinates differ from the projection by a constant on 896 of 902
