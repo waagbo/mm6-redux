@@ -14,6 +14,7 @@ const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
 const Maps := preload("res://maps.gd")
 const Party := preload("res://party.gd")
+const Combat := preload("res://combat.gd")
 const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -33,7 +34,8 @@ var events: RefCounted
 var qbits := {}             # quest bit -> quest text ('' if it is only a flag)
 var models := {}            # monster name (lower case) -> {scene, skin}
 var party := NEW_PARTY.duplicate()      # every other script variable
-var team := Party.new()     # the four members in play: who is selected, who is ready, the gems (party.gd)
+var team := Party.new()     # the four members in play: hit points, who is selected, who is ready, the gems (party.gd)
+var combat: Node            # fighting: the party's attacks, the creatures' blows and missiles, the dead (combat.gd)
 var items := {}             # item number -> name: what the party carries
 var awards := {}            # award number -> text
 var npc_house := {}         # NPC number -> building, where a script has moved someone
@@ -90,6 +92,10 @@ func _ready() -> void:
 	_world.add_child(player)
 	player.used.connect(use)
 	player.mouse_look = func() -> bool: return mouse_look
+	combat = Combat.new()
+	combat.name = "Combat"
+	combat.setup(self)
+	_world.add_child(combat)        # in the world: it stands still with it
 	_start_party()
 	_interface()
 	var args := OS.get_cmdline_user_args()
@@ -233,6 +239,8 @@ func enter(map: String, at: Dictionary) -> void:
 		saved[level.map] = level.snapshot()
 		_world.remove_child(level)
 		level.queue_free()
+	if combat != null:
+		combat.clear()
 	level = Level.new()
 	level.name = "Level"
 	_world.add_child(level)
@@ -376,19 +384,19 @@ func switch_terrain() -> void:
 
 # ---- using things -----------------------------------------------------------------
 
-## What the party aims at, as [from, to], REACH long: the crosshair with mouse look on;
+## What the party aims at, as [from, to], `reach` long: the crosshair with mouse look on;
 ## with it off, the free pointer at `at` (a window position; the mouse's by default), as
 ## the game aims.  Empty when the pointer is not over the world.
-func aim(at = null) -> Array:
+func aim(at = null, reach := REACH) -> Array:
 	var cam: Camera3D = player.camera
 	if mouse_look:
-		return [cam.global_position, cam.global_position - cam.global_transform.basis.z * REACH]
+		return [cam.global_position, cam.global_position - cam.global_transform.basis.z * reach]
 	var p: Vector2 = get_viewport().get_mouse_position() if at == null else at
 	if not view_rect().has_point(p) or _view.size.x <= 0.0 or _view.size.y <= 0.0:
 		return []
 	var local := (p - _view.position) / _view.size * Vector2(_world.size)
 	var from := cam.project_ray_origin(local)
-	return [from, from + cam.project_ray_normal(local) * REACH]
+	return [from, from + cam.project_ray_normal(local) * reach]
 
 
 ## The event of the thing aimed at (a face or a decoration), or 0.
@@ -400,9 +408,9 @@ func target(at = null) -> int:
 	return event if level.info.events.has(str(event)) else 0
 
 
-## The creature aimed at, if it is nearer than anything that can be used, or null.
-func creature(at = null) -> RefCounted:
-	var ray := aim(at)
+## The creature aimed at within `reach`, if it is nearer than anything that can be used, or null.
+func creature(at = null, reach := REACH) -> RefCounted:
+	var ray := aim(at, reach)
 	return null if ray.is_empty() else level.creature_at(ray[0], ray[1])
 
 
@@ -419,14 +427,24 @@ func restore_mouse() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mouse_look else Input.MOUSE_MODE_VISIBLE
 
 
-## Use what is aimed at (`at`: a window position for the free pointer).  A creature stops
-## and looks at you; anything else runs its script.
+## Use what is aimed at (`at`: a window position for the free pointer), as a click in the
+## game does (0x420aef): a body is searched, a hostile creature attacked (combat.gd), a
+## peaceful one stops and looks at you; anything else runs its script.
 func use(at = null) -> void:
 	if _changing or house.visible or book_open() or maps_open():
 		return
-	var who := creature(at)
+	var who = creature(at, combat.PICK)
+	if who != null and not level.herd.alive(who):
+		if who.place.distance_to(player.global_position) <= combat.SEARCH:
+			combat.search(who)
+			return
+		who = null
+	if who != null and level.herd.hostility(who) != 0:
+		combat.attack(at)
+		return
+	who = creature(at)
 	var event := target(at)
-	if who != null:
+	if who != null and level.herd.alive(who):
 		level.herd.greet(who)
 	elif event != 0:
 		events.run(event)
@@ -641,8 +659,8 @@ func hold_world(on: bool) -> void:
 
 
 ## A setting of the Controls page has changed, or is being applied at the start.  Voice
-## volume and "show damage" have nothing to act on yet: the viewer has no voices and no
-## fighting.
+## volume has nothing to act on yet: the viewer has no voices.  "Show damage" is asked for
+## when there is damage to show (show_damage()).
 func option_changed(option: String) -> void:
 	match option:
 		"musicflag":
@@ -681,6 +699,17 @@ func _apply_detail() -> void:
 		sun.shadow_enabled = full[0] and step < 2
 		sun.directional_shadow_mode = full[1] if step == 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_max_distance = full[2] * (1.0 if step == 0 else 0.5)
+
+
+## The party is in a building's screen: the world outside stands still for its creatures
+## and its fights.
+func inside_building() -> bool:
+	return house != null and house.visible
+
+
+## The Controls page's Show Damage: the status bar says who hit what for how much.
+func show_damage() -> bool:
+	return menu == null or int(menu.options.get("ShowDamage", 1)) != 0
 
 
 ## The game's "New Game": what the party has done is forgotten, and it stands at the
@@ -806,7 +835,7 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · 1-4 Tab: who acts · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
 		"on" if any_day else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off",
@@ -858,6 +887,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				team.choose(event.physical_keycode - KEY_1 + 1)
 			KEY_TAB:
 				team.cycle()
+			KEY_Q:      # the game's A, which strafes here
+				combat.attack()
 			KEY_M:
 				if book != null:
 					open_book()

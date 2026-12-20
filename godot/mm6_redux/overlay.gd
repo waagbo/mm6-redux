@@ -26,6 +26,7 @@ const FACE_REACH := 35.0    # the faces' buttons: round, this far from their mid
 const FRAME_TICK := 1.0 / 16.0  # seconds each of the gold frame's six pictures is shown (its DSFT time, 1)
 const HEALTH := Vector2(72.0, 1.0)      # and the two bars in the niche beside it
 const SPELL := Vector2(80.0, 1.0)
+const BAR := 78.0           # the height of a full bar; the yellow piece is 40 high, the red one 19 (0x417c10)
 const FOOD := Rect2(512.0, 356.0, 35.0, 14.0)
 const GOLD := Rect2(550.0, 356.0, 62.0, 14.0)
 const STATUS := Rect2(11.0, 355.0, 452.0, 17.0)
@@ -45,6 +46,7 @@ var zoom := {false: 512, true: 1024}    # of the small map: outdoors, indoors
 var _pic := {}
 var _fonts := {}
 var _faces: Array = []
+var _out: Array = []        # the faces of the members while they are unconscious
 var _k := 4.0               # how much the build enlarged the pictures
 var _chart: Texture2D       # the outdoor map's picture
 var _wall_a := PackedVector2Array()     # the indoor map's wall lines, in game units
@@ -66,6 +68,8 @@ func setup(g: Node) -> void:
 	var names: Array = ["frame", "hp", "sp", "gem", "compass", "mapback"]
 	if ResourceLoader.exists("res://assets/ui/aframe1.png"):     # a build with the gems of danger and the gold frame
 		names.append_array(["gem_yel", "gem_red"])
+	if ResourceLoader.exists("res://assets/ui/dead.png"):     # a build with the bars and faces of a fight
+		names.append_array(["hp_half", "hp_quarter", "dead"])
 		for k in range(1, 7):
 			names.append("aframe%d" % k)
 	if ResourceLoader.exists("res://assets/ui/pillar.png"):     # a build that has the pieces for a wide screen
@@ -77,6 +81,8 @@ func setup(g: Node) -> void:
 	_k = _pic.frame.get_width() / SCREEN.x
 	for p in game.world.get("party", []):
 		_faces.append(load("res://assets/" + p.portrait))
+		var out := "res://assets/" + String(p.get("unconscious", ""))
+		_out.append(load(out) if p.has("unconscious") and ResourceLoader.exists(out) else null)
 	for n in ["lucida", "smallnum"]:
 		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
 		var glyphs := {}
@@ -254,7 +260,8 @@ func _process(_delta: float) -> void:
 		roundi(at.z / 32.0) if inside else 0, roundi(compass_x(heading()) * unit * 2.0), arrow(heading()),
 		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
-		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n))]
+		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n)),
+		game.team.members.map(func(m): return [int(m.hp), int(m.sp), m.down])]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -274,11 +281,16 @@ func _draw() -> void:
 	_draw_frame()
 	for k in mini(_faces.size(), PORTRAITS.size()):
 		var at: Vector2 = PORTRAITS[k] + mid
-		_put(_faces[k], at)
-		# Nobody is hurt or tired here: full bars.  A member who is ready has a gem, its colour
-		# the danger nearby (green, yellow, red); one who is recovering has none.
-		_put(_pic.hp, at + HEALTH)
-		_put(_pic.sp, at + SPELL)
+		var m: Dictionary = game.team.members[k] if k < game.team.members.size() else {}
+		var face: Texture2D = _faces[k]
+		if m.get("down", "") == game.team.DEAD and _pic.has("dead"):
+			face = _pic.dead
+		elif m.get("down", "") == game.team.OUT and _out[k] != null:
+			face = _out[k]
+		_put(face, at)
+		_bars(m, at)
+		# A member who is ready has a gem, its colour the danger nearby (green, yellow, red);
+		# one who is recovering or down has none.
 		var gem: String = game.team.gem(k + 1)
 		if gem != "":
 			_put(_pic.get(gem, _pic.gem), at + GEM)
@@ -288,6 +300,40 @@ func _draw() -> void:
 	_centred(_fonts.smallnum, str(int(game.party.get("Gold", 0))), Rect2(GOLD.position + east, GOLD.size))
 	if status != "":
 		_centred(_fonts.lucida, status, Rect2(STATUS.position + mid, STATUS.size))
+
+
+## A member's health and spell point bars, as tall as what is left of them (0x417c10): the
+## green bar over half the hit points, the yellow one down to a quarter, the red one below;
+## none at 0 or less.  The blue spell bar is as tall as the share of spell points left.
+func _bars(m: Dictionary, at: Vector2) -> void:
+	var full := float(m.get("full_hp", 1))
+	var hp := float(m.get("hp", full)) / maxf(full, 1.0)
+	var bottom := at.y + HEALTH.y + BAR
+	if hp > 0.0:
+		var pic: Texture2D = _pic.hp
+		var tall := 40.0 + (minf(hp, 1.0) - 0.5) * 2.0 * 38.0
+		if hp <= 0.25 and _pic.has("hp_quarter"):
+			pic = _pic.hp_quarter
+			tall = hp * 4.0 * 19.0
+		elif hp <= 0.5 and _pic.has("hp_half"):
+			pic = _pic.hp_half
+			tall = 19.0 + (hp - 0.25) * 4.0 * 21.0
+		_bar(pic, Vector2(at.x + HEALTH.x, bottom), tall)
+	var most := float(m.get("full_sp", 0))
+	var sp := float(m.get("sp", most))
+	if sp > 0.0 and most > 0.0:
+		_bar(_pic.sp, Vector2(at.x + SPELL.x, bottom), minf(sp / most, 1.0) * BAR)
+
+
+## The lower `tall` pixels of a bar's picture, standing on `foot`.
+func _bar(pic: Texture2D, foot: Vector2, tall: float) -> void:
+	tall = roundf(tall)
+	if tall <= 0.0:
+		return
+	var size := pic.get_size() / _k
+	tall = minf(tall, size.y)
+	draw_texture_rect_region(pic, Rect2(foot.x, foot.y - tall, size.x, tall),
+		Rect2(0.0, (size.y - tall) * _k, size.x * _k, tall * _k))
 
 
 ## The frame itself.  At the game's own width it is one picture.  On a wide screen its
