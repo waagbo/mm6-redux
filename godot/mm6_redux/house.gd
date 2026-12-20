@@ -316,6 +316,11 @@ func _lay() -> void:
 	lines.clear()
 	var top := LINES.position.y
 	if way.is_empty() and chosen >= 0:
+		# The one talked to has left: a topic moved them away (MoveNPC, Winston Schezar).
+		var here := people()
+		if chosen >= here.size() or (here[chosen].kind == "npc" and here[chosen].npc != npc_id):
+			chosen = -1
+	if way.is_empty() and chosen >= 0:
 		var who: Dictionary = people()[chosen]
 		var h := house()
 		if who.kind == "npc":
