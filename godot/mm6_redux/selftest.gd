@@ -242,9 +242,10 @@ func run(game: Node, out_dir: String) -> void:
 		if g.world.houses[id].kind == "Boats" and _event_entering(int(id)) != 0:
 			boat = int(id)
 	g.events.run(_event_entering(boat))
-	_check("the islands' boat lists the game's routes (Castle Ironfist built, Silver Cove not)", g.house.visible
+	_check("the islands' boat lists the game's routes (Castle Ironfist and Silver Cove, both built)", g.house.visible
 		and g.world.houses[str(boat)].routes.size() == 2 and g.world.houses[str(boat)].routes[0].map == "outd3"
-		and g.world.houses[str(boat)].routes[0].built and not g.world.houses[str(boat)].routes[1].built)
+		and g.world.houses[str(boat)].routes[1].map == "outd1"
+		and g.world.houses[str(boat)].routes[0].built and g.world.houses[str(boat)].routes[1].built)
 	g.house.close()
 	g.house.open_maps()
 	g.set_interface_visible(true)
@@ -1027,7 +1028,15 @@ func _town_portal() -> void:
 	g.set_interface_visible(true)
 	await _snap("12_town_portal")
 	g.set_interface_visible(false)
+	var built := ", ".join(b.towns.filter(func(t): return g.world.maps.has(t.map)).map(func(t): return t.name))
+	_check("every town in the book has its map in the build (%s)" % built,
+		b.towns.all(func(t): return g.world.maps.has(t.map)))
+	# Free Haven left out of a copy of the map list, for one click.
+	var maps: Dictionary = g.world.maps
+	g.world.maps = maps.duplicate()
+	g.world.maps.erase("outc2")
 	b.press(b.towns[3].box.get_center())
+	g.world.maps = maps
 	_check("a town whose map is not built says so, and the book stays open (%s)" % g.last_message,
 		g.book_open() and g.level.map == "oute3" and g.last_message == "Free Haven is not part of this build.")
 	# A click as the window hands it over, where the book is drawn.
@@ -1070,6 +1079,18 @@ func _town_portal() -> void:
 	g._unhandled_input(shifted)
 	_check("Shift+M lists the built maps instead", g.house.visible and g.house.house_id == -1 and not g.book_open())
 	g.house.close()
+	for n in [2, 3, 4, 5]:
+		var t: Dictionary = b.towns[n]
+		g._unhandled_input(_key(KEY_M))
+		b.press(t.box.get_center())
+		await _frames(120)
+		p = g.player.global_position
+		at = Vector2(p.x * 100.0, -p.z * 100.0)
+		var facing := angle_difference(g.player.rotation.y, deg_to_rad(float(t.yaw) / 2048.0 * 360.0 - 90.0))
+		_check("%s takes the party to %s, on the ground at the game's place for it (%d, %d), facing its way" % [
+			t.name, t.map, at.x, at.y], g.level.map == t.map and g.player.is_on_floor()
+			and at.distance_to(Vector2(t.x, t.y)) < 20.0 and absf(facing) < 0.01)
+		await _snap("12_town_portal_%s" % t.map)
 	g._unhandled_input(_key(KEY_M))
 	b.press(b.towns[0].box.get_center())
 	await _frames(120)
