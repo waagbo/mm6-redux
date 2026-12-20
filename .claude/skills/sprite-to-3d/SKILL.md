@@ -260,10 +260,12 @@ change for this.
 ## Scenery
 
 A scenery sprite (a decoration such as the dock ship `Shp`, the `Barrel` or the `Keg`) goes
-through steps 2 and 3 only: `extracted/tables/ddeclist.json` gives its name and `sft` index,
-`dsft.json` its sprite. Most have one view only (the ship, the barrels): then make one reference
-picture and use `image_to_3d` (`ai_model: meshy-7.5`, `texture_model: meshy-7`) instead of the four
-views. Turn the model so its front is +Z, save it in `assets/models/`, link it, and list it in
+through steps 2 and 3 only, the 4K redraw included: `extracted/tables/ddeclist.json` gives its
+name and `sft` index, `dsft.json` its sprite. Most have one view only (the barrels): then
+redraw that one picture and use `image_to_3d` (`ai_model: meshy-7.5`, `texture_model: meshy-7`)
+instead of the four views (`references/hd-views.md`, "Scenery"). Turn the model so its front is
++Z (`scripts/turn_y.py` about the up axis, `scripts/mirror_z.py` front to back), save it in
+`assets/models/` and its sheet in `assets/models_hd/refs/`, link it, and list it in
 `assets/models/decorations.json` (not `monsters.json`), keyed by the decoration's name.
 
 The viewer (`level.gd`, `_scenery_model`) shows every decoration listed there as its model, at the
@@ -271,9 +273,10 @@ height of the sprite's figure and turned by the map's yaw (0-2047, 0 along game 
 **Scenery never turns towards the player** (the owner's rule, 2026-12-19): it is not a creature,
 so never add it to `monsters.json` or to the viewer's `creatures`. Collision and events stay the
 sprite's. A model many maps place dozens of times (83 kegs in one temple) wants a small mesh: ask
-for one with `should_remesh: true` and `target_polycount`. A model that came out far too heavy
-(the ship at 1.5 million triangles) is better decimated locally in Blender (collapse, which keeps
-the texture) than remeshed by Meshy, whose remesh resamples the surface and tore the ship's rigging.
+for one with `should_remesh: true` and `target_polycount` (the HD barrel: 10,000). A model that
+came out far too heavy (the first ship at 1.5 million triangles; the HD one from four redrawn
+views came at 30,000, plenty) is better decimated locally in Blender (collapse, which keeps the
+texture) than remeshed by Meshy, whose remesh resamples the surface and tore the ship's rigging.
 
 From one picture Meshy builds the pictured side well and invents the rest, and it does not always
 put the pictured side at the front: render the model from +Z and from -Z beside the sprite (of the
