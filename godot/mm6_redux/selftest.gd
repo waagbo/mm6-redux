@@ -251,7 +251,7 @@ func run(game: Node, out_dir: String) -> void:
 	_check("the islands' boat has the game's routes (Castle Ironfist and Silver Cove, both built, and Bootleg Bay East)",
 		g.house.visible and routes.size() == 3 and routes[0].map == "outd3" and routes[1].map == "outd1"
 		and routes[2].map == "outd2" and routes[0].built and routes[1].built)
-	_check("on Friday it sails only to Castle Ironfist (%s)" % _lines(), g.weekday() == 4
+	_check("on Friday it sails only to Castle Ironfist (%s)" % [_lines()], g.weekday() == 4
 		and _lines() == ["2 days to Castle Ironfist"])
 	g.toggle_any_day()
 	var all_days := _lines()
@@ -294,7 +294,7 @@ func run(game: Node, out_dir: String) -> void:
 	g.events.run(stables)
 	_check("New Sorpigal's stables list Castle Ironfist", stables != 0 and g.house.visible and g.house.house_id == 48
 		and g.world.houses["48"].routes.size() == 1 and g.world.houses["48"].routes[0].map == "outd3")
-	_check("on Friday its coach leaves (%s)" % _lines(), g.weekday() == 4 and _lines() == ["2 days to Castle Ironfist"])
+	_check("on Friday its coach leaves (%s)" % [_lines()], g.weekday() == 4 and _lines() == ["2 days to Castle Ironfist"])
 	_take(0)
 	await _frames(120)
 	_check("the coach arrives at outd3", g.level.map == "outd3" and not g.house.visible)
@@ -343,7 +343,7 @@ func run(game: Node, out_dir: String) -> void:
 	_check("the Castle Ironfist stables list New Sorpigal", coach != 0 and g.house.visible and g.house.house_id == 49
 		and g.world.houses["49"].routes[0].map == "oute3" and g.world.houses["49"].routes[0].built)
 	_check("on Wednesday its coach goes only to New Sorpigal (Free Haven on Tuesdays and Saturdays, the Arena on Sundays) (%s)"
-		% _lines(), g.weekday() == 2 and _lines() == ["2 days to New Sorpigal"])
+		% [_lines()], g.weekday() == 2 and _lines() == ["2 days to New Sorpigal"])
 	_take(0)
 	await _frames(120)
 	_check("the coach brings the party back to New Sorpigal", g.level.map == "oute3" and g.player.is_on_floor())
@@ -428,10 +428,10 @@ func _bootleg_bay() -> void:
 	var shift_c := _key(KEY_C)
 	shift_c.shift_pressed = true
 	g.events.run(_event_entering(58))
-	_check("on Sunday the Zephyr does not sail (%s)" % _lines(), g.house.visible and g.weekday() == 6 and _lines() == [sorry])
+	_check("on Sunday the Zephyr does not sail (%s)" % [_lines()], g.house.visible and g.weekday() == 6 and _lines() == [sorry])
 	g.time += 2.0 * g.DAY           # the party waits two days
 	g.house.refresh()
-	_check("on Tuesday it sails to New Sorpigal and to Bootleg Bay East (%s)" % _lines(),
+	_check("on Tuesday it sails to New Sorpigal and to Bootleg Bay East (%s)" % [_lines()],
 		_lines() == ["2 days to New Sorpigal", "3 days to Bootleg Bay East"])
 	_take(1)
 	await _frames(120)
@@ -469,10 +469,10 @@ func _bootleg_bay() -> void:
 	# The Tsunami sails along the coast, on the map the party is in: it only moves the party.
 	var bay: Node3D = g.level
 	g.events.run(_event_entering(66))
-	_check("the Tsunami sails to Bootleg Bay West on Mondays and Wednesdays, not on Friday (%s)" % _lines(),
+	_check("the Tsunami sails to Bootleg Bay West on Mondays and Wednesdays, not on Friday (%s)" % [_lines()],
 		g.house.visible and _lines() == [sorry])
 	g._unhandled_input(shift_c)
-	_check("with Shift+C it does (%s)" % _lines(), g.any_day and _lines() == ["1 days to Bootleg Bay West"])
+	_check("with Shift+C it does (%s)" % [_lines()], g.any_day and _lines() == ["1 days to Bootleg Bay West"])
 	_take(0)
 	await _frames(60)
 	_check("a route within the map moves the party on it, without loading it again: on Saturday (%s), at Bootleg Bay West, facing the game's way"
@@ -483,7 +483,7 @@ func _bootleg_bay() -> void:
 	await _dungeons("outd2", ["d04", "t2", "t3", "t4"], "19")
 	# Home by the Valkyrie, which sails on Tuesdays and Thursdays: on Saturday with Shift+C.
 	g.events.run(_event_entering(67))
-	_check("on Saturday the Valkyrie does not sail to Castle Ironfist (%s)" % _lines(), g.house.visible and _lines() == [sorry])
+	_check("on Saturday the Valkyrie does not sail to Castle Ironfist (%s)" % [_lines()], g.house.visible and _lines() == [sorry])
 	g._unhandled_input(shift_c)
 	_take(0)
 	await _frames(120)
@@ -1258,7 +1258,7 @@ func _timetable() -> void:
 	var shift_c := _key(KEY_C)
 	shift_c.shift_pressed = true
 	g._unhandled_input(shift_c)
-	_check("Shift+C on the board: coaches and ships leave every day, and the passage is listed at once (%s)" % _lines(),
+	_check("Shift+C on the board: coaches and ships leave every day, and the passage is listed at once (%s)" % [_lines()],
 		g.any_day and h.visible and h.lines.size() == 1 and h.lines[0].act.is_valid())
 	g._unhandled_input(shift_c)
 	_check("Shift+C again: the timetable again", not g.any_day and h.lines.size() == 1 and not h.lines[0].act.is_valid())
@@ -1274,7 +1274,7 @@ func _timetable() -> void:
 		and not ev._test({"var": "Month", "value": 6}))
 	g.time = start + g.DAY          # the party waits a day
 	h.refresh()
-	_check("on Tuesday it sails (%s)" % _lines(), g.weekday() == 1 and h.lines.size() == 1 and h.lines[0].act.is_valid())
+	_check("on Tuesday it sails (%s)" % [_lines()], g.weekday() == 1 and h.lines.size() == 1 and h.lines[0].act.is_valid())
 
 
 ## The lines on the open board, as text.
