@@ -31,9 +31,8 @@ the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of t
 ### Every map built, not yet proven
 
 These need nothing the viewer lacks, as far as the scripts show. Add them to
-`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) need
-the ships that go there (see Features: ships to Bootleg Bay) before the quest test can
-reach it.
+`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) get
+there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
 
 - Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
   13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
@@ -144,11 +143,6 @@ reach it.
 
 ## Features
 
-- **Ships to Bootleg Bay.** The routes to it in `2DEvents.txt` ("Bootleg Bay East" on the
-  Zephyr and the Adventure, "Bootleg Bay West" on the Tsunami) name no map square, so the
-  build does not know where they go and the docks do not list them. `MM6.exe` has the
-  routes with their maps (`docs/FORMATS.md`, travel by coach and ship). Until then only the
-  list of maps (Shift+M) goes there.
 
 - **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
   Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.

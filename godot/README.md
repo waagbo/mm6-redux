@@ -22,7 +22,7 @@ Built by default:
 | Corlagon's Estate | `d11` | its entrance on the Castle Ironfist map |
 | Temple of Baa | `t1` | its entrance on the Castle Ironfist map |
 | Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M) |
-| Bootleg Bay | `outd2` | the list of maps (Shift+M); the ships that go there are not followed yet (their routes name no map square) |
+| Bootleg Bay | `outd2` | the ship Zephyr at Castle Ironfist or the Adventure at the Misty Islands, to Bootleg Bay East |
 | Hall of the Fire Lord | `d04` | its entrance on the Bootleg Bay map |
 | Temple of the Fist | `t2` | its entrance on the Bootleg Bay map |
 | Temple of Tsantsa | `t3` | its entrance on the Bootleg Bay map |
@@ -554,8 +554,9 @@ Ironfist and back; on the way the timetable: on the first Monday the ship to Mis
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
 days and where each journey lands the party; the islands' boat with its three routes on
-a Friday and the quest bit Silver Cove needs; on a Sunday at Castle Ironfist only the
-coach to the Arena, then Shift+C), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
+a Friday and the quest bit Silver Cove needs; the ships to and from Bootleg Bay on the
+days they sail or with Shift+C, and the Tsunami, which only moves the party along the
+coast of the map it is on), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
 draws each frame it photographs itself, so the pictures are made all the same. `-- --creatures <dir>` instead saves one picture of each kind of creature in
 every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
 for frame times that are not capped by the display. The runs show the bare world; the
@@ -594,14 +595,16 @@ mined out; a lift lever of the Dragoons' Caverns moving its doors and making the
 the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
 of the Temple of Baa zapping when used out of turn and opening in the order of the
 seasons.
-Last, the list of maps takes it to Bootleg Bay (`18_outd2_start.png`, `18_outd2_above.png`),
+From Castle Ironfist the Zephyr takes it to Bootleg Bay on the Tuesday after (`18_outd2_start.png`, `18_outd2_above.png`),
 where the Circus has moved on out of its season and the Fountain of Magic marks Albert
 Newton's quest done and gives him his next topic, and it goes through the doorways of its
 four dungeons the same way (`19_d04_start.png` and so on): a warded door of the Hall of
 the Fire Lord staying shut and one of its teleporters; the evil crystal of the Temple of
 the Fist destroyed; the cell of the Temple of Tsantsa locked and Sherell joining the
 party; the Temple of the Sun with two lights out and the night sky, as its script has it
-on entering, and the Sacred Chalice in its cabinet. The list of maps brings it home.
+on entering, and the Sacred Chalice in its cabinet. The Tsunami takes it along the
+coast to Bootleg Bay West, the Valkyrie back to Castle Ironfist, and on that Wednesday
+the coach home.
 In New Sorpigal it watches the creatures for six seconds: that the 30 nearest walk about
 and nobody further off sets out, that nobody is faster than its kind, strays beyond its
 range, walks into water or ends up in the air, and that they do not turn to the party.

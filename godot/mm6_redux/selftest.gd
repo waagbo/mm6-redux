@@ -337,26 +337,19 @@ func run(game: Node, out_dir: String) -> void:
 	_check("the Zephyr sails to New Sorpigal and to the Misty Islands", _event_entering(58) != 0
 		and g.world.houses["58"].routes[0].map == "oute3" and g.world.houses["58"].routes[1].map == "oute2")
 	await _frame_time("outd3")
+	await _bootleg_bay()
 	var coach := _event_entering(49)
 	g.events.run(coach)
 	_check("the Castle Ironfist stables list New Sorpigal", coach != 0 and g.house.visible and g.house.house_id == 49
 		and g.world.houses["49"].routes[0].map == "oute3" and g.world.houses["49"].routes[0].built)
-	_check("on Sunday only the coach to the Arena leaves, which is not built (%s)" % _lines(), g.weekday() == 6
-		and _lines() == ["1 days to Arena"] and g.house.lines[0].off)
-	var shift_c := _key(KEY_C)
-	shift_c.shift_pressed = true
-	g._unhandled_input(shift_c)
-	_check("Shift+C: every coach leaves (%s)" % _lines(), g.any_day
-		and _lines() == ["2 days to New Sorpigal", "4 days to Free Haven", "1 days to Arena"])
+	_check("on Wednesday its coach goes only to New Sorpigal (Free Haven on Tuesdays and Saturdays, the Arena on Sundays) (%s)"
+		% _lines(), g.weekday() == 2 and _lines() == ["2 days to New Sorpigal"])
 	_take(0)
 	await _frames(120)
 	_check("the coach brings the party back to New Sorpigal", g.level.map == "oute3" and g.player.is_on_floor())
-	_check("on Tuesday (%s), by New Sorpigal's stables, facing the game's way" % g.date(),
-		g.weekday() == 1 and _arrived(-10464, -9386, 0))
-	g._unhandled_input(shift_c)
-	_check("Shift+C again outside: back to the timetable", not g.any_day)
+	_check("on Friday (%s), by New Sorpigal's stables, facing the game's way" % g.date(),
+		g.weekday() == 4 and _arrived(-10464, -9386, 0))
 	await _frame_time("oute3")
-	await _bootleg_bay()
 
 	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
 	g.get_tree().quit(1 if failed > 0 else 0)
@@ -426,13 +419,25 @@ func _dungeons(home: String, stems: Array, shot: String) -> void:
 			g.level.map == home and g.player.is_on_floor() and Vector2(off.x, off.z).length() < 1.0)
 
 
-## Bootleg Bay and the four dungeons whose doorways are on its map.  The ships that sail
-## there name no map square in the game's table of routes, so the party goes by the list of
-## maps (Shift+M), and home to New Sorpigal the same way.
+## Bootleg Bay and the four dungeons whose doorways are on its map, by ship: the Zephyr
+## from Castle Ironfist to Bootleg Bay East (after two days' wait for its Tuesday), the
+## Tsunami along the coast to Bootleg Bay West on the same map, and the Valkyrie back.
+## Run on outd3 on a Sunday; ends there on the Wednesday after.
 func _bootleg_bay() -> void:
-	g.enter("outd2", {})
+	var sorry: String = g.house._texts.get("another_day", "Sorry, come back another day")
+	var shift_c := _key(KEY_C)
+	shift_c.shift_pressed = true
+	g.events.run(_event_entering(58))
+	_check("on Sunday the Zephyr does not sail (%s)" % _lines(), g.house.visible and g.weekday() == 6 and _lines() == [sorry])
+	g.time += 2.0 * g.DAY           # the party waits two days
+	g.house.refresh()
+	_check("on Tuesday it sails to New Sorpigal and to Bootleg Bay East (%s)" % _lines(),
+		_lines() == ["2 days to New Sorpigal", "3 days to Bootleg Bay East"])
+	_take(1)
 	await _frames(120)
-	_check("the list of maps takes the party to Bootleg Bay", g.level.map == "outd2" and g.player.is_on_floor())
+	_check("the Zephyr takes the party to Bootleg Bay", g.level.map == "outd2" and g.player.is_on_floor())
+	_check("on Friday (%s), at the dock of Bootleg Bay East, facing the game's way" % g.date(),
+		g.weekday() == 4 and _arrived(6923, 11118, 512))
 	_population("outd2")
 	await _snap("18_outd2_start")
 	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
@@ -461,10 +466,31 @@ func _bootleg_bay() -> void:
 	for i in topics.size():
 		g.set_topic(5, i, int(topics[i]))
 	await _frame_time("outd2")
+	# The Tsunami sails along the coast, on the map the party is in: it only moves the party.
+	var bay: Node3D = g.level
+	g.events.run(_event_entering(66))
+	_check("the Tsunami sails to Bootleg Bay West on Mondays and Wednesdays, not on Friday (%s)" % _lines(),
+		g.house.visible and _lines() == [sorry])
+	g._unhandled_input(shift_c)
+	_check("with Shift+C it does (%s)" % _lines(), g.any_day and _lines() == ["1 days to Bootleg Bay West"])
+	_take(0)
+	await _frames(60)
+	_check("a route within the map moves the party on it, without loading it again: on Saturday (%s), at Bootleg Bay West, facing the game's way"
+		% g.date(), g.level == bay and g.level.map == "outd2" and g.weekday() == 5 and _arrived(875, 3945, 1024)
+		and g.player.is_on_floor() and not g.house.visible)
+	g._unhandled_input(shift_c)
+	_check("Shift+C outside a building: back to the timetable", not g.any_day)
 	await _dungeons("outd2", ["d04", "t2", "t3", "t4"], "19")
-	g.enter("oute3", {})
+	# Home by the Valkyrie, which sails on Tuesdays and Thursdays: on Saturday with Shift+C.
+	g.events.run(_event_entering(67))
+	_check("on Saturday the Valkyrie does not sail to Castle Ironfist (%s)" % _lines(), g.house.visible and _lines() == [sorry])
+	g._unhandled_input(shift_c)
+	_take(0)
 	await _frames(120)
-	_check("the list of maps brings the party home from Bootleg Bay", g.level.map == "oute3" and g.player.is_on_floor())
+	g._unhandled_input(shift_c)
+	_check("with Shift+C it does: four days later, on Wednesday (%s), at Castle Ironfist's dock, facing the game's way"
+		% g.date(), not g.any_day and g.level.map == "outd3" and g.player.is_on_floor() and g.weekday() == 2
+		and _arrived(21141, 8191, 1024))
 
 
 ## Hall of the Fire Lord: its doors are warded until both wards have been broken with amber;
