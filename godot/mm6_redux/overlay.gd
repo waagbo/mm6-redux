@@ -20,6 +20,10 @@ const COMPASS_EAST := 269.0     # x on the strip of the "E" that shows when faci
 const COMPASS_TURN := 240.0     # strip pixels for a full turn
 const PORTRAITS := [Vector2(22.0, 383.0), Vector2(135.0, 383.0), Vector2(248.0, 383.0), Vector2(360.0, 383.0)]
 const GEM := Vector2(56.0, -5.0)        # from a portrait's corner: the socket of its "ready" gem,
+const SELECTED := Vector2(-5.0, -6.0)   # and the corner of the gold frame round the selected face (MM6.exe 0x4353f0)
+const FACE_BUTTONS := [Vector2(52.0, 422.0), Vector2(165.0, 422.0), Vector2(280.0, 422.0), Vector2(390.0, 422.0)]
+const FACE_REACH := 35.0    # the faces' buttons: round, this far from their middle (0x41fd0b; the shape is not confirmed)
+const FRAME_TICK := 1.0 / 16.0  # seconds each of the gold frame's six pictures is shown (its DSFT time, 1)
 const HEALTH := Vector2(72.0, 1.0)      # and the two bars in the niche beside it
 const SPELL := Vector2(80.0, 1.0)
 const FOOD := Rect2(512.0, 356.0, 35.0, 14.0)
@@ -60,6 +64,10 @@ func setup(g: Node) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var names: Array = ["frame", "hp", "sp", "gem", "compass", "mapback"]
+	if ResourceLoader.exists("res://assets/ui/aframe1.png"):     # a build with the gems of danger and the gold frame
+		names.append_array(["gem_yel", "gem_red"])
+		for k in range(1, 7):
+			names.append("aframe%d" % k)
 	if ResourceLoader.exists("res://assets/ui/pillar.png"):     # a build that has the pieces for a wide screen
 		names.append_array(["plate_l", "plate_r", "plate_end", "pillar"])
 	for k in range(1, 9):
@@ -157,12 +165,31 @@ static func arrow(turn: float) -> int:
 
 ## A click at a window position while the mouse is free.  True if the frame used it.
 func press(at: Vector2) -> bool:
+	var face := face_at(at)
+	if face > 0:
+		# The game opens the character screen for the one already selected; the viewer has none.
+		game.team.choose(face)
+		return true
 	var p := (at - origin) / unit - Vector2(wide, 0.0)      # the arch is on the right-hand panel
 	if ZOOM_IN.has_point(p) or ZOOM_OUT.has_point(p):
 		step_zoom(1 if ZOOM_IN.has_point(p) else -1)
 		game.sound(Sounds.CLICK)        # the game's sound of a button of the frame going in
 		return true
 	return false
+
+
+## The member (1-4) whose face's button is at a window position, or 0.
+func face_at(at: Vector2) -> int:
+	var p := (at - origin) / unit - Vector2(wide / 2.0, 0.0)      # the portraits' plate is in the middle
+	for k in FACE_BUTTONS.size():
+		if p.distance_to(FACE_BUTTONS[k]) <= FACE_REACH:
+			return k + 1
+	return 0
+
+
+## Which of the gold frame's six pictures is shown now: 1-6.
+func frame_picture() -> int:
+	return int(Time.get_ticks_msec() / 1000.0 / FRAME_TICK) % 6 + 1
 
 
 func step_zoom(by: int) -> void:
@@ -225,7 +252,9 @@ func _process(_delta: float) -> void:
 	# Draw again only when something would land on other pixels.
 	var now := [game.level.map, zoom[inside], (Vector2(at.x, at.y) * per_unit * unit * 2.0).round(),
 		roundi(at.z / 32.0) if inside else 0, roundi(compass_x(heading()) * unit * 2.0), arrow(heading()),
-		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status]
+		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
+		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
+		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n))]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -246,10 +275,15 @@ func _draw() -> void:
 	for k in mini(_faces.size(), PORTRAITS.size()):
 		var at: Vector2 = PORTRAITS[k] + mid
 		_put(_faces[k], at)
-		# Nobody is hurt, tired or busy here: full bars, and the green gem of "ready, no danger".
+		# Nobody is hurt or tired here: full bars.  A member who is ready has a gem, its colour
+		# the danger nearby (green, yellow, red); one who is recovering has none.
 		_put(_pic.hp, at + HEALTH)
 		_put(_pic.sp, at + SPELL)
-		_put(_pic.gem, at + GEM)
+		var gem: String = game.team.gem(k + 1)
+		if gem != "":
+			_put(_pic.get(gem, _pic.gem), at + GEM)
+		if game.team.selected == k + 1 and _pic.has("aframe1"):
+			_put(_pic["aframe%d" % frame_picture()], at + SELECTED)
 	_centred(_fonts.smallnum, str(int(game.party.get("Food", 0))), Rect2(FOOD.position + east, FOOD.size))
 	_centred(_fonts.smallnum, str(int(game.party.get("Gold", 0))), Rect2(GOLD.position + east, GOLD.size))
 	if status != "":

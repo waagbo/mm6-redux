@@ -816,7 +816,8 @@ class Build:
         calendar = dict(days=[lines.get(n, "") for n in CALENDAR_DAYS], months=[lines.get(n, "") for n in CALENDAR_MONTHS],
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
-                    start_quests=start_quests, party=self.party(), calendar=calendar)
+                    start_quests=start_quests, party=self.party(), calendar=calendar,
+                    creatures=self.creatures())
 
     def transport(self, lines):
         """Building number -> its routes by coach or ship, as MM6.exe has them: the map
@@ -836,6 +837,27 @@ class Build:
                 routes.append(dict(map=stem, name=name or (self.stats[stem][1].strip() if stem in self.stats else stem),
                                    week=list(record[1:8]), days=days, x=x, y=y, z=z, yaw=yaw, qbit=qbit))
             out[house] = routes
+        return out
+
+    def creatures(self):
+        """Every kind of creature in the game's table (monsters.csv), by its picture name in
+        lower case, as the maps' creatures name their kind: what it is called, how strong it
+        is, how it fights and what it carries.  Damage is dice as written ("1D6+1")."""
+        num = lambda c: int(c.strip()) if c.strip().lstrip("-").isdigit() else 0
+        out = {}
+        for r in rows(self.ex / "tables" / "monsters.csv"):
+            if len(r) < 33 or not r[0].strip().isdigit():
+                continue
+            attacks = [dict(type=r[17].strip(), damage=r[18].strip(), missile=r[19].strip(), chance=100)]
+            if num(r[20]) > 0:      # Att%: how often the second attack is used instead
+                attacks.append(dict(type=r[21].strip(), damage=r[22].strip(), missile=r[23].strip(), chance=num(r[20])))
+            out[r[1].strip().lower()] = dict(
+                name=r[2].strip(), level=num(r[3]), hp=num(r[4]), ac=num(r[5]), exp=num(r[6]), treasure=r[7].strip(),
+                quest=num(r[8]), fly=r[9].strip().upper() == "Y", move=r[10].strip(), ai=r[11].strip(),
+                hostility=num(r[12]), speed=num(r[13]), recovery=num(r[14]), prefers=r[15].strip(), bonus=r[16].strip(),
+                attacks=attacks, spell=r[25].strip(), spell_chance=num(r[24]),
+                resist=dict(fire=num(r[26]), elec=num(r[27]), cold=num(r[28]), poison=num(r[29]), phys=num(r[30]),
+                            magic=num(r[31])), special=r[32].strip())
         return out
 
     def entered(self, stems):
@@ -936,18 +958,23 @@ class Build:
         frame[:arch.shape[0], 468:468 + arch.shape[1]] = arch
         upscale(frame, d / "frame.png", self.factor, False)
         self.plates(frame, icons, d)
-        small = dict(hitsfull="hp", manafull="sp", buttgem="gem", compass="compass", mapback="mapback")
+        # The ready gems: green, and yellow and red for creatures near and close (MM6.exe 0x486c06).
+        small = dict(hitsfull="hp", manafull="sp", buttgem="gem", buttyel="gem_yel", buttred="gem_red",
+                     compass="compass", mapback="mapback")
         small.update({f"mapdir{k}": f"mapdir{k}" for k in range(1, 9)})
         small.update({Path(p["portrait"]).stem: Path(p["portrait"]).stem for p in self.party()})
         for src, dst in small.items():
             upscale(icons / f"{src}.png", d / f"{dst}.png", self.factor, False)
+        # The gold frame round the selected member's face, six pictures in turn (0x4353f0).
+        for k in range(1, 7):
+            upscale(self.ex / "sprites" / f"aframe{k}.png", d / f"aframe{k}.png", self.factor, False)
         for name in UI_FONTS:
             self.font(name, d)
         for name in MENU_PICS:
             upscale(icons / f"{name}.png", d / "menu" / f"{name}.png", self.factor, False)
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
-        return len(small) + 1 + len(MENU_PICS) + self.book(d, lines)
+        return len(small) + 7 + len(MENU_PICS) + self.book(d, lines)
 
     def book(self, d, lines):
         """The Town Portal book in ui/book: its pictures, the font of its title, and in
@@ -1074,10 +1101,19 @@ def main():
                     help="only refresh what the screen inside buildings is drawn from, in a build that is already there")
     ap.add_argument("--ui-only", action="store_true",
                     help="only refresh assets/ui (screen frame, menus, fonts) of a build that is already there")
+    ap.add_argument("--world-only", action="store_true",
+                    help="only refresh world.json (buildings, people, dialogue, party, creature table) of a build that is already there")
     a = ap.parse_args()
     out = a.project / "assets"
     if a.ui_only:
         print(f"{Build(a.game, a.extracted, out, a.factor).ui()} interface pictures")
+        return
+    if a.world_only:
+        b = Build(a.game, a.extracted, out, a.factor)
+        world = json.loads((out / "world.json").read_text())
+        world.update(b.world(list(world["maps"])))
+        (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
+        print(f"world.json: {len(world['creatures'])} kinds of creature")
         return
     if a.music_only:
         music(a.game, a.extracted, out, list(json.loads((out / "world.json").read_text())["maps"]))

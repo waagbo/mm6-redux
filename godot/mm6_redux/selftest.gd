@@ -875,9 +875,81 @@ func _screen_frame() -> void:
 	g.player.camera.rotation = Vector3.ZERO
 	await _frames(20)
 	await _snap("00_frame")
+	await _party_focus(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
+
+
+## The selected member and the gems (party.gd): the gold frame goes round the face that
+## is chosen with 1-4, Tab or a click, only a member who is ready can be chosen, and the
+## gems show green, yellow or red for the hostile creatures near.  Run with the frame on.
+func _party_focus(o: Control) -> void:
+	var t: RefCounted = g.team
+	var keep: Vector3 = g.player.global_position
+	var started: int = t.selected
+	g._unhandled_input(_key(KEY_2))
+	var two: int = t.selected
+	g._unhandled_input(_key(KEY_TAB))
+	var three: int = t.selected
+	g._unhandled_input(_key(KEY_TAB))
+	g._unhandled_input(_key(KEY_TAB))
+	var wrapped: int = t.selected
+	var face: Vector2 = o.origin + (o.FACE_BUTTONS[3] + Vector2(o.wide / 2.0, 0.0)) * o.unit
+	var clicked: bool = o.press(face) and t.selected == 4
+	_check("a new party has the first member selected; 2, Tab and a click on the fourth face choose (%d %d %d %d)" % [
+		started, two, three, wrapped], started == 1 and two == 2 and three == 3 and wrapped == 1 and clicked
+		and o.face_at(face + Vector2(0.0, (o.FACE_REACH + 2.0) * o.unit)) == 0)
+	t.members[1].recovery = 1.0
+	var refused: bool = not t.choose(2) and t.selected == 4 and t.gem(2) == ""
+	t.choose(1)
+	t.cycle()
+	_check("a member who is recovering cannot be chosen, Tab passes over it, and it has no gem",
+		refused and t.selected == 3)
+	t.members[1].recovery = 0.0
+	# The gems: next to a hostile creature, at a distance from one, and beside a peaceful one.
+	var herd: Node = g.level.herd
+	var hostile = null
+	var calm = null
+	for c in herd.all:
+		if herd.hostility(c) != 0 and hostile == null:
+			hostile = c
+		elif herd.hostility(c) == 0 and calm == null and _nearest_hostile(c.place) > t.YELLOW + 1000.0:
+			calm = c
+	if hostile == null or calm == null:
+		_check("New Sorpigal has a hostile creature and a peaceful one far from any", false)
+		return
+	var rim: float = float(hostile.rec.radius)
+	var away := Vector3(1.0, 0.0, 0.0)
+	t.look(herd, hostile.place + away * (rim + 2.0))
+	var red: int = t.danger
+	var far: Vector3 = hostile.place + away * (rim + 20.0)
+	var expect: int = t.CLOSE if _nearest_hostile(far) < t.RED else t.NEAR
+	t.look(herd, far)
+	var yellow: int = t.danger
+	t.look(herd, calm.place + away * (float(calm.rec.radius) + 1.0))
+	_check("the gems: red 2 m from a hostile %s, yellow 20 m off, green beside a peaceful %s far from any (%d %d %d)" % [
+		hostile.title, calm.title, red, yellow, t.danger], red == t.CLOSE and yellow == expect and expect == t.NEAR
+		and t.danger == t.GREEN and t.gem(1) == "gem")
+	g.player.global_position = hostile.place + away * (rim + 2.0) + Vector3(0.0, 0.5, 0.0)
+	g._unhandled_input(_key(KEY_2))
+	await _frames(12)
+	await _drawn(2)
+	_check("standing by it, every ready member's gem is red", t.gem(1) == "gem_red" and t.gem(4) == "gem_red")
+	await _snap("00_party_focus")
+	g.player.global_position = keep
+	t.choose(1)
+	await _frames(12)
+
+
+## How far the nearest hostile creature's rim is from `at` (metres), in game units.
+func _nearest_hostile(at: Vector3) -> float:
+	var herd: Node = g.level.herd
+	var best := INF
+	for c in herd.all:
+		if herd.hostility(c) != 0:
+			best = minf(best, g.team.distance((c.place - at) * 100.0) - float(c.rec.radius) * 100.0)
+	return best
 
 
 ## The game's Escape menu and its Controls page: every control is clicked where the game
