@@ -577,8 +577,10 @@ Headless, it makes no sound.
     make quests        # or: Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
-be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about a
-minute and a quarter.
+be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about twenty
+minutes: the three quests through the dungeons of Castle Ironfist (84, 128, 138) take
+most of it, as the bot bakes a dungeon's mesh again after every door it opens; the other
+five take two.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
