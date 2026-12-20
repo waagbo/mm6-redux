@@ -74,8 +74,14 @@ check-lfs:
 
 # --- Godot -----------------------------------------------------------------
 
+# The assets are made again whenever the script that makes them has changed (a pull or
+# a rebase that brings a new tools/build_godot.py or tools/mm6), not only when they are
+# missing. A build cloned from another checkout keeps that checkout's file times: if it
+# was built from the same script, `touch $(PROJECT)/assets/.complete` keeps it.
+BUILD_TOOLS := tools/build_godot.py $(wildcard tools/mm6/*.py)
+
 build: $(PROJECT)/assets/.complete import
-$(PROJECT)/assets/.complete: extracted/.complete
+$(PROJECT)/assets/.complete: extracted/.complete $(BUILD_TOOLS)
 	$(PY) tools/build_godot.py --game $(GAME) --maps $(MAPS)
 	touch $@
 
