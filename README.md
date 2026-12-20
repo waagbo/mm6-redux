@@ -1,7 +1,10 @@
 # Might and Magic VI: Redux
 
-A first-person walk-through of Might and Magic VI in Godot 4.7, built from the files of
-your own copy of the game. No game files are included.
+A first-person re-imagination of Might and Magic VI in Godot 4.7, built from the files of
+your own copy of the game.
+
+**Important!** No game files are included.<br>
+We recommend that you purchase the original game from [GOG.com](https://www.gog.com/en/game/might_and_magic_6_limited_edition)
 
 ## Setup
 
