@@ -731,11 +731,12 @@ plays the first quests a new party meets, each from New Game, and fails if one c
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
 five minutes, most of it walking and loading maps.
 
-A quest that follows another (82 after 81, 84 after 83) starts from a party that has
-solved the earlier one: the dialogue scripts that give it and take it back run as the
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 200 after 86)
+starts from a party that has solved the earlier one: the dialogue scripts that give it and take it back run as the
 people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
-table; everything the later one needs is walked, used and travelled.
+table; everything the later one needs is walked, used and travelled. Only quests the run
+proves are taken as solved: one that follows a blocked quest (89, 95, 112, 201) plays it.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -770,7 +771,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
 | 96 Find the Third Eye | the Oracle, which is not built |
-| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | Bootleg Bay, beyond the north edge of Castle Ironfist's map: not built, and the viewer does not cross map edges |
+| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | Bootleg Bay, beyond the north edge of Castle Ironfist's map: not built, and nothing at a map's edge leads on in the viewer |
 | 130 Kill the Queen of the Spiders | combat |
 | 200 Find a cure for Slicker Silvertongue, 201 the letter of his treason (after 200) | Kriegspire, on the way to the Superior Temple of Baa: not built |
 
