@@ -25,17 +25,23 @@ const Level := preload("res://level.gd")
 ## else is not solved (a step before the missing thing has broken); one that gets through
 ## fails the run too, so that it is taken off this list (and TODO.md moves it to the
 ## proven quests).
+## Free Haven: the coach from Castle Ironfist goes there only once the party has been there
+## (quest bit 178, set when `outc2` loads, event 212), and the first time a party walks
+## there, over the edge of Castle Ironfist's map; the viewer has no way over a map's edge.
+const FREE_HAVEN := "quest bit 178"
+
 const BLOCKED := {
+	86: FREE_HAVEN,     # by coach through Free Haven to Blackshire
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then combat
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
-	96: "oracle",       # Nicolai offers it once the Oracle has spoken (event 77)
+	96: FREE_HAVEN,     # then the Oracle beneath its High Council, not built
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	130: "combat",      # the Queen Spider carries her heart
-	200: "outb1",       # Kriegspire, on the way to the Superior Temple of Baa
-	201: "outb1",       # the letter it carries is in that temple
+	200: FREE_HAVEN,    # it plays 86 first; then Kriegspire (outb1), not built
+	201: FREE_HAVEN,    # it plays 200 first
 }
 
 var main: Node
@@ -112,6 +118,7 @@ func _run() -> void:
 		if not only.is_empty() and not only.has(q[0]):
 			continue
 		print("\nquest %d: %s" % [q[0], q[1]])
+		main.house.close(false)     # a quest that failed in a building leaves its panel open
 		main.new_game()
 		await bot.frames(30)
 		bot.begin()
@@ -167,7 +174,6 @@ const SOLVED := {
 	81: {give = [], fetch = [], back = [1]},            # a new party has the letter and the quest
 	82: {give = [], fetch = [], back = [9]},            # 81 gives it; the party keeps the letter
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
-	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
 	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
 }
 
@@ -671,7 +677,7 @@ func _quest_96() -> bool:
 ## refuses the regent's order, and the regent sends the party to the temple beyond
 ## Kriegspire, where the Letter from Zenofex lies in a chest.
 func _quest_200() -> bool:
-	if not (_assume(81) and _assume(82) and _assume(86) and await _coach("outd3")):
+	if not await _quest_86():
 		return false
 	if not (await _travel("outc2") and await _ask(304, 380)):
 		return false

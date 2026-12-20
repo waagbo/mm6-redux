@@ -818,6 +818,10 @@ func sail(map: String) -> bool:
 	if not route.get("built", g.world.maps.has(map)):     # the board greys such a route out
 		await leave_house()
 		return fail("the route to %s leads to a map that is not built" % map)
+	var bit := int(route.get("qbit", 0))
+	if bit != 0 and not g.qbits.has(bit):     # the board leaves it out on every day
+		await leave_house()
+		return fail("%s goes to %s only once quest bit %d is set" % [h.name, map, bit])
 	var waited := 0
 	while not g.runs_today(route) and waited < 7:
 		g.time += g.DAY
@@ -830,6 +834,7 @@ func sail(map: String) -> bool:
 		if g.house.lines[i].act.is_valid() and g.house.lines[i].act.get_bound_arguments() == [route]:
 			line = i
 	if line < 0:
+		await leave_house()
 		return fail("%s does not offer the route to %s on %s" % [h.name, map, g.date()])
 	note("travel to %s (%s)" % [g.world.maps.get(map, map), g.house.lines[line].text])
 	g.house.lines[line].act.call()
