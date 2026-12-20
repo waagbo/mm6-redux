@@ -358,6 +358,7 @@ func _walk_to(to: Vector3, until_moved := false) -> bool:
 				return fail("walking to %s, something on the way took the party elsewhere" % _v(to))
 			if p.global_position.distance_to(was) > JUMP:
 				p.auto_walk = Vector3.ZERO
+				p.auto_run = false
 				await frames(10)
 				if until_moved:
 					walked += from.distance_to(was)
@@ -600,13 +601,19 @@ func reach_face(keys: Array, what: String) -> String:
 
 ## With the party standing in reach of face `key`: point at it and use it, as E does.
 func use_face(key: String, what: String) -> bool:
-	look_at_point(g.level.face_centre(key))
-	await frames(3)
 	var event := int(g.level.faces[key].rec.event)
-	if g.target() != event:
-		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
-	await _use(what)
-	return true
+	for attempt in 2:
+		look_at_point(g.level.face_centre(key))
+		await frames(3)
+		if g.target() == event:
+			await _use(what)
+			return true
+		# The party comes to rest a little off the spot it was sent to, which can leave a
+		# small switch just out of reach: go to a spot again from here, once.
+		var spot := use_spot(key) if attempt == 0 else Vector3.INF
+		if spot == Vector3.INF or not await walk_to(spot):
+			break
+	return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
 
 
 ## Use what the crosshair is on, as E does.
