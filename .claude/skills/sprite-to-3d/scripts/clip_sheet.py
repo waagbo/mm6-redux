@@ -3,7 +3,7 @@ below at the same moments, seen from the front, its right side and its left side
 
     python clip_sheet.py goblin attack --out <scratch>/goblin_attack.png
     python clip_sheet.py goblin walking --columns 16 --out ...      # more moments, to follow a weapon closely
-    python clip_sheet.py lizardman running --views back top --tile 400 --out ...
+    python clip_sheet.py lizardman running --views back top --tile 720 --out ...
                                                                     # other sides, larger: a bow through a quiver
                                                                     # shows only from behind or above
     python clip_sheet.py goblin stand --tier b --out ...            # tier B's sprite beside tier B's skin
@@ -14,6 +14,10 @@ below at the same moments, seen from the front, its right side and its left side
 Run from the repository root. The name is the model's name in assets/models/monsters.json; the clip is
 stand, walking, running, attack, flinch, fidget or death. This is the check for "true to the sprite" and for a weapon,
 shield, cloak or tail passing through the body: read every column, not only the first and last.
+
+The sheets are for the owner too, who looks at them at full size: each picture is 640 pixels by default, each
+side's camera is framed to what that side sees over the whole clip, and the sprite's frames are enlarged up to
+four times with their pixels kept square. Keep that size for anything handed over.
 """
 import argparse
 import json
@@ -24,7 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 sys.dont_write_bytecode = True          # keep the skill folder free of caches
 sys.path.insert(0, str(Path(__file__).parent))
@@ -35,7 +39,8 @@ SPRITE_ACTS = {"walking": "walk", "running": "walk", "attack": "attack", "flinch
                "death": "die"}
 VIEWS = {"front": (0, 0.12), "front34": (-45, 0.12), "right": (-90, 0.12), "left": (90, 0.12), "back": (180, 0.12),
          "top": (0, 8)}
-TILE = 240
+TILE = 640
+GAP = 3                                 # dark line between pictures
 
 
 def render(glb, views, shares, skin, light="STUDIO"):
@@ -46,24 +51,25 @@ def render(glb, views, shares, skin, light="STUDIO"):
                           str(glb), out, job], capture_output=True, text=True)
     if "RENDERED" not in run.stdout:
         raise SystemExit("Blender did not render:\n" + run.stdout[-1500:] + run.stderr[-1500:])
-    return [[Image.open(f"{out}/y{y}_{s:02d}.png").convert("RGB").resize((TILE, TILE)) for s in range(len(shares))]
+    return [[Image.open(f"{out}/y{y}_{s:02d}.png").convert("RGB").resize((TILE, TILE), Image.LANCZOS) for s in range(len(shares))]
             for y in range(len(views))]
 
 
 def fit(picture):
-    """A sprite frame on a tile, feet on the bottom line, never enlarged past 2x."""
+    """A sprite frame on a tile, feet on the bottom line, never enlarged past 4x."""
     box = TILE
     tile = Image.new("RGB", (box, box), (90, 110, 130))
     if picture is None:
         return tile
     picture = picture.crop(picture.getbbox())
-    k = min(2.0, (box - 8) / picture.width, (box - 8) / picture.height)
+    k = min(4.0, (box - 8) / picture.width, (box - 8) / picture.height)
     picture = picture.resize((max(1, int(picture.width * k)), max(1, int(picture.height * k))), Image.NEAREST)
     tile.paste(picture, ((box - picture.width) // 2, box - 4 - picture.height), picture)
     return tile
 
 
 def main():
+    global TILE
     ap = argparse.ArgumentParser()
     ap.add_argument("name")
     ap.add_argument("clip", choices=["stand", *SPRITE_ACTS])
@@ -74,10 +80,9 @@ def main():
     ap.add_argument("--tier", default="a", choices=["a", "b", "c"], help="that tier's sprite colours and skin")
     ap.add_argument("--views", nargs="+", choices=list(VIEWS), default=["front", "right", "left", "back"],
                     help="sides to show a clip from (default: front right left back)")
-    ap.add_argument("--tile", type=int, default=240, help="size of one picture in the sheet, in pixels")
+    ap.add_argument("--tile", type=int, default=TILE, help="size of one picture in the sheet, in pixels")
     ap.add_argument("--models", type=Path, default=Path("assets/models"))
     a = ap.parse_args()
-    global TILE
     TILE = a.tile
     listing = json.loads((a.models / "monsters.json").read_text())
     entry = listing.get(a.name, {})
@@ -117,13 +122,16 @@ def main():
         labels = [f"{s * 100:.0f}%  {frames[i]['sprite'].lower()}" for s, i in zip(shares, shown)]
         rows = [(f"sprite, {t:.3f} s", [fit(tables.picture(frames[i]["sprite"], 0, frames[i]["palette"])) for i in shown])]
         rows += zip([f"model from {v}" for v in a.views], render(glb, a.views, shares, skin))
-    sheet = Image.new("RGB", (TILE * len(labels), (TILE + 14) * len(rows)), (40, 40, 48))
+    font = ImageFont.load_default(size=max(11, TILE // 24))
+    band = font.size + 10                   # the label strip above each row
+    width, height = TILE + GAP, TILE + band
+    sheet = Image.new("RGB", (width * len(labels) - GAP, height * len(rows)), (40, 40, 48))
     draw = ImageDraw.Draw(sheet)
     for r, (title, tiles) in enumerate(rows):
         for c, tile in enumerate(tiles):
-            sheet.paste(tile, (c * TILE, r * (TILE + 14) + 14))
-            draw.text((c * TILE + 4, r * (TILE + 14) + 1), f"{title}:  {labels[c]}" if c == 0 else labels[c],
-                      fill=(255, 255, 0))
+            sheet.paste(tile, (c * width, r * height + band))
+            draw.text((c * width + 6, r * height + 4), f"{title}:  {labels[c]}" if c == 0 else labels[c],
+                      font=font, fill=(255, 255, 0))
     a.out.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(a.out)
     print(f"{a.out}  {sheet.size[0]} x {sheet.size[1]}: {glb.name} against {monster}, {len(labels)} columns")
