@@ -577,10 +577,14 @@ Headless, it makes no sound.
     make quests        # or: Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
-be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about twenty
-minutes: the three quests through the dungeons of Castle Ironfist (84, 128, 138) take
-most of it, as the bot bakes a dungeon's mesh again after every door it opens; the other
-five take two.
+be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
+five minutes, most of it walking and loading maps.
+
+A quest that follows another (82 after 81, 84 after 83) starts from a party that has
+solved the earlier one: the dialogue scripts that give it and take it back run as the
+people's own topics run them, with what it fetches in the party's hands in between
+(`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
+table; everything the later one needs is walked, used and travelled.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -609,12 +613,19 @@ Terrax) is offered only after 111, in a map that is not built.
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
-list. Nothing is reached by flying, teleporting or running an event directly: the test
-plays through `tests/party_bot.gd`, which
+list. Apart from the earlier quests taken as solved, nothing is reached by flying,
+teleporting or running an event directly: the test plays through `tests/party_bot.gd`,
+which
 
 - walks with the player's own movement (the same capsule, steps and slopes) along a path
   on a navigation mesh baked from the map's collision as it stands, doors included, for a
   body a little wider than the party (0.4 m) that climbs at most the player's 0.55 m;
+- runs (Shift) where the path goes on straight for more than 3 m, and walks round its
+  turns, off its ledges and over its last metre; a walk that has stuck twice goes on at
+  walking pace;
+- keeps the mesh while nothing it is made from has changed (doors, faces a script made
+  passable, decorations that appeared), and indoors bakes it with coarse height samples:
+  the Temple of Baa, after a door, in under a second instead of eight;
 - uses things the way E does: from a spot within reach, with the crosshair on them;
 - goes into buildings through their doors, talks to the people listed inside and chooses
   topics as the panel does, and travels by the routes of docks and stables;
@@ -628,12 +639,14 @@ plays through `tests/party_bot.gd`, which
   walking so it walks round where that is not much longer);
 - outdoors, bakes only the box around the party and the goal, in squares of 51.2 m that
   the navigation server joins: one bake a few hundred metres wide outgrows the baker's
-  16-bit counts and loses parts of the mesh without a word. Where a square's edge does
-  not join (the server warns about such edges), it walks as far as the mesh leads and
-  looks again, or lays the squares a quarter or half a square elsewhere.
+  16-bit counts and loses parts of the mesh without a word. A square stays while the
+  map is shown, so a walk bakes only the squares it has not been in. Where a square's
+  edge does not join (the server warns about such edges), it walks as far as the mesh
+  leads and looks again, or lays the squares a quarter or half a square elsewhere. Every
+  quest starts from the first layout, so it plays the same alone as in a full run.
 
 A quest that cannot be solved is reported with the last step taken and why the next one
 failed, e.g. `the chest with the Goblinwatch Code cannot be reached in d01: no door or
 switch left to try (used [2, 1])`. Floors with events fire as the party walks over them,
 as in play. `--fixed-fps 60` keeps the physics steps of normal play but does not wait for
-the clock, so a minute of walking takes about a second.
+the clock, so a minute of walking takes a few seconds.

@@ -18,6 +18,7 @@ signal used                 # E or a left click while the mouse is captured
 var flying := false
 var frozen := false          # a panel is open: no moving, looking or using
 var auto_walk := Vector3.ZERO     # set by the self-test instead of pressing keys
+var auto_run := false       # set by the tests instead of holding Shift
 var turn_step := 64         # the game's turn rate: 2048ths of a turn per step of the arrow keys
                             # (128 = "16x", 64 = "32x"), or 0 to turn smoothly
 var camera: Camera3D
@@ -125,7 +126,7 @@ func _down(a: Key, b: Key) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var wish := _wish()
-	var fast := Input.is_physical_key_pressed(KEY_SHIFT)
+	var fast := auto_run or Input.is_physical_key_pressed(KEY_SHIFT)
 	if flying:
 		var dir := camera.global_transform.basis * wish
 		dir.y += float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_C))
