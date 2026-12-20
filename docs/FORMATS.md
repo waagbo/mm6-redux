@@ -405,6 +405,45 @@ Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x4
   building entered (byte 0x908cfb, set at 0x43c3d8). Not traced: the right mouse
   button over the book, and the cursor.
 
+Travel by coach and ship (read from `MM6.exe`)
+- The routes are 36 records of 32 bytes at 0x4c3f20: the map (u8, its 1-based place in
+  the directory of `Games.lod`, which is sorted by name: 26 `Outa1.odm` ... 36
+  `Outd2.odm` ... 40 `Oute3.odm`, 52 `zarena.blv`); whether it runs on Monday ...
+  Sunday (u8[7]); the days it takes (int32); where the party arrives, x, y, z (int32);
+  its facing (int32, 0-2047); and a quest bit that must be set for the route to be
+  offered (int32, 0 for none: the Queen Catherine's three routes need 168, the
+  Adventure's to Silver Cove 179).
+- Which routes a building has: three bytes per building from building 48 at
+  0x4c43a0, route numbers; a number repeated is one route. Buildings 48-56 are the
+  stables, 57-67 the docks (68, the Enterprise, has none). Building 48 has route 0,
+  49 routes 1-3, 50 4-6, 51 7-9, 52-57 one each (10-15), 58 16-18, 59 19-21, 60 22-24,
+  61 25-27, 62 28-30, 63-67 one each (31-35).
+- The table differs from the text of `2DEvents.txt` in places: the Royal Lines to Free
+  Haven run Tuesday and Saturday (the text: "S,Tu"), the Windrunner to Silver Cove
+  Tuesday and Thursday (the text: Tu, F); "Bootleg Bay East" (the Zephyr, the
+  Adventure) and "Bootleg Bay West" (the Tsunami) are both `outd2`, arriving at
+  (6923, 11118, 161) facing 512 and at (875, 3945, 161) facing 1024.
+- 0x49cda0 tells whether a building has a route today: for each of its three, the flag
+  of `day % 7` (day = the dword at 0x908d1c), and the quest bit if there is one.
+  Drawing the list (around 0x49d150) leaves out the routes that fail the same two
+  tests. The game's line for none is `global.txt` 561 "Sorry, come back another day";
+  where it is shown was not traced.
+- Choosing one (0x49d6d9): a dword at 0x908d50 is compared with the price first
+  (taken to be the gold; not traced); the day is tested again; on the map the party is in it is only moved to
+  the arrival place and facing, another map is loaded with them as the target. Then
+  the days are added (0x49d920): the route's days, less 2 for a hireling of
+  profession 35 by coach, and by ship less 2 for profession 8, 3 for 9 and 2 for 45;
+  either way less 1 for profession 44; at least 1. Times 1440 minutes, so the hour
+  stays the same (0x496180 adds minutes). Then sound 71 (coach) or 72 (ship) and a
+  wait of 1.5 or 2.5 seconds.
+- The calendar: the party's time is a 64-bit count at 0x908d08 (party record 0x908c70
+  + 0x98), 128 to a real second, each worth 30 game seconds (float 0.234375 at
+  0x4b9374), so a game day takes 48 real minutes. New Game (0x485f40) sets it to
+  0x21c00, 9:00 on day 0. 0x4880a0 splits it: day of the month (days % 28) at
+  0x908d1c, week of the month at 0x908d18, month (0-11) at 0x908d14, year 1165 +
+  months / 12. Months have 28 days, so `day % 7` is the weekday and day 0, the first
+  of January 1165, is a Monday (the first flag of a route).
+
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
   one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives
