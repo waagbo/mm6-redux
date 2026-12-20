@@ -37,7 +37,8 @@ Starlight Precise 2.6 is sharp and keeps the faces and armour as they are; Gaia 
 sharp but streaks the faces; Proteus is hardly better than Lanczos; Starlight HQ is
 a little crisper on stone but smears the faces more than Precise.  Starlight is charged
 about 180-380 credits per second of film (Gaia and Proteus 30), half or less of what
-estimate_only says: the eight pieces came to 33,936 credits.
+estimate_only says: the seven pieces that went through came to 29,997 credits
+(the blocked one was not charged).
 
 WORK is local data made from the game: the movie is copyrighted, keep it out of the
 repository (intro_hd/ in the main checkout is ignored).

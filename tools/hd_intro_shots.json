@@ -1,0 +1,361 @@
+{
+ "source": "extracted/videos/mm6intro.smk",
+ "fps": 15.0015,
+ "frames": 2047,
+ "duration": 136.453,
+ "notes": "Frame numbers count from 0 in the source (15.0015 fps). 'end' is exclusive. 'in' is how the shot begins: cut, or a dissolve of 'dissolve' seconds centred on 'start'. Shots marked upscale are taken from the Topaz upscale (logos and title text).",
+ "shots": [
+  {
+   "id": "s01a",
+   "start": 0,
+   "end": 75,
+   "in": "cut",
+   "method": "remake",
+   "what": "Space. The camera glides past drifting rocks and a pale band of glowing dust, then swings down to the planet, which comes in from the lower left with a blazing sun-like flare in front of it."
+  },
+  {
+   "id": "s01b",
+   "start": 75,
+   "end": 203,
+   "in": "cut",
+   "method": "remake",
+   "what": "Continuous with s01a (generated separately): the flare shrinks into the planet's dark side, leaving a small orange glow, and the planet hangs alone among the stars while the camera slowly closes in."
+  },
+  {
+   "id": "s02",
+   "start": 203,
+   "end": 480,
+   "in": "dissolve",
+   "dissolve": 1.0,
+   "method": "upscale",
+   "what": "New World Computing logo (a sword through the planet), 'presents', then the Might and Magic VI - The Mandate of Heaven title over the planet and the sun as the camera closes in on the planet."
+  },
+  {
+   "id": "s03a",
+   "start": 480,
+   "end": 495,
+   "in": "dissolve",
+   "dissolve": 0.5,
+   "method": "remake",
+   "what": "The title fades as the red dragon dives in from the top and flies down towards the planet's surface."
+  },
+  {
+   "id": "s03b",
+   "start": 495,
+   "end": 585,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Through the clouds: the camera follows the dragon low over a turquoise sea, overtakes it, and the rocky coast comes into view."
+  },
+  {
+   "id": "s04",
+   "start": 585,
+   "end": 613,
+   "in": "cut",
+   "method": "remake",
+   "what": "Low over the rocky coast towards a castle town on the far shore; the dragon's golden wing sweeps past the camera."
+  },
+  {
+   "id": "s05",
+   "start": 613,
+   "end": 640,
+   "in": "cut",
+   "method": "remake",
+   "what": "The town square: the dragon's red body sweeps past close to the camera; dark silhouettes of Kreegan devils in the foreground, the four heroes in the background."
+  },
+  {
+   "id": "s06",
+   "start": 640,
+   "end": 668,
+   "in": "cut",
+   "method": "remake",
+   "what": "Low angle: a crowd of red, insect-like Kreegan devils in front of the castle's stone wall and keep, clawing the air."
+  },
+  {
+   "id": "s07",
+   "start": 668,
+   "end": 728,
+   "in": "cut",
+   "method": "remake",
+   "what": "The four heroes ready to fight: the warrior woman swings her sword and raises her shield, the bruiser hefts his barrel mallet, the young man in green crouches, the young woman with the steel cap raises her staff; the camera drifts closer."
+  },
+  {
+   "id": "s08",
+   "start": 728,
+   "end": 747,
+   "in": "cut",
+   "method": "remake",
+   "what": "Close-up of the warrior woman, startled, turning to look up at the sky."
+  },
+  {
+   "id": "s09",
+   "start": 747,
+   "end": 759,
+   "in": "cut",
+   "method": "remake",
+   "what": "The dragon high in the sky beside a tower dives straight at the camera, jaws open."
+  },
+  {
+   "id": "s10",
+   "start": 759,
+   "end": 777,
+   "in": "cut",
+   "method": "remake",
+   "what": "Wide: the four heroes in the square, looking up."
+  },
+  {
+   "id": "s11",
+   "start": 777,
+   "end": 864,
+   "in": "cut",
+   "method": "remake",
+   "what": "The dragon descends from the cloudy sky with its wings spread, lands in front of the Kreegans by the castle wall, rears up and breathes fire into the sky."
+  },
+  {
+   "id": "s12",
+   "start": 864,
+   "end": 889,
+   "in": "cut",
+   "method": "remake",
+   "what": "The heroes react: the warrior woman points and turns, the bruiser lifts his mallet."
+  },
+  {
+   "id": "s13",
+   "start": 889,
+   "end": 980,
+   "in": "cut",
+   "method": "remake",
+   "what": "The Kreegan lord in a black cloak stands at the front with the dragon towering behind him and the Kreegans around him."
+  },
+  {
+   "id": "s14",
+   "start": 980,
+   "end": 999,
+   "in": "cut",
+   "method": "remake",
+   "what": "Low angle, close: the warrior woman, the bruiser and the young woman with the steel cap brace themselves."
+  },
+  {
+   "id": "s15",
+   "start": 999,
+   "end": 1009,
+   "in": "cut",
+   "method": "remake",
+   "what": "Close: the young woman with the steel cap shouts, arms spread, staff in hand."
+  },
+  {
+   "id": "s16",
+   "start": 1009,
+   "end": 1041,
+   "in": "cut",
+   "method": "remake",
+   "what": "The Kreegan lord, the dragon and the Kreegans again; the lord turns, and the dragon breathes a fireball at the camera. (Generated together with s17 as one clip: the fireball fills the screen.)"
+  },
+  {
+   "id": "s17",
+   "start": 1041,
+   "end": 1051,
+   "in": "cut",
+   "method": "remake",
+   "what": "A red flash of fire fills the frame; the Kreegans are silhouettes in it."
+  },
+  {
+   "id": "s18",
+   "start": 1051,
+   "end": 1087,
+   "in": "cut",
+   "method": "remake",
+   "what": "The heroes run from a fireball across the square, from left to right."
+  },
+  {
+   "id": "s19",
+   "start": 1087,
+   "end": 1119,
+   "in": "cut",
+   "method": "remake",
+   "what": "Wide: the heroes run across the square to the well and jump in as a fireball follows them."
+  },
+  {
+   "id": "s20",
+   "start": 1119,
+   "end": 1148,
+   "in": "cut",
+   "method": "remake",
+   "what": "Inside the well, looking up: a hero falls towards the camera; above, the circle of sky fills with fire."
+  },
+  {
+   "id": "s21",
+   "start": 1148,
+   "end": 1178,
+   "in": "cut",
+   "method": "remake",
+   "what": "Falling down the stone shaft, looking down: the heroes catch hold of the walls; the bruiser holds a torch."
+  },
+  {
+   "id": "s22",
+   "start": 1178,
+   "end": 1254,
+   "in": "cut",
+   "method": "remake",
+   "what": "In the dark shaft: the warrior woman climbs down past the camera, her shield close; the others climb down the wall above her."
+  },
+  {
+   "id": "s23",
+   "start": 1254,
+   "end": 1309,
+   "in": "dissolve",
+   "dissolve": 0.4,
+   "method": "remake",
+   "what": "Further down: roots hang overhead; the bruiser climbs down the wall towards the camera."
+  },
+  {
+   "id": "s24",
+   "start": 1309,
+   "end": 1361,
+   "in": "cut",
+   "method": "remake",
+   "what": "The warrior woman, seen from behind, pushes through hanging roots towards a bright light."
+  },
+  {
+   "id": "s25",
+   "start": 1361,
+   "end": 1371,
+   "in": "cut",
+   "method": "remake",
+   "what": "The warrior woman, lit by the light, gazes up in wonder."
+  },
+  {
+   "id": "s26",
+   "start": 1371,
+   "end": 1394,
+   "in": "cut",
+   "method": "remake",
+   "what": "A hooded old man with a blue face and white beard, in an icy cave, crosses his arms, then raises his fists."
+  },
+  {
+   "id": "s27a",
+   "start": 1394,
+   "end": 1418,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Vision: in the bright mouth of a cave the party walks in towards the camera, the bruiser in front as a dark silhouette against the snowy light."
+  },
+  {
+   "id": "s27b",
+   "start": 1418,
+   "end": 1473,
+   "in": "dissolve",
+   "dissolve": 0.33,
+   "method": "remake",
+   "what": "Vision, from deeper inside the cave: the party walks small towards the bright opening with snowy mountains beyond; a blue gargoyle-like creature leaps in at the left foreground and crouches, watching them."
+  },
+  {
+   "id": "s28",
+   "start": 1473,
+   "end": 1507,
+   "in": "dissolve",
+   "dissolve": 0.4,
+   "method": "remake",
+   "what": "Vision: a warrior with sword and shield on a cliff before an orange sky and a dark castle; a blast of fire throws him off."
+  },
+  {
+   "id": "s29",
+   "start": 1507,
+   "end": 1537,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Vision: at night under a huge moon, a dark giant creature looms on a ruined tower."
+  },
+  {
+   "id": "s30",
+   "start": 1537,
+   "end": 1569,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Vision: dark castle arches and windows at night, deep blue."
+  },
+  {
+   "id": "s31",
+   "start": 1569,
+   "end": 1612,
+   "in": "dissolve",
+   "dissolve": 0.4,
+   "method": "remake",
+   "what": "Vision: a misty chasm spanned by a chain bridge; a small figure flies across."
+  },
+  {
+   "id": "s32",
+   "start": 1612,
+   "end": 1643,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Vision: the warrior woman flies through the chasm towards the camera."
+  },
+  {
+   "id": "s33",
+   "start": 1643,
+   "end": 1693,
+   "in": "cut",
+   "method": "remake",
+   "what": "Vision: a muscular helmeted warrior with sword and shield in a dungeon is struck by golden light, turns golden and dissolves into a golden swirl."
+  },
+  {
+   "id": "s34",
+   "start": 1693,
+   "end": 1723,
+   "in": "dissolve",
+   "dissolve": 0.2,
+   "method": "remake",
+   "what": "Vision: the dark castle windows at night again."
+  },
+  {
+   "id": "s35",
+   "start": 1723,
+   "end": 1803,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Vision: a dungeon with a horned prisoner chained to the wall by a torch; a blue light orb floats through it."
+  },
+  {
+   "id": "s36",
+   "start": 1803,
+   "end": 1845,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "Close: the chained prisoner in a horned helmet, blue-faced, straining at his chains."
+  },
+  {
+   "id": "s37",
+   "start": 1845,
+   "end": 1905,
+   "in": "dissolve",
+   "dissolve": 0.3,
+   "method": "remake",
+   "what": "A ghostly glowing figure leaves the prisoner and walks towards the camera."
+  },
+  {
+   "id": "s38",
+   "start": 1905,
+   "end": 1920,
+   "in": "cut",
+   "method": "remake",
+   "what": "Night: a silhouette with a staff on a cliff by a dead tree; lightning."
+  },
+  {
+   "id": "s39",
+   "start": 1920,
+   "end": 2047,
+   "in": "dissolve",
+   "dissolve": 0.5,
+   "method": "upscale",
+   "what": "The Might and Magic VI title over the night scene, lightning, fade out."
+  }
+ ]
+}
