@@ -68,6 +68,20 @@ then wrong. The skill's scripts choose by palette; do not read the files directl
 palettes and applies them to the texture. A model whose texture drifted far from the sprite's
 colours recolours badly; check the `stand` sheet with `--tier b` and `--tier c`.
 
+**A body that floats.** The viewer stands every clip on the ground of the rest pose. A
+motion made for other proportions can keep the lowest foot a few centimetres up the whole
+time, and nothing but `keep_ground.py --measure` notices: the HD peasants' walks hovered 3-5
+cm, a death still lay 7 cm up, the mage walked 2 cm above the ground. Settling him brought his
+staff tip 3% into the ground, which the arm then had to lift.
+
+**A long skirt rigged as trousers.** The rigging service binds each half of a long skirt to the
+thigh and shin beside it, so every stride drags the hem along and the run parts it into two
+legs with heels poking out behind. `skirt_weights.py` makes it hang from the hips.
+
+**Arms inside a body that doubles over.** A deep bend with both hands at the belly hides the
+forearms inside the torso (the peasant woman's flinch, hundreds of cutting triangles). The
+sprite bent less, with one arm across and the other hanging free.
+
 **The viewer.** It places models by their bounding box and scales them to the sprite's
 height, so a model need not be centred or sized. It turns local +Z towards the player, so the
 front must be +Z. Whether it plays the clips is decided in `godot/mm6_redux/level.gd`, which

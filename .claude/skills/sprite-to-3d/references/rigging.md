@@ -14,6 +14,8 @@ write into `assets/models/`.
 
 | Call | Credits |
 |---|---|
+| 4K reference sheet, `gemini-nano-banana-3` on ElevenLabs (`hd-views.md`) | 859 ElevenLabs |
+| An edit of that sheet with two input pictures | 1,031 ElevenLabs |
 | `multi_image_to_3d` or `image_to_3d`, textured | 30 |
 | `image_to_image` with `nano-banana-3` (T-pose redraw) | 4 |
 | `check_rigging` | 1 |
@@ -58,6 +60,12 @@ a weapon is rigged in the sprite's own pose where the service accepts it.
 
 For peasants and other unarmed humanoids, and for any humanoid the service refuses or tears in
 the sprite's pose.
+
+First try the four redrawn HD views themselves: `multi_image_to_3d` with them (front first),
+`ai_model: meshy-7.5` and `pose_mode: t-pose` (30 credits) builds the same character standing in
+a T-pose, with the HD look on every side. It worked for both New Sorpigal peasants, the woman
+with her hands clasped included. Compare its thumbnail and a `clip_sheet.py --glb` render with
+the sprite (clothes, colours, hair), then go on at step 3. Where it does not hold up, redraw:
 
 1. Upload the front view and call `image_to_image` (`ai_model: nano-banana-3`) to redraw the
    same character in a T-pose. Name every garment and colour in the prompt so nothing is
@@ -165,6 +173,9 @@ tables. Options worth knowing:
 | Weapon passes through legs, feet, back or cloak while walking or running | `steady_weapon.py <name>` |
 | The same in an attack or death, where the arm's motion must stay | `steady_weapon.py <name> --clips attack --bend` |
 | The body lies in the ground at the end of a death | `add_clip.py ... --travel` with a smaller share, another `--cut`, or another death action |
+| The body hovers above the ground (`keep_ground.py <name> --measure`: lowest moment above about +0.5%) | `keep_ground.py <name> --clips walking attack flinch fidget death --settle keys`; for a run `--clips running --settle once`, which keeps its flight. Then look for a staff tip pushed into the ground |
+| A long skirt is dragged by the legs, parts into trouser legs, or shows a heel through its back | `skirt_weights.py <name>` (its description has the peasant woman's settings per clip) |
+| Hands vanish into a body that doubles over | Follow the sprite more closely: it usually has one arm across the belly and the other hanging free, and bends less far than a library action |
 | Which keys a repair tool itself thinks are bad, changing nothing | `steady_weapon.py <name> --clips walking running attack flinch fidget death --measure` (rough: it has been wrong in both directions; `clip_hits.py` is the measurement) |
 | Weapon stands upright out of the fist of a dead body | `lay_weapon.py <name>` |
 | Attack sprite shows a dagger the model lacks | `hold_dagger.py <name>` |
