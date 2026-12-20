@@ -1,0 +1,110 @@
+# Quest tests: lessons learned
+
+Notes for whoever writes the next quest scenarios in `godot/mm6_redux/tests/quests_test.gd`.
+They come from the work that gave every quest of New Sorpigal, Castle Ironfist, Mist and
+Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/README.md`
+(Quests); what each unsolved quest is waiting for is in `TODO.md`.
+
+## Where things stand
+
+The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
+11 are solved, and 11 are `BLOCKED`, each stopping where `TODO.md` says. The next ones
+whose maps are built are #107, #114, #122 and #140. All four go through Free Haven, so
+they stop at the same coach as #86 until the viewer can walk from one map into the next.
+
+## Running the checks
+
+- `make quests` takes about 13 minutes. Use `make quests QUESTS="111 134"` for a first
+  look, and judge a change by the full run. Quest #139 played alone always gets stuck at
+  the temple step: that is old, and not caused by your change.
+- The first line of the output gives the seed (`QUESTS seed 762473`). Add `seed=<n>` to
+  play the same creatures again (`make quests QUESTS="84 seed=155223"`).
+- **After a rebase that touches `tools/`, `rm godot/mm6_redux/assets/.complete` before
+  `make build`.** Otherwise the build keeps the old assets and the checks fail for no
+  reason in your change. This happened twice: after #32, dates read "month 1"; after #31,
+  world.json had no creature table and the self-test's gem check failed.
+- After main changes creature models: `git lfs pull`, then `make import`.
+- `make selftest` opens a window that must stay visible and untouched. On one base, three
+  runs each failed different checks of keys and position (Esc, 1–4, Tab, the crosshair
+  name, where the coach puts the party). Each check passed in another run. If a failure
+  moves from run to run, suspect the window, not the code.
+- A built worktree is about 6 GB, and the disk had under 10 GB free.
+
+## Writing a scenario
+
+- **Who gives and takes the quest:** the people's topics run the dialogue events in
+  world.json (`dialogue`). Use `_ask(npc, topic)` in the scenario. `_quest(n)` says
+  whether quest bit n is set. Check what the script promises: the quest given, the item
+  carried, the gold and the award, and the quest gone at the end.
+- **Real mechanics only** (walk, run, use, travel). A quest that builds on another starts
+  from the earlier one taken as solved (`_assume(n)`). This works only for quests that
+  the run proves, which are listed in `SOLVED`. A quest after a blocked one plays that
+  quest itself (`await _quest_86()`), and it stops where that quest stops.
+- **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
+  each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
+  waits whole days for a route's day. It cannot wait for a quest bit:
+  - Bit 178 is "has been in Free Haven", set when `outc2` loads (event 212). Royal Lines
+    in Castle Ironfist needs it.
+  - Bit 179 is the same for Silver Cove (`outd1` event 223). The Adventure from Mist
+    needs it.
+  - To find what sets a bit, search `extracted/scripts/*.json` for
+    `op: Set, var: 16, value: <bit>`.
+- `_travel(map)` finds a dock or stable in the current map with a route to `map`.
+  `_coach(map)` is the New Sorpigal coach.
+- **BLOCKED:** the reason is a piece of the failure message, and it must name the first
+  thing in the way, not the last missing map:
+  - Put a `_lacks("…")` where the viewer lacks a feature.
+  - When something earlier starts to block, every quest that comes after it gets a new
+    reason. After #32, for example, #96 stopped at the coach to Free Haven before it
+    reached the unbuilt Oracle.
+  - An UNBLOCKED quest fails the run on purpose: take it off the list.
+- A scenario that fails inside a building used to leave the panel open, and every later
+  quest then failed at its first step. The run now closes the panel between quests. If
+  you add another kind of screen, close it there too.
+
+## What the bot can and cannot do
+
+It can:
+- open doors and use switches;
+- use decorations: ships at their docks, the torch in the Temple of the Fist, the evil
+  crystal;
+- use teleport tiles (click faces that move the party within the map) and step on floor
+  plates (touch faces that move doors);
+- step off ledges, and fetch keys in order;
+- wait for a coach's or ship's day.
+
+Each of these ways is tried once, nearest first. That greedy search is not enough for:
+- **#88 and #89, the stairs in `d07`.** The switch (event 21) brings out three steps.
+  Each step's plate (events 22 to 42) brings out the next step and takes in the ones
+  behind it. The bot would have to walk up as the steps come out.
+- **#110, the buttons in `d18`.** Events 33 to 40 move doors 41 to 53 in pairs, which
+  guard the tile down (event 43). This needs a search over door states, not one try per
+  button.
+- **#112, the teleport pads in `d11`.** Events 69 and 70 lie on the way to chest 9, and
+  the bot walks over them. Its path should go round in-map teleport faces unless they are
+  the goal.
+
+The viewer has no combat (#89, #130), no resting (#90, #95), and no walking over a map's
+edge. That last one blocks everything that goes through Free Haven.
+
+## Viewer bugs the tests found
+
+Treat a scenario that fails strangely as a possible viewer bug before you blame the bot:
+- **Doors that start open.** The `.dlv` state of a door (0 closed, 1 opening, 2 open,
+  3 closing) was ignored, and every door started closed. The stairs in `d07` and the lift
+  in `d06` start open.
+- **The house panel when a person leaves.** A topic with `MoveNPC` (Winston Schezar's
+  last one) crashed the panel at `house.gd:319`.
+- **Routes to maps that are not built.** The bot refuses them, as the keeper's board
+  greys them out.
+
+## Finding out why a scenario stops
+
+- The log names each step ("use the door of …", "travel to …", "wait 2 days") and ends
+  with `FAILED: …`. "cannot be reached" lists the events the bot used, in order.
+- A map's events are in `extracted/scripts/<map>.json` (`records`: event, op, values),
+  with their hints in `g.level.info.events`.
+- A short headless script helps. Load a map with `main.go(...)`, then print the party's
+  position, the nearby faces with events, and their flags (`click`, `touch`). For a
+  picture, take a screenshot from where the bot stood. Keep such scripts in the
+  scratchpad, not in the repository.

@@ -779,6 +779,10 @@ A blocked quest has to stop there: if it stops anywhere else, a step before has 
 and the run fails. If it gets through, the run fails too and says so: it is solvable now,
 and comes off the list (and moves to the proven quests in `TODO.md`).
 
+Writing a new scenario: `docs/QUEST_TESTS.md` collects what the last ones taught (the
+timetable's quest bits, how to block a quest, what the bot cannot do yet, and why a run
+can fail for reasons outside your change).
+
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
 list. Apart from the earlier quests taken as solved, nothing is reached by flying,
