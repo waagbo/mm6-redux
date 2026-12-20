@@ -766,6 +766,9 @@ func sail(map: String) -> bool:
 			break
 	if route.is_empty():
 		return fail("%s has no route to %s" % [h.name, map])
+	if not route.get("built", g.world.maps.has(map)):     # the board greys such a route out
+		await leave_house()
+		return fail("the route to %s leads to a map that is not built" % map)
 	var waited := 0
 	while not g.runs_today(route) and waited < 7:
 		g.time += g.DAY

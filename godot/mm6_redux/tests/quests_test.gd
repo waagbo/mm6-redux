@@ -639,7 +639,11 @@ func _quest_95() -> bool:
 ## beneath the High Council in Free Haven has told the party to free Archibald (event 77);
 ## the eye is in the well of Castle Ironfist (event 231) and buys Tanir's Bell.
 func _quest_96() -> bool:
-	if not (await _coach("outd3") and await _travel("outc2") and await _go_to("oracle")):
+	if not (await _coach("outd3") and await _travel("outc2")):
+		return false
+	if not _lacks("map oracle: the Oracle beneath the High Council in Free Haven is not built"):
+		return false
+	if not await _go_to("oracle"):
 		return false
 	if not await _ask(8, 77):
 		return false
