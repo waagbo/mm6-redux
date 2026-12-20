@@ -9,6 +9,7 @@ sheet, using the sprite's views only as a layout guide, and the sheet is cut bac
     python hd_views.py canvas <views dir> <name> <out.png>       # the 2x2 layout guide to upload
     python hd_views.py split  <sheet.png> <name> <out dir>        # sheet -> <name>_<view>.png x4
     python hd_views.py check  <views dir> <name> <sheet.png>      # silhouettes against the sprite
+    python hd_views.py compare <canvas.png> <sheet.png> <out.jpg> # side by side, for the colours
 
 Why one sheet and a layout canvas (learnt on the intro remake): asked to "widen" or "redo" a
 single picture, the model sometimes stretches it; given the old picture unstretched on a canvas
@@ -78,17 +79,35 @@ def check(views, name, sheet):
     print("OK" if worst >= 0.9 else "LOOK: a view moved away from the sprite's outline")
 
 
+def compare(guide, sheet, out):
+    """The layout guide and the sheet side by side on mid grey, 900 px each, to compare every
+    garment's colour by eye: `check` sees outlines only."""
+    def flat(path):
+        im = Image.open(path).convert("RGBA")
+        bg = Image.new("RGBA", im.size, (128, 128, 128, 255))
+        bg.alpha_composite(im)
+        return bg.convert("RGB").resize((900, 900), Image.LANCZOS)
+    c = Image.new("RGB", (1800, 900))
+    c.paste(flat(guide), (0, 0))
+    c.paste(flat(sheet), (900, 0))
+    c.save(out, quality=88)
+    print(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("canvas"); a.add_argument("views"); a.add_argument("name"); a.add_argument("out")
     a = sub.add_parser("split"); a.add_argument("sheet"); a.add_argument("name"); a.add_argument("out")
     a = sub.add_parser("check"); a.add_argument("views"); a.add_argument("name"); a.add_argument("sheet")
+    a = sub.add_parser("compare"); a.add_argument("guide"); a.add_argument("sheet"); a.add_argument("out")
     a = ap.parse_args()
     if a.cmd == "canvas":
         canvas(a.views, a.name, a.out)
     elif a.cmd == "split":
         split(a.sheet, a.name, a.out)
+    elif a.cmd == "compare":
+        compare(a.guide, a.sheet, a.out)
     else:
         check(a.views, a.name, a.sheet)
 

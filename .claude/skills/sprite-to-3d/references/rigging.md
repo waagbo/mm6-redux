@@ -14,6 +14,8 @@ write into `assets/models/`.
 
 | Call | Credits |
 |---|---|
+| 4K reference sheet, `gemini-nano-banana-3` on ElevenLabs (`hd-views.md`) | 859 ElevenLabs |
+| An edit of that sheet with two input pictures | 1,031 ElevenLabs |
 | `multi_image_to_3d` or `image_to_3d`, textured | 30 |
 | `image_to_image` with `nano-banana-3` (T-pose redraw) | 4 |
 | `check_rigging` | 1 |
