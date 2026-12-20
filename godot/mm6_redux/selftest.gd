@@ -1875,18 +1875,45 @@ func _town_portal() -> void:
 
 
 ## Alt switches mouse look off: the free pointer then aims, as the game's does, and the
-## crosshair goes.  Run aimed at the Goblinwatch entrance (event 101).
+## crosshair goes.  Alt again, or a click into the view, switches it back on.  The key and
+## the click go in through Godot's input, as a player's do, so nothing in the window may
+## take them first.  Run aimed at the Goblinwatch entrance (event 101).
 func _free_pointer() -> void:
 	var centre: Vector2 = g.view_rect().get_center()
-	g._unhandled_input(_key(KEY_ALT))
-	await _frames(2)
+	var alt := _key(KEY_ALT)
+	alt.keycode = KEY_ALT
+	alt.alt_pressed = true
+	await _tap(alt)
 	var off: bool = not g.mouse_look and not g._cross.visible
 	_check("Alt switches mouse look off, and the free pointer in the middle of the view finds the entrance as the crosshair did",
 		off and g.target(centre) == 101 and g.target(g.view_rect().position + Vector2(4.0, 4.0)) != 101)
 	_check("a pointer off the world aims at nothing", g.aim(Vector2(-10.0, -10.0)).is_empty() and g.target(Vector2(-10.0, -10.0)) == 0)
-	g._unhandled_input(_key(KEY_ALT))
-	await _frames(2)
+	await _tap(alt)
 	_check("Alt again switches mouse look back on, with the crosshair", g.mouse_look and g._cross.visible and g.target() == 101)
+	await _tap(alt)
+	var map: String = g.level.map
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = centre
+	click.global_position = centre
+	await _tap(click)
+	await _frames(10)
+	_check("with mouse look off, a click into the view switches it back on, and uses nothing (the entrance under the pointer is not asked about)",
+		g.mouse_look and g._cross.visible and not g.house.visible and g.level.map == map)
+
+
+## Press and let go of a key or a mouse button through Godot's input, as a player does.
+func _tap(event: InputEvent) -> void:
+	var down = event.duplicate()
+	down.pressed = true
+	Input.parse_input_event(down)
+	await _frames(3)
+	var up = event.duplicate()
+	up.pressed = false
+	if up is InputEventKey and up.physical_keycode == KEY_ALT:
+		up.alt_pressed = false
+	Input.parse_input_event(up)
+	await _frames(3)
 
 
 ## The viewer's own keys need Shift; without it they leave everything as it was.
