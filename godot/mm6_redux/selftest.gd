@@ -1216,6 +1216,7 @@ func _on_foot() -> void:
 	await _snap("00_on_foot")
 	var day: int = g.day()
 	var yaw: float = g.player.rotation.y
+	var stored = h.way.get("yaw")
 	g._unhandled_input(_key(KEY_Y))
 	var waited := 0
 	while g.level.map != "outd3" and waited < 300:
@@ -1224,8 +1225,9 @@ func _on_foot() -> void:
 	await _frames(10)
 	var p: Vector3 = g.player.global_position
 	var under: Vector3 = g.level.floor_at(p.x, p.z)
-	_check("yes: five days later, a food a day eaten, in %s %.0f %.0f, back across the line, facing west on the ground (day %d to %d, food %d to %d, %.2f m above it)" % [
-		g.level.info.title, p.x * 100.0, -p.z * 100.0, day, g.day(), food, int(g.party.Food), p.y - under.y],
+	_check("yes: five days later, a food a day eaten, in %s %.0f %.0f, back across the line, facing west on the ground (day %d to %d, food %d to %d, %.2f m above it; facing %.2f, then %.2f; the screen's yaw %s)" % [
+		g.level.info.title, p.x * 100.0, -p.z * 100.0, day, g.day(), food, int(g.party.Food), p.y - under.y,
+		yaw, g.player.rotation.y, stored],
 		west and g.level.map == "outd3" and g.day() == day + 5 and int(g.party.Food) == maxi(food - 5, 0)
 		and absf(p.x * 100.0 - (-22600.0 + 45056.0)) < 2.0 and absf(-p.z * 100.0 - home_y) < 2.0
 		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
