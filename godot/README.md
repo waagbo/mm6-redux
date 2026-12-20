@@ -756,11 +756,27 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
+| 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | the coach to Free Haven and on to Blackshire, the shield from its chest there, back the same way |
+| 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
 
-These are the quests of New Sorpigal, Castle Ironfist and the start of the main story
-that the built maps hold and that need no fighting. `TODO.md` lists the others and what
-each lacks: 130 (the spider queen's heart) needs her killed, 112 (the Crystal of
-Terrax) is offered only after 111, in a map that is not built.
+Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
+Those that cannot be solved yet are listed in `BLOCKED` in the test, each with what is in
+the way, as `TODO.md` gives it; the run plays them as far as they go and reports them as
+`BLOCKED`:
+
+| Quest | Stops at |
+|---|---|
+| 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
+| 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
+| 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
+| 96 Find the Third Eye | the Oracle, which is not built |
+| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | Bootleg Bay, beyond the north edge of Castle Ironfist's map: not built, and the viewer does not cross map edges |
+| 130 Kill the Queen of the Spiders | combat |
+| 200 Find a cure for Slicker Silvertongue, 201 the letter of his treason (after 200) | Kriegspire, on the way to the Superior Temple of Baa: not built |
+
+A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
+and the run fails. If it gets through, the run fails too and says so: it is solvable now,
+and comes off the list (and moves to the proven quests in `TODO.md`).
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
@@ -778,14 +794,16 @@ which
   passable, decorations that appeared), and indoors bakes it with coarse height samples:
   the Temple of Baa, after a door, in under a second instead of eight;
 - uses things the way E does: from a spot within reach, with the crosshair on them;
-- goes into buildings through their doors, talks to the people listed inside and chooses
-  topics as the panel does, and travels by the routes of docks and stables, choosing the
-  route on the keeper's board; where it does not leave today, it waits for the next day
-  it does, as a party would rest in the game (it moves the clock on by whole days);
+- goes into buildings through their doors (a ship at its dock is a decoration: it walks up
+  to it), talks to the people listed inside and chooses topics as the panel does, and
+  travels by the routes of docks and stables, choosing the route on the keeper's board;
+  where it does not leave today, it waits for the next day it does, as a party would rest
+  in the game (it moves the clock on by whole days);
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
-  has not used yet (plain doors before switches that also close something), and looks
-  again, until it can get there or nothing is left to try. It leaves alone a locked door
-  it has no key for and one that hurts the party when it is used out of turn (the four
+  has not used yet (plain doors before switches that also close something, and those
+  before tiles that move the party elsewhere in the map), or steps on a floor that moves
+  doors, and looks again, until it can get there or nothing is left to try. It leaves
+  alone a locked door it has no key for and one that hurts the party when it is used out of turn (the four
   doors of the Temple of Baa); a quest that needs keys fetches them itself, in order;
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
   the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of

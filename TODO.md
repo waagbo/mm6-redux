@@ -17,12 +17,18 @@ the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of t
 
 ## Quests
 
+Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario in
+`tests/quests_test.gd`. Those that cannot be solved yet are in its `BLOCKED` list, with
+the first thing in the way below; `make quests` checks that each stops exactly there.
+
 ### Solvable, proven by `make quests`
 
 - Quest #81 (show Sulman's letter to Andover Potbello)
 - Quest #82 (bring the letter to Wilbur Humphrey)
 - Quest #83 (the Goblinwatch combination)
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
+- Quest #86 (Lord Kilburn's Shield from Blackshire)
+- Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
 - Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
 - Quest #138 (rescue Sharry from the Shadow Guild Hideout)
@@ -30,9 +36,10 @@ the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of t
 
 ### Every map built, not yet proven
 
-These need nothing the viewer lacks, as far as the scripts show. Add them to
-`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) get
-there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
+These need nothing the viewer lacks, as far as the scripts show. Those without a
+scenario yet (#107, #114, #122, #140) go into `tests/quests_test.gd`. The five through
+Bootleg Bay (#107, #111, #112, #134, #140) get there by ship: the Zephyr from Castle
+Ironfist or the Adventure from the Misty Islands.
 
 - Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
   13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
@@ -47,12 +54,18 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
 - Quest #140 (rescue Sherell from the cannibals): Carlo Tormini in `outc2` Free Haven gives
   it; Sherell joins on the floor of event 30 in `t3` Temple of Tsantsa (the self-test frees
   her). See Features: hired people.
-
-- Quest #86 (Lord Kilburn's Shield): the shield is in chest 1 of `outb2` Blackshire.
 - Quest #88 (rescue Melody Silver, return her to Wilbur Humphrey): she joins in `d07`
-  Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`.
-- Quest #110 (the Hourglass of Time for Albert Newton): it is in chest 5 of `d18`
-  Gharik's Forge, and Albert is in the Throne Room in `oute2`.
+  Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`. Its test
+  stops in `d07`: the bot does not climb the stairs to her yet. Their steps start inside
+  the wall and come out as the party climbs (the switch, event 21, brings out the first
+  three; each step's plate, events 22 to 42, the next; event 46 at the foot takes them all
+  back). Quest #89 starts with #88 and stops there too.
+- Quest #110 (the Hourglass of Time for Albert Newton): the Key to Gharik's Laboratory is
+  in chest 1 of `d07`, the hourglass in chest 5 of `d18` Gharik's Forge behind the lever
+  that takes the key (event 16), and Albert is in the Throne Room in `oute2`. Its test
+  stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
+  lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
+  does not solve that yet.
 - Quest #114 (Chadwick's nomination): Osric Temper and Chadwick Blackpoole (Rockham's
   Pride tavern) are both in `outc2` Free Haven.
 - Quest #122 (reset all the Dragon Towers): the towers are on `oute3`, `oute2`, `outd1`,
