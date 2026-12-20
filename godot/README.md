@@ -68,9 +68,10 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Key | Action |
 |---|---|
 | Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
+| Shift+C | coaches and ships leave every day / on the days of their timetable (also with a stable's or dock's board open) |
 | Shift+F | fly through walls; Space goes up, C down |
 | Shift+R | back to where you entered the map |
-| Shift+Tab | gold, food, what you carry, open quests |
+| Shift+Tab | the date and hour, gold, food, what you carry, open quests |
 | Shift+H | hide the text |
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
@@ -173,8 +174,22 @@ Buildings
 - The keepers of weapon, armour, magic and general stores list what the game lists
   (Buy, Sell, Identify, Repair, Special); the lines only say that trade is not
   implemented.
-- Docks and stables list the routes from the game's table in the game's words ("3
-  days to Misty Islands"). A route to a built map takes you to that map's start marker.
+- Docks and stables list the routes of the game's timetable in the game's words ("3
+  days to Mist"), read from `MM6.exe` (`docs/FORMATS.md`, "Travel by coach and ship"):
+  only the ones that leave today, and of those only the ones whose quest bit is set (the
+  Adventure goes to Silver Cove once the party has been there, the Queen Catherine only
+  after the traitor is exposed). On a day with none the keeper's board says "Sorry, come
+  back another day". A route to a built map takes the days it takes, at the same hour,
+  and the party arrives where the game puts it (by the stables or the dock), facing the
+  game's way; a route within the map one is in only moves the party. Shift+C, a switch
+  of the viewer's, lets every coach and ship leave on any day (the quest bits still
+  count); it works with a board open too, which then lists its routes again.
+- The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
+  time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
+  while no building, menu or book is open. Travel adds its days. Months have 28 days, so
+  every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
+  the hour, the day of the year, the weekday or the month get them (the circus is in
+  town on its days of the year, a shrine blesses in its month).
 - A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
   the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
   "Do you wish to leave ...?" on the same board, with the world still in view. A
@@ -296,7 +311,7 @@ Sound effects
 
 ## What does not
 
-- No combat, no statistics, no clock. Creatures do not attack, chase, flee or die,
+- No combat, no statistics, no resting or waiting. Creatures do not attack, chase, flee or die,
   and make no sound; the running, attack, flinch and death clips that exist for some
   models are not used.
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
@@ -305,22 +320,22 @@ Sound effects
 - The frame is a display. Its books and buttons do nothing, and a portrait cannot be
   opened: the party has faces and names but no numbers, so the health and spell bars are
   always full and the gem beside each portrait always green. The two windows for hired
-  people stay empty. With no clock the arch over the small map always has its daytime
-  sky. The small map shows a whole map from the start; the game reveals it as you
+  people stay empty. The arch over the small map always has its daytime sky, and the
+  world its daylight, whatever the hour. The small map shows a whole map from the start; the game reveals it as you
   explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
-  own menus only the shops' lines are shown. Opening hours are ignored: with no clock
-  every building is always open. The shopkeepers' lines for a party that bought or
+  own menus only the shops' lines are shown. Opening hours are ignored: every building
+  is always open. The shopkeepers' lines for a party that bought or
   sold something are never heard. The Exit, Yes and Cancel buttons do not show their
   pressed picture.
 - The list of maps (Shift+M) is the viewer's own plain panel over the darkened world, not
   one of the game's screens: outdoor maps first, then the dungeons, each going to the start
   of its map.
-- Travel is instant and free, and you arrive at the map's start marker; the real arrival
-  points and schedule are not decoded. Coaches and ships list every place the game
-  lists; the ones whose map is not built say so. From Castle Ironfist the coach and
-  the ship Zephyr go back to New Sorpigal, and the Zephyr also to the Misty Islands.
+- Travel is instant and free: the game takes gold for the passage and shows the
+  journey for a moment while a member of the party speaks. Hired people who shorten a
+  journey in the game (a navigator, a horseman) do not here. Routes whose map is not
+  built say so.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -535,7 +550,12 @@ that file to get the sprite back.
 
 plays a fixed route through the maps (the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
-Ironfist and back), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
+Ironfist and back; on the way the timetable: on the first Monday the ship to Mist does
+not sail and the board says so, Shift+C on the board and off again, the clock standing
+while the board is open, the calendar scripts read, a day's wait; the passage of three
+days and where each journey lands the party; the islands' boat with its three routes on
+a Friday and the quest bit Silver Cove needs; on a Sunday at Castle Ironfist only the
+coach to the Arena, then Shift+C), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
 draws each frame it photographs itself, so the pictures are made all the same. `-- --creatures <dir>` instead saves one picture of each kind of creature in
 every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
 for frame times that are not capped by the display. The runs show the bare world; the
@@ -668,7 +688,9 @@ which
   the Temple of Baa, after a door, in under a second instead of eight;
 - uses things the way E does: from a spot within reach, with the crosshair on them;
 - goes into buildings through their doors, talks to the people listed inside and chooses
-  topics as the panel does, and travels by the routes of docks and stables;
+  topics as the panel does, and travels by the routes of docks and stables, choosing the
+  route on the keeper's board; where it does not leave today, it waits for the next day
+  it does, as a party would rest in the game (it moves the clock on by whole days);
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something), and looks
   again, until it can get there or nothing is left to try. It leaves alone a locked door
