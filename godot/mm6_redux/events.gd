@@ -56,6 +56,8 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 				game.level.set_facet_bit(str(int(o.facet)), int(o.bit), int(o.on) != 0)
 			"SetSprite":
 				game.level.set_sprite(int(o.decoration), int(o.visible) != 0, o.sprite)
+			"SetLight":
+				game.level.set_light(int(o.light), int(o.on) != 0)
 			"PlaySound":
 				if not quiet and game.sounds != null:
 					game.sounds.script_sound(int(o.sound), int(o.x), int(o.y))

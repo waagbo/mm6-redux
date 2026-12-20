@@ -327,17 +327,34 @@ func run(game: Node, out_dir: String) -> void:
 	await _frames(120)
 	_check("the coach brings the party back to New Sorpigal", g.level.map == "oute3" and g.player.is_on_floor())
 	await _frame_time("oute3")
+	await _bootleg_bay()
 
 	print("SELFTEST %d passed, %d failed, %d screenshots skipped (window not drawing)" % [passed, failed, stale])
 	g.get_tree().quit(1 if failed > 0 else 0)
 
 
-## The five dungeons whose doorways are on Castle Ironfist's map.  Each is entered through
-## its doorway (the game asks first), its creatures are put down, one thing that is its own
-## is tried, and its exit leads back out to the place on Castle Ironfist the game gives.
-## Run on outd3; ends there.
+## The five dungeons whose doorways are on Castle Ironfist's map.  Run on outd3; ends there.
 func _castle_dungeons() -> void:
-	for stem in ["d03", "d05", "d06", "d11", "t1"]:
+	await _dungeons("outd3", ["d03", "d05", "d06", "d11", "t1"], "17")
+	# Sharry was found on the first visit: the hideout shows the barrels its script keeps for then.
+	_through(_event_leading_to("d03"))
+	await _frames(90)
+	var shown := true
+	for index in range(52, 58):
+		shown = shown and g.level._board_by_index[index].visible \
+			and g.level._board_shapes[index].all(func(cs): return not cs.disabled)
+	_check("back in the hideout after the rescue, its script shows the six barrels, and they stand in the way", shown)
+	_through(_event_leading_to("outd3"))
+	await _frames(120)
+
+
+## The dungeons whose doorways are on the map `home`.  Each is entered through its doorway
+## (the game asks first), its creatures are put down, one thing that is its own is tried,
+## and its exit leads back out to the place on `home` the game gives.  Pictures are named
+## `<shot>_<dungeon>_...`.  Run on `home`; ends there.
+func _dungeons(home: String, stems: Array, shot: String) -> void:
+	var place := str(g.world.maps.get(home, home))
+	for stem in stems:
 		var way := _event_leading_to(stem)
 		_through(way)
 		await _frames(90)
@@ -345,8 +362,8 @@ func _castle_dungeons() -> void:
 		_check("the doorway of event %d leads into %s (%s)" % [way, title, stem],
 			g.level.map == stem and g.player.is_on_floor())
 		_population(stem)
-		await _snap("17_%s_start" % stem)
-		await _creatures("17_%s_creature" % stem, 2)
+		await _snap("%s_%s_start" % [shot, stem])
+		await _creatures("%s_%s_creature" % [shot, stem], 2)
 		g.place(g.entry)
 		await _frames(10)
 		match stem:
@@ -360,26 +377,118 @@ func _castle_dungeons() -> void:
 				_crystal_chest()
 			"t1":
 				await _four_doors()
+			"d04":
+				await _fire_lord()
+			"t2":
+				_evil_crystal()
+			"t3":
+				await _sherell()
+			"t4":
+				_temple_of_the_sun()
 		await _frame_time(stem)
-		var out := _event_leading_to("outd3")
+		var out := _event_leading_to(home)
 		var to := _move_of(out)
 		_through(out)
 		await _frames(120)
 		var want: Vector3 = g.level.g2w([to.get("x", 0), to.get("y", 0), to.get("z", 0)])
 		var off: Vector3 = g.player.global_position - want
-		_check("%s's exit leads back to Castle Ironfist, where the game puts the party (%.1f m off)" % [
-			title, Vector2(off.x, off.z).length()],
-			g.level.map == "outd3" and g.player.is_on_floor() and Vector2(off.x, off.z).length() < 1.0)
-	# Sharry was found on the first visit: the hideout shows the barrels its script keeps for then.
-	_through(_event_leading_to("d03"))
-	await _frames(90)
-	var shown := true
-	for index in range(52, 58):
-		shown = shown and g.level._board_by_index[index].visible \
-			and g.level._board_shapes[index].all(func(cs): return not cs.disabled)
-	_check("back in the hideout after the rescue, its script shows the six barrels, and they stand in the way", shown)
-	_through(_event_leading_to("outd3"))
+		_check("%s's exit leads back to %s, where the game puts the party (%.1f m off)" % [
+			title, place, Vector2(off.x, off.z).length()],
+			g.level.map == home and g.player.is_on_floor() and Vector2(off.x, off.z).length() < 1.0)
+
+
+## Bootleg Bay and the four dungeons whose doorways are on its map.  The ships that sail
+## there name no map square in the game's table of routes, so the party goes by the list of
+## maps (Shift+M), and home to New Sorpigal the same way.
+func _bootleg_bay() -> void:
+	g.enter("outd2", {})
 	await _frames(120)
+	_check("the list of maps takes the party to Bootleg Bay", g.level.map == "outd2" and g.player.is_on_floor())
+	_population("outd2")
+	await _snap("18_outd2_start")
+	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
+	await _frames(5)
+	await _snap("18_outd2_above")
+	await _creatures("18_outd2_creature", 3)
+	if g.overlay != null:
+		_check("Bootleg Bay's small map has the map's picture", g.overlay.has_chart())
+	g.place(g.entry)
+	await _frames(10)
+	# The Circus stands here only in the last month of the year (DayOfYear 308 to 335).
+	g.events.run(14)
+	_check("out of its season the Circus has moved on (%s)" % g.last_message,
+		g.last_message.contains("The Circus has moved") and not g.house.visible)
+	# The Fountain of Magic, while Albert Newton's quest to drink from it (111) is open:
+	# the quest is marked done (236) and Albert gets the topic that rewards it.
+	var had: bool = g.qbits.has(111)
+	var topics: Array = g.topics_of(5).duplicate()
+	g.qbits[111] = "Drink from the Fountain of Magic"
+	g.events.run(220)
+	_check("drinking from the Fountain of Magic with Albert Newton's quest open marks it done and gives him his next topic",
+		g.qbits.has(236) and g.topics_of(5)[1] == 58)
+	g.qbits.erase(236)
+	if not had:
+		g.qbits.erase(111)
+	for i in topics.size():
+		g.set_topic(5, i, int(topics[i]))
+	await _frame_time("outd2")
+	await _dungeons("outd2", ["d04", "t2", "t3", "t4"], "19")
+	g.enter("oute3", {})
+	await _frames(120)
+	_check("the list of maps brings the party home from Bootleg Bay", g.level.map == "oute3" and g.player.is_on_floor())
+
+
+## Hall of the Fire Lord: its doors are warded until both wards have been broken with amber;
+## and its teleporters move the party within the map.
+func _fire_lord() -> void:
+	g.events.run(10)
+	_check("a warded door stays shut without amber (%s)" % g.last_message,
+		g.last_message.contains("warded") and g.level.door(10).target == 0.0)
+	var to := _move_of(28)
+	g.events.run(28)
+	await _frames(30)
+	var want: Vector3 = g.level.g2w([to.x, to.y, to.z])
+	var off: Vector3 = g.player.global_position - want
+	_check("a teleporter moves the party within the map (%.1f m off)" % Vector2(off.x, off.z).length(),
+		g.level.map == "d04" and Vector2(off.x, off.z).length() < 1.0)
+	g.place(g.entry)
+	await _frames(10)
+
+
+## Temple of the Fist: the evil crystal, once destroyed, is gone and its quest bit set.
+func _evil_crystal() -> void:
+	var seen: bool = g.level._board_by_index[25].visible
+	g.events.run(9)
+	_check("the evil crystal is destroyed and gone (%s)" % g.last_message,
+		seen and not g.level._board_by_index[25].visible and g.qbits.has(21))
+
+
+## Temple of Tsantsa: the cell stays locked without its key; on the floor where Sherell
+## Ivanaveh is held she speaks and joins the party.
+func _sherell() -> void:
+	g.events.run(19)
+	_check("the cell is locked without its key (%s)" % g.last_message, g.last_message.contains("locked"))
+	var key := _face_with_event(30, g.player.global_position)
+	g.player.set_flying(false)
+	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
+	await _frames(30)
+	_check("on the floor where Sherell is held she speaks and joins the party (%s)" % g.last_message,
+		key != "" and g.qbits.has(6) and int(g.party.get("NpcHired", 0)) == 155 and g.last_message.contains("Sherell"))
+	g.place(g.entry)
+	await _frames(10)
+
+
+## Temple of the Sun: on entering, its script compares the hour with values no hour has, so
+## it takes its night branch, as in the game: two lights out and the night sky in the window
+## of face 79.  Its cabinet holds the Sacred Chalice.
+func _temple_of_the_sun() -> void:
+	var lights: Array = g.level._light_nodes
+	_check("its script puts out two of its %d lights and shows the night sky" % lights.size(),
+		lights.size() > 2 and not lights[0].visible and not lights[1].visible and lights[2].visible
+		and str(g.level.faces.get("79", {}).get("tex", "")).to_lower() == "sky_nit1")
+	g.events.run(13)
+	_check("its cabinet holds the Sacred Chalice (%s)" % g.last_message.replace("\n", ", "),
+		g.items.has(434) and g.qbits.has(188))
 
 
 ## The MoveToMap of event `event` of the current map, or {}.

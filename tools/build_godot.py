@@ -1037,7 +1037,7 @@ def main():
     ap.add_argument("--extracted", type=Path, default=Path("extracted"))
     ap.add_argument("--project", type=Path, default=Path("godot/mm6_redux"))
     ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3", "outd1", "outc2", "outb2", "outc1",
-                                                  "d03", "d05", "d06", "d11", "t1"],
+                                                  "d03", "d05", "d06", "d11", "t1", "outd2", "d04", "t2", "t3", "t4"],
                     help="first one is where the viewer starts")
     ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
     ap.add_argument("--music-only", action="store_true",
