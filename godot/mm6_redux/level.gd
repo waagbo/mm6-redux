@@ -1054,6 +1054,11 @@ func _settle(p: Vector3, fly: bool) -> Vector3:
 	return Vector3(p.x, ground, p.z) if hit.is_empty() else hit.position
 
 
+## The ground (or the sea) at a place outdoors.
+func floor_at(x: float, z: float) -> Vector3:
+	return _settle(Vector3(x, SEA - 1.0, z), false)
+
+
 ## A ray against the map itself; trees and other solid sprites do not count.
 ## What solid thing of the map (walls, ground, models; not trees and the like) the segment
 ## from..to meets first, or {}.  For missiles.
