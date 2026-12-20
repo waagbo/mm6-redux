@@ -43,8 +43,13 @@ before.
    .venv/bin/python <skill>/scripts/hd_views.py check <scratch>/<name>_views <name> <sheet.png>
    ```
    `split` refuses a sheet with no transparency: the background has to come out transparent.
-   `check` lays each redrawn outline over the sprite's and prints the overlap per view. So far
-   every sheet has scored 0.97–0.99; below 0.9 the script says so, and the sheet is not used.
+   `check` lays each redrawn outline over the sprite's and prints the overlap per view, with
+   each outline's height/width. A solid figure scores 0.95–0.99. Thin parts score lower
+   without anything being wrong, because the redrawn lines are sharper and thinner than the
+   sprite's blur: the Spider's legs gave 0.92–0.94, the dock ship's rigging 0.89–0.91. Below
+   0.9 the script prints `LOOK`. Then compare the height/width pairs: the ship's matched to
+   0.01 in every view, and side by side its hull, masts and yards sat where the sprite's do, so
+   its sheet was used. A pair that differs, or a part that moved, means the sheet is not used.
 6. **Colours, by eye.** `check` cannot see colour. Put the sheet beside the canvas and compare
    every garment, the hair, the skin and every carried thing:
    ```bash
@@ -101,3 +106,28 @@ Notes from the four New Sorpigal creatures:
   ("dark blackened iron"). "Armour" alone came out as polished steel.
 - One character per sheet. A sheet stays a sheet of the sprite's pose; the T-pose model for
   rigging is made from the same four views (see `rigging.md`).
+
+## Scenery (the dock ship and the barrel, 2026-12-20)
+
+The same route works for a decoration, with the prompt's character paragraph describing the
+object (the ship: "a small late-medieval three-masted sailing ship, a caravel: ... the off-white
+canvas sails furled and bunched up along the yards; tan hemp rigging ...").
+
+- **Four views** (the dock ship `shp` has five directions): as a creature, `ref_views.py` and
+  `hd_views.py canvas`, then `multi_image_to_3d` from the four cut views.
+- **One view** (`bigbarel`, most props): there is nothing for `canvas` to lay out. Enlarge the
+  one picture (Lanczos) to about 1600 px tall and centre it on a 2048 px grey canvas. The
+  barrel's prompt: "Image 1 is a layout guide: a low-resolution picture of a wooden barrel ...
+  Redraw it anew as one high-resolution picture of this same barrel, in the style of a
+  high-end 3D prop from a modern AAA fantasy game ...", then the barrel described (staves,
+  four riveted iron hoops and where each sits), and the usual layout rules ("keep the
+  barrel's shape, bulge, proportions, height, width, angle of view and position exactly as in
+  the guide"). Do not `split` the result: crop the object out of the 4K sheet with about 12%
+  margin and give that one picture to `image_to_3d`.
+- The redraw can leave a faint haze around the object, alpha below about 64, that reaches the
+  sheet's edges, so a crop by "everything not fully transparent" takes the whole sheet. Set
+  alpha below 64 to 0 before finding the object's box.
+- Meshy's front for a model from four views is not always +Z: the ship came out lying along
+  x with the bow at -X. Render from yaw 0, -90, 180 and 90 (`blender_frames.py`) beside the old
+  model, then `scripts/turn_y.py <in> <out> <degrees>` turns it about the up axis (90 brings a
+  front at -X round to +Z) without mirroring it.
