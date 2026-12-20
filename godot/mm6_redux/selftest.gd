@@ -1116,8 +1116,8 @@ func _creature_info(_o: Control) -> void:
 	box.show_for(c, box._origin + Vector2(box._width - 40.0, 200.0) * box.unit)
 	var right_side: float = (box.at.x - box._origin.x) / box.unit
 	box.show_for(c, right.position)
-	_check("left of the middle it opens 30 to the right of the pointer, right of it 286 to the left, kept on the screen (%.0f, %.0f)" % [
-		left_side, right_side], absf(left_side - 130.0) < 1.0 and absf(right_side - (box._width - 256.0)) < 1.0)
+	_check("left of the middle it opens 30 to the right of the pointer, right of it 286 to the left (%.0f for 100, %.0f for %.0f)" % [
+		left_side, right_side, box._width - 40.0], absf(left_side - 130.0) < 1.0 and absf(right_side - (box._width - 40.0 - 286.0)) < 1.0)
 	# The health bar: as wide as its full hit points (25 to 200), green, yellow, red.
 	var full := int(c.kind.hp)
 	var was: int = c.hp
