@@ -143,7 +143,7 @@ WAY_PICS = ("", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istairup"
 PANEL_PLAIN = 4                        # evpan004: the panel of a way that leads through no building
 HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, leave=410, leave_plain=79,
                    leave_ask=409, the=429, cancel=34, days=404, buy=33, sell=200, identify=113, repair=179,
-                   special=210, another_day=561)        # lines of global.txt
+                   special=210, another_day=561, travel=128, leave_map=126)        # lines of global.txt
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
@@ -1220,7 +1220,8 @@ def main():
     ap.add_argument("--extracted", type=Path, default=Path("extracted"))
     ap.add_argument("--project", type=Path, default=Path("godot/mm6_redux"))
     ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3", "outd1", "outc2", "outb2", "outc1",
-                                                  "d03", "d05", "d06", "d11", "t1", "outd2", "d04", "t2", "t3", "t4"],
+                                                  "d03", "d05", "d06", "d11", "t1", "outd2", "d04", "t2", "t3", "t4",
+                                                  "outa1", "outa2", "outa3", "outb1", "outb3", "outc3", "oute1"],
                     help="first one is where the viewer starts")
     ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
     ap.add_argument("--music-only", action="store_true",

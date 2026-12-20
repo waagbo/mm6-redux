@@ -881,6 +881,7 @@ func _screen_frame() -> void:
 	await _party_focus(o)
 	await _combat(o)
 	await _creature_info(o)
+	await _on_foot()
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1169,6 +1170,89 @@ func _creature_info(_o: Control) -> void:
 	g.player.rotation = turn
 	g.player.camera.rotation = Vector3.ZERO
 	await _frames(4)
+
+
+## Travel on foot (main.gd): past New Sorpigal's northern border the game asks to walk on
+## to the Misty Islands, and no leaves the party at the border; east of it there is no
+## map, so the party only stops there; west, yes takes five days and a food a day to Castle
+## Ironfist, where the party stands on the ground, as far back across the line as it was
+## past it, facing as it did.
+func _on_foot() -> void:
+	var h: Control = g.house
+	if g.level.map != "oute3" or not g.world.maps.has("oute2") or not g.world.maps.has("outd3") or not h.available():
+		print("SKIP  travel on foot: this build lacks the maps or the screen")
+		return
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	var home_x := keep.x * 100.0
+	var home_y := -keep.z * 100.0
+	# North: asked about the Misty Islands; no.
+	_stand_at(home_x, 22600.0)
+	await _frames(3)
+	var asked: bool = h.visible and h.asking() and h.way.get("map", "") == "oute2"
+	var question: String = h._question() if asked else ""
+	var at_border: float = -g.player.global_position.z * 100.0
+	_check("past the northern border of New Sorpigal it asks to walk on to %s (%s; %s; the party waits at %.0f)" % [
+		h._way_name() if asked else "nothing", question.replace("\n", " "), h.hint() if asked else "", at_border],
+		asked and h._way_name() == g.world.maps.oute2 and question.contains("5 days") and question.contains(g.world.maps.oute2)
+		and question.contains("leave New Sorpigal") and h.hint().contains("New Sorpigal") and absf(at_border - 22528.0) < 2.0)
+	g._unhandled_input(_key(KEY_N))
+	await _frames(20)
+	_check("no: the screen closes and the party stays in New Sorpigal at the border, not asked again",
+		not h.visible and g.level.map == "oute3" and absf(-g.player.global_position.z * 100.0 - 22528.0) < 2.0)
+	# East: no map there, the party only stops.
+	_stand_at(22600.0, home_y)
+	await _frames(3)
+	var east: float = g.player.global_position.x * 100.0
+	_check("east of New Sorpigal is the edge of the world: nothing is asked, the party stops at the border (%.0f)" % east,
+		not h.visible and g.level.map == "oute3" and absf(east - 22528.0) < 2.0)
+	# West: yes, to Castle Ironfist.
+	_stand_at(-22600.0, home_y)
+	g.player.rotation = Vector3(0.0, PI / 2.0, 0.0)       # facing west
+	await _frames(3)
+	var west: bool = h.visible and h.asking() and h.way.get("map", "") == "outd3"
+	await _snap("00_on_foot")
+	var day: int = g.day()
+	var yaw: float = g.player.rotation.y
+	var stored = h.way.get("yaw")
+	g._unhandled_input(_key(KEY_Y))
+	var waited := 0
+	while g.level.map != "outd3" and waited < 300:
+		await _frames(1)
+		waited += 1
+	await _frames(10)
+	var p: Vector3 = g.player.global_position
+	var under: Vector3 = g.level.floor_at(p.x, p.z)
+	_check("yes: five days later, a food a day eaten, in %s %.0f %.0f, back across the line, facing west on the ground (day %d to %d, food %d to %d, %.2f m above it; facing %.2f, then %.2f; the screen's yaw %s)" % [
+		g.level.info.title, p.x * 100.0, -p.z * 100.0, day, g.day(), food, int(g.party.Food), p.y - under.y,
+		yaw, g.player.rotation.y, stored],
+		west and g.level.map == "outd3" and g.day() == day + 5 and int(g.party.Food) == maxi(food - 5, 0)
+		and absf(p.x * 100.0 - (-22600.0 + 45056.0)) < 2.0 and absf(-p.z * 100.0 - home_y) < 2.0
+		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
+	await _snap("00_on_foot_arrived")
+	# Home again, as it was.
+	g.go({map = "oute3", x = home_x, y = home_y, z = keep.y * 100.0, yaw = 0})
+	waited = 0
+	while g.level.map != "oute3" and waited < 300:
+		await _frames(1)
+		waited += 1
+	await _frames(5)
+	g.time = clock
+	g.party.Food = food
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+	g.player.reset_physics_interpolation()
+	await _frames(5)
+
+
+## On foot at game position x, y on the outdoor map, on its ground.
+func _stand_at(x: float, y: float) -> void:
+	g.player.set_flying(false)
+	g.player.global_position = g.level.floor_at(x / 100.0, -y / 100.0) + Vector3(0.0, 0.05, 0.0)
+	g.player.reset_physics_interpolation()
 
 
 ## Stand the party `metres` from creature `c`'s rim, facing it.

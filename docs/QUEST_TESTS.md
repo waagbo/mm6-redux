@@ -8,9 +8,10 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
-11 are solved, and 11 are `BLOCKED`, each stopping where `TODO.md` says. The next ones
-whose maps are built are #107, #114, #122 and #140. All four go through Free Haven, so
-they stop at the same coach as #86 until the viewer can walk from one map into the next.
+12 are solved, and 10 are `BLOCKED`, each stopping where `TODO.md` says. The next ones
+whose maps are built are #107, #114, #120, #122, #140 and #219. Most go through Free
+Haven, which a party first reaches on foot: `_walk_to_free_haven()` takes the way #86
+proves, over the edges of Castle Ironfist and Bootleg Bay.
 
 ## Running the checks
 
@@ -71,7 +72,11 @@ It can:
 - use teleport tiles (click faces that move the party within the map) and step on floor
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
-- wait for a coach's or ship's day.
+- wait for a coach's or ship's day;
+- walk from one outdoor map into the next over the edge between them
+  (`cross_edge(map, along)`). Pick the crossing from the game's map picture
+  (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the
+  middle): where a road crosses the edge, the way to it is open.
 
 Each of these ways is tried once, nearest first. That greedy search is not enough for:
 - **#88 and #89, the stairs in `d07`.** The switch (event 21) brings out three steps.
@@ -85,8 +90,7 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the goal.
 
 The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
-out of reach (#89, #130). The viewer also has no resting (#90, #95), and no walking over
-a map's edge. That last one blocks everything that goes through Free Haven.
+out of reach (#89, #130). The viewer also has no resting (#90, #95).
 
 ## Viewer bugs the tests found
 

@@ -21,7 +21,8 @@ Built by default:
 | Dragoons' Caverns | `d06` | its entrance on the Castle Ironfist map |
 | Corlagon's Estate | `d11` | its entrance on the Castle Ironfist map |
 | Temple of Baa | `t1` | its entrance on the Castle Ironfist map |
-| Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M) |
+| Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M), or on foot from the map beside |
+| Sweet Water, Paradise Valley, Hermit's Isle, Kriegspire, Dragonsand, Mire of the Damned, Eel Infested Waters | `outa1`, `outa2`, `outa3`, `outb1`, `outb3`, `outc3`, `oute1` | on foot over the edge of the map beside, or the coaches and ships that go there |
 | Bootleg Bay | `outd2` | the ship Zephyr at Castle Ironfist or the Adventure at the Misty Islands, to Bootleg Bay East |
 | Hall of the Fire Lord | `d04` | its entrance on the Bootleg Bay map |
 | Temple of the Fist | `t2` | its entrance on the Bootleg Bay map |
@@ -39,11 +40,12 @@ Built by default:
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
 Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
-outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4` is the standard set (the first is where you start;
-`outd1` to `outc1` are the towns of the Town Portal book besides New Sorpigal and Mist,
-`d03` to `t1` the dungeons whose entrances are on Castle Ironfist's map, and `outd2`
-Bootleg Bay with the four whose entrances are on its map). A script or a ship that leads
-to a map that was not built says so.
+outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4 outa1 outa2 outa3 outb1 outb3 outc3 oute1` is the
+standard set (the first is where you start; `outd1` to `outc1` are the towns of the Town
+Portal book besides New Sorpigal and Mist, `d03` to `t1` the dungeons whose entrances are
+on Castle Ironfist's map, `outd2` Bootleg Bay with the four whose entrances are on its
+map, and the last seven the rest of the outdoor maps, so that every one can be walked
+to). A script, a ship or a walk that leads to a map that was not built says so.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
 step afterwards only redoes what changed.
@@ -250,6 +252,15 @@ Buildings
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
+- On foot from one outdoor map to the next, as in the game (`docs/FORMATS.md`, "Travel
+  on foot"): the fifteen outdoor maps lie in a grid of five columns and three rows, and
+  past 22528 game units from a map's middle (about 225 m), north, south, east or west,
+  the game's screen asks "It will take 5 days to travel to Misty Islands. Do you wish to
+  leave New Sorpigal?". Yes lets five days go by and eats a food a day, and the party
+  arrives on the ground of the map beside, as far back across the line as it was past
+  it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
+  the border. Where there is no map, at the edge of the world, the party stops at the
+  border. Not while flying (Shift+F).
 - A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
   the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
   "Do you wish to leave ...?" on the same board, with the world still in view. A
@@ -399,8 +410,9 @@ Sound effects
   of its map.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
-  journey in the game (a navigator, a horseman) do not here. Routes whose map is not
-  built say so.
+  journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
+  do not here. Routes whose map is not built say so. A party without the food for a
+  walk to the next map is not made Weak, as there are no such conditions yet.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -651,7 +663,10 @@ status bar, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
 killed and its body searched, an arrow from Alexis, a goblin striking back, members
 falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
-its pictures in turn and the Horn of Ros line. Outside those checks the creatures keep
+its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
+(`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
+and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
+and five food later. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
@@ -762,6 +777,7 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
+| 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
 Those that cannot be solved yet are listed in `BLOCKED` in the test, each with what is in
@@ -773,7 +789,8 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
-| 86 Find Lord Kilburn's Shield, 96 Find the Third Eye, 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the coach from Castle Ironfist to Free Haven: it goes there only once the party has been there, and the first time a party walks there, over the edge of the map, which the viewer cannot do yet (after Free Haven, 96 needs the Oracle and 200 and 201 Kriegspire, neither built) |
+| 96 Find the Third Eye | the Oracle beneath Free Haven's High Council, not built (the party walks to Free Haven first, as #86 does) |
+| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire, not built |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 | 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
 

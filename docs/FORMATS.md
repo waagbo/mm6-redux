@@ -595,6 +595,31 @@ Travel by coach and ship (read from `MM6.exe`)
   >=. So the Temple of the Sun's tests of `Hour` against 2100, 2000, 600 and 500 never
   hold.
 
+Travel on foot (read from `MM6.exe`)
+- The outdoor maps are the squares of a grid: `outa1` ... `oute3`, columns A to E from
+  west to east, rows 1 to 3 from north to south (Sweet Water is A1, New Sorpigal E3).
+- Every frame outdoors (0x45c560) the party's x and y are compared with -22528 and
+  22528 (0x5800). Past either, the map beside is named from the current one (0x47bca0:
+  "out%c%c.odm", the column one less for x < -22528 and one more for x > 22528, the row
+  one more for y < -22528 and one less for y > 22528, so a corner leads to the map
+  diagonally beside). If there is none (the edge of the world), or one of the bits 0x8c
+  of the party's flags at 0x90e838 is set (not identified), x and y are put back to
+  the border; else the game opens its transition screen (0x43a4e0).
+- The screen: `evpan004` as its panel and `outside` as its picture, as for a way through
+  no building, "Leave %s" (`global.txt` 410, the current map's name) as its title in the
+  status bar. Drawn by 0x43a630: the destination's name from `MapStats.txt` at the top
+  (493, 126 wide), and in the question box "It will take %d days to travel to %s."
+  (`global.txt` 128), an empty line and "Do you wish to leave %s?" (126).
+- The days (0x43a5d0, 0x43a732): 5; 4 with a Guide hired (profession 5), less 2 with a
+  Tracker (6), 3 with a Pathfinder (7) and 1 with an Explorer (44); at least 1.
+- Yes (0x42c0d1): the days go by (days x 1440 minutes, 0x496180). With food the party
+  eats one a day (0x4875a0); without enough, every member not yet Weak becomes Weak
+  (condition 1, its time set to now) and the byte at 0x908d6c counts up. The new map is
+  loaded, the party's x and y are moved 45056 (0xb000) back across the line they crossed
+  (x < -22528 gets 45056 added, and so on), z is the floor there (0x472040), and the
+  facing stays.
+- No (0x42c2e8): x and y are put back to the border, -22528 or 22528.
+
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
   one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives

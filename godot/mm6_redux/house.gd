@@ -202,6 +202,9 @@ func answer(yes: bool) -> void:
 		return
 	var after := then
 	_shut()
+	if o.has("travel"):             # on foot to the map beside
+		game.walk_on(o)
+		return
 	game.go(o, after)
 
 
@@ -554,7 +557,7 @@ func _draw() -> void:
 	_put(_picture(DIR, board if ResourceLoader.exists(DIR + board + ".png") else "evpan%03d" % PANEL_PLAIN), PANEL + east)
 	# ---- the name at the top
 	if not way.is_empty():
-		var named := _way_name() if house_id != 0 else String(game.level.info.title)
+		var named := _way_name() if house_id != 0 or way.has("travel") else String(game.level.info.title)
 		_create.draw_centred(self, _create.wrap(named, WAY_NAME.size.x), WAY_NAME.position.x + wide, WAY_NAME.size.x, WAY_NAME.position.y)
 	elif chosen >= 0 and all[chosen].kind == "way":
 		_create.draw_centred(self, _create.wrap(all[chosen].name, WAY_NAME.size.x), WAY_NAME.position.x + wide, WAY_NAME.size.x, WAY_NAME.position.y)
@@ -606,12 +609,17 @@ func _draw() -> void:
 
 
 ## What the board asks: the game's description of the place behind a building's doorway,
-## "Do you wish to leave ...?" on a way through none, "Enter ..." for the way on from a room.
+## "Do you wish to leave ...?" on a way through none, "Enter ..." for the way on from a room,
+## and on foot to the map beside "It will take 5 days to travel to Misty Islands." with the
+## question under it (0x43a79a).
 func _question() -> String:
 	if way.is_empty():
 		return String(_texts.get("enter", "%s")) % people()[chosen].name
 	if house_id != 0:
 		return house().get("text", "")
+	if way.has("travel"):
+		return String(_texts.get("travel", "%d %s")) % [int(way.travel), _way_name()] + "\n \n" \
+			+ String(_texts.get("leave_map", "%s")) % game.level.info.title
 	return String(_texts.get("leave_ask", "%s")) % game.level.info.title
 
 

@@ -27,6 +27,18 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
+## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
+## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
+## game asks to walk on to the map beside it (0x45c560).  That takes WALK_DAYS days
+## (0x43a732; hired guides, trackers and pathfinders would shorten it) and a food a day,
+## and the party arrives STRIDE units back across the line it crossed (0x42c24d).
+const BORDER := 22528.0
+const STRIDE := 45056.0
+const WALK_DAYS := 5
+const GRID_COLUMNS := "abcde"
+const GRID_ROWS := "123"
+const OUTSIDE := 8          # the picture of a way out into the open (WAY_PICS "outside")
 const LOOK_ROUND := 0.1     # seconds between two looks round for the gems
 
 var world: Dictionary
@@ -258,6 +270,8 @@ func enter(map: String, at: Dictionary) -> void:
 		at = {pos = Vector3(s.pos[0], s.pos[1], s.pos[2]), yaw = s.yaw, pitch = 0}
 	entry = at
 	place(at)
+	if at.get("ground", false):
+		_set_down()
 	player.torch.visible = level.inside
 	play_music(int(music.get(map, 0)))
 	for start in level.load_events():
@@ -288,7 +302,7 @@ func travel(o: Dictionary, then := Callable()) -> void:
 ## the map without the sound a script's move makes (the Town Portal makes none).
 func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 	var target := str(o.map)
-	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0)}
+	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0), ground = o.get("ground", false)}
 	if target in ["", "0", level.map]:
 		if at.pos != Vector3.ZERO or int(at.yaw) != 0:
 			place(at)
@@ -861,6 +875,77 @@ func _process(delta: float) -> void:
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
 		place(entry)
+	_at_border()
+
+
+## Outdoors on foot past the border (0x45c560): ask to walk on to the map beside, or, with
+## none that way, stay at the border.  The party waits at the border while it is asked,
+## where the game puts it back if the answer is no (0x42c334).
+func _at_border() -> void:
+	if level.inside or player.flying or _changing or house.visible or menu_open() or book_open() or maps_open():
+		return
+	var p: Vector3 = player.global_position
+	var x := p.x * 100.0
+	var y := -p.z * 100.0
+	if absf(x) <= BORDER and absf(y) <= BORDER:
+		return
+	var edge := BORDER - 1.0        # a game unit inside, so that rounding does not ask again at once
+	player.global_position = Vector3(clampf(x, -edge, edge) / 100.0, p.y, -clampf(y, -edge, edge) / 100.0)
+	var next := beside(level.map, x, y)
+	if next == "":
+		return
+	if not world.maps.has(next):
+		say("%s is not part of this build." % next)
+		return
+	var o := {map = next, name = world.maps[next], x = x - signf(x) * STRIDE if absf(x) > BORDER else x,
+		y = y - signf(y) * STRIDE if absf(y) > BORDER else y, z = 0,
+		yaw = wrapi(roundi((player.rotation_degrees.y + 90.0) / 360.0 * 2048.0), 0, 2048),
+		pitch = roundi(player.camera.rotation_degrees.x / 360.0 * 2048.0),
+		house = 0, icon = OUTSIDE, travel = WALK_DAYS, ground = true}
+	if House.available():
+		house.ask_way(o)
+	else:
+		walk_on(o)
+
+
+## The map beside outdoor map `map` that the party walks on to from game position x, y past
+## the border (0x47bca0): a column east or west, a row north or south, or both at a
+## corner.  "" past the edge of the world, or for a map that is not outdoors.
+static func beside(map: String, x: float, y: float) -> String:
+	if map.length() != 5 or not map.begins_with("out"):
+		return ""
+	var column := GRID_COLUMNS.find(map[3])
+	var row := GRID_ROWS.find(map[4])
+	if column < 0 or row < 0:
+		return ""
+	column += -1 if x < -BORDER else (1 if x > BORDER else 0)
+	row += 1 if y < -BORDER else (-1 if y > BORDER else 0)
+	if column < 0 or column >= GRID_COLUMNS.length() or row < 0 or row >= GRID_ROWS.length():
+		return ""
+	return "out" + GRID_COLUMNS[column] + GRID_ROWS[row]
+
+
+## Walk on to the map beside (0x42c0d1): the days go by and a food is eaten each day, and
+## the party arrives on the ground there, facing as it did.  (Short of food the game makes
+## everyone Weak; the viewer has no such conditions.)
+func walk_on(o: Dictionary) -> void:
+	var days := int(o.get("travel", WALK_DAYS))
+	time += days * DAY
+	party.Food = maxi(int(party.get("Food", 0)) - days, 0)
+	go(o)
+
+
+## Set the party down on the ground under it (the game asks the map for its floor there,
+## 0x472040), once the new map's ground is solid: a physics frame after it is made.
+func _set_down() -> void:
+	player.set_flying(true)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if level != null and not level.inside:
+		var p: Vector3 = player.global_position
+		player.global_position = level.floor_at(p.x, p.z) + Vector3(0.0, 0.05, 0.0)
+	player.set_flying(false)
+	player.reset_physics_interpolation()
 
 
 func _unhandled_input(event: InputEvent) -> void:
