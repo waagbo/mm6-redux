@@ -11,7 +11,9 @@ command run through this script:
 
 - waits for one of SLOTS places (2; MM6_QUEUE_SLOTS) shared by all worktrees, in the
   order the commands asked. A windowed command (--window: the self-test, whose window
-  must stay visible) also needs the single window place.
+  must stay visible) also needs the single window place, and waits while a test window
+  opened outside the queue is up; a command without a window goes past one that waits
+  for the window.
 - then waits until the kernel sees memory to spare: no memory pressure warning, and at
   least --free-mem percent of memory available. Programs outside the queue can keep the
   memory taken for good, so after --wait-mem minutes it starts anyway and says so.
@@ -184,7 +186,7 @@ def main():
     note = f"{describe(cmd)}  [{os.getcwd()}, pid {os.getpid()}, since {since}]"
     # The ticket is locked under a hidden name and then renamed into the line, so that
     # nobody finds it there unlocked and takes it for one left behind.
-    name = f"{time.time_ns()}-{os.getpid()}"
+    name = f"{time.time_ns()}-{os.getpid()}-{'w' if a.window else 'h'}"
     ticket = take(d / "wait" / f".{name}", note)
     os.rename(d / "wait" / f".{name}", d / "wait" / name)
     mine = d / "wait" / name
@@ -193,6 +195,8 @@ def main():
     try:
         # A place, in turn.
         while True:
+            outside = other_windows()
+            window_busy = bool(outside) or holder(d / "window.lock") is not None
             line = []
             for p in sorted((d / "wait").iterdir()):
                 if p.name.startswith("."):
@@ -201,13 +205,14 @@ def main():
                     break
                 if holder(p) is None:
                     p.unlink(missing_ok=True)       # left by a waiter that has gone
+                elif not a.window and p.name.endswith("-w") and window_busy:
+                    continue        # it waits for the window, not for a place: go past it
                 else:
                     line.append(p)
             busy = [h for k in range(slots) if (h := holder(d / f"slot{k}.lock"))]
-            outside = other_windows() if a.window else []
-            if outside:
+            if a.window and outside:
                 busy.append("a window outside the queue: " + outside[0])
-            if not line and not outside:        # first in line: try for the places
+            if not line and not (a.window and outside):     # first in line: try for the places
                 window = take(d / "window.lock", note) if a.window else None
                 if not a.window or window is not None:
                     for k in range(slots):
