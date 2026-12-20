@@ -771,7 +771,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
 | 96 Find the Third Eye | the Oracle, which is not built |
-| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | Bootleg Bay, beyond the north edge of Castle Ironfist's map: not built, and nothing at a map's edge leads on in the viewer |
+| 111 Drink from the Fountain of Magic, 112 the Crystal of Terrax (after 111), 134 Destroy the crystal in the Temple of the Fist | the ship to Bootleg Bay: its routes name no map square yet, so no dock lists it |
 | 130 Kill the Queen of the Spiders | combat |
 | 200 Find a cure for Slicker Silvertongue, 201 the letter of his treason (after 200) | Kriegspire, on the way to the Superior Temple of Baa: not built |
 

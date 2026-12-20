@@ -32,7 +32,7 @@ const BLOCKED := {
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
 	96: "oracle",       # Nicolai offers it once the Oracle has spoken (event 77)
-	111: "outd2",       # the Fountain of Magic is in Bootleg Bay
+	111: "outd2",       # the Fountain of Magic is in Bootleg Bay, and no ship lists it yet
 	112: "outd2",       # Albert offers it after 111
 	130: "combat",      # the Queen Spider carries her heart
 	134: "outd2",       # Winston Schezar lives in Bootleg Bay
@@ -734,20 +734,17 @@ func _quest_110() -> bool:
 
 
 ## 111, "Drink from the Fountain of Magic and return to Lord Albert Newton in Mist": the
-## fountain is in Bootleg Bay (outd2 event 220), beyond the north edge of Castle Ironfist's
-## map; the Valkyrie sails from there back to the castle.
+## fountain is in Bootleg Bay (outd2 event 220), where the Adventure sails from Mist.
 func _quest_111() -> bool:
 	if not await _travel("oute2"):
 		return false
 	if not await _ask(5, 55):
 		return false
-	if not (_check("quest 111 is given", _quest(111)) and await _travel("outd3")):
-		return false
-	if not _lacks("crossing a map's edge, and map outd2: Bootleg Bay lies beyond Castle Ironfist's north edge"):
+	if not (_check("quest 111 is given", _quest(111)) and await _travel("outd2")):
 		return false
 	if not await bot.go_and_use(220, "the Fountain of Magic"):
 		return false
-	if not (await _travel("outd3") and await _travel("oute2")):
+	if not await _travel("oute2"):
 		return false
 	if not await _ask(5, 58):
 		return false
@@ -807,11 +804,9 @@ func _quest_125() -> bool:
 
 ## 134, "Destroy the crystal in the Temple of the Fist and return to Winston Schezar in
 ## Bootleg Bay": Winston gives the quest in his house; the crystal is in the temple, whose
-## doorway is on Bootleg Bay's map (t2 event 9).
+## doorway is on Bootleg Bay's map (t2 event 9).  The Zephyr sails there from Castle Ironfist.
 func _quest_134() -> bool:
-	if not await _coach("outd3"):
-		return false
-	if not _lacks("crossing a map's edge, and map outd2: Bootleg Bay lies beyond Castle Ironfist's north edge"):
+	if not (await _coach("outd3") and await _travel("outd2")):
 		return false
 	if not await _ask(290, 315):
 		return false
