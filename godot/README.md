@@ -58,6 +58,8 @@ step afterwards only redoes what changed.
 | E / left click | use what the crosshair (or the free pointer) names: doors, switches, chests, buildings, trees; a creature stops and looks at you |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
+| 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
+| Tab | select the next member who is ready |
 | Shift | run |
 | Space | jump (up, when flying) |
 | + / - | zoom the small map in the frame (or click the + and - on its arch while the menu is open) |
@@ -92,6 +94,17 @@ The screen frame
   (see `docs/FORMATS.md`), and text is in the game's fonts.
 - The portraits are the party a new game starts with, read out of `MM6.exe`: Roderick
   the Paladin, Alexis the Archer, Serena the Cleric and Zoltan the Sorcerer.
+- The selected member has the game's gold frame round the face, its six pictures in
+  turn. New Game selects the first; 1-4 or a click on a face (with the free pointer,
+  Alt) chooses one, Tab the next. As in the game only a member who is ready can be
+  chosen, and the one already selected stays so (the game opens its character screen,
+  which the viewer does not have).
+- The gem beside each face is the game's warning: green while no hostile creature is
+  within 5120 game units (about 51 m), yellow when one is, red when one is within 307.2
+  (3 m, a creature's reach), measured as the game does (`docs/FORMATS.md`). Which kinds
+  are hostile comes from the game's creature table (Hst), written by the build into
+  `world.json` as `creatures`. A member who is recovering has no gem; nobody recovers
+  yet, as there is no fighting yet.
 - Food and gold are the party's and change as scripts change them.
 - The status bar names what the crosshair is on, as the game does for what the mouse is
   on, and shows one-line messages ("+1 food"). Longer text stays over the world.
@@ -363,8 +376,15 @@ Sound effects
   The pictures of the Escape menu and its Controls page go into `assets/ui/menu`, with
   the two lines of `global.txt` the menu asks with. The Town Portal book's pictures go
   into `assets/ui/book`, with `portal.json`: its texts and its six towns, each with its
-  click box, name, map, place and facing, read from `MM6.exe`. `tools/build_godot.py --ui-only`
+  click box, name, map, place and facing, read from `MM6.exe`. The three gems and the
+  six pictures of the gold frame round the selected face (`aframe1`-`aframe6`, from the
+  sprites) go into `assets/ui` as well. `tools/build_godot.py --ui-only`
   makes `assets/ui` again in a build that is already there (a few seconds).
+- `world.json` holds what all maps share: buildings, people, the dialogue script, the
+  party, and since the gems the game's creature table (`creatures`, from `monsters.txt`:
+  name, level, hit points, armour class, hostility, speed, recovery, attacks, treasure,
+  resistances, by picture name). `tools/build_godot.py --world-only` writes it again in
+  a build that is already there.
 - The music is not changed: the tracks the built maps play are copied from
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.

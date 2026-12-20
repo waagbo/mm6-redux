@@ -266,6 +266,26 @@ The screen frame (the game draws at 640x480)
   7 marks the character as female, so 0-7 are `malea`-`maleh` and 8-11 `girla`-`girld`;
   frame `01` of each is the resting face. (The pointer to `global.txt` line n is at
   0x56b830 + 4n.)
+- Read from `MM6.exe`, the party in play (the viewer's `party.gd`):
+  - The selected member: after the faces and gems (0x486840) the frame draw (0x4352e5)
+    calls 0x4353f0, which puts the sprite group `aframe1` (DSFT 683-688, the pictures
+    `aframe1`-`aframe6`, 69x91, one DSFT time unit each, looping) with its bottom centre
+    at x = 50, 163, 276, 388 and y = 467: 5 pixels outside the 59x79 face on each side
+    and 6 above and below. Nothing else marks the selected member.
+  - Choosing one: four round buttons (0x41fd0b) centred at x = 52, 165, 280, 390, y =
+    422, size 35 (the hit test of their shape was not read), with the keys 1-4, send
+    message 0x6e (0x4200e0): the member becomes the selected one only if its recovery
+    is 0 (0x42021e); the one already selected gets its character screen. Tab (an
+    invisible button, 0x41fdb0) picks the next member after the selected one, round the
+    party, whose recovery is 0 (0x487940). New Game selects the first (0x485fae).
+  - The gems (0x486c06): for each conscious member whose recovery is 0, `buttgem`
+    (green), `buttyel` or `buttred` (7x10) at (78, 378), (191, 378), (304, 378),
+    (416, 378); a member who is recovering or cannot act has none (the manual's "goes
+    dark"). The colour comes from two bits that the look round the creatures (0x401290
+    outdoors, 0x401030 indoors) clears and sets: for every active creature within 10240
+    whose Hst is not 0, its distance to the party less its radius below 307.2 sets red,
+    below 5120 yellow. The distance is the game's quick one (0x445420): with the three
+    sides sorted a >= b >= c, a + 11b/32 + c/4.
 - Read from `MM6.exe`, the Escape menu: the draw code at 0x410128 puts `options`
   (460x344) at (8, 8), the frame's opening, and the pressed picture of the button under
   the mouse at `resume1` (18, 160), `control1` (242, 160), `new1` (18, 213), `load1`
