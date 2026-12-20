@@ -21,6 +21,7 @@ const CHUNK := 51.2         # ... in squares of ten map squares, each its own re
 const CHUNK_BORDER := 1.6   # baked beyond each square and cut off again, so neighbours meet edge to edge
 const SHIFTS := [0.0, 0.5, 0.25, 0.75]     # where the squares start, in squares: tried in turn (see reach_face())
 const PROGRESS := 5.0       # metres nearer the goal a walk towards it has to bring the party
+const JUMP := 3.0           # metres in one step: the party was moved, not walked
 const WALK_LIMIT := 120.0   # game seconds for one walk before it counts as stuck
 const RUN_FROM := 3.0       # the party runs (Shift) while its path goes on straight for longer than this
 const RUN_TURN := 0.94      # ... straight: turning by less than 20 degrees (cosine) ...
@@ -327,12 +328,14 @@ func use_spot(key: String) -> Vector3:
 
 ## Walk to `to` along the mesh with the player's own movement.  False if the party gets
 ## stuck (after trying a fresh path a few times) or there is no path.
-func walk_to(to: Vector3) -> bool:
-	var ok: bool = await _walk_to(to)
+func walk_to(to: Vector3, until_moved := false) -> bool:
+	var ok: bool = await _walk_to(to, until_moved)
 	return creatures_stayed() and ok
 
 
-func _walk_to(to: Vector3) -> bool:
+## `until_moved`: the walk is onto a tile that moves the party elsewhere in the map, and
+## ends there.  Otherwise such a move on the way is a failure.
+func _walk_to(to: Vector3, until_moved := false) -> bool:
 	var p: CharacterBody3D = g.player
 	p.set_flying(false)
 	var map_name: String = g.level.map
@@ -347,11 +350,21 @@ func _walk_to(to: Vector3) -> bool:
 		var may_run := attempt < 2     # stuck twice: walk the rest, as a player would round a tight spot
 		var last := p.global_position
 		var still := 0
+		var was := p.global_position
 		while i < path.size():
 			if g.level.map != map_name or g.house.visible:
 				p.auto_walk = Vector3.ZERO
 				p.auto_run = false
 				return fail("walking to %s, something on the way took the party elsewhere" % _v(to))
+			if p.global_position.distance_to(was) > JUMP:
+				p.auto_walk = Vector3.ZERO
+				p.auto_run = false
+				await frames(10)
+				if until_moved:
+					walked += from.distance_to(was)
+					return true
+				return fail("walking to %s, something on the way moved the party to %s" % [_v(to), _v(p.global_position)])
+			was = p.global_position
 			var d := path[i] - p.global_position
 			var flat := Vector2(d.x, d.z)
 			var last_point := i == path.size() - 1
@@ -382,6 +395,9 @@ func _walk_to(to: Vector3) -> bool:
 		p.auto_walk = Vector3.ZERO
 		p.auto_run = false
 		await frames(10)        # come to rest
+		if until_moved and p.global_position.distance_to(was) > JUMP:
+			walked += from.distance_to(was)
+			return true
 		var off := p.global_position - to
 		if Vector2(off.x, off.z).length() < 0.6 and absf(off.y) < 1.0:
 			walked += from.distance_to(p.global_position) if attempt == 0 and path.size() < 3 else _length(path)
@@ -481,6 +497,83 @@ func _door_kind(event: int) -> int:
 	return kind
 
 
+## What using or stepping on `event` would do on the way: 3 = moves the party elsewhere in
+## the map (a teleport tile), else as _door_kind (a door, a switch, a plate).
+func _way_kind(event: int) -> int:
+	var e = g.level.info.events.get(str(event))
+	if e == null:
+		return 0
+	for o in e.ops:
+		if o.op == "MoveToMap":
+			var here := str(o.map) in ["", "0"]
+			return 3 if here and Vector3(o.x, o.y, o.z) != Vector3.ZERO else 0
+	return _door_kind(event)
+
+
+## The nearest way on that has not been tried yet (`used`, by event): a door or a switch
+## to use, a floor that moves doors when stepped on (a plate), a tile that moves the party
+## elsewhere in the map, used or stepped on, or a decoration to use (a torch that is
+## pulled).  Plain doors come before switches that also close something, and those before
+## tiles.  [score, face key (for a decoration: the point to look at), event, spot to walk
+## to, "face", "floor" or "thing"], or [].
+func _way_on(goal: Vector3, used: Dictionary) -> Array:
+	var best := []
+	for key in g.level.faces:
+		var rec: Dictionary = g.level.faces[key].rec
+		var on_floor: bool = rec.get("touch", false) and not rec.get("click", false)
+		if not (on_floor or rec.get("click", false)):
+			continue
+		var ev := int(rec.get("event", 0))
+		var kind := _way_kind(ev)
+		if kind == 0 or used.has(ev):
+			continue
+		var score: float = float(kind) * 10000.0 + g.level.face_centre(key).distance_to(goal)
+		if best.is_empty() or score < best[0]:
+			var spot := _floor_spot(key) if on_floor else use_spot(key)
+			if spot != Vector3.INF:
+				best = [score, key, ev, spot, "floor" if on_floor else "face"]
+	for cs in g.level.find_children("*", "CollisionShape3D", true, false):
+		var ev := int(cs.get_meta("event", 0))
+		if ev == 0 or cs.disabled or used.has(ev):
+			continue
+		var kind := _way_kind(ev)
+		if kind == 0:
+			continue
+		var score: float = float(kind) * 10000.0 + cs.global_position.distance_to(goal)
+		if best.is_empty() or score < best[0]:
+			var at := _thing_spot(cs, ev)
+			if not at.is_empty():
+				best = [score, at[1], ev, at[0], "thing"]
+	return best
+
+
+## A point of the mesh on floor face `key` that the party can walk to; Vector3.INF if none.
+func _floor_spot(key: String) -> Vector3:
+	var c: Vector3 = g.level.face_centre(key)
+	var p := NavigationServer3D.map_get_closest_point(_nav, c)
+	return p if p.distance_to(c) < 0.6 and _reaches(p) else Vector3.INF
+
+
+func _take_way(way: Array) -> bool:
+	var what := "event %d (%s) on the way" % [way[2], _hint(way[2])]
+	if way[4] == "floor":
+		note("step onto " + what)
+		if not await walk_to(way[3], true):
+			return false
+	elif way[4] == "thing":
+		if not await walk_to(way[3]):
+			return false
+		look_at_point(way[1])
+		await frames(3)
+		if g.target() != way[2]:
+			return fail("the crosshair is on event %d, not on %s" % [g.target(), what])
+		await _use(what)
+	elif not await walk_to(way[3]) or not await use_face(way[1], what):
+		return false
+	await doors_rest()
+	return true
+
+
 ## Walk to where one of `keys` (faces) can be used from, opening doors on the way as
 ## needed.  Returns the face key the party now faces, or "" (see `failure`).
 func reach_face(keys: Array, what: String) -> String:
@@ -515,43 +608,38 @@ func reach_face(keys: Array, what: String) -> String:
 				shifted += 1
 				_shift += 1
 				continue
-		# Out of reach: use the nearest door or switch that can be reached and has not been
-		# used yet; plain doors before switches that also close something.
-		var best := []
-		for key in g.level.faces:
-			var rec: Dictionary = g.level.faces[key].rec
-			if not rec.get("click", false):
-				continue
-			var ev := int(rec.event)
-			var kind := _door_kind(ev)
-			if kind == 0 or used.has(ev):
-				continue
-			var score: float = float(kind) * 10000.0 + g.level.face_centre(key).distance_to(goal)
-			if best.is_empty() or score < best[0]:
-				var spot := use_spot(key)
-				if spot != Vector3.INF:
-					best = [score, key, ev, spot]
-		if best.is_empty():
+		# Out of reach: take the nearest way on that has not been tried yet.
+		var way := _way_on(goal, used)
+		if way.is_empty():
 			fail("%s cannot be reached in %s: no door or switch left to try (used %s)" % [
 				what, g.level.map, used.keys()])
 			return ""
-		used[best[2]] = true
-		if not await walk_to(best[3]):
+		used[way[2]] = true
+		if not await _take_way(way):
 			return ""
-		if not await use_face(best[1], "event %d (%s) on the way" % [best[2], _hint(best[2])]):
-			return ""
-		await doors_rest()
 	fail("%s: gave up after 80 doors" % what)
 	return ""
 
 
 ## With the party standing in reach of face `key`: point at it and use it, as E does.
 func use_face(key: String, what: String) -> bool:
-	look_at_point(g.level.face_centre(key))
-	await frames(3)
 	var event := int(g.level.faces[key].rec.event)
-	if g.target() != event:
-		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+	for attempt in 2:
+		look_at_point(g.level.face_centre(key))
+		await frames(3)
+		if g.target() == event:
+			await _use(what)
+			return true
+		# The party comes to rest a little off the spot it was sent to, which can leave a
+		# small switch just out of reach: go to a spot again from here, once.
+		var spot := use_spot(key) if attempt == 0 else Vector3.INF
+		if spot == Vector3.INF or not await walk_to(spot):
+			break
+	return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+
+
+## Use what the crosshair is on, as E does.
+func _use(what: String) -> void:
 	note("use %s" % what)
 	g.use()
 	await frames(2)
@@ -561,7 +649,67 @@ func use_face(key: String, what: String) -> bool:
 		note("answer Enter on the way into %s" % _place(g.house))
 		g.house.answer(true)
 		await frames(2)
-	return true
+
+
+## The decorations that start `event` (the ship at a dock): the shapes the crosshair finds.
+func things_with(event: int) -> Array:
+	var out: Array = []
+	for cs in g.level.find_children("*", "CollisionShape3D", true, false):
+		if int(cs.get_meta("event", 0)) == event and not cs.disabled:
+			out.append(cs)
+	return out
+
+
+## Walk up to a decoration that starts `event` and use it, opening the way to it as
+## reach_face() does.
+func use_thing(event: int, what: String) -> bool:
+	var things := things_with(event)
+	if things.is_empty():
+		return fail("%s: no such thing in %s" % [what, g.level.map])
+	var goal: Vector3 = things[0].global_position
+	var used := {}
+	for round in 80:
+		await bake([goal])
+		for cs in things:
+			var at := _thing_spot(cs, event)
+			if at.is_empty():
+				continue
+			if not await walk_to(at[0]):
+				return false
+			look_at_point(at[1])
+			await frames(3)
+			if g.target() != event:
+				return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+			await _use(what)
+			return true
+		var way := _way_on(goal, used)
+		if way.is_empty():
+			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
+		used[way[2]] = true
+		if not await _take_way(way):
+			return false
+	return fail("%s: gave up" % what)
+
+
+## A spot the party can walk to, and the point to look at from there, from which the
+## crosshair lands on decoration shape `cs`; [] if there is none.
+func _thing_spot(cs: CollisionShape3D, event: int) -> Array:
+	var c: Vector3 = cs.global_position
+	var shape := cs.shape as CylinderShape3D
+	var r := shape.radius if shape != null else 0.5
+	var h := shape.height if shape != null else 1.0
+	for d in [0.8, 1.6, 2.4, 3.2]:
+		for k in 16:
+			var p := NavigationServer3D.map_get_closest_point(_nav,
+				c + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * (r + d))
+			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
+			var aim := Vector3(c.x, clampf(eye.y, c.y - h / 2.0 + 0.1, c.y + h / 2.0 - 0.1), c.z)
+			var edge := aim + (eye - aim).normalized() * r
+			if eye.distance_to(edge) > REACH or not _reaches(p):
+				continue
+			if g.level.pick(eye, eye + (aim - eye).normalized() * g.REACH) == event:
+				return [p, aim]
+	return []
 
 
 func _place(house: Control) -> String:
@@ -573,6 +721,8 @@ func _place(house: Control) -> String:
 
 ## Walk to the thing that starts `event` and use it.
 func go_and_use(event: int, what: String) -> bool:
+	if faces_with(event).is_empty() and not things_with(event).is_empty():
+		return await use_thing(event, what)     # a decoration (the evil crystal of t2)
 	var key := await reach_face(faces_with(event), what)
 	if key == "":
 		return false
@@ -593,23 +743,12 @@ func step_on(event: int, what: String) -> bool:
 			if p.distance_to(g.level.face_centre(key)) < 0.6 and _reaches(p):
 				note("step onto %s" % what)
 				return await walk_to(p)
-		var best := []
-		for key in g.level.faces:
-			var rec: Dictionary = g.level.faces[key].rec
-			var ev := int(rec.get("event", 0))
-			if not rec.get("click", false) or _door_kind(ev) == 0 or used.has(ev):
-				continue
-			var score: float = float(_door_kind(ev)) * 10000.0 + g.level.face_centre(key).distance_to(goal)
-			if best.is_empty() or score < best[0]:
-				var spot := use_spot(key)
-				if spot != Vector3.INF:
-					best = [score, key, ev, spot]
-		if best.is_empty():
+		var way := _way_on(goal, used)
+		if way.is_empty():
 			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
-		used[best[2]] = true
-		if not await walk_to(best[3]) or not await use_face(best[1], "event %d (%s) on the way" % [best[2], _hint(best[2])]):
+		used[way[2]] = true
+		if not await _take_way(way):
 			return false
-		await doors_rest()
 	return fail("%s: gave up" % what)
 
 
@@ -619,13 +758,20 @@ func step_on(event: int, what: String) -> bool:
 func enter_house(house: int) -> bool:
 	var name := str(g.world.houses.get(str(house), {}).get("name", house))
 	var keys: Array = []
+	var things: Array = []      # a ship at its dock is a decoration, not a face
 	for id in g.level.info.events:
 		for o in g.level.info.events[id].ops:
 			if o.op == "EnterHouse" and int(o.house) == house:
 				keys.append_array(faces_with(int(id)))
-	var key := await reach_face(keys, "the door of %s" % name)
-	if key == "" or not await use_face(key, "the door of %s" % name):
-		return false
+				if not things_with(int(id)).is_empty():
+					things.append(int(id))
+	if keys.is_empty() and not things.is_empty():
+		if not await use_thing(things[0], "the door of %s" % name):
+			return false
+	else:
+		var key := await reach_face(keys, "the door of %s" % name)
+		if key == "" or not await use_face(key, "the door of %s" % name):
+			return false
 	if not (g.house.visible and g.house.house_id == house):
 		return fail("using the door of %s did not open it" % name)
 	return true
@@ -669,6 +815,13 @@ func sail(map: String) -> bool:
 			break
 	if route.is_empty():
 		return fail("%s has no route to %s" % [h.name, map])
+	if not route.get("built", g.world.maps.has(map)):     # the board greys such a route out
+		await leave_house()
+		return fail("the route to %s leads to a map that is not built" % map)
+	var bit := int(route.get("qbit", 0))
+	if bit != 0 and not g.qbits.has(bit):     # the board leaves it out on every day
+		await leave_house()
+		return fail("%s goes to %s only once quest bit %d is set" % [h.name, map, bit])
 	var waited := 0
 	while not g.runs_today(route) and waited < 7:
 		g.time += g.DAY
@@ -681,6 +834,7 @@ func sail(map: String) -> bool:
 		if g.house.lines[i].act.is_valid() and g.house.lines[i].act.get_bound_arguments() == [route]:
 			line = i
 	if line < 0:
+		await leave_house()
 		return fail("%s does not offer the route to %s on %s" % [h.name, map, g.date()])
 	note("travel to %s (%s)" % [g.world.maps.get(map, map), g.house.lines[line].text])
 	g.house.lines[line].act.call()

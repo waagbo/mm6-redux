@@ -17,46 +17,45 @@ the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of t
 
 ## Quests
 
+Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario in
+`tests/quests_test.gd`. Those that cannot be solved yet are in its `BLOCKED` list, with
+the first thing in the way below; `make quests` checks that each stops exactly there.
+
 ### Solvable, proven by `make quests`
 
 - Quest #81 (show Sulman's letter to Andover Potbello)
 - Quest #82 (bring the letter to Wilbur Humphrey)
 - Quest #83 (the Goblinwatch combination)
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
+- Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
+- Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
 - Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
+- Quest #134 (destroy the evil crystal in the Temple of the Fist, for Winston Schezar)
 - Quest #138 (rescue Sharry from the Shadow Guild Hideout)
 - Quest #139 (rescue Angela from the Abandoned Temple)
 
 ### Every map built, not yet proven
 
-These need nothing the viewer lacks, as far as the scripts show. Add them to
-`tests/quests_test.gd`. The five through Bootleg Bay (#107, #111, #112, #134, #140) get
-there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
+These need nothing the viewer lacks, as far as the scripts show. Bootleg Bay is reached
+by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
 
-- Quest #107 (the Sacred Chalice): it is in the cabinet of `t4` Temple of the Sun (event
-  13; the self-test takes it), for Temple Stone in `outc2` Free Haven and then Lord Stone
-  in `outc1` Frozen Highlands.
-- Quest #111 (drink from the Fountain of Magic): the fountain is event 220 of `outd2`
-  Bootleg Bay (the self-test drinks from it); Albert Newton in `oute2` gives the quest
-  and rewards it.
 - Quest #112 (the Crystal of Terrax): Albert Newton offers it after #111; the crystal is
-  in chest 9 of `d11` Corlagon's Estate (the self-test takes it).
-- Quest #134 (destroy the crystal in the Temple of the Fist): Winston Schezar in `outd2`
-  gives it and takes it back; the crystal is event 9 of `t2` (the self-test destroys it).
-- Quest #140 (rescue Sherell from the cannibals): Carlo Tormini in `outc2` Free Haven gives
-  it; Sherell joins on the floor of event 30 in `t3` Temple of Tsantsa (the self-test frees
-  her). See Features: hired people.
-
-- Quest #86 (Lord Kilburn's Shield): the shield is in chest 1 of `outb2` Blackshire.
+  in chest 9 of `d11` Corlagon's Estate (the self-test takes it). Its test stops in `d11`:
+  the bot's way to the chest crosses the teleport pads of events 69 and 70, which send the
+  party back and forth, and it does not walk round them yet.
 - Quest #88 (rescue Melody Silver, return her to Wilbur Humphrey): she joins in `d07`
-  Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`.
-- Quest #110 (the Hourglass of Time for Albert Newton): it is in chest 5 of `d18`
-  Gharik's Forge, and Albert is in the Throne Room in `oute2`.
-- Quest #114 (Chadwick's nomination): Osric Temper and Chadwick Blackpoole (Rockham's
-  Pride tavern) are both in `outc2` Free Haven.
-- Quest #122 (reset all the Dragon Towers): the towers are on `oute3`, `oute2`, `outd1`,
-  `outc2`, `outb2` and `outc1`, all built.
+  Silver Helm Outpost (event 56), and Wilbur is in the Throne Room in `outd3`. Its test
+  stops in `d07`: the bot does not climb the stairs to her yet. Their steps start inside
+  the wall and come out as the party climbs (the switch, event 21, brings out the first
+  three; each step's plate, events 22 to 42, the next; event 46 at the foot takes them all
+  back). Quest #89 starts with #88 and stops there too.
+- Quest #110 (the Hourglass of Time for Albert Newton): the Key to Gharik's Laboratory is
+  in chest 1 of `d07`, the hourglass in chest 5 of `d18` Gharik's Forge behind the lever
+  that takes the key (event 16), and Albert is in the Throne Room in `oute2`. Its test
+  stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
+  lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
+  does not solve that yet.
 - Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
   List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
 
@@ -64,12 +63,13 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
 
 - Quest #96 (the Third Eye) lacks access to map `oracle` Oracle of Enroth: the eye is in the
   well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
-  spoken (event 77).
+  spoken (event 77). Its test stops before that, at the coach to Free Haven (see Features:
+  walking from one map into the next).
 - Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
   (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
 - Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
   (entrance on `outb1`). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
-  in no chest: a creature carries them (see Features: combat).
+  in no chest: a creature carries them (see Features: what creatures carry).
 - Quest #115 (defeat the Warlord) lacks access to map `d16` Warlord's Fortress (the
   Discharge Papers, chest 11). Its entrance on `outd1` and `outc2` are built.
 - Quest #116 (fix the prices of all 9 stables) lacks access to the stables of the towns
@@ -84,10 +84,10 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
   chest 5). Its entrance on `outc1` is built.
 - Quest #124 (kill Snergle) lacks access to map `outc3` Mire of the Damned (Avinril
   Smythers). Snergle, who carries the axe, is in `d05` Snergle's Caverns, which is built.
-  It also needs combat.
+  It also needs what creatures carry (see Features).
 - Quest #129 (Ethric's skull) lacks access to map `d14` Tomb of Ethric the Mad (Ethric
   carries it). Its entrance on `outc2` and Gabriel Cartman there are built. It also needs
-  combat.
+  what creatures carry (see Features).
 - Quest #131 (deface the Monolith's altar) lacks access to map `d13` The Monolith (the
   altar, event 24). Its entrance on `outd1` is built.
 - Quest #136 (rescue Emmanuel) lacks access to map `t8` Temple of the Snake (event 25). Its
@@ -98,7 +98,7 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
   (event 54). Its entrance on `outb2` is built.
 - Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
   `d17` Lair of the Wolf. The pearl is in no chest (a creature carries it), and the ghost
-  only speaks through SpeakNPC. It needs combat and SpeakNPC.
+  only speaks through SpeakNPC. It needs what creatures carry and SpeakNPC.
 - Quest #144 (the jewelled egg) lacks access to maps `cd3` Castle Kriegspire (chest 2;
   entrance on `outb1`) and `outb1` Kriegspire (Emil Lime).
 - Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
@@ -108,9 +108,11 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
   entrance on `outb3` Dragonsand) and `oracle`.
 - Quest #200 (a cure for Slicker Silvertongue) lacks access to map `t7` Superior Temple of
   Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1`. Wilbur
-  Humphrey in `outd3` is built.
+  Humphrey in `outd3` is built. Its test plays #86 first and stops where #86 does, at the
+  coach to Free Haven.
 - Quest #201 (the letter to the High Council) lacks access to map `t7`. Slicker
-  Silvertongue, in the High Council in `outc2` Free Haven, is built.
+  Silvertongue, in the High Council in `outc2` Free Haven, is built. Its test plays #200
+  first.
 - Quest #204 (destroy the Book of Liches) lacks access to maps `cd2` Castle Darkmoor (event
   34; entrance on `outc3`) and `outc3` Mire of the Damned (Terry Ros).
 - Quest #219 (Twillen's statuettes) lacks access to maps `outa1` Sweet Water, `outb1`
@@ -121,7 +123,14 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
 
 ### Blocked by a missing feature only
 
-- Quest #89 (slay Longfang Witherhide) lacks combat. The Dragon Claw is in no chest:
+- Quests #86 (Lord Kilburn's Shield from Blackshire), #107 (the Sacred Chalice, for Temple
+  Stone in Free Haven; it is in the cabinet of `t4`, event 13), #114 (Chadwick's
+  nomination, Osric Temper and Chadwick Blackpoole in Free Haven), #122 (reset the Dragon
+  Towers of `oute3`, `oute2`, `outd1`, `outc2`, `outb2` and `outc1`) and #140 (Sherell,
+  for Carlo Tormini in Free Haven; she joins on the floor of event 30 in `t3`) lack walking
+  from one map into the next (see Features): their maps are built, but the party cannot
+  get to Free Haven. #86 has a test, which stops at the board of Royal Lines in `outd3`.
+- Quest #89 (slay Longfang Witherhide) lacks what creatures carry. The Dragon Claw is in no chest:
   Longfang carries it, in `zddb01` Dragon's Lair (entrance on `outc3`), which is not
   built either.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
@@ -135,8 +144,9 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
   resting. Nicolai slips away "while you were resting": event 20 is started
   by the game's own code, not by any script. The Circus (house 166), where he is found,
   stands in `outb2` Blackshire and the other circus towns on given days of the year.
-- Quest #130 (the spider queen's heart) lacks combat, although its maps are built. The
-  heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
+- Quest #130 (the spider queen's heart) lacks what creatures carry, although its maps are
+  built. The heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
+  The party can fight her now, but her body gives nothing.
 - Quest #145 (unward the Fire Lord's doors) lacks SpeakNPC (see Features): the Lord of
   Fire gives the quest and takes it back only through it. The Hall of the Fire Lord
   (`d04`) is built: its two wards each take an Amber (item 482) once quest bit 41 is set.
@@ -144,9 +154,17 @@ there by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty I
 ## Features
 
 
-- **Combat: killing creatures and taking what they carry.** Creatures cannot be fought.
-  Quests #89, #113, #124, #129, #130 and #143 need an item that only a creature has.
-- **What creatures carry.** `tools/extract.py` does not decode the item a map's creature
+- **Walking from one map into the next.** The party cannot cross a map's edge into the
+  map beside it. In the game that is how a party first gets to Free Haven: Royal Lines in
+  Castle Ironfist goes there only once the party has been there (quest bit 178, set when
+  `outc2` loads, event 212), and every other way to Free Haven, Blackshire, the Frozen
+  Highlands and Silver Cove leaves from Free Haven (the Adventure from Mist goes to Silver
+  Cove only after a visit too, bit 179, `outd1` event 223). Every quest that goes through
+  Free Haven waits for it: the tests of #86, #96, #200 and #201 stop at the Royal Lines
+  board, and #105, #107, #114, #122 and #140 need it too.
+- **What creatures carry.** The party fights in real time (#36), but a body gives nothing:
+  the item a creature carries is not rolled. Quests #89, #113, #124, #129, #130 and #143
+  need an item that only a creature has. Also, `tools/extract.py` does not decode the item a map's creature
   holds (the map files' creature records), so the Spider Queen's Heart, the Dragon Claw,
   Snergle's Axe, Ethric's Skull, the Devil Plans and the Pearl of Putrescence appear
   nowhere in `extracted/`. Needed before those quests can be checked at all.
@@ -238,4 +256,4 @@ Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5
 and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on
 `outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
 next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
-and #141, and the Oracle #96 and #235, without combat, SpeakNPC or resting.
+and #141, and the Oracle #96 and #235, without what creatures carry, SpeakNPC or resting.

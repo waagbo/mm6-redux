@@ -588,19 +588,21 @@ func _gold_vein() -> void:
 	_check("a vein is mined once", int(g.party.get("Gold", 0)) == gold)
 
 
-## Dragoons' Caverns: the lever of the lift moves the lift and itself, and switches the
-## seam above the shaft to let the party through (SetFacetBit 0x20000000); again, back.
+## Dragoons' Caverns: the lift starts at the top (its door is open in the map's saved
+## state); the lever sends it down, moves itself, and switches the seam above the shaft to
+## let the party through (SetFacetBit 0x20000000); again, back up.
 func _lift_lever() -> void:
+	var lift: Dictionary = g.level.door(12)
+	_check("the lift starts at the top, as the map keeps it", lift.dist == lift.length)
 	g.events.run(12)
 	await _until_doors_rest(15.0)
-	var lift: Dictionary = g.level.door(12)
-	_check("the lever moves the lift and itself, and opens the seam above the shaft",
-		lift.dist == lift.length and g.level.door(13).dist == g.level.door(13).length
+	_check("the lever sends the lift down, moves itself, and opens the seam above the shaft",
+		lift.dist == 0.0 and g.level.door(13).dist == g.level.door(13).length
 		and g.level.facet_bits.get("2667", {}).get(0x20000000, false))
 	g.events.run(12)
 	await _until_doors_rest(15.0)
-	_check("pulled again, it sends the lift back and closes the seam",
-		lift.dist == 0.0 and not g.level.facet_bits["2667"][0x20000000])
+	_check("pulled again, it brings the lift back up and closes the seam",
+		lift.dist == lift.length and not g.level.facet_bits["2667"][0x20000000])
 
 
 ## Corlagon's Estate: the chest with the Crystal of Terrax, the artifact Albert Newton asks for.

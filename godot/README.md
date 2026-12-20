@@ -679,8 +679,8 @@ again, checking where the exit puts the party, the creatures and the frame time
 (`17_d03_start.png` and so on), and in each what it adds: the six barrels the Shadow
 Guild Hideout keeps hidden, Sharry joining the party, and the barrels shown and in the
 way on the next visit; a gold vein of Snergle's Caverns paying out or caving in, then
-mined out; a lift lever of the Dragoons' Caverns moving its doors and making the seam at
-the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
+mined out; the lift of the Dragoons' Caverns starting at the top, where the map keeps it, and
+its lever sending it down and making the seam at the top passable, and back; the Crystal of Terrax in Corlagon's Estate; the four doors
 of the Temple of Baa zapping when used out of turn and opening in the order of the
 seasons.
 From Castle Ironfist the Zephyr takes it to Bootleg Bay on the Tuesday after (`18_outd2_start.png`, `18_outd2_above.png`),
@@ -729,13 +729,14 @@ Headless, it makes no sound.
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
-five minutes, most of it walking and loading maps.
+twelve minutes for its 22 quests, most of it walking and loading maps.
 
-A quest that follows another (82 after 81, 84 after 83) starts from a party that has
-solved the earlier one: the dialogue scripts that give it and take it back run as the
-people's own topics run them, with what it fetches in the party's hands in between
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111)
+starts from a party that has solved the earlier one: the dialogue scripts that give it
+and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
-table; everything the later one needs is walked, used and travelled.
+table; everything the later one needs is walked, used and travelled. Only quests the run
+proves are taken as solved: one that follows a blocked quest (89, 95, 200, 201) plays it.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
@@ -756,11 +757,31 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
+| 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
+| 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
+| 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
 
-These are the quests of New Sorpigal, Castle Ironfist and the start of the main story
-that the built maps hold and that need no fighting. `TODO.md` lists the others and what
-each lacks: 130 (the spider queen's heart) needs her killed, 112 (the Crystal of
-Terrax) is offered only after 111, in a map that is not built.
+Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
+Those that cannot be solved yet are listed in `BLOCKED` in the test, each with what is in
+the way, as `TODO.md` gives it; the run plays them as far as they go and reports them as
+`BLOCKED`:
+
+| Quest | Stops at |
+|---|---|
+| 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
+| 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
+| 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
+| 86 Find Lord Kilburn's Shield, 96 Find the Third Eye, 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the coach from Castle Ironfist to Free Haven: it goes there only once the party has been there, and the first time a party walks there, over the edge of the map, which the viewer cannot do yet (after Free Haven, 96 needs the Oracle and 200 and 201 Kriegspire, neither built) |
+| 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
+| 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
+
+A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
+and the run fails. If it gets through, the run fails too and says so: it is solvable now,
+and comes off the list (and moves to the proven quests in `TODO.md`).
+
+Writing a new scenario: `docs/QUEST_TESTS.md` collects what the last ones taught (the
+timetable's quest bits, how to block a quest, what the bot cannot do yet, and why a run
+can fail for reasons outside your change).
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
@@ -778,14 +799,18 @@ which
   passable, decorations that appeared), and indoors bakes it with coarse height samples:
   the Temple of Baa, after a door, in under a second instead of eight;
 - uses things the way E does: from a spot within reach, with the crosshair on them;
-- goes into buildings through their doors, talks to the people listed inside and chooses
-  topics as the panel does, and travels by the routes of docks and stables, choosing the
-  route on the keeper's board; where it does not leave today, it waits for the next day
-  it does, as a party would rest in the game (it moves the clock on by whole days);
+- goes into buildings through their doors (a ship at its dock is a decoration: it walks up
+  to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
+  to the people listed inside and chooses topics as the panel does, and
+  travels by the routes of docks and stables, choosing the route on the keeper's board;
+  where it does not leave today, it waits for the next day it does, as a party would rest
+  in the game (it moves the clock on by whole days);
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
-  has not used yet (plain doors before switches that also close something), and looks
-  again, until it can get there or nothing is left to try. It leaves alone a locked door
-  it has no key for and one that hurts the party when it is used out of turn (the four
+  has not used yet (plain doors before switches that also close something, and those
+  before tiles that move the party elsewhere in the map), uses a decoration that opens the
+  way (a torch that is pulled), or steps on a floor that moves doors, and looks again,
+  until it can get there or nothing is left to try. It leaves
+  alone a locked door it has no key for and one that hurts the party when it is used out of turn (the four
   doors of the Temple of Baa); a quest that needs keys fetches them itself, in order;
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
   the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of

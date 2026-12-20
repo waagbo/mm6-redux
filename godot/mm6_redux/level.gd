@@ -101,7 +101,9 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 	var was: Dictionary = saved.get("doors", {})
 	for d in info.doors:
 		var length := float(d.length)
-		var target := float(was.get(int(d.id), 0.0))
+		# The map's files keep every door's faces where it is closed; some start open (the
+		# steps of d07's stairs), and a map seen before has them where the party left them.
+		var target := float(was.get(int(d.id), length if d.get("open", false) else 0.0))
 		doors.append({id = int(d.id), dir = Vector3(d.dir[0], d.dir[1], d.dir[2]), length = length,
 			open_speed = float(d.open_speed), close_speed = float(d.close_speed),
 			dist = target, target = target, faces = [], silent = bool(d.get("silent", false))})
