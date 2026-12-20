@@ -511,9 +511,11 @@ func _way_kind(event: int) -> int:
 
 
 ## The nearest way on that has not been tried yet (`used`, by event): a door or a switch
-## to use, a floor that moves doors when stepped on (a plate), or a tile that moves the
-## party elsewhere in the map, used or stepped on.  Plain doors come before switches that also close something, and those
-## before tiles.  [score, face key, event, spot to walk to, whether it is a floor], or [].
+## to use, a floor that moves doors when stepped on (a plate), a tile that moves the party
+## elsewhere in the map, used or stepped on, or a decoration to use (a torch that is
+## pulled).  Plain doors come before switches that also close something, and those before
+## tiles.  [score, face key (for a decoration: the point to look at), event, spot to walk
+## to, "face", "floor" or "thing"], or [].
 func _way_on(goal: Vector3, used: Dictionary) -> Array:
 	var best := []
 	for key in g.level.faces:
@@ -529,7 +531,19 @@ func _way_on(goal: Vector3, used: Dictionary) -> Array:
 		if best.is_empty() or score < best[0]:
 			var spot := _floor_spot(key) if on_floor else use_spot(key)
 			if spot != Vector3.INF:
-				best = [score, key, ev, spot, on_floor]
+				best = [score, key, ev, spot, "floor" if on_floor else "face"]
+	for cs in g.level.find_children("*", "CollisionShape3D", true, false):
+		var ev := int(cs.get_meta("event", 0))
+		if ev == 0 or cs.disabled or used.has(ev):
+			continue
+		var kind := _way_kind(ev)
+		if kind == 0:
+			continue
+		var score: float = float(kind) * 10000.0 + cs.global_position.distance_to(goal)
+		if best.is_empty() or score < best[0]:
+			var at := _thing_spot(cs, ev)
+			if not at.is_empty():
+				best = [score, at[1], ev, at[0], "thing"]
 	return best
 
 
@@ -542,10 +556,18 @@ func _floor_spot(key: String) -> Vector3:
 
 func _take_way(way: Array) -> bool:
 	var what := "event %d (%s) on the way" % [way[2], _hint(way[2])]
-	if way[4]:
+	if way[4] == "floor":
 		note("step onto " + what)
 		if not await walk_to(way[3], true):
 			return false
+	elif way[4] == "thing":
+		if not await walk_to(way[3]):
+			return false
+		look_at_point(way[1])
+		await frames(3)
+		if g.target() != way[2]:
+			return fail("the crosshair is on event %d, not on %s" % [g.target(), what])
+		await _use(what)
 	elif not await walk_to(way[3]) or not await use_face(way[1], what):
 		return false
 	await doors_rest()
@@ -638,38 +660,56 @@ func things_with(event: int) -> Array:
 	return out
 
 
-## Walk up to a decoration that starts `event` and use it.  Decorations stand in the open
-## (outdoors), so no door is tried on the way.
+## Walk up to a decoration that starts `event` and use it, opening the way to it as
+## reach_face() does.
 func use_thing(event: int, what: String) -> bool:
 	var things := things_with(event)
 	if things.is_empty():
 		return fail("%s: no such thing in %s" % [what, g.level.map])
-	await bake([things[0].global_position])
-	for cs in things:
-		var c: Vector3 = cs.global_position
-		var shape := cs.shape as CylinderShape3D
-		var r := shape.radius if shape != null else 0.5
-		var h := shape.height if shape != null else 1.0
-		for d in [0.8, 1.6, 2.4, 3.2]:
-			for k in 16:
-				var p := NavigationServer3D.map_get_closest_point(_nav,
-					c + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * (r + d))
-				var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
-				var aim := Vector3(c.x, clampf(eye.y, c.y - h / 2.0 + 0.1, c.y + h / 2.0 - 0.1), c.z)
-				var edge := aim + (eye - aim).normalized() * r
-				if eye.distance_to(edge) > REACH or not _reaches(p):
-					continue
-				if g.level.pick(eye, eye + (aim - eye).normalized() * g.REACH) != event:
-					continue
-				if not await walk_to(p):
-					return false
-				look_at_point(aim)
-				await frames(3)
-				if g.target() != event:
-					return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
-				await _use(what)
-				return true
-	return fail("%s cannot be reached in %s" % [what, g.level.map])
+	var goal: Vector3 = things[0].global_position
+	var used := {}
+	for round in 80:
+		await bake([goal])
+		for cs in things:
+			var at := _thing_spot(cs, event)
+			if at.is_empty():
+				continue
+			if not await walk_to(at[0]):
+				return false
+			look_at_point(at[1])
+			await frames(3)
+			if g.target() != event:
+				return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+			await _use(what)
+			return true
+		var way := _way_on(goal, used)
+		if way.is_empty():
+			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
+		used[way[2]] = true
+		if not await _take_way(way):
+			return false
+	return fail("%s: gave up" % what)
+
+
+## A spot the party can walk to, and the point to look at from there, from which the
+## crosshair lands on decoration shape `cs`; [] if there is none.
+func _thing_spot(cs: CollisionShape3D, event: int) -> Array:
+	var c: Vector3 = cs.global_position
+	var shape := cs.shape as CylinderShape3D
+	var r := shape.radius if shape != null else 0.5
+	var h := shape.height if shape != null else 1.0
+	for d in [0.8, 1.6, 2.4, 3.2]:
+		for k in 16:
+			var p := NavigationServer3D.map_get_closest_point(_nav,
+				c + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * (r + d))
+			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
+			var aim := Vector3(c.x, clampf(eye.y, c.y - h / 2.0 + 0.1, c.y + h / 2.0 - 0.1), c.z)
+			var edge := aim + (eye - aim).normalized() * r
+			if eye.distance_to(edge) > REACH or not _reaches(p):
+				continue
+			if g.level.pick(eye, eye + (aim - eye).normalized() * g.REACH) == event:
+				return [p, aim]
+	return []
 
 
 func _place(house: Control) -> String:
@@ -681,6 +721,8 @@ func _place(house: Control) -> String:
 
 ## Walk to the thing that starts `event` and use it.
 func go_and_use(event: int, what: String) -> bool:
+	if faces_with(event).is_empty() and not things_with(event).is_empty():
+		return await use_thing(event, what)     # a decoration (the evil crystal of t2)
 	var key := await reach_face(faces_with(event), what)
 	if key == "":
 		return false
