@@ -9,12 +9,19 @@ extends Node3D
 ## So it walks to and fro through its starting place and never strays far from it.  Only
 ## the 30 creatures nearest the party, within 102.4 m, do this; the others stand.
 ##
+## A hostile one of those within 51.2 m of the party comes for it instead (0x402135, "Fighting"
+## in docs/FORMATS.md): straight at it from close by, in zig-zags from further, at twice its
+## walking speed; it strikes when it is within 3 m and its recovery has run out, and the blow
+## lands when its swing ends.  One that shoots does so from wherever it sees the party, and
+## goes round the party while it recovers.  A hit turns a creature and its kind round it
+## hostile and makes it stagger; low on hit points it runs, and at none it dies and leaves a
+## body that can be searched.  combat.gd does the rolls.
+##
 ## Not the game's:
 ## - A creature keeps the heading it walked in.  The game turns every creature that stands
 ##   or fidgets towards the party; here it turns to you only when you use it (E or a click),
 ##   and looks at you for a few seconds.
-## - Hostile creatures wander like the peaceful ones.  The viewer has no fighting, so
-##   nobody comes after the party.
+## - Creatures cast no spells: one whose roll picks its spell (Use%) makes its first attack.
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
@@ -37,16 +44,31 @@ const SUNK := 0.005         # metres above the sea's level up to which ground co
 const WATER := 78           # "N": how the build's grid of footsteps (scene.json "steps") marks a square of water
 const LOOK := 4.0           # seconds a creature looks at you after you used it
 const LOOK_REACH := 8.0     # metres: further away than this it stops looking
+const ENGAGE := 51.2        # metres (5120 units) to its rim within which a hostile creature deals with the party (0x402135)
+const STRIKE_REACH := 3.072 # metres (307.2) to its rim: near enough for a blow
+const STRAIGHT := 10.24     # metres (1024): nearer, it comes straight at the party; further, in zig-zags
+const KIN := 40.96          # metres (4096): a creature that is hit turns its own kind hostile this far round (0x432550)
+const FLEE_AT := {wimp = 0.4, normal = 0.2, aggress = 0.1}  # share of its hit points below which it runs (0x4b9320-0x4b9330)
+const REAL_TIME := 128.0 / 60.0     # ticks per point of the game's delays in real time (2.1333)
+const PEASANTS := [40, 41, 44]      # kinds ((number - 1) / 3) of plain peasants, who stand together when one is hit
+const LYING := 0.6          # metres: how tall a body on the ground is, for aiming at it
+const HURRY := 2.0          # creatures that pursue or flee walk this many times faster (0x4616db),
+const FASTEST := 10.0       # but not faster than this, in metres a second (1000 units)
+const HOSTILE := 4          # the game's Hst for a creature that attacks the party
 
-enum { STAND, WALK, FIDGET, ATTEND }
+enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD }
 
 ## Calm creatures stand exactly where they were put and never act on the party: they do
-## not wander, fidget or turn to look, and anything hostile added later (chasing, attacking)
-## must leave them alone as well.  For tests (the quest test, runs that compare places)
-## and for `-- --calm` on the command line.
+## not wander, fidget, turn to look, chase or attack.  Hit, they still stagger and die.
+## For tests (the quest test, runs that compare places) and for `-- --calm` on the command
+## line.
 static var calm := false
 
-static var _clips = null    # monster name (lower case) -> {walking, fidget: {scene, skin}}
+## A truce: hostile creatures wander like the peaceful ones and leave the party alone, as
+## they did before the viewer could fight.  For the self-test, outside its fighting checks.
+static var truce := false
+
+static var _clips = null    # monster name (lower case) -> {walking, fidget, attack, flinch, death: {scene, skin}}
 
 
 class Creature extends RefCounted:
@@ -79,6 +101,11 @@ class Creature extends RefCounted:
 	var shown := ""         # sprite: the animation that is showing
 	var frame := -1         # sprite: its frame
 	var clock := 0.0        # sprite: time into that frame
+	var kind := {}          # its row of the game's monster table (world.json "creatures")
+	var hp := 0             # hit points left
+	var recovery := 0.0     # seconds before it can attack again
+	var aim := 0            # the attack it has chosen: 0 its first, 1 its second
+	var fighting := false   # it is near the party and dealing with it
 
 
 var level: Node3D
@@ -129,12 +156,19 @@ func add(entry: Array) -> Creature:
 	c.title = String(c.rec.get("title", c.rec.name))
 	c.radius = float(c.rec.radius)
 	c.left = rng.randf() * 2.0      # not all at once
+	c.kind = level.game.world.get("creatures", {}).get(String(c.rec.get("monster", "")).to_lower(), {})
+	c.hp = int(c.kept.get("hp", c.kind.get("hp", 1)))
 	var listed = level.game.models.get(String(c.rec.monster).to_lower())
 	if listed != null and _model(c, listed):
 		level.creatures.append(c.node)
 	else:
 		_sprite(c)
 		level.sprite_count += 1
+	if c.kept.get("dead", false):       # a body, as it was left
+		c.state = DEAD
+		if c.sprite == null and _show(c, "death") != null and c.players.has("death"):
+			var p: Array = c.players["death"]
+			p[0].seek(float(p[2]) * p[0].speed_scale, true)
 	all.append(c)
 	return c
 
@@ -171,8 +205,9 @@ func _model(c: Creature, listed: Dictionary) -> bool:
 	return true
 
 
-## res://models/monsters.json: the walking and fidget clips of each creature that has them.
-## A clip made on a rigged copy of the model wears that copy's texture.
+## res://models/monsters.json: the walking, fidget, attack, flinch and death clips of each
+## creature that has them.  A clip made on a rigged copy of the model wears that copy's
+## texture.
 static func clips_of(monster: String) -> Dictionary:
 	if _clips == null:
 		_clips = {}
@@ -186,7 +221,7 @@ static func clips_of(monster: String) -> Dictionary:
 					if e.has("rigged"):
 						skin = t.get("riggedSkin", skin)
 					var mine := {}
-					for kind in ["walking", "fidget"]:
+					for kind in ["walking", "running", "fidget", "attack", "flinch", "death"]:
 						if e.has(kind) and ResourceLoader.exists("res://models/" + String(e[kind])):
 							mine[kind] = {scene = "res://models/" + String(e[kind]),
 								skin = ("res://models/" + skin) if skin != "" else ""}
@@ -194,7 +229,8 @@ static func clips_of(monster: String) -> Dictionary:
 	return _clips.get(monster.to_lower(), {})
 
 
-## Make `kind` ("stand", "walking", "fidget") the body that is shown; null if there is none.
+## Make `kind` ("stand", "walking", "fidget", "attack", "flinch", "death") the body that is
+## shown, its clip from the start; null if there is none.
 func _show(c: Creature, kind: String) -> Node3D:
 	if not c.bodies.has(kind):
 		var src: Dictionary = c.stand if kind == "stand" else c.clips.get(kind, {})
@@ -263,6 +299,10 @@ func _body(c: Creature, src: Dictionary, kind: String) -> Node3D:
 				motion.loop_mode = Animation.LOOP_LINEAR
 				# The clip is made for the game's usual walking speed; a faster creature steps faster.
 				player.speed_scale = clampf(float(c.rec.get("speed", 1.4)) / 1.4, 0.7, 2.0)
+			elif kind == "running":
+				motion.loop_mode = Animation.LOOP_LINEAR
+			elif kind in ["attack", "flinch", "death"]:
+				motion.loop_mode = Animation.LOOP_NONE      # once, and a body keeps its last pose
 			c.players[kind] = [player, clip, motion.length / player.speed_scale]
 			break
 		if c.players.has(kind):
@@ -357,7 +397,8 @@ func aimed(from: Vector3, to: Vector3) -> Creature:
 			if t < 0.0 or t > 1.0:
 				continue
 		var y := from.y + along.y * t - c.place.y
-		if y < 0.0 or y > maxf(float(c.rec.height), 0.6) or t >= first:
+		var tall := maxf(float(c.rec.height), 0.6) if alive(c) else LYING
+		if y < 0.0 or y > tall or t >= first:
 			continue
 		first = t
 		best = c
@@ -375,8 +416,8 @@ func greet(c: Creature) -> void:
 # ---- every frame -----------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if level == null or level.game.player == null:
-		return
+	if level == null or level.game.player == null or level.game.inside_building():
+		return      # inside a building time stands still outside
 	delta = minf(delta, 0.1)
 	var party: Vector3 = level.game.player.global_position
 	if not calm:
@@ -384,8 +425,8 @@ func _process(delta: float) -> void:
 		if _roll <= 0.0:
 			_roll = ROLL_CALL
 			_call_roll(party)
-		for c: Creature in all:
-			_think(c, delta, party)
+	for c: Creature in all.duplicate():
+		_think(c, delta, party)
 	var eye: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else party
 	for c: Creature in all:
 		if c.sprite != null:
@@ -405,10 +446,16 @@ func _process(delta: float) -> void:
 			if c.place != c.entry[1]:
 				c.node.position = c.place + Vector3(0.0, c.lift, 0.0)
 			var want := "stand"
-			if c.state == WALK and absf(angle_difference(c.facing, c.heading)) < SET_OFF:
-				want = "walking"
+			if (c.state == WALK or c.state == PURSUE or c.state == FLEE) and absf(angle_difference(c.facing, c.heading)) < SET_OFF:
+				want = "running" if c.state != WALK and c.clips.has("running") else "walking"
 			elif c.state == FIDGET:
 				want = "fidget"
+			elif c.state == STRIKE or c.state == SHOOT:
+				want = "attack"
+			elif c.state == STUNNED:
+				want = "flinch"
+			elif c.state == DYING or c.state == DEAD:
+				want = "death"
 			if want != c.body and _show(c, want) == null and c.body != "stand":
 				_show(c, "stand")
 		c.entry[1] = c.place
@@ -432,12 +479,37 @@ func _call_roll(party: Vector3) -> void:
 		for o: Creature in all:
 			var dx := o.place.x - c.place.x
 			var dz := o.place.z - c.place.z
-			if dx * dx + dz * dz < AROUND * AROUND and o != c:
+			if dx * dx + dz * dz < AROUND * AROUND and o != c and alive(o):      # bodies are walked over
 				c.around.append(o)
 
 
 func _think(c: Creature, delta: float, party: Vector3) -> void:
 	c.left -= delta
+	c.recovery = maxf(c.recovery - delta, 0.0)
+	match c.state:
+		DEAD:
+			return
+		DYING:
+			if c.left <= 0.0:
+				c.state = DEAD
+			return
+		STUNNED:
+			if c.left > 0.0:
+				return
+			_stand(c, 0.0)
+		STRIKE, SHOOT:
+			var to := party - c.place
+			c.heading = atan2(to.x, to.z)
+			if c.left > 0.0:
+				return
+			_strike_lands(c)
+	if calm:
+		return
+	if c.near and hostility(c) == HOSTILE and not truce and _fight(c, delta, party):
+		return
+	c.fighting = false
+	if c.state == PURSUE or c.state == FLEE:      # out of the fight: back to wandering
+		_stand(c, _pause())
 	if c.state == ATTEND:
 		var to := party - c.place
 		if Vector2(to.x, to.z).length_squared() > 0.04:
@@ -502,10 +574,285 @@ func _choose(c: Creature) -> void:
 	c.blocked = false
 
 
+# ---- fighting ----------------------------------------------------------------------------------
+
+## Its row of the game's monster table, or {} for a kind the build does not list.
+func kind(c: Creature) -> Dictionary:
+	return c.kind
+
+
+func alive(c: Creature) -> bool:
+	return c.state != DYING and c.state != DEAD
+
+
+## Can be attacked: not dying, dead or searched (0x409170).
+func hittable(c: Creature) -> bool:
+	return alive(c)
+
+
+func middle(c: Creature) -> Vector3:
+	return c.place + Vector3(0.0, maxf(float(c.rec.height) * 0.5, 0.3), 0.0)
+
+
+func eye(c: Creature) -> Vector3:
+	return c.place + Vector3(0.0, maxf(float(c.rec.height) * 0.9, 0.4), 0.0)
+
+
+## Damage done to `c` by the party.  True if it killed it.
+func wound(c: Creature, damage: int) -> bool:
+	if not alive(c):
+		return false
+	c.hp -= damage
+	c.kept.hp = c.hp
+	if c.hp <= 0:
+		_die(c)
+		return true
+	_got_hit(c)
+	return false
+
+
+## A creature that is hit (0x403730): it turns hostile, and so does its kind round it
+## (0x432550); a fleeing one no longer runs for its hit points; unless it is attacking it
+## turns to the party and staggers for the length of its stagger, with its sound.
+func _got_hit(c: Creature) -> void:
+	if c.state == FLEE:
+		c.kept.stand_fast = true
+	c.kept.hst = HOSTILE
+	var mine := _kin(c)
+	for o: Creature in all:
+		if o != c and alive(o) and _kin(o) == mine and o.place.distance_to(c.place) < KIN:
+			o.kept.hst = HOSTILE
+	if c.state in [STRIKE, SHOOT, STUNNED]:
+		return
+	var to: Vector3 = level.game.player.global_position - c.place
+	c.heading = atan2(to.x, to.z)
+	c.state = STUNNED
+	c.left = _length(c, "flinch", "stun")
+	c.blocked = false
+	_sound(c, 2)
+
+
+## The kind for standing together: the same creature at any strength ((number - 1) / 3),
+## and all plain peasants as one.
+func _kin(c: Creature) -> int:
+	var k := (int(c.kind.get("id", 0)) - 1) / 3
+	return -1 if PEASANTS.has(k) else k
+
+
+func _die(c: Creature) -> void:
+	c.state = DYING
+	c.left = _length(c, "death", "die")
+	c.kept.dead = true
+	_sound(c, 1)
+
+
+## The body is searched: it is gone.
+func remove(c: Creature) -> void:
+	c.kept.gone = true
+	all.erase(c)
+	level.population.erase(c.entry)
+	level.creatures.erase(c.node)
+	for o: Creature in all:
+		o.around.erase(c)
+	c.around.clear()
+	c.node.queue_free()
+
+
+## One of the creature's sounds (the game's monster list): 0 attacking, 1 dying, 2 hit, 3 fidgeting.
+func _sound(c: Creature, which: int) -> void:
+	var listed: Array = c.rec.get("sounds", [])
+	if which < listed.size() and int(listed[which]) > 0 and level.game.sounds != null:
+		level.game.sounds.play_at(int(listed[which]), middle(c))
+
+
+## How long one of its animations runs: a model's clip, or the frames of a sprite's.
+func _length(c: Creature, clip: String, view: String) -> float:
+	if c.sprite == null:
+		if _show(c, clip) != null and c.players.has(clip):
+			return float(c.players[clip][2])
+		return 0.5
+	if not c.views.has(view):
+		return 0.5
+	var total := 0.0
+	for t in c.views[view][0][1]:
+		total += float(t)
+	return maxf(total, TICK)
+
+
+## Which attack it makes (0x421c50): its second as often as the table says, else its first.
+## Spells are not cast here.
+func choose_attack(c: Creature) -> int:
+	var attacks: Array = c.kind.get("attacks", [])
+	if attacks.size() > 1 and rng.randi() % 100 < int(attacks[1].chance):
+		return 1
+	return 0
+
+
+func _shoots(c: Creature) -> bool:
+	var attacks: Array = c.kind.get("attacks", [])
+	return c.aim < attacks.size() and int(attacks[c.aim].get("object", 0)) != 0
+
+
+## A hostile creature near the party (0x402135).  False when the party is too far for it to
+## care: it wanders then as it would.
+func _fight(c: Creature, delta: float, party: Vector3) -> bool:
+	var to := party - c.place
+	var d := maxf(to.length() - c.radius, 0.0)
+	if d >= ENGAGE:
+		c.fighting = false
+		return false
+	if not c.fighting:      # it has just come near: whatever it was doing ends
+		c.fighting = true
+		c.left = 0.0
+	var toward := atan2(to.x, to.z)
+	var share: float = FLEE_AT.get(String(c.kind.get("ai", "")).to_lower(), 0.0)
+	if share > 0.0 and c.hp < int(c.kind.get("hp", 1)) * share and not c.kept.get("stand_fast", false):
+		if c.state != FLEE or c.left <= 0.0 or c.blocked:
+			c.state = FLEE
+			c.left = _pause()
+			c.blocked = false
+			c.heading = toward + PI + float(rng.randi() % 512 - 256) / 2048.0 * TAU
+		_advance(c, delta, party)
+		return true
+	# Ready and within reach, it does not finish what it was doing (0x401dfb).
+	if c.left > 0.0 and c.recovery <= 0.0 and d <= STRIKE_REACH and c.state in [STAND, WALK, PURSUE, FIDGET]:
+		c.left = 0.0
+	if c.left > 0.0:
+		if c.state == PURSUE or c.state == WALK:
+			_advance(c, delta, party)
+			if c.blocked:
+				c.left = 0.0
+		elif c.state == STAND:
+			c.heading = toward
+		return true
+	c.aim = choose_attack(c)
+	if _shoots(c):
+		if c.recovery <= 0.0 and level.sees(eye(c), party + Vector3(0.0, 1.0, 0.0)):
+			_begin(c, SHOOT, toward)
+		elif d < STRIKE_REACH:
+			_stand(c, maxf(c.recovery, _pause()))
+			c.heading = toward
+		else:
+			# Waiting to shoot again it goes round the party at its distance (0x4026e0).
+			var side := 16.0 if c.node.get_instance_id() % 2 == 0 else -16.0
+			var round := atan2(-to.x, -to.z) + side / 2048.0 * TAU
+			var spot := party + Vector3(sin(round), 0.0, cos(round)) * to.length()
+			_pursue(c, atan2(spot.x - c.place.x, spot.z - c.place.z), c.recovery if c.recovery > 0.0 else 128.0 * TICK)
+		return true
+	if d < STRIKE_REACH:
+		if c.recovery <= 0.0:
+			_begin(c, STRIKE, toward)
+		else:
+			_stand(c, c.recovery)
+			c.heading = toward
+	elif d < STRAIGHT:
+		# Straight at the party, for at most a quarter of a second (0x402960).
+		_pursue(c, toward, minf(d / maxf(float(c.rec.speed), 0.1), 32.0 * TICK))
+	else:
+		# At 45 degrees to either side, for at most a second; with its second attack in mind
+		# for two to four seconds (0x402b30).
+		var long := float(256 + rng.randi() % 256) * TICK if c.aim == 1 else minf(d / maxf(float(c.rec.speed), 0.1), 128.0 * TICK)
+		_pursue(c, toward + (0.125 if rng.randi() % 2 == 0 else -0.125) * TAU, long)
+	return true
+
+
+func _pursue(c: Creature, heading: float, seconds: float) -> void:
+	c.state = PURSUE
+	c.heading = heading
+	c.left = seconds
+	c.blocked = false
+
+
+## Walk a step in its heading; a model turns first.
+func _advance(c: Creature, delta: float, party: Vector3) -> void:
+	if c.sprite != null or absf(angle_difference(c.facing, c.heading)) < SET_OFF:
+		_walk(c, delta, party)
+
+
+func _begin(c: Creature, state: int, toward: float) -> void:
+	c.state = state
+	c.heading = toward
+	c.left = _length(c, "attack", "attack")
+	c.blocked = false
+	_sound(c, 0)
+
+
+## The end of its attack animation: the blow lands or the missile flies, and it recovers
+## (Rec x 2.1333 ticks from now, 0x404505 and 0x403d40).
+func _strike_lands(c: Creature) -> void:
+	var combat: Node = level.game.combat
+	if c.state == STRIKE:
+		combat.creature_blow(c)
+	else:
+		combat.creature_shot(c, c.aim)
+	c.recovery = float(c.kind.get("recovery", 100)) * REAL_TIME * TICK
+	_stand(c, 0.0)
+
+
+## Which of a sprite's animations its state shows.
+func _view_of(c: Creature) -> String:
+	var want := "stand"
+	match c.state:
+		WALK, PURSUE, FLEE:
+			want = "walk"
+		STRIKE:
+			want = "attack"
+		SHOOT:
+			want = "shoot" if c.views.has("shoot") else "attack"
+		STUNNED:
+			want = "stun"
+		DYING:
+			want = "die"
+		DEAD:
+			want = "dead" if c.views.has("dead") else "die"
+	return want if c.views.has(want) else "stand"
+
+
+## A missile in flight: the object's pictures, as a sprite that shows the side it is seen
+## from (missile_side() turns it).  `listed` is its entry of world.json "missiles".
+func missile(listed: Dictionary) -> Sprite3D:
+	var s := Sprite3D.new()
+	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
+	s.shaded = false
+	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	s.texture_filter = ANISO
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sides: Array = []
+	for v in listed.get("views", []):
+		var first: Dictionary = v[0][0] if not v[0].is_empty() else {}
+		sides.append([load("res://assets/" + first.file) if first.has("file") else null, bool(v[1]), first])
+	s.set_meta("sides", sides)
+	if sides.is_empty() or sides[0][0] == null:
+		s.texture = PlaceholderTexture2D.new()
+		s.pixel_size = 0.01
+		s.modulate = Color(1.0, 0.9, 0.6)
+	return s
+
+
+## Show missile `s` from the side the camera sees it, flying with `velocity`.
+func turn_missile(s: Sprite3D, velocity: Vector3) -> void:
+	var sides: Array = s.get_meta("sides", [])
+	var cam := get_viewport().get_camera_3d()
+	if sides.is_empty() or sides[0][0] == null or cam == null:
+		return
+	var to := cam.global_position - s.position
+	var side := posmod(roundi(angle_difference(atan2(to.x, to.z), atan2(velocity.x, velocity.z)) / (TAU / 8.0)), 8)
+	var one: Array = sides[side if side < sides.size() else 0]
+	if one[0] == null:
+		one = sides[0]
+	s.texture = one[0]
+	s.flip_h = one[1]
+	var fr: Dictionary = one[2]
+	s.pixel_size = level.info.pixel / level.info.factor * float(fr.get("scale", 1.0))
+
+
 # ---- walking ----------------------------------------------------------------------------------
 
 func _walk(c: Creature, delta: float, party: Vector3) -> void:
-	var motion := Vector3(sin(c.heading), 0.0, cos(c.heading)) * float(c.rec.speed) * delta
+	var speed := float(c.rec.speed)
+	if c.state == PURSUE or c.state == FLEE:
+		speed = minf(speed * HURRY, FASTEST)
+	var motion := Vector3(sin(c.heading), 0.0, cos(c.heading)) * speed * delta
 	if not _step(c, motion, party):
 		# Met something: go along it, if that leads anywhere, and look where it goes.
 		var beside := motion - _push * motion.dot(_push)
@@ -602,12 +949,13 @@ func _cast(from: Vector3, to: Vector3, without: Array[RID]) -> Dictionary:
 # ---- a sprite's picture -------------------------------------------------------------------------
 
 func _picture(c: Creature, delta: float) -> void:
-	var kind := "walk" if c.state == WALK and c.views.has("walk") else "stand"
+	var kind := _view_of(c)
 	var sides: Array = c.views[kind]
 	var view: Array = sides[c.side if c.side < sides.size() else 0]
 	var count: int = view[0].size()
 	if count == 0:
 		return
+	var once := kind in ["attack", "shoot", "stun", "die"]     # played once, ending on the last picture
 	if kind != c.shown:
 		c.shown = kind
 		c.frame = 0
@@ -615,7 +963,7 @@ func _picture(c: Creature, delta: float) -> void:
 	else:
 		c.clock += delta
 		c.frame = c.frame % count
-		while c.clock >= view[1][c.frame]:
+		while c.clock >= view[1][c.frame] and not (once and c.frame == count - 1):
 			c.clock -= view[1][c.frame]
 			c.frame = (c.frame + 1) % count
 	var fr: Dictionary = view[2][c.frame]

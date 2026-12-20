@@ -1053,6 +1053,18 @@ func _settle(p: Vector3, fly: bool) -> Vector3:
 
 
 ## A ray against the map itself; trees and other solid sprites do not count.
+## What solid thing of the map (walls, ground, models; not trees and the like) the segment
+## from..to meets first, or {}.  For missiles.
+func ray(from: Vector3, to: Vector3) -> Dictionary:
+	return _ray(from, to, L_WORLD)
+
+
+## True if nothing solid of the map stands between two places: the line of sight creatures
+## and the party need to shoot and to be hit (MM6.exe 0x4080c0 looks at the map's faces).
+func sees(from: Vector3, to: Vector3) -> bool:
+	return _ray(from, to, L_WORLD).is_empty()
+
+
 func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
 	q.exclude = [_board_solids.get_rid()]
