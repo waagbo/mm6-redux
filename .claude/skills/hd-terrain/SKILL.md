@@ -1,6 +1,6 @@
 ---
 name: hd-terrain
-description: Make or remake the high resolution terrain (once called the experimental terrain) of an outdoor map in the mm6-redux Godot viewer (the ground it shows by default; the G key switches to the game's own), and check it against the game's own ground. Use this whenever someone asks for high-res, HD, modern or experimental terrain, ground, shoreline or water for a map (New Sorpigal, Misty Islands, any out*.odm map), wants another map "done like New Sorpigal", or wants to change how that terrain looks, even if they do not name tools/hd_terrain.py.
+description: Make or remake the high resolution terrain (once called the experimental terrain) of an outdoor map in the mm6-redux Godot viewer (the ground it shows by default; Shift+G switches to the game's own), and check it against the game's own ground. Use this whenever someone asks for high-res, HD, modern or experimental terrain, ground, shoreline or water for a map (New Sorpigal, Misty Islands, any out*.odm map), wants another map "done like New Sorpigal", or wants to change how that terrain looks, even if they do not name tools/hd_terrain.py.
 ---
 
 # High resolution terrain for an outdoor map
@@ -169,7 +169,7 @@ compare pictures worth opening by full path. Tell the user how to see it themsel
 $GODOT --path godot/mm6_redux -- --map <map>
 ```
 
-The viewer starts on the high resolution ground; **G** outdoors switches between the two
+The viewer starts on the high resolution ground; **Shift+G** outdoors switches between the two
 grounds, and `--original-terrain` starts on the game's own.
 
 ## Working beside others

@@ -44,6 +44,7 @@ func run(game: Node, out_dir: String) -> void:
 	# ---- Goblinwatch is locked until the town hall clerk hands over the key
 	await _aim_at_event(101, 3.0)
 	_check("crosshair finds the Goblinwatch entrance", g.target() == 101)
+	await _free_pointer()
 	g.use()
 	await _frames(30)
 	_check("without the key the entrance stays shut", g.level.map == "oute3" and g.last_message != "")
@@ -247,13 +248,30 @@ func run(game: Node, out_dir: String) -> void:
 		and g.world.houses[str(boat)].routes[1].map == "outd1"
 		and g.world.houses[str(boat)].routes[0].built and g.world.houses[str(boat)].routes[1].built)
 	g.house.close()
-	g.house.open_maps()
+	var shifted := _key(KEY_M)
+	shifted.shift_pressed = true
+	g._unhandled_input(shifted)
+	var listed: Array = g.maps.listed() if g.maps != null else []
+	var buttons: Array = []
+	if g.maps != null:
+		for grid in g.maps._groups.get_children():
+			if grid is GridContainer:
+				buttons.append_array(grid.get_children())
+	var here: Array = buttons.filter(func(b): return b.text.ends_with("· here"))
+	_check("Shift+M opens the viewer's list of the %d built maps over a world that stands still, outdoors first, this one marked (%s)" % [
+		listed.size(), ", ".join(listed)], g.maps_open() and g._world.process_mode == Node.PROCESS_MODE_DISABLED
+		and listed.size() == g.world.maps.size() and buttons.size() == listed.size() and String(listed[0]).begins_with("out")
+		and here.size() == 1 and here[0].get_meta("map") == g.level.map)
 	g.set_interface_visible(true)
 	await _snap("12_map_list")
 	g.set_interface_visible(false)
-	g.house.sail("oute3")
+	var home: Array = buttons.filter(func(b): return b.get_meta("map") == "oute3")
+	if not home.is_empty():
+		home[0].pressed.emit()
 	await _frames(120)
-	_check("the map list brings the party home", g.level.map == "oute3" and not g.house.visible)
+	_check("its New Sorpigal button brings the party home", g.level.map == "oute3" and not g.maps_open()
+		and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	await _viewer_keys()
 	await _town_portal()
 
 	# ---- by coach to Castle Ironfist and back
@@ -1212,8 +1230,9 @@ func _town_portal() -> void:
 	var shifted := _key(KEY_M)
 	shifted.shift_pressed = true
 	g._unhandled_input(shifted)
-	_check("Shift+M lists the built maps instead", g.house.visible and g.house.house_id == -1 and not g.book_open())
-	g.house.close()
+	var listing: bool = g.maps_open() and not g.book_open()
+	g._unhandled_input(shifted)
+	_check("Shift+M lists the built maps instead, and closes the list again", listing and not g.maps_open())
 	for n in [2, 3, 4, 5]:
 		var t: Dictionary = b.towns[n]
 		g._unhandled_input(_key(KEY_M))
@@ -1232,6 +1251,48 @@ func _town_portal() -> void:
 	p = g.player.global_position
 	_check("New Sorpigal brings the party home, to the game's place for it",
 		g.level.map == "oute3" and g.player.is_on_floor() and Vector2(p.x * 100.0, -p.z * 100.0).distance_to(Vector2(-9705, -6858)) < 20.0)
+
+
+## Alt switches mouse look off: the free pointer then aims, as the game's does, and the
+## crosshair goes.  Run aimed at the Goblinwatch entrance (event 101).
+func _free_pointer() -> void:
+	var centre: Vector2 = g.view_rect().get_center()
+	g._unhandled_input(_key(KEY_ALT))
+	await _frames(2)
+	var off: bool = not g.mouse_look and not g._cross.visible
+	_check("Alt switches mouse look off, and the free pointer in the middle of the view finds the entrance as the crosshair did",
+		off and g.target(centre) == 101 and g.target(g.view_rect().position + Vector2(4.0, 4.0)) != 101)
+	_check("a pointer off the world aims at nothing", g.aim(Vector2(-10.0, -10.0)).is_empty() and g.target(Vector2(-10.0, -10.0)) == 0)
+	g._unhandled_input(_key(KEY_ALT))
+	await _frames(2)
+	_check("Alt again switches mouse look back on, with the crosshair", g.mouse_look and g._cross.visible and g.target() == 101)
+
+
+## The viewer's own keys need Shift; without it they leave everything as it was.
+func _viewer_keys() -> void:
+	var framed: bool = g.framed
+	var textures: bool = g.Level.hd_textures
+	var music: bool = g.music_on
+	var texts: bool = g._texts.visible
+	g.say("", 0.1)
+	for code in [KEY_F, KEY_U, KEY_T, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB]:
+		g._unhandled_input(_key(code))
+	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed
+		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == "")
+	var shifted := func(code: Key) -> InputEventKey:
+		var e := _key(code)
+		e.shift_pressed = true
+		return e
+	g._unhandled_input(shifted.call(KEY_F))
+	var flew: bool = g.player.flying
+	g._unhandled_input(shifted.call(KEY_F))
+	g._unhandled_input(shifted.call(KEY_U))
+	var unframed: bool = g.framed != framed
+	g._unhandled_input(shifted.call(KEY_U))
+	g._unhandled_input(shifted.call(KEY_TAB))
+	_check("with Shift they work: F flies and lands, U switches the frame, Tab lists the party's gold",
+		flew and not g.player.flying and unframed and g.framed == framed and g.last_message.begins_with("Gold"))
+	g.clear_message()
 
 
 ## First event of the current map that walks into building `house`; 0 if there is none.

@@ -12,6 +12,7 @@ const House := preload("res://house.gd")
 const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
+const Maps := preload("res://maps.gd")
 const Sounds := preload("res://sounds.gd")
 const REACH := 5.0          # how far the player can use things, in metres
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -32,10 +33,12 @@ var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var book: Control           # the book of the Town Portal spell (M); null if the build has none
+var maps: Control           # the viewer's list of the built maps (Shift+M)
 var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
 var original_shape := false  # O: the game's 4:3 screen in a wide window instead of the wide layout
 var framed := false         # the frame is on, and the world is seen through its opening
 var testing := false        # the self-test is driving: leave the mouse alone
+var mouse_look := true      # Alt: the mouse turns the view (captured, crosshair); off, it is the game's free pointer
 var saved := {}             # map -> state it was left in
 var entry := {}             # where the player came into the current map
 var last_message := ""
@@ -51,6 +54,7 @@ var _panels: CanvasLayer    # building panels, over everything
 var _in_bar := false        # the current message is short enough for the frame's status bar
 var _full_msaa := Viewport.MSAA_DISABLED    # the edge smoothing of the project: "High" graphics detail
 var _hud: Label
+var _cross: Label
 var _hint: Label
 var _message: Label
 var _message_time := 0.0
@@ -73,6 +77,7 @@ func _ready() -> void:
 	player.name = "Player"
 	_world.add_child(player)
 	player.used.connect(use)
+	player.mouse_look = func() -> bool: return mouse_look
 	_start_party()
 	_interface()
 	var args := OS.get_cmdline_user_args()
@@ -302,27 +307,56 @@ func switch_terrain() -> void:
 
 # ---- using things -----------------------------------------------------------------
 
-## The event of the thing under the crosshair (a face or a decoration), or 0.
-func target() -> int:
+## What the party aims at, as [from, to], REACH long: the crosshair with mouse look on;
+## with it off, the free pointer at `at` (a window position; the mouse's by default), as
+## the game aims.  Empty when the pointer is not over the world.
+func aim(at = null) -> Array:
 	var cam: Camera3D = player.camera
-	var from: Vector3 = cam.global_position
-	var event: int = level.pick(from, from - cam.global_transform.basis.z * REACH)
+	if mouse_look:
+		return [cam.global_position, cam.global_position - cam.global_transform.basis.z * REACH]
+	var p: Vector2 = get_viewport().get_mouse_position() if at == null else at
+	if not view_rect().has_point(p) or _view.size.x <= 0.0 or _view.size.y <= 0.0:
+		return []
+	var local := (p - _view.position) / _view.size * Vector2(_world.size)
+	var from := cam.project_ray_origin(local)
+	return [from, from + cam.project_ray_normal(local) * REACH]
+
+
+## The event of the thing aimed at (a face or a decoration), or 0.
+func target(at = null) -> int:
+	var ray := aim(at)
+	if ray.is_empty():
+		return 0
+	var event: int = level.pick(ray[0], ray[1])
 	return event if level.info.events.has(str(event)) else 0
 
 
-## The creature under the crosshair, if it is nearer than anything that can be used, or null.
-func creature() -> RefCounted:
-	var cam: Camera3D = player.camera
-	var from: Vector3 = cam.global_position
-	return level.creature_at(from, from - cam.global_transform.basis.z * REACH)
+## The creature aimed at, if it is nearer than anything that can be used, or null.
+func creature(at = null) -> RefCounted:
+	var ray := aim(at)
+	return null if ray.is_empty() else level.creature_at(ray[0], ray[1])
 
 
-## Use what the crosshair is on.  A creature stops and looks at you; anything else runs its script.
-func use() -> void:
-	if _changing or house.visible or book_open():
+## Alt: mouse look on (the mouse turns the view, the crosshair aims) or off (a free pointer
+## that names and uses what it is on, as in the game).  Not part of the game.
+func set_mouse_look(on: bool) -> void:
+	mouse_look = on
+	restore_mouse()
+
+
+## The mouse as mouse look leaves it, once no panel has it.
+func restore_mouse() -> void:
+	if not testing:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if mouse_look else Input.MOUSE_MODE_VISIBLE
+
+
+## Use what is aimed at (`at`: a window position for the free pointer).  A creature stops
+## and looks at you; anything else runs its script.
+func use(at = null) -> void:
+	if _changing or house.visible or book_open() or maps_open():
 		return
-	var who := creature()
-	var event := target()
+	var who := creature(at)
+	var event := target(at)
 	if who != null:
 		level.herd.greet(who)
 	elif event != 0:
@@ -462,8 +496,8 @@ func _interface() -> void:
 	_world.add_child(_texts)
 	_hud = _label(_texts, 16, Control.PRESET_TOP_LEFT, Vector2(16.0, 12.0))
 	_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var cross := _label(_texts, 20, Control.PRESET_CENTER, Vector2.ZERO)
-	cross.text = "+"
+	_cross = _label(_texts, 20, Control.PRESET_CENTER, Vector2.ZERO)
+	_cross.text = "+"
 	_hint = _label(_texts, 20, Control.PRESET_CENTER, Vector2(0.0, 44.0))
 	_message = _label(_texts, 22, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -70.0))
 	_message.visible = false
@@ -478,6 +512,10 @@ func _interface() -> void:
 		book.name = "Book"
 		_panels.add_child(book)
 		book.setup(self)
+	maps = Maps.new()
+	maps.name = "Maps"
+	_panels.add_child(maps)
+	maps.setup(self)
 
 
 ## The game's Escape menu, over a world that stands still while it is open.  A build
@@ -496,8 +534,7 @@ func close_menu() -> void:
 		return
 	menu.close()
 	hold_world(false)
-	if not testing:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	restore_mouse()
 
 
 func menu_open() -> bool:
@@ -514,6 +551,17 @@ func open_book() -> void:
 
 func book_open() -> bool:
 	return book != null and book.visible
+
+
+## Not part of the game: the list of the built maps, to go straight to the start of one.
+func open_maps() -> void:
+	if _changing or house.visible or menu_open() or book_open():
+		return
+	maps.open()
+
+
+func maps_open() -> bool:
+	return maps != null and maps.visible
 
 
 ## Stop the world, or let it go on: it stands still behind the menu and the book.
@@ -666,7 +714,7 @@ func _process(delta: float) -> void:
 			_lay_message()
 	var event := target()
 	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open()
+	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open() and not maps_open()
 	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
@@ -677,10 +725,12 @@ func _process(delta: float) -> void:
 			overlay.status = overlay.trimmed(house.hint())
 		elif book_open() and not _in_bar:
 			overlay.status = overlay.trimmed(book.hint())
+	_cross.visible = mouse_look
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · mouse look, arrows turn · E or click: use · Tab: party · M: Town Portal · Shift+M: maps · Shift run · Space jump · F fly%s · T textures (%s) · G terrain (%s) · P music (%s) · U frame · O 4:3 / wide · + - map · R restart · F11 fullscreen · H hide text · Esc %s\ngame x %d  y %d  z %d" % [
-		level.info.title, " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
-		"on" if music_on else "off", "menu" if menu != null else "free mouse",
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text\ngame x %d  y %d  z %d" % [
+		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
+		" (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
+		"on" if music_on else "off",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
 		place(entry)
@@ -692,6 +742,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not menu.handle(event) and event is InputEventMouseButton and event.pressed and framed:
 			overlay.press(event.position)
 		return
+	if maps_open():
+		# The list's buttons take the mouse and the arrow keys themselves.
+		if event is InputEventKey and event.pressed and not event.echo:
+			maps.key(event)
+		return
 	if book_open():
 		# The book takes the mouse itself; of the keys it has Esc, and M that opened it.
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -702,41 +757,60 @@ func _unhandled_input(event: InputEvent) -> void:
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
 		return
 	player.handle_input(event)
+	# With mouse look off, a click into the world uses what the pointer is on, as in the game.
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+			and not mouse_look and not house.visible and view_rect().has_point(event.position):
+		use(event.position)
 	if event is InputEventKey and event.pressed and not event.echo:
 		if house.visible:
 			house.key(event)
 			return
-		var typed := char(event.unicode)
+		var typed := char(event.unicode) if event.unicode != 0 else ""
 		if framed and typed in ["+", "=", "-"]:     # the small map's zoom, whatever the keyboard layout
 			overlay.step_zoom(-1 if typed == "-" else 1)
+		if event.shift_pressed and debug_key(event.physical_keycode):
+			return
 		match event.physical_keycode:
 			KEY_ESCAPE:
 				open_menu()
-			KEY_U:
-				set_frame(not framed)
-			KEY_O:
-				set_original_shape(not original_shape)
-				say("Screen: %s" % ("the game's 4:3" if original_shape else "as wide as the window"), 2.0)
-			KEY_TAB:
-				show_party()
+			KEY_ALT:
+				set_mouse_look(not mouse_look)
 			KEY_M:
-				if event.shift_pressed or book == null:
-					house.open_maps()
-				else:
+				if book != null:
 					open_book()
-			KEY_R:
-				place(entry)
-			KEY_H:
-				set_interface_visible(not _texts.visible)
-			KEY_T:
-				level.set_hd_textures(not Level.hd_textures)
-			KEY_G:
-				switch_terrain()
-			KEY_B:
-				level.set_bump(not Level.bump)
-				say("Relief: %s" % ("on" if Level.bump else "off"), 2.0)
-			KEY_P:
-				set_music(not music_on)
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
+
+
+## The viewer's own keys, which the game does not have, all with Shift: true if `key`
+## (pressed with Shift) is one of them.
+func debug_key(key: Key) -> bool:
+	match key:
+		KEY_M:
+			open_maps()
+		KEY_F:
+			player.set_flying(not player.flying)
+		KEY_U:
+			set_frame(not framed)
+		KEY_O:
+			set_original_shape(not original_shape)
+			say("Screen: %s" % ("the game's 4:3" if original_shape else "as wide as the window"), 2.0)
+		KEY_TAB:
+			show_party()
+		KEY_R:
+			place(entry)
+		KEY_H:
+			set_interface_visible(not _texts.visible)
+		KEY_T:
+			level.set_hd_textures(not Level.hd_textures)
+		KEY_G:
+			switch_terrain()
+		KEY_B:
+			level.set_bump(not Level.bump)
+			say("Relief: %s" % ("on" if Level.bump else "off"), 2.0)
+		KEY_P:
+			set_music(not music_on)
+		_:
+			return false
+	return true
