@@ -278,12 +278,22 @@ def main():
         say(f"start ({level}% memory available, load {load():.1f}): {describe(cmd)}")
         # What the command itself runs through the queue (make build's import) runs at
         # once: it already has this place, and waiting for a second could wait forever.
+        began = time.time()
         child = subprocess.Popen(cmd, env=dict(os.environ, MM6_QUEUE_OFF="1"))
         stop = lambda sig, frame: child.send_signal(sig)
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         try:
-            return child.wait(timeout=a.limit * 60.0)
+            code = child.wait(timeout=a.limit * 60.0)
+            if code < 0:        # stopped by a signal, by whoever sent it: say so, as a shell would
+                try:
+                    name = signal.Signals(-code).name
+                except ValueError:
+                    name = f"signal {-code}"
+                say(f"the command was stopped by {name} after {(time.time() - began) / 60.0:.0f} min, "
+                    "not by the queue")
+                return 128 - code
+            return code
         except subprocess.TimeoutExpired:
             say(f"stopped after {a.limit:.0f} min: it has hung (the limit is --limit)")
             child.terminate()
