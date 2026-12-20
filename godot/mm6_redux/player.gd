@@ -1,6 +1,6 @@
 extends CharacterBody3D
 ## First-person walker: WASD and Up/Down to move, mouse look, Left/Right to turn, Shift to run,
-## Space to jump, F to fly, E to use.
+## Space to jump, E to use.  Flying (Shift+F) is switched by the game (main.gd).
 
 const WALK := 5.0
 const RUN := 11.0
@@ -17,6 +17,7 @@ signal used                 # E or a left click while the mouse is captured
 
 var flying := false
 var frozen := false          # a panel is open: no moving, looking or using
+var mouse_look := func() -> bool: return true    # the game's Alt switch: may a click capture the mouse
 var auto_walk := Vector3.ZERO     # set by the self-test instead of pressing keys
 var auto_run := false       # set by the tests instead of holding Shift
 var turn_step := 64         # the game's turn rate: 2048ths of a turn per step of the arrow keys
@@ -68,16 +69,15 @@ func handle_input(event: InputEvent) -> void:
 		rotation.y -= event.relative.x * SENSITIVITY
 		camera.rotation.x = clampf(camera.rotation.x - event.relative.y * SENSITIVITY, -1.5, 1.5)
 	elif event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				used.emit()
+		elif mouse_look.call():       # mouse look is on but the window let the mouse go
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		elif event.button_index == MOUSE_BUTTON_LEFT:
-			used.emit()
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.physical_keycode:
 			KEY_ESCAPE:
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			KEY_F:
-				set_flying(not flying)
 			KEY_E:
 				used.emit()
 

@@ -91,8 +91,7 @@ func close() -> void:
 	game.show_world(true)
 	if not _framed_before:
 		game.set_frame(false)
-	if not game.testing:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	game.restore_mouse()
 
 
 ## Town `n` of the book: the party goes there, to the place and facing the game has for

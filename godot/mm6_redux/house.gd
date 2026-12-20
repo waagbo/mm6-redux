@@ -7,8 +7,6 @@ extends Control
 ## of leather that rises from the bottom of the room.  The same screen asks before the
 ## party goes through a doorway to another map.  The pictures and fonts come from
 ## res://assets/ui, the names, topics and every line of speech from the game's tables.
-##
-## Not the game's: the list of maps (M), which borrows the board.
 
 const Sounds := preload("res://sounds.gd")
 const GameFont := preload("res://font.gd")
@@ -54,7 +52,7 @@ const NO_SERVICE := {
 }
 
 var game: Node
-var house_id := 0           # the building; -1 for the list of maps; 0 on a way through no building
+var house_id := 0           # the building; 0 on a way through no building
 var npc_id := 0             # the person being talked to, if it is one of the people who live here
 var chosen := -1            # which of people() is being talked to; -1: nobody yet
 var way := {}               # the way to another map that is being asked about (a MoveToMap), else empty
@@ -127,12 +125,6 @@ func ask_way(o: Dictionary, after := Callable()) -> void:
 		_voice(1)
 
 
-## Not part of the game: a list of the maps that are built, to jump between them.
-func open_maps() -> void:
-	_show(-1, {})
-	_said = "A shortcut of this viewer, not of the game: go straight to the start of any map that has been built."
-
-
 func _show(id: int, to: Dictionary) -> void:
 	if visible:
 		_shut()
@@ -173,8 +165,7 @@ func _shut() -> void:
 	if not _framed_before:
 		game.set_frame(false)
 	game.player.frozen = false
-	if not game.testing:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	game.restore_mouse()
 
 
 ## Escape and the Exit button: from someone's topics back to the room, or out.
@@ -317,10 +308,7 @@ func text() -> String:
 func _lay() -> void:
 	lines.clear()
 	var top := LINES.position.y
-	if house_id == -1:
-		for map in game.world.maps:
-			lines.append({text = game.world.maps[map], act = sail.bind(map)})
-	elif way.is_empty() and chosen >= 0:
+	if way.is_empty() and chosen >= 0:
 		var who: Dictionary = people()[chosen]
 		var h := house()
 		if who.kind == "npc":
@@ -550,7 +538,7 @@ func _draw() -> void:
 	elif chosen >= 0 and all[chosen].kind == "way":
 		_create.draw_centred(self, _create.wrap(all[chosen].name, WAY_NAME.size.x), WAY_NAME.position.x + wide, WAY_NAME.size.x, WAY_NAME.position.y)
 	else:
-		var title: String = "Maps" if house_id == -1 else (h.name if h.name != "" else h.kind)
+		var title: String = h.name if h.name != "" else h.kind
 		_create.draw_centred(self, _create.wrap(title, NAME.size.x), NAME.position.x + wide, NAME.size.x, NAME.position.y)
 	# ---- what is said
 	var said := strip()
