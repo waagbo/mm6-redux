@@ -82,6 +82,8 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
+| Shift+X | the party casts Fireball at the creature in the crosshair (see "Spells") |
+| Shift+Z | the party casts Meteor Shower there (outdoors only, as in the game) |
 | Shift+T | the high resolution textures / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
@@ -138,6 +140,33 @@ Fighting
   its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
+- A creature's missile that stops (on the party, a wall or the ground) turns into its
+  explosion, as in the game: fire, lightning, cold, poison, energy, magic and rock each
+  have their own pictures. Arrows just stop.
+
+Spells (the viewer's own keys)
+- Shift+X casts Fireball and Shift+Z Meteor Shower. The selected member casts (or the
+  first who can act), as a Master of Fire Magic at skill 10, without spell points or
+  recovery: that is the viewer's own, the game's Zoltan has Fire Magic at 1. The target is
+  the creature in the crosshair, or else the nearest one in view, as for Q; with none, the
+  Fireball flies straight ahead and the meteors fall where the crosshair meets the world.
+- From the cast on everything is the game's (`docs/FORMATS.md`, "Spells"): the missiles
+  (the Fireball flies straight at 40 m/s; a meteor starts 25 to 35 m above the target at
+  10 m/s and falls faster on its way, 16 of them for a Master, through creatures to the
+  ground), the explosion with its pictures, light and sounds, and what it does. An
+  explosion hurts every creature within 5.12 m plus its own size that sees it (Fireball
+  1-6 for each point of skill, a meteor 8 plus the skill, less fire resistance), and every
+  member of the party who is not dead if the party is within 5.44 m: stand back.
+- An explosion pushes the creatures it hurts straight away from it, the harder the more of
+  their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
+  over the ground, stop at walls and fall off ledges.
+- Indoors Meteor Shower only says the game's "Can't cast Meteor Shower indoors!".
+- Not the game's: a model creature an explosion kills falls as a ragdoll instead of
+  playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
+  trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
+  It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
+  where it lies. Models without a skeleton (bat, spider, cobra, bloodsucker, dragon, drake)
+  and the game's sprites play their dying pictures and slide with the push instead.
 
 The creature's box
 - Holding the right button on a creature (at the crosshair, or under the free pointer,
@@ -382,7 +411,8 @@ Sound effects
 
 ## What does not
 
-- No spells, no items in hand, no statistics screen, no resting or waiting. Creatures
+- No spells but the two of the viewer's keys (Shift+X, Shift+Z), no items in hand, no
+  statistics screen, no resting or waiting. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
   special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
@@ -741,6 +771,17 @@ if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is.
 enters every built map and fails if one does not play its track, if a track shared by
 two maps starts again between them, or if the music cannot be switched off and on.
 Headless, it makes no sound.
+
+    Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
+
+casts the two spells in New Sorpigal (about 30 s) and fails unless a Fireball flies at
+its speed, bursts on the creature with its explosion and sounds, does its damage and
+pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
+its size, comes to rest on the ground and can be searched; a Fireball bursting near the
+party hurts every member; Meteor Shower drops 16 meteors that fall and burst on the
+ground; a creature's fire bolt turns into its explosion; and indoors Meteor Shower only
+says the game's line. With a window instead of `--headless` and `-- --pictures <dir>` it
+saves pictures of the fireball, the ragdoll and the meteors.
 
 ## Quests
 

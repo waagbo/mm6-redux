@@ -1,0 +1,346 @@
+extends SceneTree
+## Casts the viewer's two spells in New Sorpigal and checks what the game makes of them
+## (combat.gd, "spells"; docs/FORMATS.md, "Spells"): Shift+X sends a Fireball that bursts
+## on the creature it is cast at, hurts it and pushes it away, and hurts the party too when
+## it bursts near it; an explosion that kills a model creature throws it down as a ragdoll
+## that comes to rest on the ground and can be searched; Shift+Z drops 16 meteors that fall
+## through creatures and burst on the ground, and indoors only says the game's line; a
+## creature's fire bolt that hits the ground turns into its explosion.
+##
+##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>]
+##
+## With a window instead of --headless and `--pictures <dir>` it also saves pictures of the
+## fireball, the explosion, the ragdoll and the meteors.  Exits non-zero if a check fails.
+
+const Level := preload("res://level.gd")
+const Creatures := preload("res://creatures.gd")
+
+var g: Node
+var herd: Node
+var cb: Node
+var failed := 0
+var passed := 0
+var shots := ""
+
+
+func _initialize() -> void:
+	Creatures.calm = true       # nobody walks off or comes for the party; hit, they still stagger, die and are pushed
+	var args := OS.get_cmdline_user_args()
+	var k := args.find("--pictures")
+	if k >= 0 and k + 1 < args.size():
+		shots = args[k + 1]
+		DirAccess.make_dir_recursive_absolute(shots)
+	seed(11)
+	g = load("res://main.tscn").instantiate()
+	root.add_child(g)
+	_run()
+
+
+func _run() -> void:
+	await process_frame
+	g.testing = true
+	g.set_music(false)
+	if g.sounds != null:
+		g.sounds.silent = true
+	create_timer(300.0).timeout.connect(func() -> void:
+		print("SPELLS timed out")
+		quit(2))
+	var waited := 0
+	while (g.level == null or not g.level.populated) and waited < 600:
+		await physics_frame
+		waited += 1
+	herd = g.level.herd
+	cb = g.combat
+	cb.rng.seed = 5
+	await _fireball()
+	await _ragdoll()
+	await _party_in_blast()
+	await _meteors()
+	await _creature_missile()
+	await _indoors()
+	print("SPELLS %d passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func _check(what: String, ok: bool) -> bool:
+	print("%s  %s" % ["PASS" if ok else "FAIL", what])
+	if ok:
+		passed += 1
+	else:
+		failed += 1
+	return ok
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+
+func _snap(name: String) -> void:
+	if shots == "" or DisplayServer.get_name() == "headless":
+		return
+	for i in 3:
+		await process_frame
+	g.get_viewport().get_texture().get_image().save_png(shots.path_join(name + ".png"))
+
+
+func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.shift_pressed = true
+	e.pressed = true
+	return e
+
+
+## A living creature of the game's kind `kind` shown as a model with a skeleton, with a
+## clear view from `metres` away towards the party's side, or null.
+func _model(kind: String, metres: float, used: Array) -> RefCounted:
+	var all: Array = herd.all.filter(func(c) -> bool:
+		return c.kind.get("name", "") == kind and herd.alive(c) and c.sprite == null and not used.has(c))
+	all.sort_custom(func(a, b) -> bool: return a.place.distance_to(g.player.global_position) < b.place.distance_to(g.player.global_position))
+	for c in all:
+		if not c.clips.has("flinch"):       # its standing model has no skeleton; its clips' do
+			continue
+		for turn in 8:
+			var away := Vector3(sin(turn * TAU / 8.0), 0.0, cos(turn * TAU / 8.0))
+			var spot: Vector3 = g.level.on_ground(c.place + away * (metres + c.radius))
+			if absf(spot.y - c.place.y) < 1.5 and g.level.sees(spot + Vector3(0.0, 1.0, 0.0), herd.middle(c)) \
+					and _alone(c, spot):
+				_stand_at(spot, c)
+				return c
+	return null
+
+
+## Nobody else near the creature, near `spot`, or in the way between them.
+func _alone(c, spot: Vector3) -> bool:
+	for o in herd.all:
+		if o == c or not herd.alive(o):
+			continue
+		var line := Geometry3D.get_closest_point_to_segment(o.place, spot, c.place)
+		if o.place.distance_to(c.place) < 3.0 or o.place.distance_to(spot) < 4.0 or o.place.distance_to(line) < 1.5:
+			return false
+	return true
+
+
+func _stand_at(spot: Vector3, c) -> void:
+	var to: Vector3 = c.place - spot
+	g.player.global_position = spot + Vector3(0.0, 0.05, 0.0)
+	g.player.rotation = Vector3(0.0, atan2(-to.x, -to.z), 0.0)
+	g.player.camera.rotation = Vector3(-atan2(1.0, Vector2(to.x, to.z).length()), 0.0, 0.0)
+	g.player.reset_physics_interpolation()
+
+
+func _ready_party() -> void:
+	for m in g.team.members:
+		m.hp = m.full_hp
+		m.down = ""
+		m.recovery = 0.0
+	g.team.choose(4)
+
+
+## Wait until the missiles of the cast are gone and their explosions shown; the objects
+## of every explosion that appeared, with where.
+func _until_quiet(limit: int) -> Array:
+	var seen := {}
+	var out: Array = []
+	var waited := 0
+	while (not cb.missiles.is_empty() or not cb.bursts.is_empty()) and waited < limit:
+		for b in cb.bursts:
+			if is_instance_valid(b.node) and not seen.has(b.node):
+				seen[b.node] = true
+				out.append(b.node.global_position)
+		await physics_frame
+		waited += 1
+	return out
+
+
+func _fireball() -> void:
+	_ready_party()
+	var gob = await _place_goblin(12.0, [])
+	if gob == null:
+		return
+	gob.hp = 500        # it lives through it, to be pushed
+	var was: Vector3 = gob.place
+	var from: Vector3 = g.player.global_position
+	g.sounds.heard.clear()
+	g._unhandled_input(_key(KEY_X))
+	var flying: bool = cb.missiles.size() == 1 and int(cb.missiles[0].object) == 1050
+	var speed: float = cb.missiles[0].velocity.length() if flying else 0.0
+	await _frames(6)
+	await _snap("spells_fireball")
+	var booms := await _until_quiet(240)
+	await _snap("spells_fireball_burst")
+	_check("Shift+X casts a Fireball: object 1050 flies at 40 m/s (%.1f) with the spell's sound 10050" % speed,
+		flying and absf(speed - 40.0) < 0.01 and g.sounds.heard.has(10050))
+	_check("it bursts on the Goblin: explosion 1051 there, with sound 10051 (%s)" % [booms],
+		booms.size() == 1 and booms[0].distance_to(herd.middle(gob)) < 1.5 and g.sounds.heard.has(10051))
+	var lost: int = 500 - gob.hp
+	_check("it takes 1-6 for each point of skill, 10-60 (%d), and the line says so (%s)" % [lost, g.last_message],
+		lost >= 10 and lost <= 60 and g.last_message.begins_with("Fireball hits"))
+	await _frames(90)
+	var moved: Vector3 = gob.place - was
+	var away: Vector3 = Vector3(was.x - from.x, 0.0, was.z - from.z).normalized()
+	_check("the burst pushes it away from the party and the push dies away: %.2f m on, %.2f m aside, push now %.2f m/s" % [
+		moved.dot(away), (moved - away * moved.dot(away)).length(), gob.push.length()],
+		moved.dot(away) > 0.3 and moved.dot(away) < 2.0 and gob.push.length() < 0.1)
+	_check("it stands on the ground again (%.2f m above it)" % (gob.place.y - g.level.on_ground(gob.place).y),
+		absf(gob.place.y - g.level.on_ground(gob.place).y) < 0.15)
+
+
+func _place_goblin(metres: float, used: Array) -> RefCounted:
+	var gob = _model("Goblin", metres, used)
+	if gob == null:
+		gob = _model("Peasant", metres, used)
+	if not _check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null):
+		return null
+	await _frames(3)
+	return gob
+
+
+func _ragdoll() -> void:
+	_ready_party()
+	var gob = await _place_goblin(10.0, [])
+	if gob == null:
+		return
+	gob.hp = 1
+	var gold := int(g.party.get("Gold", 0))
+	g._unhandled_input(_key(KEY_X))
+	await _until_quiet(240)
+	var thrown: bool = gob.ragdoll != null and gob.trunk != null and not herd.alive(gob)
+	var start: Vector3 = gob.trunk.global_position if thrown else Vector3.ZERO
+	await _frames(20)
+	await _snap("spells_ragdoll_flying")
+	await _frames(220)
+	await _snap("spells_ragdoll_lying")
+	if not _check("the Fireball kills it, and it falls as a ragdoll, not with its death clip (body %s)" % gob.body, thrown):
+		return
+	var trunk: Vector3 = gob.trunk.global_position
+	var ground: Vector3 = g.level.on_ground(trunk)
+	_check("the ragdoll is thrown away from the burst and comes to rest on the ground: trunk %.2f m above it, %.2f m from where it was, moving %.2f m/s" % [
+		trunk.y - ground.y, Vector2(trunk.x - start.x, trunk.z - start.z).length(), gob.trunk.linear_velocity.length()],
+		trunk.y - ground.y < 0.6 and trunk.y - ground.y > -0.2 and gob.trunk.linear_velocity.length() < 0.5)
+	_check("it is dead, and where it lies is where its trunk is (%.2f m apart)" % Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length(),
+		gob.state == herd.DEAD and Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length() < 0.05)
+	var size: Array = await _ragdoll_size(gob)
+	_check("its limbs keep their length under the model's scale (thigh and shin %.3f of %.3f)" % [size[0], size[1]],
+		size[1] > 0.0 and absf(size[0] - size[1]) < size[1] * 0.1)
+	# Searched where it lies: the party walks up to it and clicks it, from 3 m.
+	var away := Vector3(1.0, 0.0, 0.0)
+	var spot: Vector3 = g.level.on_ground(gob.place + away * 3.0)
+	g.player.global_position = spot + Vector3(0.0, 0.05, 0.0)
+	g.player.rotation = Vector3(0.0, atan2(away.x, away.z), 0.0)
+	g.player.camera.rotation = Vector3.ZERO
+	g.player.reset_physics_interpolation()
+	await _frames(3)
+	var eye: Vector3 = g.player.camera.global_position
+	var aim: Vector3 = gob.place + Vector3(0.0, 0.3, 0.0)
+	g.player.camera.rotation.x = -atan2(eye.y - aim.y, Vector2(eye.x - aim.x, eye.z - aim.z).length())
+	await _frames(2)
+	await _snap("spells_ragdoll_close")
+	g.use()
+	_check("using the body where it lies searches it (%+d gold) and the body is gone" % (int(g.party.get("Gold", 0)) - gold),
+		not herd.all.has(gob))
+
+
+## The length of a thigh and a shin of the ragdoll's skin as drawn, and at rest in the model.
+func _ragdoll_size(c) -> Array:
+	var sk: Skeleton3D = c.ragdoll.get_parent()
+	var up := -1
+	var low := -1
+	for b in sk.get_bone_count():
+		if sk.get_bone_name(b).ends_with("LeftUpLeg"):
+			up = b
+		elif sk.get_bone_name(b).ends_with("LeftLeg"):
+			low = b
+	if up < 0 or low < 0:
+		return [0.0, 0.0]
+	var foot := -1
+	for b in sk.get_bone_children(low):
+		foot = b
+	var drawn := [0.0]
+	var measure := func() -> void:
+		var a := sk.global_transform * sk.get_bone_global_pose(up).origin
+		var b := sk.global_transform * sk.get_bone_global_pose(low).origin
+		var f := sk.global_transform * sk.get_bone_global_pose(foot).origin
+		drawn[0] = a.distance_to(b) + b.distance_to(f)
+	sk.skeleton_updated.connect(measure, CONNECT_ONE_SHOT)
+	await process_frame
+	await process_frame
+	var s := sk.global_transform.basis.get_scale().x
+	var rest := (sk.get_bone_global_rest(up).origin.distance_to(sk.get_bone_global_rest(low).origin)
+		+ sk.get_bone_global_rest(low).origin.distance_to(sk.get_bone_global_rest(foot).origin)) * s
+	return [drawn[0], rest]
+
+
+func _party_in_blast() -> void:
+	_ready_party()
+	var gob = await _place_goblin(2.0, [])
+	if gob == null:
+		return
+	gob.hp = 500
+	for m in g.team.members:
+		m.hp = 200      # they live through it, so what it takes shows
+	g._unhandled_input(_key(KEY_X))
+	await _until_quiet(120)
+	var hurt: Array = g.team.members.map(func(m: Dictionary) -> int: return 200 - int(m.hp))
+	_check("a Fireball that bursts 2 m from the party hurts every member too (%s)" % [hurt],
+		hurt.all(func(h: int) -> bool: return h >= 10 and h <= 60))
+	_ready_party()
+
+
+func _meteors() -> void:
+	_ready_party()
+	var gob = await _place_goblin(30.0, [])
+	if gob == null:
+		return
+	gob.hp = 5000
+	var hp: int = gob.hp
+	g.sounds.heard.clear()
+	g._unhandled_input(_key(KEY_Z))
+	var count: int = cb.missiles.filter(func(mi) -> bool: return int(mi.object) == 1080).size()
+	var high: float = cb.missiles.map(func(mi) -> float: return mi.at.y - gob.place.y).min() if count > 0 else 0.0
+	var falling := false
+	await _frames(30)
+	await _snap("spells_meteors")
+	for mi in cb.missiles:
+		falling = falling or mi.velocity.y < -10.0
+	var booms := await _until_quiet(600)
+	await _snap("spells_meteors_burst")
+	_check("Shift+Z: a Master's 16 meteors (object 1080), from at least 25 m above the target (%d, lowest %.1f m), with sound 10080" % [count, high],
+		count == 16 and high >= 24.5 and g.sounds.heard.has(10080))
+	_check("they fall faster on their way (gravity: more than 10 m/s down after half a second)", falling)
+	var on_ground := booms.filter(func(p: Vector3) -> bool: return absf(p.y - g.level.on_ground(p).y) < 0.6)
+	var near := booms.filter(func(p: Vector3) -> bool: return Vector2(p.x - gob.place.x, p.z - gob.place.z).length() < 8.0)
+	_check("all 16 burst on the ground (%d), around the target (%d within 8 m), each with sound 10081" % [on_ground.size(), near.size()],
+		booms.size() == 16 and on_ground.size() == 16 and near.size() == 16 and g.sounds.heard.has(10081))
+	_check("the Goblin under them is hurt, 18 for each meteor that reaches it (%d)" % (hp - gob.hp),
+		hp - gob.hp >= 18 and (hp - gob.hp) % 18 == 0)
+
+
+func _creature_missile() -> void:
+	var gob = herd.all.filter(func(c) -> bool: return herd.alive(c))[0]
+	# Down onto the ground 4 m before the party, clear of its body (a bolt that meets the
+	# party bursts there instead).
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	var high: Vector3 = g.player.global_position + Vector3(ahead.x, 0.0, ahead.z).normalized() * 4.0 + Vector3(0.0, 2.0, 0.0)
+	var wall: Dictionary = g.level.ray(high, high + Vector3(0.0, -10.0, 0.0))
+	cb._launch(520, high, wall.get("position", high - Vector3(0.0, 10.0, 0.0)), {creature = gob, index = 0})
+	var booms := await _until_quiet(120)
+	_check("a creature's fire bolt (520) that hits the ground turns into its explosion (521) there (%s)" % [booms],
+		booms.size() == 1 and booms[0].distance_to(wall.get("position", Vector3.INF)) < 0.5)
+
+
+func _indoors() -> void:
+	g.enter("d01", {})
+	var waited := 0
+	while (g.level == null or not g.level.inside or not g.level.populated) and waited < 600:
+		await physics_frame
+		waited += 1
+	herd = g.level.herd
+	_ready_party()
+	g._unhandled_input(_key(KEY_Z))
+	_check("indoors (Goblinwatch) Shift+Z casts nothing and says the game's line (%s)" % g.last_message,
+		cb.missiles.is_empty() and g.last_message == "Can't cast Meteor Shower indoors!")
+	g._unhandled_input(_key(KEY_X))
+	_check("indoors a Fireball still flies", cb.missiles.size() == 1)
+	await _until_quiet(240)

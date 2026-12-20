@@ -25,6 +25,8 @@ extends Node3D
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
+## - A model creature that an explosion kills falls as a ragdoll (`_ragdoll`) instead of
+##   playing its death clip.  The push that throws it is the game's (combat.gd, `_burst`).
 
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const L_WORLD := 1          # the level's layer of solid things
@@ -55,6 +57,17 @@ const LYING := 0.6          # metres: how tall a body on the ground is, for aimi
 const HURRY := 2.0          # creatures that pursue or flee walk this many times faster (0x4616db),
 const FASTEST := 10.0       # but not faster than this, in metres a second (1000 units)
 const HOSTILE := 4          # the game's Hst for a creature that attacks the party
+const GRAVITY := 6.4        # metres a second, every second, that a pushed creature falls (5 units a second every tick, 0x460b23)
+const DAMP := 55000.0 / 65536.0     # what a push keeps of its speed each frame of the game (0x461855) ...
+const FRAMES := 30.0        # ... of which the viewer counts this many a second (the viewer's own)
+const STILL := 0.05         # metres a second below which a push has died away
+const L_LIMP := 16          # the layer of a ragdoll's bodies: they lie on the world, and nothing looks for them
+const LIMP := 2.0           # seconds a creature thrown down as a ragdoll is dying, before it is dead
+const LIMB := 0.12          # a bone at least this share of its skeleton's size long is a body of the ragdoll
+const LIMB_WIDTH := 0.25    # a limb's body is this share of its length thick, the trunk's (the root's) TRUNK_WIDTH
+const TRUNK_WIDTH := 0.3
+const SWING := 50.0         # degrees a ragdoll's limb bends from where it was at the joint, and
+const TWIST := 30.0         # turns about itself
 
 enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD }
 
@@ -106,6 +119,9 @@ class Creature extends RefCounted:
 	var recovery := 0.0     # seconds before it can attack again
 	var aim := 0            # the attack it has chosen: 0 its first, 1 its second
 	var fighting := false   # it is near the party and dealing with it
+	var push := Vector3.ZERO    # metres a second an explosion pushes it with, dying away (combat.gd)
+	var ragdoll: PhysicalBoneSimulator3D = null     # model: the physics that has its body, once an explosion killed it
+	var trunk: PhysicalBone3D = null    # the ragdoll's root body, which `place` follows
 
 
 var level: Node3D
@@ -379,30 +395,35 @@ func hostility(c: Creature) -> int:
 ## The creature the segment from..to meets first, or null.  A creature is an upright
 ## cylinder for this: as tall as its figure and about as wide as its body.
 func aimed(from: Vector3, to: Vector3) -> Creature:
-	var along := to - from
-	var flat := Vector2(along.x, along.z)
 	var best: Creature = null
 	var first := 2.0
 	for c: Creature in all:
-		var r := clampf(float(c.rec.radius) * 0.6, 0.3, 0.8)
-		var rel := Vector2(from.x - c.place.x, from.z - c.place.z)
-		var t := 0.0
-		if rel.length_squared() > r * r:        # outside it: where the line enters the circle
-			var a := flat.length_squared()
-			var b := 2.0 * rel.dot(flat)
-			var disc := b * b - 4.0 * a * (rel.length_squared() - r * r)
-			if a < 1e-9 or disc < 0.0:
-				continue
-			t = (-b - sqrt(disc)) / (2.0 * a)
-			if t < 0.0 or t > 1.0:
-				continue
-		var y := from.y + along.y * t - c.place.y
-		var tall := maxf(float(c.rec.height), 0.6) if alive(c) else LYING
-		if y < 0.0 or y > tall or t >= first:
-			continue
-		first = t
-		best = c
+		var t := enters(c, from, to)
+		if t >= 0.0 and t < first:
+			first = t
+			best = c
 	return best
+
+
+## How far along the segment from..to (0 to 1) it enters creature `c`'s cylinder, or -1.
+func enters(c: Creature, from: Vector3, to: Vector3) -> float:
+	var along := to - from
+	var flat := Vector2(along.x, along.z)
+	var r := clampf(float(c.rec.radius) * 0.6, 0.3, 0.8)
+	var rel := Vector2(from.x - c.place.x, from.z - c.place.z)
+	var t := 0.0
+	if rel.length_squared() > r * r:        # outside it: where the line enters the circle
+		var a := flat.length_squared()
+		var b := 2.0 * rel.dot(flat)
+		var disc := b * b - 4.0 * a * (rel.length_squared() - r * r)
+		if a < 1e-9 or disc < 0.0:
+			return -1.0
+		t = (-b - sqrt(disc)) / (2.0 * a)
+		if t < 0.0 or t > 1.0:
+			return -1.0
+	var y := from.y + along.y * t - c.place.y
+	var tall := maxf(float(c.rec.height), 0.6) if alive(c) else LYING
+	return t if y >= 0.0 and y <= tall else -1.0
 
 
 ## You used it: it stops and looks at you for a while.
@@ -429,6 +450,10 @@ func _process(delta: float) -> void:
 		_think(c, delta, party)
 	var eye: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else party
 	for c: Creature in all:
+		if c.ragdoll != null:
+			_limp(c)
+		elif c.push != Vector3.ZERO:
+			_drift(c, delta)
 		if c.sprite != null:
 			c.facing = c.heading
 			if c.place != c.entry[1]:
@@ -438,7 +463,7 @@ func _process(delta: float) -> void:
 			# degrees as the creature turns to its left (side 2 is drawn showing its right flank).
 			c.side = posmod(roundi(angle_difference(atan2(to.x, to.z), c.facing) / (TAU / 8.0)), 8)
 			_picture(c, delta)
-		else:
+		elif c.ragdoll == null:
 			var off := angle_difference(c.facing, c.heading)
 			if absf(off) > 0.0001:
 				c.facing += clampf(off, -TURN * delta, TURN * delta)
@@ -598,14 +623,18 @@ func eye(c: Creature) -> Vector3:
 	return c.place + Vector3(0.0, maxf(float(c.rec.height) * 0.9, 0.4), 0.0)
 
 
-## Damage done to `c` by the party.  True if it killed it.
-func wound(c: Creature, damage: int) -> bool:
+## Damage done to `c` by the party.  True if it killed it.  An explosion (`push`, in metres
+## a second, possibly none) also pushes it, as the game sets its speed (0x431a42); a model
+## that it kills falls as a ragdoll.
+func wound(c: Creature, damage: int, push: Variant = null) -> bool:
 	if not alive(c):
 		return false
 	c.hp -= damage
 	c.kept.hp = c.hp
+	if push != null:
+		c.push = push
 	if c.hp <= 0:
-		_die(c)
+		_die(c, push != null)
 		return true
 	_got_hit(c)
 	return false
@@ -639,9 +668,9 @@ func _kin(c: Creature) -> int:
 	return -1 if PEASANTS.has(k) else k
 
 
-func _die(c: Creature) -> void:
+func _die(c: Creature, thrown := false) -> void:
 	c.state = DYING
-	c.left = _length(c, "death", "die")
+	c.left = LIMP if thrown and _ragdoll(c) else _length(c, "death", "die")
 	c.kept.dead = true
 	_sound(c, 1)
 
@@ -808,8 +837,10 @@ func _view_of(c: Creature) -> String:
 	return want if c.views.has(want) else "stand"
 
 
-## A missile in flight: the object's pictures, as a sprite that shows the side it is seen
-## from (missile_side() turns it).  `listed` is its entry of world.json "missiles".
+## A missile in flight, or an explosion: the object's pictures, as a sprite that shows the
+## side it is seen from and plays its frames (turn_missile() does both).  `listed` is its
+## entry of world.json "missiles".  An object with a colour in the game's list gives light
+## of that colour (how far and how bright is the viewer's own).
 func missile(listed: Dictionary) -> Sprite3D:
 	var s := Sprite3D.new()
 	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
@@ -819,31 +850,230 @@ func missile(listed: Dictionary) -> Sprite3D:
 	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var sides: Array = []
 	for v in listed.get("views", []):
-		var first: Dictionary = v[0][0] if not v[0].is_empty() else {}
-		sides.append([load("res://assets/" + first.file) if first.has("file") else null, bool(v[1]), first])
+		var frames: Array = []
+		for fr in v[0]:
+			if fr.has("file"):
+				frames.append([load("res://assets/" + fr.file), maxf(float(fr.get("time", 0.0625)), TICK), fr])
+		sides.append([frames, bool(v[1])])
 	s.set_meta("sides", sides)
-	if sides.is_empty() or sides[0][0] == null:
+	s.set_meta("clock", 0.0)
+	if sides.is_empty() or sides[0][0].is_empty():
 		s.texture = PlaceholderTexture2D.new()
 		s.pixel_size = 0.01
 		s.modulate = Color(1.0, 0.9, 0.6)
+	var light: Array = listed.get("light", [])
+	if light.size() == 3:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color8(int(light[0]), int(light[1]), int(light[2]))
+		glow.omni_range = 4.0 if float(listed.get("speed", 0)) > 0.0 else 6.0
+		glow.light_energy = 2.0
+		glow.shadow_enabled = false
+		s.add_child(glow)
 	return s
 
 
-## Show missile `s` from the side the camera sees it, flying with `velocity`.
-func turn_missile(s: Sprite3D, velocity: Vector3) -> void:
+## How long one side of a missile's animation runs, in seconds.
+static func missile_time(s: Sprite3D) -> float:
+	var sides: Array = s.get_meta("sides", [])
+	var total := 0.0
+	if not sides.is_empty():
+		for fr in sides[0][0]:
+			total += float(fr[1])
+	return total
+
+
+## Show missile `s` from the side the camera sees it, flying with `velocity`, `delta`
+## seconds on in its animation (round and round; `once`: it stays on its last frame).
+func turn_missile(s: Sprite3D, velocity: Vector3, delta := 0.0, once := false) -> void:
 	var sides: Array = s.get_meta("sides", [])
 	var cam := get_viewport().get_camera_3d()
-	if sides.is_empty() or sides[0][0] == null or cam == null:
+	if sides.is_empty() or sides[0][0].is_empty() or cam == null:
 		return
 	var to := cam.global_position - s.position
 	var side := posmod(roundi(angle_difference(atan2(to.x, to.z), atan2(velocity.x, velocity.z)) / (TAU / 8.0)), 8)
 	var one: Array = sides[side if side < sides.size() else 0]
-	if one[0] == null:
+	if one[0].is_empty():
 		one = sides[0]
-	s.texture = one[0]
+	var frames: Array = one[0]
+	var total := 0.0
+	for fr in frames:
+		total += float(fr[1])
+	var clock: float = s.get_meta("clock", 0.0) + delta
+	s.set_meta("clock", clock)
+	var t := minf(clock, total - 0.0001) if once else fposmod(clock, total)
+	var pick: Array = frames[-1]
+	for fr in frames:
+		if t < float(fr[1]):
+			pick = fr
+			break
+		t -= float(fr[1])
+	s.texture = pick[0]
 	s.flip_h = one[1]
-	var fr: Dictionary = one[2]
-	s.pixel_size = level.info.pixel / level.info.factor * float(fr.get("scale", 1.0))
+	var info: Dictionary = pick[2]
+	s.pixel_size = level.info.pixel / level.info.factor * float(info.get("scale", 1.0))
+
+
+# ---- pushed and thrown ----------------------------------------------------------------------------
+
+## A creature an explosion pushed moves with its push (0x461855 and on): along the ground,
+## stopped by walls, falling where nothing holds it (a flyer keeps its height), and the push
+## dies away by the game's factor every frame.
+func _drift(c: Creature, delta: float) -> void:
+	var v := c.push
+	var p := c.place
+	var flat := Vector3(v.x, 0.0, v.z) * delta
+	if flat.length_squared() > 1e-10:
+		var chest := Vector3(0.0, clampf(float(c.rec.height) * 0.5, 0.3, 1.0), 0.0)
+		var r := clampf(float(c.rec.radius) * 0.5, 0.2, 0.6)
+		if _cast(p + chest, p + chest + flat + flat.normalized() * r, _none).is_empty():
+			p += flat
+		else:
+			v.x = 0.0
+			v.z = 0.0
+	var under := _cast(p + Vector3(0.0, STEP_UP + maxf(v.y * delta, 0.0), 0.0), p - Vector3(0.0, 50.0, 0.0), _scenery)
+	var ground: float = under.position.y if not under.is_empty() else p.y
+	var y := p.y + v.y * delta
+	var resting := false
+	if c.rec.fly:
+		y = maxf(y, ground)
+		v.y *= pow(DAMP, delta * FRAMES)
+	elif y <= ground:
+		y = ground
+		v.y = 0.0
+		resting = true
+	else:
+		v.y -= GRAVITY * delta
+	var keep := pow(DAMP, delta * FRAMES)
+	v.x *= keep
+	v.z *= keep
+	c.place = Vector3(p.x, y, p.z)
+	c.push = Vector3.ZERO if (resting or c.rec.fly) and v.length() < STILL else v
+
+
+## The body of model creature `c` falls as a ragdoll: its bones are given to the physics
+## engine, each long one a capsule joined to the next, and thrown with its push.  They lie
+## on the world and are in nobody's way.  The body shown, if it has a skeleton; a standing
+## model has none, so then its flinch clip's (or death clip's) body, from the start of the
+## clip.  False if the model has no skeleton at all.
+func _ragdoll(c: Creature) -> bool:
+	if c.sprite != null:
+		return false
+	var sk := _skeleton(c, c.body)
+	for kind in ["flinch", "death"]:
+		if sk == null and c.clips.has(kind) and _show(c, kind) != null:
+			sk = _skeleton(c, kind)
+			if sk != null and c.players.has(kind):
+				c.players[kind][0].seek(0.0, true)
+	if sk == null:
+		if c.body != "stand":
+			_show(c, "stand")
+		return false
+	if c.players.has(c.body):
+		c.players[c.body][0].pause()     # the bones the ragdoll leaves alone keep the pose they had
+	var sim := PhysicalBoneSimulator3D.new()
+	sk.add_child(sim)
+	var grown := sk.global_transform.basis.get_scale().x
+	for limb in _limbs(sk):
+		var bone: int = limb[0]
+		var to: Vector3 = limb[1]       # from the bone to the end of its body, in the bone's own frame
+		var length := to.length() * grown
+		var width := length * (TRUNK_WIDTH if limb[2] else LIMB_WIDTH)
+		var shape := CapsuleShape3D.new()
+		shape.radius = width
+		shape.height = maxf(length + width, width * 2.0 + 0.01)
+		var hold := CollisionShape3D.new()
+		hold.shape = shape
+		hold.transform = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3.ZERO)    # the capsule along -z
+		var pb := PhysicalBone3D.new()
+		pb.name = sk.get_bone_name(bone)
+		pb.bone_name = sk.get_bone_name(bone)
+		pb.add_child(hold)
+		# The body lies along the bone, half way; its frame is unscaled, as the physics engine
+		# keeps it, so the offset undoes the model's scale.
+		var up := Vector3.UP if absf(to.normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
+		var along := Basis.looking_at(to, up)
+		pb.body_offset = Transform3D(along.scaled_local(Vector3.ONE / grown), to * 0.5)
+		# The joint where the bone starts, its axis along the bone.
+		pb.joint_offset = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0.0, 0.0, length * 0.5))
+		if limb[2]:
+			pb.joint_type = PhysicalBone3D.JOINT_TYPE_NONE
+			c.trunk = pb
+		else:
+			pb.joint_type = PhysicalBone3D.JOINT_TYPE_CONE
+			pb.set("joint_constraints/swing_span", SWING)
+			pb.set("joint_constraints/twist_span", TWIST)
+		pb.collision_layer = L_LIMP
+		pb.collision_mask = L_WORLD
+		pb.angular_damp = 2.0
+		sim.add_child(pb)
+	if c.trunk == null:
+		sim.free()
+		return false
+	sim.physical_bones_start_simulation()
+	for pb in sim.get_children():
+		(pb as PhysicalBone3D).linear_velocity = c.push
+	c.push = Vector3.ZERO
+	c.ragdoll = sim
+	return true
+
+
+## The skeleton of creature `c`'s body `kind`, if that body is made and has one.
+func _skeleton(c: Creature, kind: String) -> Skeleton3D:
+	var body = c.bodies.get(kind)
+	if body == null:
+		return null
+	var found: Array = (body as Node3D).find_children("*", "Skeleton3D", true, false)
+	return found[0] as Skeleton3D if not found.is_empty() and (found[0] as Skeleton3D).get_bone_count() >= 2 else null
+
+
+## The bones of skeleton `sk` that become bodies of a ragdoll: [bone, the end of its body
+## in the bone's frame, whether it is the root].  The root, and every bone with a child at
+## least LIMB of the skeleton's size away.  A body reaches to the farthest of the bones
+## below it that are no bodies themselves, or that start the next body: so the root's is the
+## trunk, up to the head.
+static func _limbs(sk: Skeleton3D) -> Array:
+	var count := sk.get_bone_count()
+	var rest: Array[Transform3D] = []
+	for b in count:
+		rest.append(sk.get_bone_global_rest(b))
+	var box := AABB(rest[0].origin, Vector3.ZERO)
+	for t in rest:
+		box = box.expand(t.origin)
+	var size := box.get_longest_axis_size()
+	var chosen := {}
+	for b in count:
+		if sk.get_bone_parent(b) == -1:
+			chosen[b] = true
+			continue
+		for ch in sk.get_bone_children(b):
+			if rest[ch].origin.distance_to(rest[b].origin) >= size * LIMB:
+				chosen[b] = true
+				break
+	var out: Array = []
+	for b: int in chosen:
+		var tip := rest[b].origin
+		var far := 0.0
+		var todo := Array(sk.get_bone_children(b))
+		while not todo.is_empty():
+			var k: int = todo.pop_back()
+			var d := rest[k].origin.distance_to(rest[b].origin)
+			if d > far:
+				far = d
+				tip = rest[k].origin
+			if not chosen.has(k):
+				todo.append_array(Array(sk.get_bone_children(k)))
+		if far > 0.0:
+			out.append([b, rest[b].affine_inverse() * tip, sk.get_bone_parent(b) == -1])
+	return out
+
+
+## A ragdoll's creature lies where its trunk is: on what is under it.
+func _limp(c: Creature) -> void:
+	if not is_instance_valid(c.trunk):
+		return
+	var at := c.trunk.global_position
+	var under := _cast(at + Vector3(0.0, 0.3, 0.0), at - Vector3(0.0, 3.0, 0.0), _scenery)
+	c.place = under.position if not under.is_empty() else at
 
 
 # ---- walking ----------------------------------------------------------------------------------

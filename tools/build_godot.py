@@ -64,12 +64,19 @@ SHOOT_SOUND = 71                       # "shoot bow01"
 STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chain or plate or not (0x431be0)
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
-COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524)     # lines of global.txt
+COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
+                    spell_hit=134, no_meteors=491)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
 MISSILES_2 = dict(arrow=500, firear=510, fire=520, elec=530, cold=540, poison=550, ener=560, magic=570, rock=580)
 LASER_KINDS, LASER = (148, 149, 150), 590      # whose energy shot is the laser bolt (0x404f84)
+# The spells the viewer casts (Shift+X, Shift+Z): Fireball and Meteor Shower.  The object a
+# spell's missile is comes from MM6.exe's table of int32 by spell number (read at 0x43ec3d),
+# its sound from the table of int16 (0x43f99c plays it when the spell is cast, 0x45d99c the
+# next one when its missile bursts).
+CAST, SPELL_OBJECTS, SPELL_SOUNDS = (6, 9), 0x4BDBD4, 0x4C28E0
+NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
 # The Escape menu and its Controls page: the two backgrounds, the pressed picture of each
@@ -371,6 +378,7 @@ def sounds(ex, out):
         want |= {int(s) for c in kinds for s in c.get("sounds", []) if s}
         scripts.append(info["events"])
     scripts.append(world.get("dialogue", {}))
+    want |= {int(sp["sound"]) + k for sp in world.get("spells", {}).values() for k in (0, 1)}   # cast, burst
     for events in scripts:
         want |= {int(o["sound"]) for ev in events.values() for o in ev["ops"] if o["op"] == "PlaySound"}
     d = out / "sounds"
@@ -871,7 +879,7 @@ class Build:
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     start_quests=start_quests, party=self.party(), calendar=calendar,
-                    creatures=self.creatures(), missiles=self.missiles(),
+                    creatures=self.creatures(), missiles=self.missiles(), spells=self.cast(),
                     combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
 
     def transport(self, lines):
@@ -930,13 +938,32 @@ class Build:
         return out
 
     def missiles(self):
-        """What creatures and bows shoot (the game's object list): how fast it flies in units
-        a second, how many ticks it lasts, and its pictures from every side."""
+        """What creatures, bows and the viewer's spells shoot (the game's object list): how
+        fast it flies in units a second, how many ticks it lasts, whether it falls, the
+        colour of its light, the object it bursts into, and its pictures from every side.
+        Where a missile stops the game turns it into the next object, its number plus one
+        (0x45c88a, 0x45c996), when that is an explosion; the explosions are listed too."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+        cast = {struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0] for s in CAST}
+        by_id = {o["id"]: o for o in self.obj}
+        flying = {i for i in set(MISSILES_1.values()) | {LASER} | cast if i in by_id and by_id[i]["speed"] > 0}
+        bursts = {i: i + 1 for i in flying if by_id.get(i + 1, {}).get("name", "").lower() == "explosion"}
         out = {}
-        for o in self.obj:
-            if o["id"] in set(MISSILES_1.values()) | {LASER} and o["speed"] > 0:
-                out[str(o["id"])] = dict(name=o["name"], speed=o["speed"], lifetime=o["lifetime"], views=self.views(o["sft"]))
+        for i in sorted(flying | set(bursts.values())):
+            o = by_id[i]
+            out[str(i)] = dict(name=o["name"], speed=o["speed"], lifetime=o["lifetime"],
+                               gravity=not o["flags"] & NO_GRAVITY, views=self.views(o["sft"]),
+                               **({"explosion": bursts[i]} if i in bursts else {}),
+                               **({"light": [o["r"], o["g"], o["b"]]} if o["r"] or o["g"] or o["b"] else {}))
         return out
+
+    def cast(self):
+        """The spells the viewer casts: the game's name (spells.txt), the object its missile
+        is and its sound (the next sound is that of the missile bursting)."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+        names = {int(r[0]): r[2].strip() for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 2 and r[0].strip().isdigit()}
+        return {str(s): dict(name=names.get(s, ""), object=struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0],
+                             sound=struct.unpack("<h", at(SPELL_SOUNDS + 2 * s, 2))[0]) for s in CAST}
 
     def entered(self, stems):
         """Numbers of the buildings the built maps let the party into: by walking in, or as
