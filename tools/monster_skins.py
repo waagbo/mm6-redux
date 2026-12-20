@@ -28,6 +28,7 @@ MONSTERS = {
     "goblin": "Goblin", "mage": "PeasantM2", "peasant_female": "PeasantF1", "peasant_male": "PeasantM1",
     "rat": "Rat", "spider": "Spider", "lizardman": "LizardArch", "hermit": "PeasantM3", "cutpurse": "PeasantF3",
     "druid": "Druidess", "dragon": "DragonCover", "drake": "DragonFly",
+    "barbarian": "Barbarian", "skeleton": "Skeleton", "ogre": "Ogre", "titan": "Titan",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
