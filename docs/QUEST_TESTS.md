@@ -15,6 +15,9 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
 
 ## Running the checks
 
+- `make quests` and `make selftest` queue with every other worktree's runs (two at a
+  time, see CLAUDE.md): `queue: waiting` means queued, not stuck. `make queue` shows who
+  runs and who waits.
 - `make quests` takes about 13 minutes. Use `make quests QUESTS="111 134"` for a first
   look, and judge a change by the full run. Quest #139 played alone always gets stuck at
   the temple step: that is old, and not caused by your change.

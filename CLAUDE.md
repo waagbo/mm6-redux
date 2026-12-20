@@ -28,6 +28,14 @@ session working in it.
    - HD terrain or relief: `make hd`, and the checks of the skill that covers it.
    - Creature models: the checks of the `sprite-to-3d` skill.
    - Docs only: none.
+
+   Builds and checks run in a **queue** shared by every worktree: the make targets
+   (`build`, `import`, `hd`, `selftest`, `quests`) wait for a free place, for memory and
+   for room on the disk, then run. Start every other Godot or build run (a skill's
+   check, a probe script) through it too: `python3 tools/queue.py -- <command>`, with
+   `--window` when it opens a window. A target that prints `queue: waiting` is queued,
+   not stuck: run it in the background and let it wait. `make queue` shows who runs and
+   who waits.
 4. **Pull request.** `git push -u origin <feature>`, then `gh pr create` with what
    changed and how it was tested (which checks, their result).
 5. **Merge** as soon as step 3 is green: `git fetch origin && git rebase origin/main`,

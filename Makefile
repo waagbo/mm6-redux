@@ -8,6 +8,11 @@
 #   make faq     the interactive FAQ in docs/faq: every map, its people, secrets and traps
 #   make all     init + build + hd
 #   make worktree  in a git worktree: reuse the main checkout's game files
+#   make queue   who runs and who waits in the queue (below)
+#
+# build, import, hd, selftest and quests wait in a queue shared by every worktree
+# (tools/queue.py): for a free place, for memory, and for room on the disk. Several
+# agents work here at once, and together their runs filled the machine.
 #
 # The game is not in the repository: bring your own copy. Either put the GOG
 # offline installer in assets/ (setup_mm6_*.exe, unpacked with innoextract) or
@@ -26,10 +31,13 @@ HD_MAPS   ?= oute3 oute2 outd2 outd3
 VENV    := .venv
 PY      := $(VENV)/bin/python
 PROJECT := godot/mm6_redux
+QUEUE   := $(PYTHON) tools/queue.py
+# the self-test's screenshots, one folder per worktree
+SHOTS   ?= /tmp/mm6_selftest-$(notdir $(CURDIR))
 # videos are also converted to MP4 when ffmpeg is there
 MP4     := $(if $(shell command -v ffmpeg),--mp4)
 
-.PHONY: all init venv game extracted build import hd run selftest quests faq check-lfs worktree
+.PHONY: all init venv game extracted build import hd run selftest quests faq check-lfs worktree queue
 
 all: init build hd
 
@@ -82,17 +90,16 @@ BUILD_TOOLS := tools/build_godot.py $(wildcard tools/mm6/*.py)
 
 build: $(PROJECT)/assets/.complete import
 $(PROJECT)/assets/.complete: extracted/.complete $(BUILD_TOOLS)
-	$(PY) tools/build_godot.py --game $(GAME) --maps $(MAPS)
+	$(QUEUE) --limit 90 --free-disk 6 -- $(PY) tools/build_godot.py --game $(GAME) --maps $(MAPS)
 	touch $@
 
 import:
-	"$(GODOT)" --headless --path $(PROJECT) --import
+	$(QUEUE) --limit 60 -- "$(GODOT)" --headless --path $(PROJECT) --import
 
 hd: $(PROJECT)/assets/.complete
-	for m in $(HD_MAPS); do $(PY) tools/hd_terrain.py --game $(GAME) --map $$m || exit 1; done
-	$(PY) tools/bump_maps.py
-	$(PY) tools/model_bump.py --all
-	"$(GODOT)" --headless --path $(PROJECT) --import
+	$(QUEUE) --limit 120 -- sh -c 'for m in $(HD_MAPS); do $(PY) tools/hd_terrain.py --game $(GAME) --map $$m || exit 1; done; \
+	  $(PY) tools/bump_maps.py && $(PY) tools/model_bump.py --all'
+	$(MAKE) import
 
 run:
 	"$(GODOT)" --path $(PROJECT)
@@ -123,8 +130,9 @@ worktree:
 	  else rm -rf $(PROJECT)/assets; echo "cloning the main checkout's build failed: make build makes it"; fi; \
 	else echo "the main checkout has no build from these build scripts: make build makes it"; fi
 
+# the window must stay visible: one windowed run at a time
 selftest:
-	"$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots /tmp/mm6_selftest
+	$(QUEUE) --window --limit 30 -- "$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots $(SHOTS)
 
 # The FAQ reads extracted/ and the game's maps; it is a page to open, docs/faq/index.html
 faq: extracted/.complete
@@ -133,4 +141,7 @@ faq: extracted/.complete
 
 # QUESTS="83 126" plays only those
 quests:
-	"$(GODOT)" --headless --fixed-fps 60 --path $(PROJECT) -s tests/quests_test.gd -- $(QUESTS)
+	$(QUEUE) --limit 120 -- "$(GODOT)" --headless --fixed-fps 60 --path $(PROJECT) -s tests/quests_test.gd -- $(QUESTS)
+
+queue:
+	@$(QUEUE) --status
