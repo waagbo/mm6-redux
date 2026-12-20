@@ -21,7 +21,8 @@ Built by default:
 | Dragoons' Caverns | `d06` | its entrance on the Castle Ironfist map |
 | Corlagon's Estate | `d11` | its entrance on the Castle Ironfist map |
 | Temple of Baa | `t1` | its entrance on the Castle Ironfist map |
-| Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M) |
+| Silver Cove, Free Haven, Blackshire, Frozen Highlands | `outd1`, `outc2`, `outb2`, `outc1` | the Town Portal book (M), or on foot from the map beside |
+| Sweet Water, Paradise Valley, Hermit's Isle, Kriegspire, Dragonsand, Mire of the Damned, Eel Infested Waters | `outa1`, `outa2`, `outa3`, `outb1`, `outb3`, `outc3`, `oute1` | on foot over the edge of the map beside, or the coaches and ships that go there |
 | Bootleg Bay | `outd2` | the ship Zephyr at Castle Ironfist or the Adventure at the Misty Islands, to Bootleg Bay East |
 | Hall of the Fire Lord | `d04` | its entrance on the Bootleg Bay map |
 | Temple of the Fist | `t2` | its entrance on the Bootleg Bay map |
@@ -776,6 +777,7 @@ again with the same creatures (`Level.dice` in `level.gd`).
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
+| 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
 Those that cannot be solved yet are listed in `BLOCKED` in the test, each with what is in
@@ -787,7 +789,8 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
-| 86 Find Lord Kilburn's Shield, 96 Find the Third Eye, 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the coach from Castle Ironfist to Free Haven: it goes there only once the party has been there, and the first time a party walks there, over the edge of the map, which the viewer cannot do yet (after Free Haven, 96 needs the Oracle and 200 and 201 Kriegspire, neither built) |
+| 96 Find the Third Eye | the Oracle beneath Free Haven's High Council, not built (the party walks to Free Haven first, as #86 does) |
+| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire, not built |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 | 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
 

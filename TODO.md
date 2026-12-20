@@ -12,8 +12,12 @@ Goblinwatch, `d02` Abandoned Temple, `d18` Gharik's Forge, `oute2` Misty Islands
 Silver Helm Outpost, `outd3` Castle Ironfist and its five dungeons (`d03` Shadow Guild
 Hideout, `d05` Snergle's Caverns, `d06` Dragoons' Caverns, `d11` Corlagon's Estate, `t1`
 Temple of Baa), the towns `outd1` Silver Cove, `outc2` Free Haven, `outb2` Blackshire
-and `outc1` Frozen Highlands, and `outd2` Bootleg Bay and its four dungeons (`d04` Hall of
-the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of the Sun).
+and `outc1` Frozen Highlands, `outd2` Bootleg Bay and its four dungeons (`d04` Hall of
+the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of the Sun),
+and the rest of the outdoor maps: `outa1` Sweet Water, `outa2` Paradise Valley, `outa3`
+Hermit's Isle, `outb1` Kriegspire, `outb3` Dragonsand, `outc3` Mire of the Damned and
+`oute1` Eel Infested Waters. The party walks from one outdoor map into the next over
+their edges, as in the game.
 
 ## Quests
 
@@ -27,6 +31,8 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 - Quest #82 (bring the letter to Wilbur Humphrey)
 - Quest #83 (the Goblinwatch combination)
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
+- Quest #86 (Lord Kilburn's Shield from Blackshire: on foot from Castle Ironfist to Free
+  Haven over the edges of Castle Ironfist and Bootleg Bay, then by coach)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
@@ -38,7 +44,22 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 ### Every map built, not yet proven
 
 These need nothing the viewer lacks, as far as the scripts show. Bootleg Bay is reached
-by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands.
+by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands. Free
+Haven is first reached on foot (the quest test of #86 shows the way), and from there by
+coach or ship.
+
+- Quests #107 (the Sacred Chalice, for Temple Stone in Free Haven; it is in the cabinet of
+  `t4`, event 13), #114 (Chadwick's nomination, Osric Temper and Chadwick Blackpoole in
+  Free Haven), #122 (reset the Dragon Towers of `oute3`, `oute2`, `outd1`, `outc2`, `outb2`
+  and `outc1`) and #140 (Sherell, for Carlo Tormini in Free Haven; she joins on the floor
+  of event 30 in `t3`) go through Free Haven. They have no test yet.
+- Quest #120 (end winter for Lord Stromgard): Stromgard in `outc1` Frozen Highlands gives
+  it (event 87); the Hermit on the Mountain, in the Hermit's Hut of `outb1` Kriegspire,
+  sends the party back (event 96), and Stromgard ends it (event 89).
+- Quest #219 (Twillen's statuettes): Twillen in `outb2` Blackshire gives it (event 351);
+  the statuettes are in chest 7 of Blackshire (event 73), and each goes on its pedestal
+  in `outa1` Sweet Water, `outb1` Kriegspire, `outb3` Dragonsand, `outc3` Mire of the
+  Damned and `outd2` Bootleg Bay.
 
 - Quest #112 (the Crystal of Terrax): Albert Newton offers it after #111; the crystal is
   in chest 9 of `d11` Corlagon's Estate (the self-test takes it). Its test stops in `d11`:
@@ -63,12 +84,11 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
 
 - Quest #96 (the Third Eye) lacks access to map `oracle` Oracle of Enroth: the eye is in the
   well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
-  spoken (event 77). Its test stops before that, at the coach to Free Haven (see Features:
-  walking from one map into the next).
+  spoken (event 77). Its test walks to Free Haven and stops there, at the Oracle.
 - Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
   (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
 - Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
-  (entrance on `outb1`). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
+  (entrance on `outb1` Kriegspire, which is built). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
   in no chest: a creature carries them (see Features: what creatures carry).
 - Quest #115 (defeat the Warlord) lacks access to map `d16` Warlord's Fortress (the
   Discharge Papers, chest 11). Its entrance on `outd1` and `outc2` are built.
@@ -78,13 +98,8 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
 - Quest #119 (Altar of the Moon) lacks access to map `t5` Temple of the Moon (the altar,
   event 27; its entrance on `outc2` is built). Lady Fleise in `outd1` is built. It also
   needs SpeakNPC, and resting to wait for midnight (the clock runs; see Features).
-- Quest #120 (end winter for Lord Stromgard) lacks access to map `outb1` Kriegspire (the
-  Hermit's Hut). Stromgard in `outc1` Frozen Highlands is built.
 - Quest #121 (the Dragon Tower keys) lacks access to map `d15` Icewind Keep (the keys,
   chest 5). Its entrance on `outc1` is built.
-- Quest #124 (kill Snergle) lacks access to map `outc3` Mire of the Damned (Avinril
-  Smythers). Snergle, who carries the axe, is in `d05` Snergle's Caverns, which is built.
-  It also needs what creatures carry (see Features).
 - Quest #129 (Ethric's skull) lacks access to map `d14` Tomb of Ethric the Mad (Ethric
   carries it). Its entrance on `outc2` and Gabriel Cartman there are built. It also needs
   what creatures carry (see Features).
@@ -99,40 +114,32 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
 - Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
   `d17` Lair of the Wolf. The pearl is in no chest (a creature carries it), and the ghost
   only speaks through SpeakNPC. It needs what creatures carry and SpeakNPC.
-- Quest #144 (the jewelled egg) lacks access to maps `cd3` Castle Kriegspire (chest 2;
-  entrance on `outb1`) and `outb1` Kriegspire (Emil Lime).
+- Quest #144 (the jewelled egg) lacks access to map `cd3` Castle Kriegspire (chest 2). Its
+  entrance on `outb1` Kriegspire and Emil Lime there are built.
 - Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
   Oracle of Enroth (entrance on `outc2`, built), `t6` Supreme Temple of Baa, `cd1` Castle Alamos,
   `cd2` Castle Darkmoor and `cd3` Castle Kriegspire.
 - Quest #166 (the Control Cube) lacks access to maps `pyramid` Tomb of VARN (chest 1;
   entrance on `outb3` Dragonsand) and `oracle`.
 - Quest #200 (a cure for Slicker Silvertongue) lacks access to map `t7` Superior Temple of
-  Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1`. Wilbur
-  Humphrey in `outd3` is built. Its test plays #86 first and stops where #86 does, at the
-  coach to Free Haven.
+  Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1` Kriegspire,
+  which is built, as is Wilbur Humphrey in `outd3`. Its test plays #86 first, then goes
+  by coach to Kriegspire and stops there, at the temple.
 - Quest #201 (the letter to the High Council) lacks access to map `t7`. Slicker
   Silvertongue, in the High Council in `outc2` Free Haven, is built. Its test plays #200
   first.
-- Quest #204 (destroy the Book of Liches) lacks access to maps `cd2` Castle Darkmoor (event
-  34; entrance on `outc3`) and `outc3` Mire of the Damned (Terry Ros).
-- Quest #219 (Twillen's statuettes) lacks access to maps `outa1` Sweet Water, `outb1`
-  Kriegspire, `outb3` Dragonsand and `outc3` Mire of the Damned (one statuette each; the
-  one in `outd2` Bootleg Bay is built). Twillen in `outb2` Blackshire is built.
+- Quest #204 (destroy the Book of Liches) lacks access to map `cd2` Castle Darkmoor (event
+  34). Its entrance on `outc3` Mire of the Damned and Terry Ros there are built.
 - Quest #235 (Arcane Magic from Archibald) lacks access to map `oracle`: the Oracle gives the
   quest (event 77). Archibald in the King's Library in `outd3` is built.
 
 ### Blocked by a missing feature only
 
-- Quests #86 (Lord Kilburn's Shield from Blackshire), #107 (the Sacred Chalice, for Temple
-  Stone in Free Haven; it is in the cabinet of `t4`, event 13), #114 (Chadwick's
-  nomination, Osric Temper and Chadwick Blackpoole in Free Haven), #122 (reset the Dragon
-  Towers of `oute3`, `oute2`, `outd1`, `outc2`, `outb2` and `outc1`) and #140 (Sherell,
-  for Carlo Tormini in Free Haven; she joins on the floor of event 30 in `t3`) lack walking
-  from one map into the next (see Features): their maps are built, but the party cannot
-  get to Free Haven. #86 has a test, which stops at the board of Royal Lines in `outd3`.
 - Quest #89 (slay Longfang Witherhide) lacks what creatures carry. The Dragon Claw is in no chest:
-  Longfang carries it, in `zddb01` Dragon's Lair (entrance on `outc3`), which is not
-  built either.
+  Longfang carries it, in `zddb01` Dragon's Lair, which is not built either (its entrance
+  on `outc3` Mire of the Damned is).
+- Quest #124 (kill Snergle) lacks what creatures carry: Snergle, in `d05` Snergle's
+  Caverns, carries the axe. Avinril Smythers in `outc3` Mire of the Damned is built.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
   Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
   event 19), are built.
@@ -154,14 +161,9 @@ by ship: the Zephyr from Castle Ironfist or the Adventure from the Misty Islands
 ## Features
 
 
-- **Walking from one map into the next.** The party cannot cross a map's edge into the
-  map beside it. In the game that is how a party first gets to Free Haven: Royal Lines in
-  Castle Ironfist goes there only once the party has been there (quest bit 178, set when
-  `outc2` loads, event 212), and every other way to Free Haven, Blackshire, the Frozen
-  Highlands and Silver Cove leaves from Free Haven (the Adventure from Mist goes to Silver
-  Cove only after a visit too, bit 179, `outd1` event 223). Every quest that goes through
-  Free Haven waits for it: the tests of #86, #96, #200 and #201 stop at the Royal Lines
-  board, and #105, #107, #114, #122 and #140 need it too.
+- **Walking on without food.** The party walks from one outdoor map into the next and
+  eats a food a day on the way, but a party without enough food does not become Weak,
+  as it does in the game (0x42c0d1; docs/FORMATS.md, Travel on foot).
 - **What creatures carry.** The party fights in real time (#36), but a body gives nothing:
   the item a creature carries is not rolled. Quests #89, #113, #124, #129, #130 and #143
   need an item that only a creature has. Also, `tools/extract.py` does not decode the item a map's creature
@@ -242,14 +244,11 @@ town, the Lizardmen, goblins, rats and cobras have models already.
 
 | Map | Quests |
 |---|---|
-| `outb1` Kriegspire | #113 (via `zdwj02`), #120, #144, #219; the entrances to `t7`, `cd3`, `zdwj02` |
-| `outc3` Mire of the Damned | #124, #204, #219; the entrances to `cd2`, `zddb01` |
 | `oracle` Oracle of Enroth | #96, #162–#166, #235 |
 | `d17` Lair of the Wolf | #141, #143 |
 | `t7` Superior Temple of Baa | #200, #201 |
 | `cd3` Castle Kriegspire | #144, #165 |
 | `cd2` Castle Darkmoor | #164, #204 |
-| `outa1` Sweet Water, `outb3` Dragonsand | #219; `outb3` also #166 (`pyramid`) |
 | `t5`, `t6`, `t8`, `d10`, `d13`, `d14`, `d15`, `d16`, `cd1`, `pyramid`, `sewer`, `zdwj02`, `zddb01` | one quest each, listed above |
 
 Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5`, `d10`
@@ -257,3 +256,6 @@ and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` an
 `outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
 next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
 and #141, and the Oracle #96 and #235, without what creatures carry, SpeakNPC or resting.
+Six more have theirs on an outdoor map built with them: `t7`, `cd3` and `zdwj02` on
+`outb1` Kriegspire, `cd2` and `zddb01` on `outc3` Mire of the Damned, and `pyramid` on
+`outb3` Dragonsand.
