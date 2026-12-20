@@ -3,7 +3,7 @@
 Contents: [What it costs](#what-it-costs) · [Holds a weapon](#holds-a-weapon) ·
 [Empty hands](#empty-hands-the-t-pose-route) · [Four legs](#four-legs) ·
 [Cannot be rigged](#cannot-be-rigged) · [Describing a motion](#describing-a-motion) ·
-[add_clip.py](#add_clippy) · [Repairs](#repairs)
+[add_clip.py](#add_clippy) · [Repairs](#repairs) · [Authoring a clip by hand](#authoring-a-clip-by-hand)
 
 All tools are run from the repository root with `.venv/bin/python tools/<tool>.py <name> ...`
 and have a full description at the top of their file. Files the service returns go to scratch
@@ -179,9 +179,51 @@ tables. Options worth knowing:
 | Which keys a repair tool itself thinks are bad, changing nothing | `steady_weapon.py <name> --clips walking running attack flinch fidget death --measure` (rough: it has been wrong in both directions; `clip_hits.py` is the measurement) |
 | Weapon stands upright out of the fist of a dead body | `lay_weapon.py <name>` |
 | Attack sprite shows a dagger the model lacks | `hold_dagger.py <name>` |
-| The motion itself is wrong for the sprite | a new `text_to_motion` with a sharper description, or another library action |
+| The motion itself is wrong for the sprite | a new `text_to_motion` with a sharper description, or another library action; if words do not get it (a backhand cut), [author it by hand](#authoring-a-clip-by-hand) |
 
 A tool marks a clip it has changed and skips it on a second run, so to try again start from
 the clip as `add_clip.py` wrote it. If no tool removes a collision, the usual cause is the
 motion: an arm that crosses the body with a long weapon cannot be bent clear, and a different
 motion can.
+
+## Authoring a clip by hand
+
+`text_to_motion` gets the broad kind of a motion but not its sides: asked for the Goblin's
+backhand (sword cocked over the left shoulder, then swept flat to the right), it made a
+forehand cut from the right shoulder twice (2026-12-20). When the sprite's frames are clear and
+words fail, place the body at the sprite's own moments on top of a quiet base clip. All three
+tools take positions in the rest pose's mesh frame (x the character's left, y up, z forward;
+the Goblin's hips stand at y 1.0, its shoulders at 1.37, its body's centre at z -0.37; a
+bone's place is `Clip(g, anim).world()[0, bone, :3, 3]` from `steady_weapon.py`) and ease
+between their moments:
+
+- `bend.py`: turns of the spine, head or legs (twist about y, lean about z, bow about x).
+- `ik_arm.py`: puts a wrist (`--hand`) or ankle (`--leg`) at a point and aims what the hand
+  holds (`--aim`); `--roll` and `--bend` cap how far the forearm and wrist turn to aim.
+- `flat_feet.py`: keeps the soles flat as in the stance, so a lifted foot does not dig its toes in.
+
+Put targets for the moments of each sprite frame (a frame of 6 lasts a sixth of the clip), keep
+hands 10-15 cm in front of the body (a twisted chest comes forward into a hand placed at
+its skin), keep the free hand clear of the weapon's pommel and of the sweep, and run
+`clip_hits.py --moments 80` after each change: it names the moment and the part. The Goblin's
+attack, on its motion-2 base (`add_clip.py goblin attack <raw> --stand 0.15 --hold LeftShoulder
+LeftArm LeftForeArm LeftHand --held 0.15`), took four rounds to come out clean:
+
+```bash
+P=.venv/bin/python
+$P tools/bend.py base.glb --out b.glb \
+  --bend 0.10 0.26 0.42 0.54 10 0 1 0 Spine Spine1 Spine2 --bend 0.10 0.26 0.42 0.54 -10 0 1 0 Head \
+  --bend 0.48 0.64 0.78 0.94 -12 0 1 0 Spine Spine1 Spine2 \
+  --bend 0.50 0.66 0.78 0.94 5 0 0 1 Spine Spine1 Spine2 --bend 0.50 0.66 0.78 0.94 4 1 0 0 Spine Spine1 Spine2
+$P tools/ik_arm.py b.glb --out r.glb --side Right --ease 0.08 --roll 90 --bend 85 \
+  --hand 0.08 -0.15 1.1 0.05 --hand 0.15 -0.15 1.1 0.05 --hand 0.20 0.05 1.22 0.14 \
+  --hand 0.26 0.28 1.33 0.04 --hand 0.43 0.28 1.33 0.04 --hand 0.56 -0.3 1.1 0.08 \
+  --hand 0.68 -0.68 1.15 -0.18 --hand 0.78 -0.68 1.13 -0.18 --hand 0.88 -0.42 0.98 -0.02 --hand 0.92 -0.42 0.98 -0.05 \
+  --aim 0.08 0.6 0.55 0.58 --aim 0.15 0.6 0.55 0.58 --aim 0.26 0.8 0.55 -0.2 --aim 0.43 0.8 0.55 -0.2 \
+  --aim 0.56 -0.6 -0.3 0.74 --aim 0.68 -0.95 -0.15 0.25 --aim 0.78 -0.95 -0.18 0.25 \
+  --aim 0.88 -0.1 -0.55 0.83 --aim 0.92 -0.1 -0.55 0.83
+$P tools/ik_arm.py r.glb --out rl.glb --side Left --ease 0.08 --hand 0.24 0.36 1.04 -0.2 \
+  --hand 0.34 0.2 1.0 0.05 --hand 0.42 0.2 1.0 0.05 --hand 0.50 0.34 1.0 -0.14 --hand 0.64 0.08 1.08 0.02 --hand 0.76 0.08 1.08 0.02
+$P tools/ik_arm.py rl.glb --out leg.glb --side Left --leg --ease 0.12 --hand 0.27 0.2 0.25 -0.25 --hand 0.43 0.2 0.25 -0.25
+$P tools/flat_feet.py leg.glb --out assets/models/goblin_attack.glb
+```
