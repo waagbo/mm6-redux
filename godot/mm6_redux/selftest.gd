@@ -1943,11 +1943,12 @@ func _wandering() -> void:
 	if not gestures:
 		print("  no model here has a fidget clip, so the gesture is not checked")
 
-	# One of them is used: it is named, stops and looks; and goes back to its business.
+	# A peaceful one is used: it is named, stops and looks; and goes back to its business.
+	# (A hostile one would be attacked.)
 	var who: RefCounted = null
 	var eye := Vector3.ZERO
 	for c in herd.all:
-		if c.sprite != null or c.place.distance_to(middle) > 40.0:
+		if c.sprite != null or c.place.distance_to(middle) > 40.0 or herd.hostility(c) != 0:
 			continue
 		# From its side, where nothing else is in the way.
 		var side := Vector3(sin(c.facing + 2.0), 0.0, cos(c.facing + 2.0))
