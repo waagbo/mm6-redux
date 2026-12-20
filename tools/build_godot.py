@@ -16,7 +16,6 @@ into the static mesh.
 import argparse
 import csv
 import json
-import re
 import shutil
 import struct
 import subprocess
@@ -74,6 +73,21 @@ PORTAL_PLACES = 0x4C1F98
 PORTAL_ROWS = (3, 2, 4, 1, 0, 5)
 PORTAL_NAMES = (546, 554, 552, 547, 549, 551)          # New Sorpigal, Mist, Silver Cove, Free Haven, Blackshire, White Cap
 PORTAL_TEXTS = dict(title=10, to=35, exit=79)          # "Town Portal", "Town Portal to %s", "Exit"
+# Coaches and ships (docs/FORMATS.md, "Travel by coach and ship"): 36 routes of 32 bytes,
+# each the map (u8, its 1-based place in the directory of Games.lod), whether it runs on
+# Monday ... Sunday (u8[7]), then as int32 the days on the way, the arrival x, y, z and
+# facing, and a quest bit it needs (0: none).  Three route numbers per building from 48
+# (a number repeated is one route).  The name of each route is a line of global.txt
+# (set at 0x49cc60): "Mist", "White Cap", "Bootleg Bay East".
+TRANSPORT = 0x4C3F20
+TRANSPORT_ROUTES = 0x4C43A0
+TRANSPORT_HOUSES = range(48, 68)
+TRANSPORT_NAMES = (545, 546, 547, 548, 549, 550, 551, 552, 545, 553, 547, 547, 547, 547, 547, 554, 546, 554,
+                   158, 556, 556, 557, 545, 552, 158, 554, 547, 559, 554, 552, 545, 560, 559, 552, 555, 545)
+# The calendar's words, lines of global.txt: Monday ... Sunday, January ... December, am, pm.
+CALENDAR_DAYS = (145, 230, 243, 227, 91, 188, 222)
+CALENDAR_MONTHS = tuple(range(415, 427))
+CALENDAR_HALVES = (472, 473)
 BOOK_PICS = ("book", "townport", "tabexit")            # the open book, the map on its pages, the Exit tab
 BOOK_FONT = "book2"                                    # the book's title
 GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
@@ -91,7 +105,7 @@ WAY_PICS = ("", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istairup"
 PANEL_PLAIN = 4                        # evpan004: the panel of a way that leads through no building
 HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, leave=410, leave_plain=79,
                    leave_ask=409, the=429, cancel=34, days=404, buy=33, sell=200, identify=113, repair=179,
-                   special=210)        # lines of global.txt
+                   special=210, another_day=561)        # lines of global.txt
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
@@ -773,23 +787,13 @@ class Build:
         trans = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "trans.csv") if len(r) > 1}
         by_number = {int(row[0]): stem for stem, row in self.stats.items()}
         shown = self.entered(stems)
+        lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        transport = self.transport(lines)
         houses = {}
         for r in rows(self.ex / "tables" / "2devents.csv"):
             r = pad(r, 24)
-            routes = []
-            for cell in r[13:16]:      # e.g. "Mist E2,Tu,Th,Sa,3": place, map square, days, travel time
-                hit = re.match(r"^(.*?)\s+([A-E]\d)\s*,", cell.strip())
-                if hit and r[2].strip() in ("Boats", "Stables"):
-                    target = "out" + hit.group(2).lower()
-                    # The Zephyr's "Mist E3" names the Misty Islands but New Sorpigal's square:
-                    # where the place is the start of exactly one map's name, the name counts.
-                    named = [k for k, row in self.stats.items() if k.startswith("out")
-                             and row[1].strip().lower().startswith(hit.group(1).strip().lower())]
-                    if len(named) == 1:
-                        target = named[0]
-                    days = cell.strip().rsplit(",", 1)[-1].strip()
-                    routes.append(dict(map=target, built=target in stems, name=self.stats[target][1].strip() if target in self.stats
-                                       else hit.group(1).strip(), days=int(days) if days.isdigit() else 0))
+            # A coach's or ship's routes are MM6.exe's (the text of 2DEvents.txt differs in places).
+            routes = [dict(t, built=t["map"] in stems) for t in transport.get(num(r[0]), [])]
             # The room: its video, panel and keeper from the program's table, and where the
             # building leads on ("Other Exits": picture and map, read as numbers as the game does).
             room = rooms.get(num(r[4]), rooms[0])
@@ -809,8 +813,30 @@ class Build:
         # The quest a new party has: the game's quest table notes it as "Set when the party starts".
         start_quests = [dict(bit=int(r[0]), text=r[1].strip()) for r in rows(self.ex / "tables" / "quests.csv")
                         if len(r) > 2 and "party starts" in r[2].lower()]
+        calendar = dict(days=[lines.get(n, "") for n in CALENDAR_DAYS], months=[lines.get(n, "") for n in CALENDAR_MONTHS],
+                        halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
-                    start_quests=start_quests, party=self.party())
+                    start_quests=start_quests, party=self.party(), calendar=calendar)
+
+    def transport(self, lines):
+        """Building number -> its routes by coach or ship, as MM6.exe has them: the map
+        (stem), the game's name for the place, whether it runs Monday ... Sunday (`week`,
+        0 or 1 each), the days on the way, where the party arrives and which way it faces
+        (game units), and the quest bit it needs (0: none)."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+        lod = [e.name.lower().rsplit(".", 1)[0] for e in self.games.entries]
+        out = {}
+        for house in TRANSPORT_HOUSES:
+            routes = []
+            for n in dict.fromkeys(at(TRANSPORT_ROUTES + 3 * (house - TRANSPORT_HOUSES[0]), 3)):
+                record = at(TRANSPORT + 32 * n, 32)
+                days, x, y, z, yaw, qbit = struct.unpack_from("<6i", record, 8)
+                stem = lod[record[0] - 1] if 0 < record[0] <= len(lod) else ""
+                name = lines.get(TRANSPORT_NAMES[n], "") if n < len(TRANSPORT_NAMES) else ""
+                routes.append(dict(map=stem, name=name or (self.stats[stem][1].strip() if stem in self.stats else stem),
+                                   week=list(record[1:8]), days=days, x=x, y=y, z=z, yaw=yaw, qbit=qbit))
+            out[house] = routes
+        return out
 
     def entered(self, stems):
         """Numbers of the buildings the built maps let the party into: by walking in, or as
