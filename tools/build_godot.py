@@ -16,6 +16,7 @@ into the static mesh.
 import argparse
 import csv
 import json
+import re
 import shutil
 import struct
 import subprocess
