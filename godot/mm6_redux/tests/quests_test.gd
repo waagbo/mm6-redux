@@ -32,10 +32,8 @@ const BLOCKED := {
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
 	96: "oracle",       # Nicolai offers it once the Oracle has spoken (event 77)
-	111: "outd2",       # the Fountain of Magic is in Bootleg Bay, and no ship lists it yet
-	112: "outd2",       # Albert offers it after 111
+	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	130: "combat",      # the Queen Spider carries her heart
-	134: "outd2",       # Winston Schezar lives in Bootleg Bay
 	200: "outb1",       # Kriegspire, on the way to the Superior Temple of Baa
 	201: "outb1",       # the letter it carries is in that temple
 }
@@ -170,6 +168,7 @@ const SOLVED := {
 	82: {give = [], fetch = [], back = [9]},            # 81 gives it; the party keeps the letter
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
 	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
+	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
 }
 
 
@@ -734,7 +733,8 @@ func _quest_110() -> bool:
 
 
 ## 111, "Drink from the Fountain of Magic and return to Lord Albert Newton in Mist": the
-## fountain is in Bootleg Bay (outd2 event 220), where the Adventure sails from Mist.
+## fountain is in Bootleg Bay (outd2 event 220), where the Adventure sails from Mist; back
+## by way of Castle Ironfist.
 func _quest_111() -> bool:
 	if not await _travel("oute2"):
 		return false
@@ -744,7 +744,7 @@ func _quest_111() -> bool:
 		return false
 	if not await bot.go_and_use(220, "the Fountain of Magic"):
 		return false
-	if not await _travel("oute2"):
+	if not (await _travel("outd3") and await _travel("oute2")):
 		return false
 	if not await _ask(5, 58):
 		return false
@@ -756,7 +756,7 @@ func _quest_111() -> bool:
 ## topic after 111; the crystal is in a chest of Corlagon's Estate, whose doorway is on
 ## Castle Ironfist's map.
 func _quest_112() -> bool:
-	if not await _quest_111():
+	if not (_assume(111) and await _travel("oute2")):
 		return false
 	if not await _ask(5, 59):
 		return false
