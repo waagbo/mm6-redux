@@ -184,6 +184,7 @@ else converted and you were only asked to look at.
 ```bash
 .venv/bin/python <skill>/scripts/check_model.py <name>
 .venv/bin/python <skill>/scripts/clip_hits.py <name>          # about four minutes
+.venv/bin/python tools/keep_ground.py <name> --measure          # does any clip float?
 for clip in stand walking running attack flinch fidget death; do
   .venv/bin/python <skill>/scripts/clip_sheet.py <name> $clip --out <scratch>/<name>_$clip.png
 done
@@ -214,7 +215,11 @@ answer:
   body (`fix_rig.py`). A bow string that breaks into stubs, or leaves a thread behind on the
   body, means the generator fused it to the arm or back where the sprite's string passes
   close; look at the string in every clip of anything that carries a bow.
-- Does a dead body lie on the ground, or half in it?
+- Does a dead body lie on the ground, or half in it? Does any clip hover above it?
+  `clip_hits.py` reports only a body that goes below the ground; `keep_ground.py --measure`
+  gives each clip's lowest moment against it, and a walk, stance, attack or death whose lowest
+  moment stays above about +0.5% floats (the HD peasants' walks hovered 3-5 cm). Settle it
+  with `keep_ground.py --settle` (rigging.md, Repairs).
 
 Follow every finding of `clip_hits.py` to the moment it names, larger and from the side that
 shows it: `clip_sheet.py <name> running --columns 16 --views back top --tile 400 --out ...`.

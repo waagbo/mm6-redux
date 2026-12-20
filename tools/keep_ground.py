@@ -1,5 +1,6 @@
 """Keep a rigged creature's body out of the ground in a clip: where the posed body would go below the ground it
-stands on in its rest pose, the hips are lifted by as much, key by key.
+stands on in its rest pose, the hips are lifted by as much, key by key. With --settle it also brings a body
+down that floats above that ground.
 
 A borrowed motion is made for a skeleton of other proportions, so a recoil, a crouch or a fall can push a toe,
 a knee or a lying body below the ground the creature stood on. clip_hits.py reports that as SINKS. What a hand
@@ -8,6 +9,16 @@ fault (steady_weapon.py, add_clip.py --hold), not a reason to float the body.
 
     python tools/keep_ground.py goblin --clips flinch            # lift where needed, write the clip back
     python tools/keep_ground.py rat --clips walking running attack flinch fidget death --measure
+    python tools/keep_ground.py mage --clips walking fidget --settle keys   # also lower where it floats
+    python tools/keep_ground.py mage --clips running --settle once          # one amount: the flight stays
+
+Floating is the other half: the viewer stands every clip on the ground of the rest pose, so a walk whose
+lowest point never comes down to it hovers a few centimetres the whole time, which clip_hits.py does not
+report (the HD peasants' walks floated 3-5 cm, a death still lay 7 cm up). --measure prints how far each clip
+floats. --settle keys lowers the hips wherever the body floats, so its lowest point lies on the ground at
+every key: right for a walk, a stance, an attack or a death. --settle once lowers the whole clip by the one
+amount that makes its lowest moment touch: right for a run, whose flight phase must stay in the air. What a
+hand holds is left out here too, so after settling look for a staff tip pushed into the ground.
 """
 import argparse
 from pathlib import Path
@@ -56,6 +67,8 @@ def main():
     ap.add_argument("--models", type=Path, default=Path("assets/models"))
     ap.add_argument("--clips", nargs="+", default=["walking", "running", "attack", "flinch", "fidget", "death"])
     ap.add_argument("--measure", action="store_true", help="only report how deep the body goes; change nothing")
+    ap.add_argument("--settle", choices=["keys", "once"],
+                    help="also lower a floating body: at every key, or by one amount for the whole clip")
     a = ap.parse_args()
     for name in a.names:
         for kind in a.clips:
@@ -89,12 +102,20 @@ def main():
             world = clip.world()
             below = ground - lowest(clip, world, glb, keep)
             sunk = below > ALLOWED * height
+            gap = -below                                             # > 0 where the body floats
             line = (f"body goes {max(0.0, below.max()) / height:.1%} of its height below its ground, at "
-                    f"{int(sunk.sum())} of {len(below)} keys")
-            if a.measure or not sunk.any():
-                print(path.name, "|", line + ("" if sunk.any() else "; left as it is"))
+                    f"{int(sunk.sum())} of {len(below)} keys; its lowest moment is {gap.min() / height:+.1%} "
+                    f"from the ground, its highest {gap.max() / height:+.1%}")
+            drop = np.zeros_like(gap)
+            if a.settle == "keys":
+                drop = np.clip(gap, 0, None)
+            elif a.settle == "once" and gap.min() > 0:
+                drop = np.full_like(gap, gap.min())
+            floats = (drop > 0.001 * height).any()
+            if a.measure or not (sunk.any() or floats):
+                print(path.name, "|", line + ("" if sunk.any() or floats else "; left as it is"))
                 continue
-            lift = np.clip(below - ALLOWED * height, 0, None)
+            lift = np.clip(below - ALLOWED * height, 0, None) - drop
             nodes = glb.doc["nodes"]
             above = {c: i for i, n in enumerate(nodes) for c in n.get("children", [])}
             hips = next(j for j in skin if above.get(j) not in skin)   # the skeleton's top: Hips, or a beast's root
@@ -113,8 +134,9 @@ def main():
             after = ground - lowest(check, check.world(), glb, keep)
             glb.doc["animations"][0].setdefault("extras", {})["grounded"] = line
             glb.save(path)
-            print(path.name, "|", line + f"; hips lifted by up to {lift.max() / height:.1%}, now "
-                  f"{max(0.0, after.max()) / height:.1%}")
+            print(path.name, "|", line + f"; hips moved by {lift.min() / height:+.1%}..{lift.max() / height:+.1%}, "
+                  f"now {max(0.0, after.max()) / height:.1%} below at most and {(-after).min() / height:+.1%} at "
+                  f"its lowest moment")
 
 
 if __name__ == "__main__":
