@@ -30,3 +30,6 @@ godot/mm6_redux/models/*_Image_[0-9]*.jpg*
 .DS_Store
 .vscode/
 .idea/
+
+# The FAQ's data: decoded from the game by tools/build_faq.py (make faq)
+docs/faq/data/

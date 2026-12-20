@@ -5,6 +5,7 @@
 #   make hd      the high resolution terrain and the relief maps (shown from the start; keys G and B)
 #   make run     start the viewer
 #   make quests  play the first quests from New Game and check they can be solved (headless)
+#   make faq     the interactive FAQ in docs/faq: every map, its people, secrets and traps
 #   make all     init + build + hd
 #   make worktree  in a git worktree: reuse the main checkout's game files
 #
@@ -28,7 +29,7 @@ PROJECT := godot/mm6_redux
 # videos are also converted to MP4 when ffmpeg is there
 MP4     := $(if $(shell command -v ffmpeg),--mp4)
 
-.PHONY: all init venv game extracted build import hd run selftest quests check-lfs worktree
+.PHONY: all init venv game extracted build import hd run selftest quests faq check-lfs worktree
 
 all: init build hd
 
@@ -103,6 +104,11 @@ worktree:
 
 selftest:
 	"$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots /tmp/mm6_selftest
+
+# The FAQ reads extracted/ and the game's maps; it is a page to open, docs/faq/index.html
+faq: extracted/.complete
+	$(PY) tools/build_faq.py --game $(GAME)
+	@echo "open docs/faq/index.html"
 
 # QUESTS="83 126" plays only those
 quests:
