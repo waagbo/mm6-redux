@@ -164,9 +164,12 @@ func _gold() -> int:
 
 ## What solving a quest leaves behind, for the quests that come after it: the dialogue
 ## events that give it and take it back, and the items the party fetches in between.
+## Only quests the run proves are here; a quest that builds on a blocked one plays it.
 const SOLVED := {
 	81: {give = [], fetch = [], back = [1]},            # a new party has the letter and the quest
+	82: {give = [], fetch = [], back = [9]},            # 81 gives it; the party keeps the letter
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
+	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
 }
 
 
@@ -523,7 +526,7 @@ func _quest_130() -> bool:
 ## regent's first topic after the letter (82); the shield is in a chest of Blackshire,
 ## by coach through Free Haven.
 func _quest_86() -> bool:
-	if not await _quest_82():
+	if not (_assume(81) and _assume(82) and await _coach("outd3")):
 		return false
 	if not await _ask(4, 10):
 		return false
@@ -669,7 +672,7 @@ func _quest_96() -> bool:
 ## refuses the regent's order, and the regent sends the party to the temple beyond
 ## Kriegspire, where the Letter from Zenofex lies in a chest.
 func _quest_200() -> bool:
-	if not await _quest_86():
+	if not (_assume(81) and _assume(82) and _assume(86) and await _coach("outd3")):
 		return false
 	if not (await _travel("outc2") and await _ask(304, 380)):
 		return false
