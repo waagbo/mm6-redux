@@ -103,20 +103,28 @@ CREATURES = {
     # loosed at 8 (frame 5 of 6), down at 12; the archer's schedule is stretched over it (TICKS), with the
     # release moved to his frame.
     "lizardman": dict(
-        QUIVER_MOUTH=(-0.130, 0.790, -0.175), QUIVER_DEEP=(-0.058, 0.640, -0.161), QUIVER_NOCK=0.925,
-        QUIVER_TOP={"behind": -0.13, "right": (0.10, 0.09), "above": 0.60}, QUIVER_FROM=("Head", "RightArm"),
+        QUIVER_MOUTH=(-0.111, 0.820, -0.190), QUIVER_DEEP=(-0.058, 0.667, -0.190), QUIVER_NOCK=0.930,
+        QUIVER_TOP={"behind": -0.15, "right": (0.10, 0.09), "above": 0.60}, QUIVER_FROM=("Head", "RightArm"),
         TICKS=19.0, T_FULL=12.2, T_LOOSE=12.67, T_FLUNG=14.8,
         WARP=((0.0, 0.0), (8.0, 8.0), (12.67, 11.5), (14.67, 12.2), (19.0, 19.0)),
         OUT_FRONT=(-0.250, 0.800, 0.150), ABOVE=(-0.200, 1.050, -0.150), IN_FRONT=(-0.170, 0.990, 0.220),
         LOWERED=(-0.180, 0.855, 0.250), FLUNG=(-0.300, 0.800, 0.000),
         # his shoulders are twice as far apart as hers: the bow comes in before the chest while the arrow is laid on
         # and drawn, or the string is out of the other hand's reach; only a little across, or its lower limb and
-        # string cut his hips
-        NEAR=(4.5, 8.0, 12.0, 14.0), NEAR_ACROSS=0.05,
-        # the generator fused the lower half of his string into the forearm: the straight line found on the bow is
-        # only its upper half, whose middle lies far up the upper limb, so the arrow crossed the bow there and not
-        # at the grip in his hand; the string runs from tip to tip
-        STRING_TIPS=True),
+        # string cut his hips; on the HD model three quarters of the arm's reach keeps the drawing hand off his snout
+        NEAR=(4.5, 8.0, 12.0, 14.0), NEAR_ACROSS=0.05, NEAR_SHARE=0.75,
+        # the HD model holds the bow level at the hip; its string is whole once the bow is bound to the hand, so the
+        # line fitted on it is the string from end to end
+        STRING_TIPS=False),
+    # The archer's HD model: the numbers above were measured on her first model. On this one the quiver runs a
+    # little higher and steeper behind the right shoulder, and the rigging service hung the arrows' tops on the
+    # head, the neck and the right upper arm. The arrow is pulled up wider of her hair and brought forward wider of
+    # her head, and it rests a little higher over the bow hand, or its back end went through her bow forearm as
+    # the draw began.
+    "archer": dict(
+        QUIVER_MOUTH=(-0.094, 0.835, -0.057), QUIVER_DEEP=(-0.005, 0.680, -0.056), QUIVER_NOCK=0.970,
+        QUIVER_TOP={"behind": -0.045, "right": (-0.065, -0.080), "above": 0.78}, QUIVER_FROM=("Head", "Neck", "RightArm"),
+        ABOVE=(-0.240, 1.040, -0.080), IN_FRONT=(-0.190, 0.990, 0.205), ABOVE_HAND=0.04),
 }
 
 
