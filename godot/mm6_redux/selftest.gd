@@ -910,6 +910,7 @@ func _screen_frame() -> void:
 	await _creature_info(o)
 	await _on_foot()
 	await _rest(o)
+	await _calendar(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1453,6 +1454,106 @@ func _rest(o: Control) -> void:
 	t.setup(g.world.get("party", []))
 	g.clear_message()
 	await _frames(5)
+
+
+## The game's Calendar (calendar.gd), with the frame on, at New Sorpigal's start marker.
+## T and a click on the frame's Calendar spine open it, with the book's sound and the
+## spine pressed, over a world and a clock that stand still, as wide as the opening or in
+## the game's 4:3.  At three times it writes what was worked out by hand from the game's
+## rules (docs/FORMATS.md, "The Calendar"): Monday 1 January 1165, 9:00 am, a new moon;
+## Tuesday 16 May 1165, 12:05 pm, a full moon; Friday 12 October 1166, 8:15 pm, dusk and a
+## three quarter moon, which the game shows with the half moon's picture.  On it T and R
+## do nothing and a click on the page does nothing, as in the game; the Exit tab is named
+## in the status bar.  The Exit tab and Esc close it, with the book's sound.  Ends with the
+## clock as it was.
+func _calendar(o: Control) -> void:
+	var c: Control = g.calendar
+	_check("the build has the Calendar", c != null)
+	if c == null:
+		return
+	var s: Node = g.sounds
+	var clock: float = g.time
+	g.time = 9 * 60.0           # Monday 1 January 1165, 9:00 am
+	g.clear_message()
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_T))
+	var spine_pressed: bool = c.pressed == "spine"
+	await _drawn(3)
+	_check("T opens it in the frame, with the book's sound and the frame's spine pressed, over a world that stands still",
+		g.calendar_open() and g.framed and spine_pressed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
+		and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+	var shown: Dictionary = c.shown()
+	_check("on Monday 1 January 1165 at 9:00 am it writes the game's lines (%s; %s; %s; %s; %s moon, %s; %s)" % [
+		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture, shown.location],
+		shown.time == "9:00 am - Day" and shown.day == "1 - Monday" and shown.month == "1 - January"
+		and shown.year == "1165" and shown.moon == "New" and shown.picture == "moon_new" and shown.location == "New Sorpigal")
+	var stood: float = g.time
+	await _drawn(20)
+	_check("the clock stands while it is open", g.time == stood)
+	_check("it is in the middle of the opening (%d wider), the world not drawn beside it, as the Rest screen" % c.wide,
+		c.wide == o.wide and c.origin.x == o.origin.x + floorf(c.wide / 2.0 * c.unit) and not g._view.visible)
+	await _snap("00_calendar")
+	g.set_original_shape(true)
+	await _drawn(2)
+	_check("in the game's 4:3 the book fills the opening", c.wide == 0.0 and c.origin == o.origin)
+	await _snap("00_calendar_original")
+	g.set_original_shape(false)
+	await _drawn(2)
+	g.time = (4 * 28 + 15) * g.DAY + 12 * 60.0 + 5.0       # Tuesday 16 May 1165, 12:05 pm
+	await _drawn(2)
+	shown = c.shown()
+	_check("on Tuesday 16 May 1165 at 12:05 pm: %s; %s; %s; %s; %s moon, %s" % [
+		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture],
+		shown.time == "12:05 pm - Day" and shown.day == "16 - Tuesday" and shown.month == "5 - May"
+		and shown.year == "1165" and shown.moon == "Full" and shown.picture == "moon_ful")
+	g.time = (336 + 9 * 28 + 11) * g.DAY + 20 * 60.0 + 15.0     # Friday 12 October 1166, 8:15 pm
+	await _drawn(2)
+	shown = c.shown()
+	_check("on Friday 12 October 1166 at 8:15 pm: %s; %s; %s; %s; %s moon, %s" % [
+		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture],
+		shown.time == "8:15 pm - Dusk" and shown.day == "12 - Friday" and shown.month == "10 - October"
+		and shown.year == "1166" and shown.moon == "Three Quarter" and shown.picture == "moon_2")
+	await _snap("00_calendar_1166")
+	# What does nothing on it, as in the game.
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_T))
+	g._unhandled_input(_key(KEY_R))
+	_click_calendar(c, c.MOON + Vector2(30.0, 30.0))
+	await _drawn(2)
+	_check("on it T, R and a click on the page do nothing: it stays open, the Rest screen does not open",
+		g.calendar_open() and not g.rest_open() and (s == null or s.heard.is_empty()))
+	var tab: Vector2 = c.origin + c.EXIT.get_center() * c.unit
+	c.point(tab)
+	await _drawn(2)
+	_check("over the Exit tab the status bar says \"%s\"" % o.status, o.status == "Exit")
+	_click_calendar(c, c.EXIT.get_center())
+	_check("the Exit tab closes it with the book's sound, and the world goes on",
+		not g.calendar_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and (s == null or s.heard == [Sounds.BOOK_CLOSE]))
+	await _drawn(2)
+	if s != null:
+		s.heard.clear()
+	var spine: Vector2 = o.origin + (o.SPINE.get_center() + Vector2(o.wide, 0.0)) * o.unit
+	_check("a click on the frame's Calendar spine opens it too", o.press(spine) and g.calendar_open()
+		and c.pressed == "spine" and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+	await _drawn(2)
+	g._unhandled_input(_key(KEY_ESCAPE))
+	_check("Esc closes it, and the menu does not open", not g.calendar_open() and not g.menu_open()
+		and (s == null or s.heard == [Sounds.BOOK_OPEN, Sounds.BOOK_CLOSE]))
+	g.time = clock
+	g.clear_message()
+	await _frames(5)
+
+
+## Click the Calendar at a point of the game's screen, as the window hands the click over.
+func _click_calendar(c: Control, at: Vector2) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = c.origin + at * c.unit
+	c._gui_input(click)
 
 
 ## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.
@@ -2146,14 +2247,15 @@ func _tap(event: InputEvent) -> void:
 	await _frames(3)
 
 
-## The viewer's own keys need Shift; without it they leave everything as it was.
+## The viewer's own keys need Shift; without it they leave everything as it was (but for T,
+## which without Shift is the game's key for the Calendar, as M and R are the game's).
 func _viewer_keys() -> void:
 	var framed: bool = g.framed
 	var textures: bool = g.Level.hd_textures
 	var music: bool = g.music_on
 	var texts: bool = g._texts.visible
 	g.say("", 0.1)
-	for code in [KEY_F, KEY_U, KEY_T, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB, KEY_C]:
+	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB, KEY_C]:
 		g._unhandled_input(_key(code))
 	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed and not g.any_day
 		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == "")
