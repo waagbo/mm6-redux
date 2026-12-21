@@ -12,6 +12,7 @@ const House := preload("res://house.gd")
 const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
+const Rest := preload("res://rest.gd")
 const Maps := preload("res://maps.gd")
 const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
@@ -61,6 +62,7 @@ var overlay: Control        # the game's screen frame; null if the build has no 
 var info: Control           # the box a right click on a creature shows (info.gd); null if the build has none
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var book: Control           # the book of the Town Portal spell (M); null if the build has none
+var rest: Control           # the game's Rest screen (R, the frame's tent); null if the build has none
 var maps: Control           # the viewer's list of the built maps (Shift+M)
 var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
 var original_shape := false  # O: the game's 4:3 screen in a wide window instead of the wide layout
@@ -336,27 +338,40 @@ func weekday() -> int:
 	return day() % 7
 
 
+## 0 = January ... 11 = December: twelve months of 28 days.
+func month() -> int:
+	return (day() / 28) % 12
+
+
+func year() -> int:
+	return 1165 + day() / 336
+
+
+## "9:00 am": the game's twelve hours, midnight and noon 12, and its halves of the day.
+func time_of_day() -> String:
+	var halves: Array = world.get("calendar", {}).get("halves", ["am", "pm"])
+	var h := hour()
+	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
+
+
 ## "Monday 1 January 1165, 9:00 am" in the game's words (world.json's calendar).
 func date() -> String:
 	var c: Dictionary = world.get("calendar", {})
 	var days: Array = c.get("days", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])
 	var months: Array = c.get("months", [])
-	var halves: Array = c.get("halves", ["am", "pm"])
-	var d := day()
-	var month: String = months[(d / 28) % 12] if months.size() == 12 else "month %d" % ((d / 28) % 12 + 1)
-	var h := hour()
-	return "%s %d %s %d, %d:%02d %s" % [days[weekday()], d % 28 + 1, month, 1165 + d / 336,
-		(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
+	var called: String = months[month()] if months.size() == 12 else "month %d" % (month() + 1)
+	return "%s %d %s %d, %s" % [days[weekday()], day() % 28 + 1, called, year(), time_of_day()]
 
 
 ## Time passes at once: every jump of the clock goes through here, so that what comes
 ## with time passing sees them all.  The clock running in the world does not, nor does
 ## setting it (New Game, a check that needs a date).  The game has several ways
 ## (docs/FORMATS.md, "The clock"): a trip by coach or ship and walking on call 0x496180,
-## which adds minutes; when every member is unconscious or dead the game adds the week
-## itself (0x453d87); the quest bot's wait stands in for the Rest screen.  What only some
-## of them do besides moving the clock is left to those callers; 0x496180 also ends every
-## member's recovery, which the viewer's travel does not yet.
+## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
+## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
+## (0x453d87).  What only some of them do besides moving the clock is left to those
+## callers: 0x496180 also rests and heals the party and ends every member's recovery,
+## which ride() and walk_on() do after it.
 func pass_time(minutes: float) -> void:
 	time += minutes
 
@@ -371,11 +386,14 @@ func runs_today(r: Dictionary) -> bool:
 	return any_day or week.size() != 7 or int(week[weekday()]) != 0
 
 
-## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the hour stays, and
-## the party arrives where the game puts it, facing its way; on the map it is in, it is only
+## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party rests and
+## heals on the way and nobody is still recovering (0x496180), the hour stays, and the
+## party arrives where the game puts it, facing its way; on the map it is in, it is only
 ## moved there.  The hired people who shorten a trip in the game are not kept here.
 func ride(r: Dictionary) -> void:
 	pass_time(DAY * maxi(int(r.get("days", 1)), 1))
+	team.rest_and_heal()
+	team.end_recovery()
 	go({map = r.map, name = r.get("name", ""), x = r.get("x", 0), y = r.get("y", 0), z = r.get("z", 0),
 		yaw = r.get("yaw", 0)}, Callable(), true)
 
@@ -647,6 +665,11 @@ func _interface() -> void:
 		book.name = "Book"
 		_panels.add_child(book)
 		book.setup(self)
+	if Rest.available():
+		rest = Rest.new()
+		rest.name = "Rest"
+		_panels.add_child(rest)
+		rest.setup(self)
 	maps = Maps.new()
 	maps.name = "Maps"
 	_panels.add_child(maps)
@@ -688,6 +711,25 @@ func book_open() -> bool:
 	return book != null and book.visible
 
 
+## The game's Rest screen (R and the frame's tent, message 0x68 at 0x42c5c2), over a world
+## that stands still while it is open.  The game does not let the party rest in the air
+## (479) nor with a hostile creature within 2560 game units indoors, 5120 outdoors (480;
+## 0x42a680); it says so in the status bar.  A build without the screen's pictures has none.
+func open_rest() -> void:
+	if rest == null or _changing or house.visible or menu_open() or book_open() or maps_open() or rest_open():
+		return
+	if player.flying or not player.is_on_floor():
+		say(rest.texts.here, Rest.SAY)
+	elif level.herd != null and team.enemies_near(level.herd, player.global_position, 2560.0 if level.inside else 5120.0):
+		say(rest.texts.hostile, Rest.SAY)
+	else:
+		rest.open()
+
+
+func rest_open() -> bool:
+	return rest != null and rest.visible
+
+
 ## Not part of the game: the list of the built maps, to go straight to the start of one.
 func open_maps() -> void:
 	if _changing or house.visible or menu_open() or book_open():
@@ -699,7 +741,7 @@ func maps_open() -> bool:
 	return maps != null and maps.visible
 
 
-## Stop the world, or let it go on: it stands still behind the menu and the book.
+## Stop the world, or let it go on: it stands still behind the menu, the book and the Rest screen.
 func hold_world(on: bool) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
@@ -858,7 +900,7 @@ func set_interface_visible(on: bool) -> void:
 func _process(delta: float) -> void:
 	if level == null:
 		return
-	if not house.visible and not menu_open() and not book_open() and not maps_open():      # the clock stands with the world
+	if not house.visible and not menu_open() and not book_open() and not maps_open() and not rest_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
 	if _message_time > 0.0:
 		_message_time -= delta
@@ -866,7 +908,8 @@ func _process(delta: float) -> void:
 			_lay_message()
 	var event := target()
 	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open() and not maps_open()
+	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open() and not maps_open() \
+		and not rest_open()
 	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
@@ -883,7 +926,7 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · 1-4 Tab: who acts · M: Town Portal · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · X fireball · Z meteors\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · 1-4 Tab: who acts · M: Town Portal · R: rest · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · X fireball · Z meteors\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
 		"on" if any_day else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off",
@@ -940,12 +983,15 @@ static func beside(map: String, x: float, y: float) -> String:
 	return "out" + GRID_COLUMNS[column] + GRID_ROWS[row]
 
 
-## Walk on to the map beside (0x42c0d1): the days go by and a food is eaten each day, and
-## the party arrives on the ground there, facing as it did.  (Short of food the game makes
-## everyone Weak; the viewer has no such conditions.)
+## Walk on to the map beside (0x42c0d1): the days go by, the party rests and heals on the
+## way and nobody is still recovering (0x496180), a food is eaten each day, and the party
+## arrives on the ground there, facing as it did.  (Short of food the game makes everyone
+## Weak; the viewer has no such conditions.)
 func walk_on(o: Dictionary) -> void:
 	var days := int(o.get("travel", WALK_DAYS))
 	pass_time(days * DAY)
+	team.rest_and_heal()
+	team.end_recovery()
 	party.Food = maxi(int(party.get("Food", 0)) - days, 0)
 	go(o)
 
@@ -973,6 +1019,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The list's buttons take the mouse and the arrow keys themselves.
 		if event is InputEventKey and event.pressed and not event.echo:
 			maps.key(event)
+		return
+	if rest_open():
+		# The Rest screen takes the mouse itself; of the keys it has its buttons' and Esc.
+		if event is InputEventKey and event.pressed and not event.echo:
+			rest.key(event)
 		return
 	if book_open():
 		# The book takes the mouse itself; of the keys it has Esc, and M that opened it.
@@ -1018,6 +1069,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_M:
 				if book != null:
 					open_book()
+			KEY_R:
+				open_rest()
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
