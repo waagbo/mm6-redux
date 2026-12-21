@@ -18,11 +18,14 @@ _Avoid_: date screen, clock page
 ### Resting
 
 **Rest screen**:
-The game's screen, opened by its campfire button, from which the party rests or waits.
-_Avoid_: rest menu, camp screen
+The game's screen, opened by the frame's tent (its Rest button, the picture BUTTCAMP) or
+R, from which the party rests or waits.
+_Avoid_: rest menu, camp screen, campfire (for the tent)
 
 **Rest**:
 Eight hours in which the party eats food and is healed: the game's "Rest & Heal 8 Hours".
+The healing comes at once, at the start; the eight hours then pass. Every trip by coach,
+ship or on foot rests and heals the party in the same way.
 _Avoid_: sleep, camp, heal
 
 **Wait**:

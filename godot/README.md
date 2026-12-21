@@ -63,6 +63,7 @@ step afterwards only redoes what changed.
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
+| R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
 | 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
 | Tab | select the next member who is ready |
 | Shift | run |
@@ -250,6 +251,28 @@ The Town Portal book
   whose map is not part of it says so and the book stays open. Shift+M has the
   viewer's list of built maps.
 
+The Rest screen
+- R, or a click on the frame's tent, opens the game's Rest screen, laid out as `MM6.exe`
+  draws it (`docs/FORMATS.md`, "Resting and waiting"): the marble, the landscape of the
+  time of day, the turning hourglass, the time and the date, and the food a rest takes,
+  in the game's words and font. The world and its clock stand still while it is open,
+  and the frame is switched on, also when U has turned it off. In a wide window the
+  marble is in the middle of the opening, with black beside it, as a building's room
+  is without its wide picture.
+- As in the game it does not open in the air ("You can't rest here!") nor with a hostile
+  creature within 2560 game units indoors or 5120 outdoors ("There are hostile enemies
+  near!").
+- A rest takes the food the game takes: indoors 2; outdoors by the ground under the
+  party (grass 1, snow 3, desert 5, cooled lava and badlands 4, swamp 3, anything else
+  and anything built 2). Rest & Heal 8 Hours eats it, and every member who is not dead
+  wakes with full hit points and spell points; eight hours later the screen closes by
+  itself. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
+  without healing, and the screen stays open. The time runs on the screen, six minutes
+  a drawn frame, as in the game. A rest refuses a wait, and a rest or a wait a rest
+  ("You are already resting!"), with the game's sound; so does a rest without the food.
+  Exit Rest and Esc close the screen, passing what is left of a rest or a wait at once.
+- The buttons and the tent show their pressed pictures with the game's sounds.
+
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
   draws it (`docs/FORMATS.md`, "The screen inside a building"): the room's video plays
@@ -278,8 +301,9 @@ Buildings
   count); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
-  while no building, menu or book is open. Travel and walking on add their days, and a
-  week passes when every member is unconscious or dead. Months have 28 days, so
+  while no building, menu, book or Rest screen is open. Travel and walking on add their
+  days and, as in the game, rest and heal the party on the way and end every member's
+  recovery; a week passes when every member is unconscious or dead. Months have 28 days, so
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
@@ -414,7 +438,7 @@ Sound effects
 ## What does not
 
 - No spells but the two of the viewer's keys (Shift+X, Shift+Z), no items in hand, no
-  statistics screen, no resting or waiting. Creatures
+  statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
   special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
@@ -426,8 +450,8 @@ Sound effects
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
   are no saved games. On the Controls page, Char. Voice Volume can be set and is kept,
   but has nothing to act on yet (no voices).
-- The frame is a display. Its books and buttons do nothing, and a portrait cannot be
-  opened. The two windows for hired people stay empty. The arch over the small map
+- The frame is a display. Its books and buttons do nothing but the tent, and a portrait
+  cannot be opened. The two windows for hired people stay empty. The arch over the small map
   always has its daytime sky, and the world its daylight, whatever the hour. The small
   map shows a whole map from the start; the game reveals it as you
   explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
@@ -441,6 +465,14 @@ Sound effects
   one of the game's screens: outdoors, dungeons, temples, castles and other places, each
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
+- The Rest screen: a rest is never broken by an encounter (the game rolls the map's
+  encounter chance and may bring a group in, wake one member and close the screen), and
+  nobody is shown asleep on it. Hired people do not lower the food a rest takes. In the
+  game more than four hours passing at once (a rest, a long wait, a trip) sends every
+  creature back to where it started with its full hit points, and makes the angered
+  ones peaceful again if their kind is; here they stay where they are. A pressed button
+  shows for a tenth of a second, where the game shows it for a frame. There is no
+  turn-based mode to refuse a rest in, and no Water Walk to refuse it over water.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
@@ -471,7 +503,10 @@ Sound effects
   map's picture are enlarged like the textures and go into `assets/ui` and
   `assets/<map>/minimap.png`.
   The pictures of the Escape menu and its Controls page go into `assets/ui/menu`, with
-  the two lines of `global.txt` the menu asks with. The Town Portal book's pictures go
+  the two lines of `global.txt` the menu asks with. The Rest screen's pictures go into
+  `assets/ui/rest`: the marble, the pressed buttons and tent enlarged, the 240
+  landscapes of the times of day at their own size in `terra/`, the hourglass in
+  `hglas/`, and `rest.json` with its lines of `global.txt`. The Town Portal book's pictures go
   into `assets/ui/book`, with `portal.json`: its texts and its six towns, each with its
   click box, name, map, place and facing, read from `MM6.exe`. The three gems and the
   six pictures of the gold frame round the selected face (`aframe1`-`aframe6`, from the
@@ -509,7 +544,8 @@ Sound effects
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
   map's `scene.json` gets the footstep sound of every map square, each dungeon's its
-  door sound, and decorations and doors their sound or silence.
+  door sound, and decorations and doors their sound or silence. Each outdoor map's
+  `scene.json` also gets the food a rest takes on every square (`rest_food`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
 - For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
@@ -689,7 +725,7 @@ room on the disk. A run that takes far too long is stopped as hung.
 
 plays a fixed route through the maps (the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
-Ironfist and back; on the way the timetable: on the first Monday the ship to Mist does
+Ironfist, which rests and heals the party and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
 days and where each journey lands the party; the islands' boat with its three routes on
@@ -709,7 +745,14 @@ falling, and the party waking in New Sorpigal. Then it holds the right button on
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
 and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
-and five food later. Outside those checks the creatures keep
+and five food later, rested and healed. It rests (`00_rest.png`, `00_rest_original.png`):
+R refused near a hostile creature and in the air; R at the start marker opening the
+screen with the tent's click, its time, date, landscape, hourglass and food, the clock
+standing, as wide as the opening and in 4:3; each button clicked where the game has it,
+the waits moving the clock six minutes a drawn frame without healing, a rest refused
+during a wait and without food, a rest eating the food, healing the hurt and the
+unconscious but not the dead, and closing eight hours later; Exit and Esc; the tent; M
+on the screen. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
