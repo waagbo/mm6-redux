@@ -281,9 +281,10 @@ func run(game: Node, out_dir: String) -> void:
 	await _frames(2)
 	var screen := Rect2(Vector2.ZERO, g.get_viewport().get_visible_rect().size)
 	var scroll: Rect2 = g.maps._scroll.get_global_rect() if g.maps != null else Rect2()
-	_check("the list fits the window, Close included (the maps scroll within %s of %s)" % [scroll.size, screen.size],
-		g.maps != null and screen.encloses(scroll) and screen.encloses(g.maps._close.get_global_rect())
-		and here.size() == 1 and here[0].has_focus())
+	_check("the list fits the window, Close included, and shows the map the party is in, with the focus (the maps scroll within %s of %s)" % [
+		scroll.size, screen.size],
+		g.maps != null and scroll.size.y > 100.0 and screen.encloses(scroll) and screen.encloses(g.maps._close.get_global_rect())
+		and here.size() == 1 and here[0].has_focus() and scroll.grow(1.0).encloses(here[0].get_global_rect()))
 	if not buttons.is_empty():
 		buttons[-1].grab_focus()
 		await _frames(3)

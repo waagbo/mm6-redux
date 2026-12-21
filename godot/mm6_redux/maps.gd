@@ -64,6 +64,8 @@ func open() -> void:
 		return
 	_fill()
 	visible = true
+	_fit()
+	_fit.call_deferred()
 	game.hold_world(true)
 	game.player.frozen = true
 	if not game.testing:
@@ -155,7 +157,12 @@ func _fill() -> void:
 			b.set_meta("map", map)
 			b.pressed.connect(choose.bind(map))
 			grid.add_child(b)
-	# As tall as the groups, up to what leaves the title, the line and Close on the screen.
+
+
+## As tall as the groups, up to what leaves the title, the line and Close on the screen.
+## Measured once the list is shown: a hidden container counts its children as nothing.
+func _fit() -> void:
+	var tall := get_viewport().get_visible_rect().size.y
 	_scroll.custom_minimum_size.y = minf(_groups.get_combined_minimum_size().y, tall * 0.62)
 
 
