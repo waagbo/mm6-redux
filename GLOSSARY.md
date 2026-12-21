@@ -1,0 +1,60 @@
+# mm6-redux
+
+A walk-through of Might and Magic VI in Godot, built from the files of the user's own copy
+of the game and behaving as the game's executable does.
+
+## Language
+
+### Time
+
+**Clock**:
+The game's time: game minutes since midnight before day 0, a Monday, 1 January 1165.
+_Avoid_: game time, timer
+
+**Calendar**:
+The game's page that shows the date and time.
+_Avoid_: date screen, clock page
+
+### Resting
+
+**Rest screen**:
+The game's screen, opened by its campfire button, from which the party rests or waits.
+_Avoid_: rest menu, camp screen
+
+**Rest**:
+Eight hours in which the party eats food and is healed: the game's "Rest & Heal 8 Hours".
+_Avoid_: sleep, camp, heal
+
+**Wait**:
+Time passing on the rest screen without healing: until dawn, an hour or five minutes.
+_Avoid_: rest (for a wait), skip
+
+**Recovery**:
+The time a member must let pass after acting before it can act again.
+_Avoid_: rest (for a member's recovery), cooldown
+
+**Hunger**:
+Time passing for a party without the food it needs, which makes its members Weak.
+_Avoid_: starvation
+
+### Members
+
+**Condition**:
+A state of one member that the game keeps with the time it began: Weak, Asleep,
+Unconscious, Dead and the game's others. The worst one shows on the member's face.
+_Avoid_: status, state, down (for unconscious or dead)
+
+### Maps over time
+
+**Opening hours**:
+The hours of the day in which a building lets the party in.
+_Avoid_: shop hours, business hours
+
+**Timer**:
+A map's script that runs at a time of the day, week or year, or every so often.
+_Avoid_: scheduled event, cron
+
+**Refill**:
+A map's creatures, and whatever else the game restores with them, coming back once the
+map's Refill Days have passed since the party's last visit.
+_Avoid_: respawn, reset
