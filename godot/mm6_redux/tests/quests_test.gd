@@ -59,8 +59,7 @@ var blocked: Array = []
 var _outcome := {}      # quest -> [result, why, record] of those played in this process
 var _maps := {}         # where the quest being played has been, for its QUEST_RECORD
 var _houses := {}
-var _rest_seen := ""    # the date the Rest screen showed in the last physics step it was open
-var _rest_closed: Array = []    # the date it showed as it closed, each time, in the quest being played
+var _rest_closed: Array = []    # the date the Rest screen showed as it closed, each time, in the quest being played
 
 
 func _initialize() -> void:
@@ -105,6 +104,10 @@ func _run() -> void:
 		if a.is_valid_int():
 			only.append(int(a))
 	physics_frame.connect(_note_where)
+	if main.rest != null:
+		main.rest.visibility_changed.connect(func() -> void:
+			if not main.rest.visible:
+				_rest_closed.append(main.date()))
 	for q in _table():
 		if not only.is_empty() and not only.has(q[0]):
 			continue
@@ -122,13 +125,11 @@ func _run() -> void:
 		bot.begin()
 		_maps.clear()
 		_houses.clear()
-		_rest_seen = ""
 		_rest_closed.clear()
-		var first_step: int = bot.steps.size()
 		var started := Time.get_ticks_msec()
 		var before := failed_checks
 		var done: bool = await q[2].call()
-		_waited_on_rest_screen(bot.steps.slice(first_step))
+		_waited_on_rest_screen()
 		var why: String = bot.failure
 		var result := ""
 		if done and failed_checks == before:
@@ -201,21 +202,14 @@ func _note_where() -> void:
 		_maps[main.level.map] = true
 	if main.house.visible and main.house.house_id > 0:
 		_houses[main.house.house_id] = true
-	if main.rest_open():
-		_rest_seen = main.date()
-	elif _rest_seen != "":
-		_rest_closed.append(_rest_seen)
-		_rest_seen = ""
 
 
-## Every wait the bot noted ("wait N days, to <date>") was a player's wait: on the game's
-## Rest screen, which showed that date as it closed.
-func _waited_on_rest_screen(notes: Array) -> void:
-	for line: String in notes:
-		if line.begins_with("wait "):
-			var to: String = line.split(", to ", true, 1)[1]
-			_check("the party waited on the Rest screen to %s (it closed at: %s)" % [to,
-				"; ".join(_rest_closed) if not _rest_closed.is_empty() else "it did not open"], _rest_closed.has(to))
+## Every wait the bot made (party_bot.gd `waits`) was a player's wait: on the game's Rest
+## screen, which showed the date waited to as it closed.
+func _waited_on_rest_screen() -> void:
+	for to in bot.waits:
+		_check("the party waited on the Rest screen to %s (it closed at: %s)" % [to,
+			"; ".join(_rest_closed) if not _rest_closed.is_empty() else "it did not open"], _rest_closed.has(to))
 
 
 ## A quest that plays a blocked one first (AFTER) stops where that one stopped: when it

@@ -85,8 +85,8 @@ It can:
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
-  route leaves, Exit Rest, and back in. Where a hostile creature keeps the party from
-  resting at the door, it walks into the open, away from it, first;
+  route leaves, Exit Rest, and back in. Where a hostile creature keeps the Rest screen
+  from opening at the door, it walks into the open, away from it, first;
 - walk from one outdoor map into the next over the edge between them
   (`cross_edge(map, along)`). Pick the crossing from the game's map picture
   (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the

@@ -370,11 +370,10 @@ func date() -> String:
 ## setting it (New Game, a check that needs a date).  The game has several ways
 ## (docs/FORMATS.md, "The clock"): a trip by coach or ship and walking on call 0x496180,
 ## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
-## frame (rest.gd), which is also where the quest bot waits; when every member is
-## unconscious or dead the game adds the week itself (0x453d87).  What only some of them
-## do besides moving the clock is left to those callers: 0x496180 also heals
-## the party as a rest does (0x484d40) and ends every member's recovery, which ride() and
-## walk_on() do after it.
+## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
+## (0x453d87).  What only some of them do besides moving the clock is left to those
+## callers: 0x496180 also heals the party as a rest does (0x484d40) and ends every
+## member's recovery, which ride() and walk_on() do after it.
 func pass_time(minutes: float) -> void:
 	time += minutes
 
@@ -726,10 +725,9 @@ func book_open() -> bool:
 func open_rest() -> void:
 	if rest == null or _changing or panel_open():
 		return
-	var reach := Rest.HOSTILE_INSIDE if level.inside else Rest.HOSTILE_OUTSIDE
 	if player.flying or not player.is_on_floor():
 		say(rest.texts.here, Rest.SAY)
-	elif level.herd != null and team.enemies_near(level.herd, player.global_position, reach):
+	elif level.herd != null and team.enemy_near(level.herd, player.global_position, rest.hostile_reach()) != null:
 		say(rest.texts.hostile, Rest.SAY)
 	else:
 		rest.open()

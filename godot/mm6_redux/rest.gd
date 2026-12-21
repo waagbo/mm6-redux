@@ -247,6 +247,12 @@ func _step() -> void:
 
 # ---- what it shows ---------------------------------------------------------------------------
 
+## How near a hostile creature keeps the screen from opening where the party is, in game
+## units (0x42a680): HOSTILE_INSIDE indoors, HOSTILE_OUTSIDE outdoors.
+func hostile_reach() -> float:
+	return HOSTILE_INSIDE if game.level.inside else HOSTILE_OUTSIDE
+
+
 ## The food a rest takes where the party stands (0x47c160): outdoors on the map's ground,
 ## what the kind of ground there asks (the map's "rest_food"); anywhere else 2.
 func food_needed() -> int:
@@ -275,6 +281,11 @@ func shown() -> Dictionary:
 ## The point of the game's screen under a window position.
 func screen_point(at: Vector2) -> Vector2:
 	return (at - origin) / unit
+
+
+## The window position of a point of the game's screen: the reverse of screen_point().
+func window_point(p: Vector2) -> Vector2:
+	return origin + p * unit
 
 
 ## The button at a point of the game's screen, or "".  A box of w pixels from x takes x to

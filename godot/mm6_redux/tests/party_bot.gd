@@ -32,7 +32,8 @@ const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
 const DAWNS := 7            # Wait until Dawn this many times at most for a route: a week (wait_for())
-const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to rest (_into_the_open())
+const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
+const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
 const OPEN_STEP := 6.0      # ... or back from the door, where no creature is near
 const OPEN_TURNS := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0]      # ways tried, in degrees from straight away
 
@@ -51,6 +52,7 @@ var _nav: RID
 var _level: Node            # the level the mesh was baked for
 var _cell := CELL_INSIDE
 var walked := 0.0           # metres walked along paths, for the report
+var waits: Array[String] = []       # the date each wait on the Rest screen ended at (wait_for())
 var watched := 0            # creatures checked for staying where they were put, for the report
 
 var _posts := {}            # creature -> [place, heading] when the party came into the map
@@ -67,6 +69,7 @@ func _init(game: Node) -> void:
 func begin() -> void:
 	failure = ""
 	walked = 0.0
+	waits.clear()
 	watched = 0
 	_shift = 0
 
@@ -850,24 +853,28 @@ func sail(map: String) -> bool:
 ## click Wait until Dawn where the game has it until the route runs at 5:00, then Exit Rest.
 ## Waits eat no food.  Where the game will not open the screen (a hostile creature near,
 ## or not on the ground: its words in the status bar), the party walks off into the open
-## and presses R again, once.
+## and presses R again, once.  The date waited to goes into `waits`.
 func wait_for(route: Dictionary) -> bool:
-	if not await open_rest():
+	if not await open_rest_screen():
 		return false
+	var from: int = g.day()
 	var dawns := 0
 	while not g.runs_today(route) and dawns < DAWNS:
-		await rest_button("dawn")
+		if not await click_rest_screen("dawn"):
+			return false
 		dawns += 1
 	var to: String = g.date()
-	await rest_button("exit")
-	note("wait %d day%s, to %s" % [dawns, "" if dawns == 1 else "s", to])
+	var days: int = g.day() - from
+	await click_rest_screen("exit")
+	waits.append(to)
+	note("wait %d day%s, to %s" % [days, "" if days == 1 else "s", to])
 	return true
 
 
 ## Press R where the party stands, as a player does.  Where the game refuses, walk into the
 ## open (_into_the_open()) and press it again, once.  True once the Rest screen is open;
 ## else the failure names the game's refusal.
-func open_rest() -> bool:
+func open_rest_screen() -> bool:
 	if g.rest == null:
 		return fail("this build has no Rest screen to wait on")
 	var refusal := ""
@@ -888,50 +895,48 @@ func open_rest() -> bool:
 	return fail("the Rest screen will not open in %s: \"%s\"" % [g.level.map, refusal])
 
 
-## Off the doorstep into the open, where a party may rest: away from the nearest hostile
-## creature that is alive and keeps it from resting (within rest.gd HOSTILE_INSIDE or
-## HOSTILE_OUTSIDE, measured as main.gd's open_rest() does), to beyond that reach with no
-## other hostile one within it; with none near, a few metres back from the door.  Straight
-## away first, then turning further aside (OPEN_TURNS).  True once the party stands there.
+## Off the doorstep into the open, where the game opens the Rest screen: away from the
+## nearest hostile creature that keeps it from opening (party.gd enemy_near(), within
+## rest.gd hostile_reach()), to beyond that reach with no other hostile one within it;
+## with none near, a few metres back from the door.  Straight away first, then turning
+## further aside (OPEN_TURNS).  Not on the sea bed: the mesh lies there, but the party
+## stands on the water above it.  True once the party stands there.
 func _into_the_open() -> bool:
 	var at: Vector3 = g.player.global_position
-	var reach: float = g.rest.HOSTILE_INSIDE if g.level.inside else g.rest.HOSTILE_OUTSIDE
+	var reach: float = g.rest.hostile_reach()
 	var herd: Node = g.level.herd
-	var nearest = null
-	for c in (herd.all if herd != null else []):
-		var middle: Vector3 = c.place + Vector3(0.0, float(c.rec.height) / 2.0, 0.0)
-		if herd.hostility(c) != 0 and herd.alive(c) and g.team.distance((middle - at) * 100.0) < reach \
-				and (nearest == null or c.place.distance_to(at) < nearest.place.distance_to(at)):
-			nearest = c
-	var from: Vector3 = at if nearest == null else Vector3(nearest.place.x, at.y, nearest.place.z)
-	var away: Vector3 = Vector3(at.x - from.x, 0.0, at.z - from.z).normalized() if nearest != null \
+	var enemy = g.team.enemy_near(herd, at, reach) if herd != null else null
+	var from: Vector3 = at if enemy == null else Vector3(enemy.place.x, at.y, enemy.place.z)
+	var away: Vector3 = Vector3(at.x - from.x, 0.0, at.z - from.z).normalized() if enemy != null \
 		else g.player.global_transform.basis.z    # the party faces the door: behind it
-	var far: float = OPEN_STEP if nearest == null else reach / 100.0 + OPEN_MARGIN
+	var far: float = OPEN_STEP if enemy == null else reach / 100.0 + OPEN_MARGIN
 	for turn in OPEN_TURNS:
 		var to: Vector3 = from + away.rotated(Vector3.UP, deg_to_rad(turn)) * far
 		await bake([to])
 		var spot := NavigationServer3D.map_get_closest_point(_nav, to)
-		if not _reaches(spot) or (herd != null and g.team.enemies_near(herd, spot, reach)):
+		if not _reaches(spot) or (herd != null and g.team.enemy_near(herd, spot, reach) != null) \
+				or (not g.level.inside and g.level.floor_at(spot.x, spot.z).y > spot.y + 0.5):
 			continue
-		note("walk into the open, away from %s" % ("the door" if nearest == null else "the %s at %s" % [
-			nearest.title, _v(nearest.place)]))
+		note("walk into the open, away from %s" % ("the door" if enemy == null else "the %s at %s" % [
+			enemy.title, _v(enemy.place)]))
 		return await walk_to(spot)
 	return false
 
 
 ## Click button `name` of the Rest screen where the game has it (rest.gd BUTTONS), and wait
-## until the rest or the wait it starts is over.
-func rest_button(name: String) -> void:
+## until the rest or the wait it starts is over.  False (and a failure) if it does not end.
+func click_rest_screen(name: String) -> bool:
 	var r: Control = g.rest
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
-	click.position = r.origin + r.BUTTONS[name].box.get_center() * r.unit
+	click.position = r.window_point(r.BUTTONS[name].box.get_center())
 	r._gui_input(click)
-	for i in 1200:
+	for i in WAIT_FRAMES:
 		if r.state == r.NONE:
-			return
+			return true
 		await tree.process_frame
+	return fail("%s on the Rest screen has not ended after %d drawn frames, at %s" % [name, WAIT_FRAMES, g.date()])
 
 
 func arrive(map: String) -> bool:

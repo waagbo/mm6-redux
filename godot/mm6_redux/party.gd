@@ -197,15 +197,20 @@ func end_recovery() -> void:
 		m.recovery = 0.0
 
 
-## A hostile creature of `herd` near the party at `at` (metres), which keeps it from resting
-## (0x42a680): one that is alive and not friendly with its middle within `reach` game units
-## of the party's feet at `at` (metres), by the game's quick measure (0x445420).
-func enemies_near(herd: Node, at: Vector3, reach: float) -> bool:
+## The nearest hostile creature of `herd` that keeps the Rest screen from opening for the
+## party at `at` (metres) (0x42a680): one that is alive and not friendly with its middle
+## within `reach` game units of the party's feet, by the game's quick measure (0x445420);
+## null if there is none.
+func enemy_near(herd: Node, at: Vector3, reach: float):
+	var nearest = null
+	var best := reach
 	for c in herd.all:
 		var middle: Vector3 = c.place + Vector3(0.0, float(c.rec.height) / 2.0, 0.0)
-		if herd.hostility(c) != 0 and herd.alive(c) and distance((middle - at) * 100.0) < reach:
-			return true
-	return false
+		var d := distance((middle - at) * 100.0)
+		if herd.hostility(c) != 0 and herd.alive(c) and d < best:
+			nearest = c
+			best = d
+	return nearest
 
 
 func all_down() -> bool:
