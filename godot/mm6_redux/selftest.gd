@@ -892,6 +892,15 @@ func _screen_frame() -> void:
 	g.show_party()
 	await _drawn(2)
 	_check("a long message stays over the world and leaves the bar to the name", o.status == hint)
+	var listed: String = g.last_message
+	var wanted := ["Roderick, Paladin, level 1", "Might 17, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6",
+		"Sword Normal 1, Shield Normal 1, Chain Normal 1, Spirit Normal 1", "Knows Spirit Arrow",
+		"Alexis, Archer, level 1", "Axe Normal 1, Bow Normal 1, Air Normal 1, Perception Normal 1", "Knows Wizard Eye",
+		"Serena, Cleric, level 1", "Mace Normal 1, Mind Normal 1, Body Normal 1, Meditation Normal 1", "Knows Meditation, Cure Weakness",
+		"Zoltan, Sorcerer, level 1", "Dagger Normal 1, Fire Normal 1, Water Normal 1, Meditation Normal 1", "Knows Torch Light, Awaken"]
+	var missing := wanted.filter(func(w: String) -> bool: return not listed.contains(w))
+	_check("Shift+Tab lists each member's record: stats, skills with mastery, the spells it knows%s" % (
+		"" if missing.is_empty() else " (missing: %s)" % "; ".join(missing)), missing.is_empty())
 	g.clear_message()
 	var was: int = o.zoom[false]
 	o.step_zoom(1)
@@ -992,9 +1001,16 @@ func _combat(o: Control) -> void:
 	var gold := int(g.party.get("Gold", 0))
 	var clock: float = g.time
 	cb.rng.seed = 7
-	var numbers: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.full_hp), int(m.full_sp), int(m.ac)])
-	_check("the party has the game's numbers: hit points, spell points and armour class %s" % [numbers],
-		numbers == [[31, 7, 14], [31, 7, 0], [24, 22, 0], [24, 22, 0]] and t.members[1].ranged != null)
+	var numbers: Array = t.members.map(func(m: Dictionary) -> Array:
+		return [int(m.full_hp), int(m.full_sp), int(m.ac), int(m.melee.delay)])
+	var bow = t.members[1].ranged
+	_check("the party's numbers, worked out in play by the game's rules: hit points, spell points, armour class and recovery %s, the bow's %s" % [
+		numbers, bow.delay if bow != null else "none"],
+		numbers == [[31, 7, 14, 120], [31, 7, 0, 100], [24, 22, 0, 81], [24, 22, 0, 60]] and bow != null and int(bow.delay) == 100)
+	var blows: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.melee.attack), m.melee.dice.map(func(v) -> int: return int(v))])
+	_check("and the blow and the shot: attack bonus and dice %s, the bow's %s" % [blows, [bow.attack, bow.dice] if bow != null else "none"],
+		blows == [[2, [3, 3, 2]], [3, [4, 2, 0]], [1, [2, 4, -1]], [1, [2, 2, -1]]] and bow != null and int(bow.attack) == 3
+		and bow.dice.map(func(v) -> int: return int(v)) == [4, 2, 0] and [0, 2, 3].all(func(k: int) -> bool: return t.members[k].ranged == null))
 	var goblins: Array = herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c))
 	if goblins.size() < 2:
 		_check("New Sorpigal has goblins to fight", false)
