@@ -412,8 +412,8 @@ The screen frame (the game draws at 640x480)
     (0x421dc0) takes all of it from 200 up, else halves it up to four times, each time
     rand() % (res + 30) >= 30. The status bar says "%s hits %s for %lu damage" (global.txt
     164) or "%s inflicts %lu points killing %s" (175) when Show Damage is on. A kill's
-    experience is shared equally among the members who are not unconscious or dead
-    (0x421520).
+    experience is shared equally among the members who are not Unconscious, Dead,
+    Stoned or Eradicated (0x421520; under "Conditions").
   - A creature that is hit (0x403730) turns hostile (Hst 4), and so does every creature
     of its kind ((number - 1) / 3; plain peasants 40, 41, 44 together) within 4096
     (0x432550). Unless it is attacking it turns to the party and staggers for its stagger
@@ -448,9 +448,10 @@ The screen frame (the game draws at 640x480)
     a second (0x4626b2: 6000) for its lifetime in ticks (768), but hits nothing beyond
     5020 units from where it started (0x45c754). Only arrows and laser bolts roll to hit
     the party; anything else always hits.
-  - A member (0x47fee0): below 1 hit point it is unconscious, and dead when its hit
+  - A member (0x47fee0): below 1 hit point it is Unconscious, and Dead when its hit
     points and Endurance together are below 1 or its hit points are down to minus its
-    full ones (0x488793). Neither can act, be chosen or be hit, nor has a gem. The
+    full ones (0x488793); each with the time of the blow (under "Conditions"). Neither
+    can act, be chosen or be hit, nor has a gem. The
     health bar (0x417c10) is `hitsfull` above half (40 + (r - 0.5) x 76 high), `hitshalf`
     down to a quarter (19 + (r - 0.25) x 84), `hitsqtr` below (r x 76), none at 0; the
     face is expression 11 (`<face>11`) while unconscious and `dead` when dead.
@@ -811,6 +812,47 @@ Travel on foot (read from `MM6.exe`)
   (x < -22528 gets 45056 added, and so on), z is the floor there (0x472040), and the
   facing stays.
 - No (0x42c2e8): x and y are put back to the border, -22528 or 22528.
+
+Conditions (read from `MM6.exe`; the viewer's `party.gd`)
+- Each member keeps 17 conditions, condition n at member + 0x1380 + 8 x n: the clock's
+  64-bit count when it began, 0 while the member does not have it. 0x4458b7 fills the
+  table of their names at 0x970c34 from `global.txt`, in this order: 0 Cursed (line 52),
+  1 Weak (241), 2 Asleep (14), 3 Afraid (4), 4 Drunk (69), 5 Insane (117), 6, 8 and 10
+  poison (166), 7, 9 and 11 disease (65), 12 Paralyzed (162), 13 Unconscious (231), 14
+  Dead (58), 15 Stoned (220), 16 Eradicated (76). A member without any is "Good" (98).
+  6 and 7 are light, 8 and 9 medium, 10 and 11 severe, by what a rest leaves of the
+  points (0x484d40, under "Resting and waiting").
+- The worst (0x484980, which picks each member's face): the first the member has in the
+  order of the 17 int32 at 0x4c276c: Eradicated, Stoned, Dead, Unconscious, Asleep,
+  Paralyzed, 11, 10, 9, 8, 7, 6, Insane, Drunk, Afraid, Weak, Cursed. Its expression (the
+  jump table at 0x484cf0): Cursed 2, Weak 3, Asleep 4, Afraid 5, Drunk 6, Insane 7, a
+  poison 8, a disease 9, Paralyzed 10, Unconscious 11, Dead 98, Stoned 12, Eradicated
+  99; but an expression 0x22-0x24 the face shows runs to its end first. A member without
+  a condition shows the faces of one at ease (0x4849da, not traced).
+- The tests of the list, each looking only at the conditions named:
+  - Can act (0x4876e0): none of Asleep, Paralyzed, Unconscious, Dead, Stoned and
+    Eradicated. The viewer tests only Unconscious and Dead: the others have no effects
+    there yet.
+  - Can be hit by a creature (0x4219b0): none of Paralyzed, Unconscious, Dead, Stoned
+    and Eradicated. A sleeper can be hit.
+  - Shares a kill's experience (0x421520): none of Unconscious, Dead, Stoned and
+    Eradicated.
+  - Hit by a burst (0x430b50), and rested and healed (0x484d40): none of Dead, Stoned and
+    Eradicated.
+- A blow (0x47fee0, `__thiscall` on the member, with the damage and its kind): Asleep
+  ends (its time set to 0), and the damage less the member's resistance to its kind
+  (0x47f670) comes off the hit points. Below 1, the member is Dead if the hit points and
+  its Endurance (0x482e80(3) and the word at member + 0x20) together are below 1, else
+  Unconscious. Either is set to the clock only while its time is 0: a member killed by a
+  later blow keeps Unconscious with the time of the first, and one killed at once never
+  has Unconscious. A blow that kills, or that leaves -10 hit points or fewer, sets the
+  flag 2 of the item the dword at member + 0x1434 names (taken to be the armour worn,
+  broken; not traced). If the hit points changed it calls 0x488ca0(0x18, 0) (not
+  traced). It returns whether it killed. 0x488793 makes a member Dead in the same way
+  once its hit points are down to minus its full ones.
+- A party whose every member cannot act wakes (0x453e3d) with every condition gone: 0x24
+  dwords from member + 0x1380 are set to 0, the 17 conditions and the dword pair after
+  them.
 
 Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b348)
 - The frame's Rest button is a tent: `BUTTCAMP`, box 525, 399, 30 x 61 (made at

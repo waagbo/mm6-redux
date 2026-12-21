@@ -141,9 +141,10 @@ Fighting
   on hit points the timid ones run. At none it dies and its body stays; click it (within
   5 m) to search it for the gold of the game's treasure dice.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
-  unconscious, and dead once below minus their Endurance. If all four are down the party
-  wakes a week later in New Sorpigal where the game puts it, with 1 hit point each and
-  its gold gone.
+  Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
+  17 conditions with the time each began, and its face shows the worst of them. If none
+  can act the party wakes a week later in New Sorpigal where the game puts it, with 1
+  hit point each, no condition and its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
@@ -485,7 +486,9 @@ Sound effects
   Fireball and Meteor Shower (Shift+X, Shift+Z). There are no items in hand and no
   statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
-  special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
+  special attacks (curses, poison, broken items) do nothing. Of the members' conditions
+  only Unconscious and Dead are ever set; the others (Weak, Asleep, poison and the
+  rest) are kept but nothing sets them, and they would do nothing. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
@@ -542,7 +545,7 @@ Sound effects
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
   do not here. Routes whose map is not built say so. A party without the food for a
-  walk to the next map is not made Weak, as there are no such conditions yet.
+  walk to the next map is not made Weak: nothing sets that condition yet.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -813,7 +816,8 @@ small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
 goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members
-falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
+falling Unconscious or Dead with the time of the blow, and the party waking in New
+Sorpigal without any condition. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
@@ -822,10 +826,11 @@ and five food later, healed as by a rest. It rests (`00_rest.png`, `00_rest_orig
 R refused near a hostile creature and in the air; R at the start marker opening the
 screen with the tent's click, its time, date, landscape, hourglass and food, the clock
 standing, as wide as the opening and in 4:3; each button clicked where the game has it, with
-the food, hit points and spell points checked after each, the waits moving the clock six
-minutes a drawn frame without healing, a rest refused
+the food, hit points, spell points and conditions checked after each, the waits moving
+the clock six minutes a drawn frame without healing, a rest refused
 during a wait and without food, a rest eating the food, healing the hurt and the
-unconscious but not the dead, and closing eight hours later; Exit and Esc; the tent; M
+unconscious, ending the conditions the game's rest ends but not the dead's, and closing
+eight hours later; Exit and Esc; the tent; M
 on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
 sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
