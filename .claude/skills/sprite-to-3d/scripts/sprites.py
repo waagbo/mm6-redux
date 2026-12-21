@@ -24,8 +24,9 @@ class Tables:
         self.shown, self.missile = {}, {}
         for r in csv.reader(open(tables / "monsters.csv", encoding="latin-1")):
             if r and r[0].isdigit():
-                self.shown[r[1].lower()] = r[2]
-                self.missile[r[1].lower()] = r[19].strip() if len(r) > 19 else ""
+                name = r[1].lower().replace(" ", "")        # "DragonCave A" is DMONLIST's DragonCaveA
+                self.shown[name] = r[2]
+                self.missile[name] = r[19].strip() if len(r) > 19 else ""
 
     def group(self, name):
         """The frames of a DSFT group, in order. A frame's flag bit 0 says another follows."""
