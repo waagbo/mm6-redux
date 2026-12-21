@@ -1,4 +1,7 @@
-# Rigging and clips
+# Rigging and clips by the service
+
+A humanoid is rigged by hand first (`hand-rig.md`, ADR 0002). This is the other way: Meshy's rigging service, its
+motions and the tools that repair what it makes.
 
 Contents: [What it costs](#what-it-costs) · [Holds a weapon](#holds-a-weapon) ·
 [Empty hands](#empty-hands-the-t-pose-route) · [Four legs](#four-legs) ·
@@ -22,6 +25,7 @@ write into `assets/models/`.
 | `rig_model` (walking and running come with it) | 5 |
 | `text_to_motion`, mode prime | 10 |
 | `animate_model`, per action or motion | 3 |
+| Rig and all six clips by hand (`hand-rig.md`) | 0 |
 
 A humanoid from nothing to all six clips is about 80 credits when the sprite-pose model can be
 rigged and about 115 by the T-pose route (flinch and fidget add a motion or library action
@@ -103,7 +107,8 @@ fidget the library's quadruped hit or hurt reactions and idles (search "hit", "h
 ## Cannot be rigged
 
 Bats, snakes, spiders, insects and dragons: `check_rigging` answers that the body is neither
-biped nor quadruped. They keep the standing model. `tumble_death.py` makes
+biped nor quadruped. Building their rig by hand works (a prototype gave the Spider all six clips, ADR 0002),
+once `tools/hand_rig` has their limbs. Until then they keep the standing model. `tumble_death.py` makes
 `<name>_death.glb` by moving the whole model the way the death frames show (add the creature
 and its move to `MOVES` in that tool). Flinch and fidget are made the same way, as whole-model
 moves of the sprite's length: a flinch is a jolt back and a shudder that returns to where it
