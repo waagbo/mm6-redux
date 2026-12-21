@@ -22,9 +22,9 @@ was not solved (or got through where it should be blocked), or a process ended w
 reporting all of its quests.
 """
 import argparse
+import collections
 import json
 import os
-import queue
 import random
 import re
 import subprocess
@@ -40,6 +40,26 @@ TIMES_FILE = PROJECT / ".godot" / "quest_times.json"       # this machine's, not
 LOGS = PROJECT / ".godot" / "quests"
 RESULT = re.compile(r"^(SOLVED|BLOCKED|NOT SOLVED|UNBLOCKED) quest (\d+)")
 GUESS_MS = 60_000       # a quest never timed here
+
+
+class Lines:
+    """The lines of every process as they come, for the main thread.  (Not the standard
+    `queue` module: tools/queue.py, beside this script, would be imported instead.)"""
+
+    def __init__(self):
+        self.items = collections.deque()
+        self.ready = threading.Condition()
+
+    def put(self, item):
+        with self.ready:
+            self.items.append(item)
+            self.ready.notify()
+
+    def get(self):
+        with self.ready:
+            while not self.items:
+                self.ready.wait()
+            return self.items.popleft()
 
 
 def godot_cmd(godot, *args, fixed=True):
@@ -133,7 +153,7 @@ def main():
     for old in LOGS.glob("worker-*.log"):
         old.unlink()
 
-    lines = queue.Queue()
+    lines = Lines()
     procs = []
     for i, quests in enumerate(work):
         p = subprocess.Popen(godot_cmd(args.godot, seed, *map(str, quests)), stdout=subprocess.PIPE,
