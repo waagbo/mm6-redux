@@ -17,12 +17,18 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
 
 - `make quests` and `make selftest` queue with every other session's runs (two at a
   time, see CLAUDE.md): `queue: waiting` means queued, not stuck. `make queue` shows who
-  runs and who waits.
-- `make quests` takes about 13 minutes. Use `make quests QUESTS="111 134"` for a first
-  look, and judge a change by the full run. Quest #139 played alone always gets stuck at
-  the temple step: that is old, and not caused by your change.
-- The first line of the output gives the seed (`QUESTS seed 762473`). Add `seed=<n>` to
-  play the same creatures again (`make quests QUESTS="84 seed=155223"`).
+  runs and who waits. A quest run takes one place, with its four processes, and waits
+  for 40% of memory to be free.
+- `make quests` takes about five minutes in four processes. For a first look, play only
+  some (`QUESTS="111 134"`) or those through the maps and buildings you changed
+  (`WHERE="t2 house:58"`, from `tests/quest_maps.json`), and judge a change by the full
+  run. Quest #139 played alone always gets stuck at the temple step: that is old, and
+  not caused by your change.
+- The first line of the output gives the seed (`QUESTS seed=762473`). Add `seed=<n>` to
+  play the same creatures again (`make quests QUESTS="84 seed=155223"`), in any process.
+- A new scenario: run it once with the others, so that `tests/quest_maps.json` gets its
+  line and `.godot/quest_times.json` its time; commit the first. A quest that plays a
+  blocked one first goes into `AFTER`.
 - **After a rebase that touches `tools/`, `rm godot/mm6_redux/assets/.complete` before
   `make build`.** Otherwise the build keeps the old assets and the checks fail for no
   reason in your change. This happened twice: after #32, dates read "month 1"; after #31,

@@ -23,8 +23,9 @@ session working in it.
      checks PASS (the window must stay visible; see "Self-test" in `godot/README.md`).
    - Anything a quest goes through (scripts, buildings, doors, travel, collision, the
      party's start): also `make quests`, every quest SOLVED or BLOCKED as `TODO.md`
-     says (headless, about twelve minutes; `make quests QUESTS="83 126"` plays only
-     some, for a first look).
+     says (headless, about five minutes in four processes; `make quests QUESTS="83 126"`
+     plays only some, `make quests WHERE="d06"` those that go through a map, for a
+     first look).
    - HD terrain or relief: `make hd`, and the checks of the skill that covers it.
    - Creature models: the checks of the `sprite-to-3d` skill.
    - Docs only: none.
