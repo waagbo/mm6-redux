@@ -1070,7 +1070,7 @@ static func beside(map: String, x: float, y: float) -> String:
 ## Walk on to the map beside (0x42c0d1): the days go by, the party is healed as by a rest
 ## and nobody is still recovering (0x496180), a food is eaten each day, and the party
 ## arrives on the ground there, facing as it did.  (Short of food the game makes everyone
-## Weak; the viewer has no such conditions.)
+## Weak; the viewer does not yet.)
 func walk_on(o: Dictionary) -> void:
 	var days := int(o.get("travel", WALK_DAYS))
 	pass_time(days * DAY)

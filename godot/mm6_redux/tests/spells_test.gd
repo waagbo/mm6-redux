@@ -151,7 +151,7 @@ func _stand_at(spot: Vector3, c) -> void:
 func _ready_party() -> void:
 	for m in g.team.members:
 		m.hp = m.full_hp
-		m.down = ""
+		m.conditions.fill(0.0)
 		m.recovery = 0.0
 	g.team.choose(4)
 

@@ -1004,8 +1004,9 @@ func _party_focus(o: Control) -> void:
 ## are the game's; Q makes the selected member strike the creature in front, after which
 ## it recovers and the frame moves on; a creature at 0 hit points dies and its body is
 ## searched for its gold; the archer shoots from afar; a hostile creature next to the party
-## strikes it; members fall unconscious or dead; and a party that is all down wakes in New
-## Sorpigal.  The New Game of the menu checks afterwards puts everything back.
+## strikes it; members fall Unconscious or Dead, each kept with the time of its blow; and a
+## party that is all down wakes in New Sorpigal without any condition.  The New Game of the
+## menu checks afterwards puts everything back.
 func _combat(o: Control) -> void:
 	var t: RefCounted = g.team
 	var herd: Node = g.level.herd
@@ -1109,25 +1110,34 @@ func _combat(o: Control) -> void:
 	# Falling, and the whole party down (from full health: the Goblin may have struck anyone).
 	for m in t.members:
 		m.hp = m.full_hp
-	t.hurt(3, 30)
-	t.hurt(4, 50)
+	var blow: float = g.time
+	t.hurt(3, 30, blow)
+	t.hurt(4, 50, blow)
 	await _drawn(2)
 	await _snap("00_combat_down")
 	_check("below 1 hit point a member is unconscious, below minus its Endurance dead; neither can be chosen or has a gem (%s)" % [
-		", ".join(t.members.map(func(m: Dictionary) -> String: return "%s %d/%d %s" % [m.name, m.hp, m.endurance, m.down]))],
-		t.members[2].down == t.OUT and t.members[3].down == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
-	t.hurt(1, 100)
-	t.hurt(2, 100)
+		", ".join(range(1, 5).map(func(n: int) -> String: return "%s %d/%d %s" % [
+			t.members[n - 1].name, t.members[n - 1].hp, t.members[n - 1].endurance, _condition(t.worst(n))]))],
+		t.worst(3) == t.UNCONSCIOUS and t.worst(4) == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
+	_check("the blow's time is kept: Unconscious for the one knocked out, Dead alone for the one killed at once (%.2f: %.2f, %.2f)" % [
+		blow, t.since(3, t.UNCONSCIOUS), t.since(4, t.DEAD)],
+		t.since(3, t.UNCONSCIOUS) == blow and not t.has(3, t.DEAD) and t.since(4, t.DEAD) == blow and not t.has(4, t.UNCONSCIOUS))
+	t.hurt(3, 100, blow + 60.0)
+	_check("a later blow kills the unconscious one: Dead at its own time, Unconscious kept from the first, the face the worse (%s)" % [
+		_condition(t.worst(3))], t.since(3, t.DEAD) == blow + 60.0 and t.since(3, t.UNCONSCIOUS) == blow and t.worst(3) == t.DEAD)
+	t.hurt(1, 100, blow)
+	t.hurt(2, 100, blow)
+	t.members[0].conditions[t.WEAK] = blow
 	var all_down: bool = t.all_down() and t.selected == 0
 	g.party.Gold = 500
 	var before: int = g.day()
 	cb.party_down()
 	await _frames(30)
 	var p: Vector3 = g.player.global_position
-	_check("a party that is all down wakes a week later in New Sorpigal where the game puts it, 1 hit point each, its gold gone (%s; %d %d; day %d to %d)" % [
+	_check("a party that is all down wakes a week later in New Sorpigal where the game puts it, 1 hit point each and every condition gone, its gold gone (%s; %d %d; day %d to %d)" % [
 		g.last_message, p.x * 100.0, -p.z * 100.0, before, g.day()], all_down and g.level.map == "oute3" and g.day() == before + 7
 		and absf(p.x * 100.0 + 9728.0) < 5.0 and absf(-p.z * 100.0 + 11319.0) < 5.0 and int(g.party.Gold) == 0
-		and t.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 1 and m.down == t.UP) and t.selected == 1
+		and t.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 1 and _no_condition(m)) and t.selected == 1
 		and g.last_message.contains("cheated death"))
 	t.setup(g.world.get("party", []))
 	g.party.Gold = gold
@@ -1297,7 +1307,7 @@ func _on_foot() -> void:
 		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
 	_check("the walk heals the party as a rest does and ends every member's recovery, as the game's trips do (hit points %s, recovery %s)" % [
 		t.members.map(func(m): return int(m.hp)), t.members.map(func(m): return snappedf(m.recovery, 0.01))],
-		t.members.all(func(m): return int(m.hp) == int(m.full_hp) and m.down == t.UP and float(m.recovery) == 0.0))
+		t.members.all(func(m): return int(m.hp) == int(m.full_hp) and _no_condition(m) and float(m.recovery) == 0.0))
 	await _snap("00_on_foot_arrived")
 	# Home again, as it was.
 	g.go({map = "oute3", x = home_x, y = home_y, z = keep.y * 100.0, yaw = 0})
@@ -1322,9 +1332,10 @@ func _on_foot() -> void:
 ## world and a clock that stand still, as wide as the opening or in the game's 4:3.  Its
 ## buttons are clicked where the game has them: the waits move the clock by the game's
 ## minutes, six a drawn frame, without healing; the rest eats the food, heals the living,
-## wakes the unconscious and closes the screen eight hours later; a rest or a wait going on
-## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait at once.
-## After every button the food and every member's hit points and spell points are checked.
+## ends the conditions the game's rest ends (Unconscious among them) but not the dead's, and
+## closes the screen eight hours later; a rest or a wait going on refuses a rest.  Exit and
+## Esc close it, Exit passing what is left of a wait at once.  After every button the food
+## and every member's hit points, spell points and conditions are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
 	var r: Control = g.rest
@@ -1392,7 +1403,7 @@ func _rest(o: Control) -> void:
 	g.set_original_shape(false)
 	await _drawn(2)
 	# The waits, clicked where the game has their buttons.
-	t.hurt(1, 5)
+	t.hurt(1, 5, g.time)
 	t.members[3].sp = int(t.members[3].full_sp) / 2
 	var kept := _party_numbers()
 	var before: float = g.time
@@ -1441,19 +1452,28 @@ func _rest(o: Control) -> void:
 		g.last_message == "You don't have enough food to rest" and g.time == before and r.state == r.NONE
 		and _party_numbers() == kept and (s == null or s.heard == [Sounds.ERROR]))
 	g.party.Food = 10
-	t.hurt(2, int(t.members[1].hp) + 1)       # below 1 hit point, not below minus its Endurance: unconscious
-	t.hurt(3, 1000)
+	var blow: float = g.time
+	t.hurt(2, int(t.members[1].hp) + 1, blow)       # below 1 hit point, not below minus its Endurance: unconscious
+	t.hurt(3, 1000, blow)
+	t.members[2].conditions[t.WEAK] = blow
 	t.members[3].sp = 0
-	var conditions: Array = t.members.map(func(m: Dictionary) -> String: return m.down)
+	for c in [t.WEAK, t.ASLEEP, t.AFRAID, t.DRUNK, t.CURSED]:
+		t.members[3].conditions[c] = blow
+	var conditions: Array = range(1, 5).map(func(n: int) -> int: return t.worst(n))
 	var dead_hp := int(t.members[2].hp)
 	_click_rest(r, "rest")
 	await _drawn(2)
 	var healed: bool = int(t.members[0].hp) == int(t.members[0].full_hp) and int(t.members[1].hp) == int(t.members[1].full_hp) \
-		and t.members[1].down == t.UP and t.members[2].down == t.DEAD and int(t.members[2].hp) == dead_hp \
-		and int(t.members[3].sp) == int(t.members[3].full_sp)
+		and _no_condition(t.members[1]) and int(t.members[2].hp) == dead_hp and int(t.members[3].sp) == int(t.members[3].full_sp)
 	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
-		int(g.party.Food), ", ".join(conditions.map(func(d: String) -> String: return d if d != "" else "up"))],
-		int(g.party.Food) == 9 and healed and r.state == r.RESTING and conditions == [t.UP, t.OUT, t.DEAD, t.UP])
+		int(g.party.Food), ", ".join(conditions.map(_condition))],
+		int(g.party.Food) == 9 and healed and r.state == r.RESTING
+		and conditions == [t.GOOD, t.UNCONSCIOUS, t.DEAD, t.ASLEEP])
+	var left: Array = range(1, 5).map(func(n: int) -> int: return t.worst(n))
+	_check("Rest ends Unconscious, Weak, Asleep, Afraid and Drunk, not Cursed; the dead keep every condition with its time (%s)" % [
+		", ".join(left.map(_condition))], left == [t.GOOD, t.GOOD, t.DEAD, t.CURSED]
+		and t.since(3, t.DEAD) == blow and t.since(3, t.WEAK) == blow and t.since(4, t.CURSED) == blow
+		and [t.WEAK, t.ASLEEP, t.AFRAID, t.DRUNK].all(func(c: int) -> bool: return not t.has(4, c)))
 	kept = _party_numbers()
 	if s != null:
 		s.heard.clear()
@@ -1720,7 +1740,21 @@ func _click_rest(r: Control, name: String) -> void:
 
 ## The food, and every member's hit points and spell points: what a rest changes and a wait does not.
 func _party_numbers() -> Array:
-	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array: return [int(m.hp), int(m.sp)])
+	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array:
+		return [int(m.hp), int(m.sp), m.conditions.duplicate()])
+
+
+## A member without any condition.
+func _no_condition(m: Dictionary) -> bool:
+	return m.conditions.all(func(c: float) -> bool: return c == 0.0)
+
+
+## A condition's word in the checks' lines (party.gd's numbers; GOOD for none).
+func _condition(c: int) -> String:
+	if c < 0:
+		return "good"
+	return ["cursed", "weak", "asleep", "afraid", "drunk", "insane", "poisoned", "diseased", "poisoned",
+		"diseased", "poisoned", "diseased", "paralyzed", "unconscious", "dead", "stoned", "eradicated"][c]
 
 
 ## Drawn frames until the Rest screen has nothing going on: a rest or a wait is over.

@@ -249,7 +249,7 @@ func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
 		return     # missed (0x421d50)
 	# The member's own resistance (0x47f670) leaves physical damage alone; the starting
 	# party has no other resistances to roll with.
-	team.hurt(n, creature_damage(kind, index))
+	team.hurt(n, creature_damage(kind, index), game.time)
 	if rolls:
 		team.stun(n)
 	var struck: Array = m.get("struck", [108])
@@ -469,9 +469,9 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 	var struck := false
 	for n in range(1, team.members.size() + 1):
 		var m: Dictionary = team.members[n - 1]
-		if m.down == Party.DEAD:
+		if team.has_any(n, Party.GONE):      # not the Dead, Stoned or Eradicated (0x430b50)
 			continue
-		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)))
+		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)), game.time)
 		if not struck:
 			struck = true
 			var sounds: Array = m.get("struck", [108])

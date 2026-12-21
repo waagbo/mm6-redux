@@ -273,7 +273,8 @@ func _process(_delta: float) -> void:
 		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
 		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n)),
-		game.team.members.map(func(m): return [int(m.hp), int(m.sp), m.down])]
+		range(1, game.team.members.size() + 1).map(func(n): return [int(game.team.members[n - 1].hp),
+			int(game.team.members[n - 1].sp), game.team.worst(n)])]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -295,14 +296,16 @@ func _draw() -> void:
 		var at: Vector2 = PORTRAITS[k] + mid
 		var m: Dictionary = game.team.members[k] if k < game.team.members.size() else {}
 		var face: Texture2D = _faces[k]
-		if m.get("down", "") == game.team.DEAD and _pic.has("dead"):
+		# The face of the worst condition (0x484980): Dead and Unconscious have theirs.
+		var worst: int = game.team.worst(k + 1) if not m.is_empty() else game.team.GOOD
+		if worst == game.team.DEAD and _pic.has("dead"):
 			face = _pic.dead
-		elif m.get("down", "") == game.team.OUT and _out[k] != null:
+		elif worst == game.team.UNCONSCIOUS and _out[k] != null:
 			face = _out[k]
 		_put(face, at)
 		_bars(m, at)
 		# A member who is ready has a gem, its colour the danger nearby (green, yellow, red);
-		# one who is recovering or down has none.
+		# one who is recovering or cannot act has none.
 		var gem: String = game.team.gem(k + 1)
 		if gem != "":
 			_put(_pic.get(gem, _pic.gem), at + GEM)
