@@ -8,8 +8,10 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
-12 are solved, and 10 are `BLOCKED`, each stopping where `TODO.md` says. The next ones
-whose maps are built are #107, #114, #120, #122, #140 and #219. Most go through Free
+12 are solved, and 10 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
+#107, #114, #120, #122, #140 and #219, then those through the maps built last
+(`TODO.md`). Most go through Free
 Haven, which a party first reaches on foot: `_walk_to_free_haven()` takes the way #86
 proves, over the edges of Castle Ironfist and Bootleg Bay.
 
@@ -66,7 +68,7 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   - Put a `_lacks("…")` where the viewer lacks a feature.
   - When something earlier starts to block, every quest that comes after it gets a new
     reason. After #32, for example, #96 stopped at the coach to Free Haven before it
-    reached the unbuilt Oracle.
+    reached the Oracle.
   - An UNBLOCKED quest fails the run on purpose: take it off the list.
 - A scenario that fails inside a building used to leave the panel open, and every later
   quest then failed at its first step. The run now closes the panel between quests. If

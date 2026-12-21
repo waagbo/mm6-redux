@@ -7,17 +7,8 @@ text) from being solved in the viewer. Traced from the game's own data: who give
 and who takes it back (the dialogue script `global.evt` and the people's topics), what that
 person's script checks before it clears the quest (an item, a rescued person, a flag), and
 where that comes from (a chest, the ground, a map's script, or nothing in the files, which
-means a creature carries it). The maps built today are `oute3` New Sorpigal, `d01`
-Goblinwatch, `d02` Abandoned Temple, `d18` Gharik's Forge, `oute2` Misty Islands, `d07`
-Silver Helm Outpost, `outd3` Castle Ironfist and its five dungeons (`d03` Shadow Guild
-Hideout, `d05` Snergle's Caverns, `d06` Dragoons' Caverns, `d11` Corlagon's Estate, `t1`
-Temple of Baa), the towns `outd1` Silver Cove, `outc2` Free Haven, `outb2` Blackshire
-and `outc1` Frozen Highlands, `outd2` Bootleg Bay and its four dungeons (`d04` Hall of
-the Fire Lord, `t2` Temple of the Fist, `t3` Temple of Tsantsa, `t4` Temple of the Sun),
-and the rest of the outdoor maps: `outa1` Sweet Water, `outa2` Paradise Valley, `outa3`
-Hermit's Isle, `outb1` Kriegspire, `outb3` Dragonsand, `outc3` Mire of the Damned and
-`oute1` Eel Infested Waters. The party walks from one outdoor map into the next over
-their edges, as in the game.
+means a creature carries it). Every map of the game is built, the 67 that MapStats lists,
+and the party walks from one outdoor map into the next over their edges, as in the game.
 
 ## Quests
 
@@ -80,64 +71,68 @@ coach or ship.
 - Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
   List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
 
-### Blocked by a map that is not built
+### Through maps built last, no test yet
 
-- Quest #96 (the Third Eye) lacks access to map `oracle` Oracle of Enroth: the eye is in the
-  well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
-  spoken (event 77). Its test walks to Free Haven and stops there, at the Oracle.
-- Quest #98 (capture the Prince of Thieves) lacks access to map `sewer` Free Haven Sewer
-  (the prince, event 8). Lord Anthony Stone in `outc1` Frozen Highlands is built.
-- Quest #113 (destroy the Devil's Outpost) lacks access to map `zdwj02` Devil Outpost
-  (entrance on `outb1` Kriegspire, which is built). Osric Temper in `outc2` Free Haven is built. The Devil Plans are
-  in no chest: a creature carries them (see Features: what creatures carry).
-- Quest #115 (defeat the Warlord) lacks access to map `d16` Warlord's Fortress (the
-  Discharge Papers, chest 11). Its entrance on `outd1` and `outc2` are built.
-- Quest #116 (fix the prices of all 9 stables) lacks access to the stables of the towns
-  that are not built. Lady Fleise in `outd1` Silver Cove is built. The flag it checks (bit
-  117, "visited all the stables") is set by no script (see Features: the game's own code).
-- Quest #119 (Altar of the Moon) lacks access to map `t5` Temple of the Moon (the altar,
-  event 27; its entrance on `outc2` is built). Lady Fleise in `outd1` is built. It also
-  needs SpeakNPC, and resting to wait for midnight (the clock runs; see Features).
-- Quest #121 (the Dragon Tower keys) lacks access to map `d15` Icewind Keep (the keys,
-  chest 5). Its entrance on `outc1` is built.
-- Quest #129 (Ethric's skull) lacks access to map `d14` Tomb of Ethric the Mad (Ethric
-  carries it). Its entrance on `outc2` and Gabriel Cartman there are built. It also needs
-  what creatures carry (see Features).
-- Quest #131 (deface the Monolith's altar) lacks access to map `d13` The Monolith (the
-  altar, event 24). Its entrance on `outd1` is built.
-- Quest #136 (rescue Emmanuel) lacks access to map `t8` Temple of the Snake (event 25). Its
-  entrance on `outb2` is built.
-- Quest #137 (the lost artifact, Mordred) lacks access to map `d10` Dragoons' Keep (chest
-  10). Its entrance on `outc2` is built.
-- Quest #141 (destroy the werewolves' altar) lacks access to map `d17` Lair of the Wolf
-  (event 54). Its entrance on `outb2` is built.
-- Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) lacks access to map
-  `d17` Lair of the Wolf. The pearl is in no chest (a creature carries it), and the ghost
-  only speaks through SpeakNPC. It needs what creatures carry and SpeakNPC.
-- Quest #144 (the jewelled egg) lacks access to map `cd3` Castle Kriegspire (chest 2). Its
-  entrance on `outb1` Kriegspire and Emil Lime there are built.
-- Quests #162, #163, #164, #165 (the four memory crystals) lack access to maps `oracle`
-  Oracle of Enroth (entrance on `outc2`, built), `t6` Supreme Temple of Baa, `cd1` Castle Alamos,
-  `cd2` Castle Darkmoor and `cd3` Castle Kriegspire.
-- Quest #166 (the Control Cube) lacks access to maps `pyramid` Tomb of VARN (chest 1;
-  entrance on `outb3` Dragonsand) and `oracle`.
-- Quest #200 (a cure for Slicker Silvertongue) lacks access to map `t7` Superior Temple of
-  Baa: the Letter from Zenofex is in its chest 7, and the entrance is on `outb1` Kriegspire,
-  which is built, as is Wilbur Humphrey in `outd3`. Its test plays #86 first, then goes
-  by coach to Kriegspire and stops there, at the temple.
-- Quest #201 (the letter to the High Council) lacks access to map `t7`. Slicker
-  Silvertongue, in the High Council in `outc2` Free Haven, is built. Its test plays #200
-  first.
-- Quest #204 (destroy the Book of Liches) lacks access to map `cd2` Castle Darkmoor (event
-  34). Its entrance on `outc3` Mire of the Damned and Terry Ros there are built.
-- Quest #235 (Arcane Magic from Archibald) lacks access to map `oracle`: the Oracle gives the
-  quest (event 77). Archibald in the King's Library in `outd3` is built.
+The maps these quests go through were the last to be built; as far as the scripts show,
+nothing else stands in their way unless said. They have no test yet.
+
+- Quest #98 (capture the Prince of Thieves): the prince is in `sewer` Free Haven Sewer
+  (event 8); Lord Anthony Stone is in `outc1` Frozen Highlands.
+- Quest #113 (destroy the Devil's Outpost) goes through `zdwj02` Devil Outpost (entrance
+  on `outb1` Kriegspire); Osric Temper is in `outc2` Free Haven. The Devil Plans are in
+  no chest: a creature carries them (see Features: what creatures carry).
+- Quest #115 (defeat the Warlord): the Discharge Papers are in chest 11 of `d16`
+  Warlord's Fortress (entrances on `outd1` and `outc2`).
+- Quest #116 (fix the prices of all 9 stables): Lady Fleise is in `outd1` Silver Cove.
+  The flag it checks (bit 117, "visited all the stables") is set by no script (see
+  Features: the game's own code).
+- Quest #119 (Altar of the Moon): the altar is in `t5` Temple of the Moon (event 27;
+  entrance on `outc2`), Lady Fleise in `outd1`. It also needs SpeakNPC, and resting to
+  wait for midnight (the clock runs; see Features).
+- Quest #121 (the Dragon Tower keys): the keys are in chest 5 of `d15` Icewind Keep
+  (entrance on `outc1`).
+- Quest #129 (Ethric's skull): Ethric carries it, in `d14` Tomb of Ethric the Mad
+  (entrance on `outc2`, where Gabriel Cartman is). It needs what creatures carry.
+- Quest #131 (deface the Monolith's altar): the altar is in `d13` The Monolith (event 24;
+  entrance on `outd1`).
+- Quest #136 (rescue Emmanuel): he is in `t8` Temple of the Snake (event 25; entrance on
+  `outb2`).
+- Quest #137 (the lost artifact, Mordred): it is in chest 10 of `d10` Dragoons' Keep
+  (entrance on `outc2`).
+- Quest #141 (destroy the werewolves' altar): the altar is in `d17` Lair of the Wolf
+  (event 54; entrance on `outb2`).
+- Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) goes through `d17`. The
+  pearl is in no chest (a creature carries it), and the ghost only speaks through
+  SpeakNPC. It needs what creatures carry and SpeakNPC.
+- Quest #144 (the jewelled egg): it is in chest 2 of `cd3` Castle Kriegspire (entrance on
+  `outb1` Kriegspire, where Emil Lime is).
+- Quests #162, #163, #164, #165 (the four memory crystals) go through `oracle` Oracle of
+  Enroth, `t6` Supreme Temple of Baa, `cd1` Castle Alamos, `cd2` Castle Darkmoor and `cd3`
+  Castle Kriegspire. The Oracle has no way in yet (see #96).
+- Quest #166 (the Control Cube) goes through `pyramid` Tomb of VARN (chest 1; entrance on
+  `outb3` Dragonsand) and `oracle`.
+- Quest #204 (destroy the Book of Liches): the book is in `cd2` Castle Darkmoor (event 34;
+  entrance on `outc3` Mire of the Damned, where Terry Ros is).
+- Quest #235 (Arcane Magic from Archibald): the Oracle gives it (event 77), and Archibald
+  is in the King's Library in `outd3`. The Oracle has no way in yet (see #96).
 
 ### Blocked by a missing feature only
 
+- Quest #96 (the Third Eye) lacks a way into `oracle` Oracle of Enroth: the eye is in the
+  well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
+  spoken (event 77). Event 153 of `outc2` Free Haven leads in (MoveToMap to `Oracle.Blv`,
+  house 170), but no face or decoration of the map starts it, while faces start events 150
+  to 152 beside it. Its test walks to Free Haven and stops there.
+- Quests #200 (a cure for Slicker Silvertongue) and #201 (the letter to the High Council,
+  after #200) lack what creatures carry. The Letter from Zenofex is in chest 7 of `t7`
+  Superior Temple of Baa (entrance on `outb1` Kriegspire), which opens only for the High
+  Cleric's Key (item 567) and the High Sorcerer's Key (item 492), and takes them (event
+  40); no chest or script gives them. The test of #200 walks to Free Haven as #86 does,
+  goes by coach to Kriegspire and into the temple, and stops there. Its bot finds no way
+  to that chest yet either.
 - Quest #89 (slay Longfang Witherhide) lacks what creatures carry. The Dragon Claw is in no chest:
-  Longfang carries it, in `zddb01` Dragon's Lair, which is not built either (its entrance
-  on `outc3` Mire of the Damned is).
+  Longfang carries it, in `zddb01` Dragon's Lair (its entrance on `outc3` Mire of the
+  Damned).
 - Quest #124 (kill Snergle) lacks what creatures carry: Snergle, in `d05` Snergle's
   Caverns, carries the axe. Avinril Smythers in `outc3` Mire of the Damned is built.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
@@ -239,23 +234,3 @@ town, the Lizardmen, goblins, rats and cobras have models already.
 | Ogre, Ogre Raider, Ogre Chieftain | `Ogre`, `ogAstda` | `d04` Hall of the Fire Lord |
 | Defender, Sentinel, Guardian of VARN | `Jackalman`, `jak1sta` | `d04` (one placed) |
 | Novice, Initiate, Master Monk | `Monk`, `mnk1sta` | `t2` Temple of the Fist, `t4` Temple of the Sun |
-
-## Maps not built, by the quests they block
-
-| Map | Quests |
-|---|---|
-| `oracle` Oracle of Enroth | #96, #162–#166, #235 |
-| `d17` Lair of the Wolf | #141, #143 |
-| `t7` Superior Temple of Baa | #200, #201 |
-| `cd3` Castle Kriegspire | #144, #165 |
-| `cd2` Castle Darkmoor | #164, #204 |
-| `t5`, `t6`, `t8`, `d10`, `d13`, `d14`, `d15`, `d16`, `cd1`, `pyramid`, `sewer`, `zdwj02`, `zddb01` | one quest each, listed above |
-
-Nine unbuilt dungeons have their entrance on a town that is built: `oracle`, `t5`, `d10`
-and `d14` on `outc2` Free Haven, `d13` and `d16` on `outd1` Silver Cove, `t8` and `d17` on
-`outb2` Blackshire, and `d15` on `outc1` Frozen Highlands. Building them is the cheapest
-next step. As far as the scripts show, they would open quests #115, #121, #131, #136, #137
-and #141, and the Oracle #96 and #235, without what creatures carry, SpeakNPC or resting.
-Six more have theirs on an outdoor map built with them: `t7`, `cd3` and `zdwj02` on
-`outb1` Kriegspire, `cd2` and `zddb01` on `outc3` Mire of the Damned, and `pyramid` on
-`outb3` Dragonsand.
