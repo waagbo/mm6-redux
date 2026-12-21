@@ -49,6 +49,23 @@ A state of one member that the game keeps with the time it began: Weak, Asleep,
 Unconscious, Dead and the game's others. The worst one shows on the member's face.
 _Avoid_: status, state, down (for unconscious or dead)
 
+### Creatures
+
+**Creature kind**:
+One sprite set of the game and its three tiers (Goblin, Goblin Shaman, Goblin King), shown
+by one model with three skins. The male and the female Cannibal are two kinds with the
+same names.
+_Avoid_: monster type, species
+
+**HD model**:
+The 3D model of a creature that Meshy builds from the 4K sheet, the sprite's four views
+redrawn. A creature kind counts as HD when that sheet is kept in the repository.
+_Avoid_: high-res model, new model
+
+**Old model**:
+A creature model built from the sprite's own low-resolution views, before the 4K sheets.
+_Avoid_: low-res model, legacy model
+
 ### Maps over time
 
 **Opening hours**:

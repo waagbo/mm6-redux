@@ -24,8 +24,9 @@ class Tables:
         self.shown, self.missile = {}, {}
         for r in csv.reader(open(tables / "monsters.csv", encoding="latin-1")):
             if r and r[0].isdigit():
-                self.shown[r[1].lower()] = r[2]
-                self.missile[r[1].lower()] = r[19].strip() if len(r) > 19 else ""
+                name = r[1].lower().replace(" ", "")        # "DragonCave A" is DMONLIST's DragonCaveA
+                self.shown[name] = r[2]
+                self.missile[name] = r[19].strip() if len(r) > 19 else ""
 
     def group(self, name):
         """The frames of a DSFT group, in order. A frame's flag bit 0 says another follows."""
@@ -47,6 +48,12 @@ class Tables:
         if low in self.monsters and low[-1] in "abc":
             return name[:-1]
         raise SystemExit(f"no monster called {name} in dmonlist.json; try sprite_poses.py --find")
+
+    def tiers(self, monster):
+        """The keys in `monsters` of a creature's kind: its tiers A, B and C, or the one of a body without tiers."""
+        low = monster.lower()
+        three = [low[:-1] + t for t in "abc"]
+        return three if low in three and all(n in self.monsters for n in three) else [low]
 
     def monster(self, name, tier="a"):
         """The DMONLIST entry of one tier (a, b or c)."""
