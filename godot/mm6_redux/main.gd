@@ -350,11 +350,13 @@ func date() -> String:
 
 
 ## Time passes at once: every jump of the clock goes through here, so that what comes
-## with time passing sees them all.  The clock running in the world does not.  The game
-## has several ways (docs/FORMATS.md, "the clock"): a trip by coach or ship and walking
-## on call 0x496180, which adds minutes; a party that is all down adds its week itself
-## (0x453d87); the quest bot's wait stands in for the Rest screen.  What only some of
-## them do besides moving the clock is left to those callers.
+## with time passing sees them all.  The clock running in the world does not, nor does
+## setting it (New Game, a check that needs a date).  The game has several ways
+## (docs/FORMATS.md, "The clock"): a trip by coach or ship and walking on call 0x496180,
+## which adds minutes; when every member is unconscious or dead the game adds the week
+## itself (0x453d87); the quest bot's wait stands in for the Rest screen.  What only some
+## of them do besides moving the clock is left to those callers; 0x496180 also ends every
+## member's recovery, which the viewer's travel does not yet.
 func pass_time(minutes: float) -> void:
 	time += minutes
 
