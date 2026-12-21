@@ -4,11 +4,14 @@ extends Control
 ## look rather than the game's, so that it is never taken for one of the game's screens.
 
 const COLUMNS := 3
+## The list's groups, in order; a map goes in the first whose test it passes.
+const GROUPS := ["Outdoors", "Dungeons", "Temples", "Castles", "Other places"]
 
 var game: Node
 
 var _title: Label
 var _sub: Label
+var _scroll: ScrollContainer
 var _groups: VBoxContainer
 var _close: Button
 
@@ -40,9 +43,15 @@ func setup(g: Node) -> void:
 	_sub.modulate = Color(1, 1, 1, 0.7)
 	column.add_child(_sub)
 	column.add_child(HSeparator.new())
+	# All the game's maps do not fit one screen: the groups scroll, and follow the focus
+	# when the arrows move it.
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	column.add_child(_scroll)
 	_groups = VBoxContainer.new()
 	_groups.add_theme_constant_override("separation", 14)
-	column.add_child(_groups)
+	_scroll.add_child(_groups)
 	column.add_child(HSeparator.new())
 	_close = Button.new()
 	_close.text = "Close"
@@ -59,7 +68,9 @@ func open() -> void:
 	game.player.frozen = true
 	if not game.testing:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var first := _first_button()
+	var first := _here_button()
+	if first == null:
+		first = _first_button()
 	if first != null:
 		first.grab_focus()
 
@@ -85,13 +96,27 @@ func key(event: InputEventKey) -> void:
 		close()
 
 
-## The maps as the list shows them: outdoors first, then the rest, each in the build's order.
+## The group of GROUPS a map is listed in, by its file name: outa1..oute3 outdoors, d01..d20
+## the dungeons, t1..t8 the temples, cd1..cd3 the castles, the rest other places.
+static func group_of(map: String) -> int:
+	if map.begins_with("out"):
+		return 0
+	if map.begins_with("d") and map.substr(1).is_valid_int():
+		return 1
+	if map.begins_with("t") and map.substr(1).is_valid_int():
+		return 2
+	if map.begins_with("cd") and map.substr(2).is_valid_int():
+		return 3
+	return 4
+
+
+## The maps as the list shows them: group by group, each in the build's order (the game's
+## own, MapStats, in a build of every map).
 func listed() -> Array:
-	var outside: Array = []
-	var inside: Array = []
-	for map in game.world.maps:
-		(outside if String(map).begins_with("out") else inside).append(map)
-	return outside + inside
+	var all: Array = []
+	for group in GROUPS.size():
+		all.append_array(game.world.maps.keys().filter(func(m): return group_of(m) == group))
+	return all
 
 
 func _fill() -> void:
@@ -106,8 +131,8 @@ func _fill() -> void:
 		_groups.remove_child(child)
 		child.queue_free()
 	var all := listed()
-	for group in [["Outdoors", all.filter(func(m): return String(m).begins_with("out"))],
-			["Dungeons and other places", all.filter(func(m): return not String(m).begins_with("out"))]]:
+	for g in GROUPS.size():
+		var group := [GROUPS[g], all.filter(func(m): return group_of(m) == g)]
 		if group[1].is_empty():
 			continue
 		var head := Label.new()
@@ -130,6 +155,17 @@ func _fill() -> void:
 			b.set_meta("map", map)
 			b.pressed.connect(choose.bind(map))
 			grid.add_child(b)
+	# As tall as the groups, up to what leaves the title, the line and Close on the screen.
+	_scroll.custom_minimum_size.y = minf(_groups.get_combined_minimum_size().y, tall * 0.62)
+
+
+func _here_button() -> Button:
+	for grid in _groups.get_children():
+		if grid is GridContainer:
+			for b in grid.get_children():
+				if game.level != null and b.get_meta("map") == game.level.map:
+					return b
+	return null
 
 
 func _first_button() -> Button:

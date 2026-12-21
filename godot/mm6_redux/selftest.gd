@@ -278,6 +278,26 @@ func run(game: Node, out_dir: String) -> void:
 		listed.size(), ", ".join(listed)], g.maps_open() and g._world.process_mode == Node.PROCESS_MODE_DISABLED
 		and listed.size() == g.world.maps.size() and buttons.size() == listed.size() and String(listed[0]).begins_with("out")
 		and here.size() == 1 and here[0].get_meta("map") == g.level.map)
+	await _frames(2)
+	var screen := Rect2(Vector2.ZERO, g.get_viewport().get_visible_rect().size)
+	var scroll: Rect2 = g.maps._scroll.get_global_rect() if g.maps != null else Rect2()
+	_check("the list fits the window, Close included (the maps scroll within %s of %s)" % [scroll.size, screen.size],
+		g.maps != null and screen.encloses(scroll) and screen.encloses(g.maps._close.get_global_rect())
+		and here.size() == 1 and here[0].has_focus())
+	if not buttons.is_empty():
+		buttons[-1].grab_focus()
+		await _frames(3)
+		var last: Rect2 = buttons[-1].get_global_rect()
+		_check("the focus scrolls the list: the last map's button comes into view (%s)" % buttons[-1].get_meta("map"),
+			g.maps._scroll.get_global_rect().grow(1.0).encloses(last))
+		if not here.is_empty():
+			here[0].grab_focus()
+		await _frames(3)
+	var no_start: Array = g.world.maps.keys().filter(func(m):
+		var scene = JSON.parse_string(FileAccess.get_file_as_string("res://assets/%s/scene.json" % m))
+		return scene == null or scene.get("start") == null)
+	_check("every built map has a place to start: the game's Party Start, or where its events bring the party in (%d maps%s)" % [
+		g.world.maps.size(), "; none in " + ", ".join(no_start) if not no_start.is_empty() else ""], no_start.is_empty())
 	g.set_interface_visible(true)
 	await _snap("12_map_list")
 	g.set_interface_visible(false)
