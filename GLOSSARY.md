@@ -24,8 +24,8 @@ _Avoid_: rest menu, camp screen, campfire (for the tent)
 
 **Rest**:
 Eight hours in which the party eats food and is healed: the game's "Rest & Heal 8 Hours".
-The healing comes at once, at the start; the eight hours then pass. Every trip by coach,
-ship or on foot rests and heals the party in the same way.
+The healing comes at once, at the start; the eight hours then pass. A trip by coach, ship
+or on foot heals the party in the same way, but it is not a rest.
 _Avoid_: sleep, camp, heal
 
 **Wait**:

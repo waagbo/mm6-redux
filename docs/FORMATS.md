@@ -732,12 +732,13 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   271, 164, one picture further each drawn frame, 0-119; "Rest & Heal 8 Hours" (183) in
   the middle of the 171 pixels from x 27, halfway down the button; the food at y 170,
   ending at x 247 (`\r392%d`: in a line, `\rNNN` puts the rest of it to end NNN pixels
-  left of the window's right edge, x + w - 1, the dword at window + 0x10; 0x4437b0); 237, 239, 238 and 81 in the middle of their buttons; 236 "Wait
-  without healing" in the middle of the 185 pixels from x 48, halfway down the 22 from
-  y 210; the time `%d:%02d %s` at 368, 168 (12 hours, 0 shown as 12, the halves of the
-  calendar); "Day" (56), "Month" (146) and "Year" (245) at x 350, y 190, 222 and 254,
-  each with its number ending at x 449 (`%s\r190%d`: the day and the month counted
-  from 1). Then, while a rest or a wait goes on, a step.
+  left of the window's right edge, x + w - 1, the dword at window + 0x10; 0x4437b0);
+  237, 239, 238 and 81 in the middle of their buttons; 236 "Wait without healing" in the
+  middle of the 185 pixels from x 48, halfway down the 22 from y 210; the time `%d:%02d
+  %s` at 368, 168 (12 hours, 0 shown as 12, the halves of the calendar); "Day" (56),
+  "Month" (146) and "Year" (245) at x 350, y 190, 222 and 254, each with its number
+  ending at x 449 (`%s\r190%d`: the day and the month counted from 1). Then, while a
+  rest or a wait goes on, a step.
 - A step (0x41d330), once a drawn frame: with 6 or more minutes left, 6 pass
   (0x487980) and 6 are taken off; else every member's Asleep (member + 0x1390) is
   cleared, what is left passes, and it is over: after a rest the screen closes
@@ -775,17 +776,18 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   7) half; Insane (+0x13a8) leaves no spell points. Last the faces (0x484980), and the
   byte 0x908d6c is set to 0. (Condition n is at member + 0x1380 + 8 x n.)
 - 0x408f80, called by 0x487980 when more than 240 minutes pass at once (on the Rest
-  screen only when Exit or Esc passes what is left; the steps are 6): every creature that is not dying,
-  dead or removed, and does not have both timers at +0x114 and +0x124 running, goes back
-  to where it started (+0x92 to +0x7e) with its full hit points (+0x5c to +0x28),
-  stands (state 0, no speed), faces a random way unless it has a way of its own, and
-  goes through 0x44c140 (not traced); then every creature's hostility (+0x3e) is set
-  back to its kind's (0x56c19a + 72 x the monster's number). It is also called at
-  0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the dword
-  0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
-- Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at 0x42f31f,
-  of another message (taken to be a room at an inn), sets the state to 2, opens the screen and waits until
-  6:00 (to dawn and one hour more), going on through the rest's heal.
+  screen only when Exit or Esc passes what is left; the steps are 6): every creature
+  that is not dying, dead or removed, and does not have both timers at +0x114 and +0x124
+  running, goes back to where it started (+0x92 to +0x7e) with its full hit points
+  (+0x5c to +0x28), stands (state 0, no speed), faces a random way unless it has a way
+  of its own, and goes through 0x44c140 (not traced); then every creature's hostility
+  (+0x3e) is set back to its kind's (0x56c19a + 72 x the monster's number). It is also
+  called at 0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the
+  dword 0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
+- Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at
+  0x42f31f, of another message (taken to be a room at an inn), sets the state to 2,
+  opens the screen and waits until 6:00 (to dawn and one hour more), going on through
+  the rest's heal.
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
