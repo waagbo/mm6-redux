@@ -11,9 +11,12 @@ worktree, never in the main checkout (which stays on `main`).
 
 1. **Start.** Make a worktree on a new branch named for the feature: Claude Code's
    worktree tool, or `git worktree add ../mm6-redux-<feature> -b <feature> origin/main`.
-   In it, run `make worktree build` (links the game files from the main checkout,
-   then builds the Godot assets and imports them). Done when `make build` ends
-   without errors.
+   In it, run `make worktree build`. It links the game files from the main checkout.
+   If the branch's build scripts are the ones the main checkout's build was made with,
+   it clones that build copy-on-write, in seconds and with almost no disk. Otherwise it
+   builds the Godot assets, which takes about half an hour and 11 GB. Then it imports
+   them. Done when `make build` ends without errors. After a rebase that brings a new
+   `tools/build_godot.py`, `make build` builds again by itself.
 2. **Work and commit** on the branch. Commit in small steps with messages that say
    what changed and why.
 3. **Test.** Done when every check that the change touches is green:

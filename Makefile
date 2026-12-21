@@ -99,7 +99,11 @@ run:
 
 # In a git worktree: link the game, extracted/ and the venv from the main
 # checkout instead of unpacking and decoding them again. Godot's assets and
-# import cache stay per worktree (make build).
+# import cache stay per worktree. When the worktree has none yet and its build
+# scripts (BUILD_TOOLS) are the ones the main checkout's build was made with,
+# that build and its import cache are cloned (copy-on-write on macOS: seconds,
+# and no disk until a file changes), so make build only imports; otherwise make
+# build makes them (about half an hour and 11 GB).
 MAIN := $(patsubst %/.git,%,$(abspath $(shell git rev-parse --git-common-dir 2>/dev/null)))
 worktree:
 	@test "$(MAIN)" != "$(CURDIR)" || { echo "this is the main checkout, not a worktree"; exit 1; }
@@ -107,6 +111,17 @@ worktree:
 	  test -e $(MAIN)/$$d || { echo "$(MAIN)/$$d is missing: run make init there"; exit 1; }; \
 	  test -e $$d || ln -s $(MAIN)/$$d $$d; done
 	@echo "linked game, extracted and .venv from $(MAIN)"
+	@if [ -e $(PROJECT)/assets ]; then :; \
+	elif [ "$$(uname)" = Darwin ] && [ -e $(MAIN)/$(PROJECT)/assets/.complete ] \
+	  && ( for f in $(BUILD_TOOLS); do cmp -s $$f $(MAIN)/$$f \
+	       && [ $(MAIN)/$(PROJECT)/assets/.complete -nt $(MAIN)/$$f ] || exit 1; done ); then \
+	  if cp -c -R $(MAIN)/$(PROJECT)/assets $(PROJECT)/assets \
+	    && { [ -e $(PROJECT)/.godot ] || [ ! -e $(MAIN)/$(PROJECT)/.godot ] \
+	         || cp -c -R $(MAIN)/$(PROJECT)/.godot $(PROJECT)/.godot; } \
+	    && touch $(PROJECT)/assets/.complete; then \
+	    echo "cloned the main checkout's build and import cache: make build only imports"; \
+	  else rm -rf $(PROJECT)/assets; echo "cloning the main checkout's build failed: make build makes it"; fi; \
+	else echo "the main checkout has no build from these build scripts: make build makes it"; fi
 
 selftest:
 	"$(GODOT)" --path $(PROJECT) --resolution 1280x720 --always-on-top -- --shots /tmp/mm6_selftest
