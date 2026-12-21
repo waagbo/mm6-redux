@@ -73,7 +73,7 @@ def main():
                     f"{path.name} lasts {length:.3f} s; the sprite's {clip} lasts {want[clip]:.3f} s")
             else:
                 say(None, f"{path.name} lasts {length:.3f} s (the sprite's walk cycle lasts "
-                          f"{seconds(acts.get('walk', [])):.3f} s; walk and run keep the service's length)")
+                          f"{seconds(acts.get('walk', [])):.3f} s; the walk and the run may last as long as they like)")
         if rigged:
             d = describe(str(a.models / entry["rigged"]))
             bones["rigged"] = d["bone_names"]

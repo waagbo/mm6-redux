@@ -4,7 +4,8 @@ go into the body, and does the body sink below the ground it stood on?
     blender -b -P blender_hits.py -- <clip.glb> <moments>
 
 A held thing is what moves with one hand alone and reaches well beyond it (a sword, staff or bow that
-fix_rig.py bound to the hand; long fingers and claws do not count), or a separate mesh hung on a bone (the peasants' dagger). The body it
+fix_rig.py bound to the hand; long fingers and claws do not count), or a separate mesh hung on a bone (the peasants' dagger).
+A strapped thing is the same on a forearm (the female Cannibal's shield and tusk). The body either
 is tested against is everything that does not move with that hand or forearm. The test is exact: which
 triangles of the one pass through triangles of the other. Prints lines starting HITS.
 """
@@ -58,6 +59,19 @@ for side in ("Left", "Right"):
     arm_side = [sum(w.get(side + part, 0) for part in ("Shoulder", "Arm", "ForeArm", "Hand")) < 0.02 for w in weights]
     things.append((f"{side.lower()} hand itself", None, [t for t in tris if all(palm[i] for i in t)],
                    [t for t in tris if all(arm_side[i] for i in t)]))
+    if side + "ForeArm" not in bone:
+        continue
+    elbow = arm.matrix_world @ bone[side + "ForeArm"].head_local
+    along = joint - elbow
+    fixed = [w.get(side + "ForeArm", 0) > 0.999 for w in weights]
+    off = [(p - elbow - along * min(1, max(0, (p - elbow).dot(along) / along.length_squared))).length for p in rest]
+    strapped = [f and off[i] > 0.06 * height for i, f in enumerate(fixed)]
+    if sum(strapped) >= 30 and max(off[i] for i, f in enumerate(strapped) if f) >= 0.2 * height:
+        things.append((f"thing strapped to the {side.lower()} forearm ({sum(strapped)} vertices)", None,
+                       [t for t in tris if all(strapped[i] for i in t)], clear_of(side)))
+        things.append((f"{side.lower()} forearm itself", None,
+                       [t for t in tris if all(fixed[i] for i in t) and not all(strapped[i] for i in t)],
+                       [t for t in tris if all(arm_side[i] for i in t)]))
 for o in meshes:
     if o is not body:
         side = "Left" if "Left" in (o.parent_bone or "") else "Right"

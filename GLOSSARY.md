@@ -72,6 +72,11 @@ _Avoid_: high-res model, new model
 A creature model built from the sprite's own low-resolution views, before the 4K sheets.
 _Avoid_: low-res model, legacy model
 
+**Hand-built rig**:
+A creature's skeleton and clips built by a script from numbers read off the model and the
+sprite's frames, not made by Meshy's rigging service.
+_Avoid_: hand rig, manual rig
+
 ### Magic
 
 **Spellbook**:

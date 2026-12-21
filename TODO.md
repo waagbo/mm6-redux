@@ -199,7 +199,8 @@ nothing else stands in their way unless said. They have no test yet.
 What the coverage report of the `sprite-to-3d` skill lists as not an HD model yet
 (`coverage.py outd3`; issue #54). Each wants an HD model with a rig and all six clips. An old
 model is redone, rig and clips included. Bodies the rigging service cannot take (Bat, Cobra,
-Ghost, Ooze, Spider, Blood Sucker) wait for a rig built by hand, which the skill cannot make yet.
+Ghost, Ooze, Spider, Blood Sucker) wait for a hand-built rig: `tools/hand_rig` builds a
+humanoid's, and does not have their limbs yet.
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
@@ -238,9 +239,8 @@ The same for `outd2` and its four dungeons (`coverage.py outd2`).
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
 | Novice, Initiate, Master Monk | `Monk` | still a sprite | `t2` Temple of the Fist, `t4` Temple of the Sun |
-| Cannibal, Head Hunter, Witch Doctor (the women) | `PeasantF4` | still a sprite | `outd2` Bootleg Bay, `t3` Temple of Tsantsa |
-| Cobra, King Cobra, Queen Cobra | `Cobra` | old model, HD pending; no rig, so no walking, running or attack | `t3` |
+| Cobra, King Cobra, Queen Cobra | `Cobra` | old model, HD pending; no rig, so no walking, running or attack | `t3` Temple of Tsantsa |
 | Defender, Sentinel, Guardian of VARN | `Jackalman` | old model, HD pending | `d04` Hall of the Fire Lord (one placed) |
 | Minotaur, Minotaur Mage, Minotaur King | `Minotaur` | old model, HD pending | `t4` |
 | Ogre, Ogre Raider, Ogre Chieftain | `Ogre` | old model, HD pending | `d04` |
-| Cannibal, Head Hunter, Witch Doctor (the men) | `PeasantM4` | old model, HD pending | `outd2`, `t3` |
+| Cannibal, Head Hunter, Witch Doctor (the men) | `PeasantM4` | old model, HD pending | `outd2` Bootleg Bay, `t3` |
