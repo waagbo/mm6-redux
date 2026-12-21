@@ -57,6 +57,9 @@ func setup(g: Node) -> void:
 	_close.text = "Close"
 	_close.pressed.connect(close)
 	column.add_child(_close)
+	# Measured each time the list comes into view, opened or its layer shown again: out of
+	# view, a container lays out nothing and counts its children as nothing.
+	visibility_changed.connect(func(): if is_visible_in_tree(): _fit.call_deferred())
 
 
 func open() -> void:
@@ -64,8 +67,6 @@ func open() -> void:
 		return
 	_fill()
 	visible = true
-	_fit()
-	_fit.call_deferred()
 	game.hold_world(true)
 	game.player.frozen = true
 	if not game.testing:
@@ -160,7 +161,6 @@ func _fill() -> void:
 
 
 ## As tall as the groups, up to what leaves the title, the line and Close on the screen.
-## Measured once the list is shown: a hidden container counts its children as nothing.
 func _fit() -> void:
 	var tall := get_viewport().get_visible_rect().size.y
 	_scroll.custom_minimum_size.y = minf(_groups.get_combined_minimum_size().y, tall * 0.62)

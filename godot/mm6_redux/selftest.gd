@@ -264,6 +264,8 @@ func run(game: Node, out_dir: String) -> void:
 	g.qbits.erase(179)
 	g.toggle_any_day()
 	g.house.close()
+	# The list is laid out and measured as a player sees it: with the interface shown.
+	g.set_interface_visible(true)
 	var shifted := _key(KEY_M)
 	shifted.shift_pressed = true
 	g._unhandled_input(shifted)
@@ -299,7 +301,6 @@ func run(game: Node, out_dir: String) -> void:
 		return scene == null or scene.get("start") == null)
 	_check("every built map has a place to start: the game's Party Start, or where its events bring the party in (%d maps%s)" % [
 		g.world.maps.size(), "; none in " + ", ".join(no_start) if not no_start.is_empty() else ""], no_start.is_empty())
-	g.set_interface_visible(true)
 	await _snap("12_map_list")
 	g.set_interface_visible(false)
 	var home: Array = buttons.filter(func(b): return b.get_meta("map") == "oute3")
