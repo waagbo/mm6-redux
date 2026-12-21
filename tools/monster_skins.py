@@ -31,7 +31,7 @@ MONSTERS = {
     "barbarian": "Barbarian", "skeleton": "Skeleton", "ogre": "Ogre", "titan": "Titan",
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
-    "guard": "Guard", "cannibal": "PeasantM4",
+    "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -39,6 +39,10 @@ SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring pa
 # sprite's is mid green, so tier B's rose became near black): their skins, tier A's too, first get the
 # brightness of the sprite's tier A pixels, colour family by colour family
 TONE = {"druid"}
+# models where a grey that keeps its colour in every tier lies beside a grey that changes (the female Cannibal's
+# feathers, a yellowish grey, beside her mauve hide): how many times more a colour's distance from grey counts
+# than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
+CHROMA = {"cannibal_female": 6.0}
 
 
 def glb_texture(path):
@@ -104,13 +108,14 @@ def colour_pairs(sprites, index, pal_a, pal_b):
     return src, dst, cnt
 
 
-def recolour(tex, src, dst, cnt):
-    """Shift every texel by the shift of the palette colours nearest to it."""
+def recolour(tex, src, dst, cnt, chroma=1.0):
+    """Shift every texel by the shift of the palette colours nearest to it, `chroma` as in CHROMA."""
+    spread = lambda rgb: rgb + (chroma - 1) * (rgb - rgb.mean(-1, keepdims=True))
     axis = np.linspace(0, 255, GRID, dtype=np.float32)
     grid = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"), -1).reshape(-1, 3)
-    shift = np.empty_like(grid)
+    shift, near = np.empty_like(grid), spread(src)[None]
     for i in range(0, len(grid), 8192):
-        d2 = ((grid[i:i + 8192, None, :] - src[None]) ** 2).sum(-1)
+        d2 = ((spread(grid[i:i + 8192])[:, None, :] - near) ** 2).sum(-1)
         w = cnt[None] ** 0.25 / (d2 + SOFT ** 2) ** 2
         shift[i:i + 8192] = (w[..., None] * (dst - src)[None]).sum(1) / w.sum(1, keepdims=True)
     shift = shift.reshape(GRID, GRID, GRID, 3)
@@ -187,7 +192,7 @@ def main():
                 (a.models / f"{stem}a.jpg").write_bytes(raw)
             for t in info[1:]:
                 src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
-                recolour(tex, src, dst, cnt).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
+                recolour(tex, src, dst, cnt, CHROMA.get(name, 1.0)).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
                 print(f"{source.name} {t['tier']} {t['name']}: {len(src)} palette colours")
             for t in info:
                 t[key] = f"{stem}{t['tier'].lower()}.jpg"
