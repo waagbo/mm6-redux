@@ -768,8 +768,9 @@ draws each frame it photographs itself, so the pictures are made all the same. `
 every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
 for frame times that are not capped by the display. The runs show the bare world; the
 first one switches the frame on at the start to check it (layout, party, compass,
-status bar, the members' records on Shift+Tab, small map) and saves `00_frame.png`,
-`00_frame_entrance.png` and `02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
+status bar, the members' records on Shift+Tab and that the whole list fits the picture,
+small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png`,
+`00_party_list_original.png` and `02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
 goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members

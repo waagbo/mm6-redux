@@ -901,7 +901,20 @@ func _screen_frame() -> void:
 	var missing := wanted.filter(func(w: String) -> bool: return not listed.contains(w))
 	_check("Shift+Tab lists each member's record: stats, skills with mastery, the spells it knows%s" % (
 		"" if missing.is_empty() else " (missing: %s)" % "; ".join(missing)), missing.is_empty())
+	var keep_shape: bool = g.original_shape
+	for shape in [false, true]:
+		g.set_original_shape(shape)
+		g.show_party()
+		await _drawn(3)
+		var list: Rect2 = g._message.get_global_rect()
+		var picture := Rect2(Vector2.ZERO, g._view.size)
+		_check("%s, the whole list is on the picture (%s in %s, letters of %d) and the keys' text makes way for it" % [
+			"in 4:3" if shape else "on the wide screen", list, picture.size, g._message.get_theme_font_size("font_size")],
+			g._message.visible and picture.encloses(list) and not (g._hud.visible and list.intersects(g._hud.get_global_rect())))
+		await _snap("00_party_list_original" if shape else "00_party_list")
+	g.set_original_shape(keep_shape)
 	g.clear_message()
+	_check("once it is gone the keys' text is back", g._hud.visible and not g._message.visible)
 	var was: int = o.zoom[false]
 	o.step_zoom(1)
 	o.step_zoom(5)

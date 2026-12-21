@@ -73,6 +73,10 @@ var testing := false        # the self-test is driving: leave the mouse alone
 var mouse_look := true      # Alt: the mouse turns the view (captured, crosshair); off, it is the game's free pointer
 var saved := {}             # map -> state it was left in
 var entry := {}             # where the player came into the current map
+const MESSAGE_SIZE := 22        # a message over the world: the size of its letters,
+const MESSAGE_LEAST := 10       # the smallest they get to fit a long one,
+const MESSAGE_LIFT := 70.0      # how far above the bottom of the picture it stands,
+const MESSAGE_EDGE := 8.0       # and what a long one leaves free at the picture's edges
 var last_message := ""
 var music := {}             # map -> the track of the game's CD it plays
 var music_track := 0        # the track that is loaded; 0 = none
@@ -592,11 +596,30 @@ func say(text: String, seconds := 4.0) -> void:
 
 
 ## Where the current message shows.  With the game's frame on, a single line that fits
-## goes into the status bar, as in the game; anything longer stays over the world.
+## goes into the status bar, as in the game; anything longer stays over the world.  There a
+## message too large for the picture (the party's list, Shift+Tab) is written smaller and
+## stands lower, and the keys' text makes way for one that reaches it.
 func _lay_message() -> void:
 	var showing := _message_time > 0.0 and _message.text != ""
 	_in_bar = showing and framed and overlay.fits(_message.text)
 	_message.visible = showing and not _in_bar
+	_hud.visible = true
+	if not _message.visible:
+		return
+	var room: Vector2 = _view.size - Vector2.ONE * 2.0 * MESSAGE_EDGE
+	# Measured with the font, not on the label: it keeps the size of a try before the last.
+	var font := _message.get_theme_font("font")
+	var gaps := _message.text.count("\n") * _message.get_theme_constant("line_spacing")
+	var letters := MESSAGE_SIZE + 1
+	var needs := Vector2.INF
+	while letters > MESSAGE_LEAST and (needs.x > room.x or needs.y > room.y):
+		letters -= 1
+		needs = font.get_multiline_string_size(_message.text, HORIZONTAL_ALIGNMENT_CENTER, -1, letters) + Vector2(0.0, gaps)
+	_message.add_theme_font_size_override("font_size", letters)
+	var lift := clampf(MESSAGE_EDGE + room.y - needs.y, MESSAGE_EDGE, MESSAGE_LIFT)
+	_message.offset_bottom = -lift
+	_message.offset_top = -lift - needs.y
+	_hud.visible = _view.size.y - lift - needs.y >= _hud.position.y + _hud.size.y
 
 
 # ---- interface -----------------------------------------------------------------------
@@ -657,7 +680,7 @@ func _interface() -> void:
 	_cross = _label(_texts, 20, Control.PRESET_CENTER, Vector2.ZERO)
 	_cross.text = "+"
 	_hint = _label(_texts, 20, Control.PRESET_CENTER, Vector2(0.0, 44.0))
-	_message = _label(_texts, 22, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -70.0))
+	_message = _label(_texts, MESSAGE_SIZE, Control.PRESET_CENTER_BOTTOM, Vector2(0.0, -MESSAGE_LIFT))
 	_message.visible = false
 	_panels = CanvasLayer.new()
 	_panels.layer = 2

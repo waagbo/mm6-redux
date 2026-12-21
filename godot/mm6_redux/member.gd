@@ -332,8 +332,8 @@ static func _swing(m: Dictionary, r: Dictionary) -> int:
 	return int(r.swing[Group.CLUB if hand.is_empty() else int(hand.group)])
 
 
-## Member `m`'s record in lines for the party's list (Shift+Tab): class and level, the
-## worked-out stats, the skills with their mastery, and the spells it knows.
+## Member `m`'s record in lines for the party's list (Shift+Tab): class, level and the
+## spells it knows, the worked-out stats, and the skills with their mastery.
 static func describe(m: Dictionary, r: Dictionary) -> Array:
 	var stats: Array = []
 	for k in 7:
@@ -344,5 +344,5 @@ static func describe(m: Dictionary, r: Dictionary) -> Array:
 		if int(s[0]) > 0:
 			skills.append("%s %s %d" % [r.skills[k], r.masteries[int(s[1])], int(s[0])])
 	var spells: Array = m.spells.map(func(n) -> String: return String(r.spells.get(str(int(n)), str(n))))
-	return ["%s, %s, level %d" % [m.name, m.cls, level(m, r)], "  " + ", ".join(stats),
-		"  " + ", ".join(skills), "  Knows " + (", ".join(spells) if not spells.is_empty() else "no spells")]
+	return ["%s, %s, level %d. Knows %s" % [m.name, m.cls, level(m, r), ", ".join(spells) if not spells.is_empty() else "no spells"],
+		", ".join(stats), ", ".join(skills)]
