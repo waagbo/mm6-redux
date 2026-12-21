@@ -13,6 +13,7 @@ const Overlay := preload("res://overlay.gd")
 const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
 const Rest := preload("res://rest.gd")
+const Calendar := preload("res://calendar.gd")
 const Maps := preload("res://maps.gd")
 const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
@@ -63,6 +64,7 @@ var info: Control           # the box a right click on a creature shows (info.gd
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var book: Control           # the book of the Town Portal spell (M); null if the build has none
 var rest: Control           # the game's Rest screen (R, the frame's tent); null if the build has none
+var calendar: Control       # the game's Calendar (T, the frame's Calendar spine); null if the build has none
 var maps: Control           # the viewer's list of the built maps (Shift+M)
 var sounds: Node             # the game's sound effects; null if the build has no res://assets/sounds
 var original_shape := false  # O: the game's 4:3 screen in a wide window instead of the wide layout
@@ -671,6 +673,11 @@ func _interface() -> void:
 		rest.name = "Rest"
 		_panels.add_child(rest)
 		rest.setup(self)
+	if Calendar.available():
+		calendar = Calendar.new()
+		calendar.name = "Calendar"
+		_panels.add_child(calendar)
+		calendar.setup(self)
 	maps = Maps.new()
 	maps.name = "Maps"
 	_panels.add_child(maps)
@@ -732,10 +739,23 @@ func rest_open() -> bool:
 	return rest != null and rest.visible
 
 
-## A building, the menu, the book, the list of maps or the Rest screen is open: the world,
-## its clock and what can be used in it wait.
+## The game's Calendar (T and the frame's Calendar spine, message 0xcb at 0x42eacf), a page
+## of the book, over a world that stands still while it is open.  A build without its
+## pictures has none.
+func open_calendar() -> void:
+	if calendar == null or _changing or panel_open():
+		return
+	calendar.open()
+
+
+func calendar_open() -> bool:
+	return calendar != null and calendar.visible
+
+
+## A building, the menu, the book, the list of maps, the Rest screen or the Calendar is
+## open: the world, its clock and what can be used in it wait.
 func panel_open() -> bool:
-	return house.visible or menu_open() or book_open() or maps_open() or rest_open()
+	return house.visible or menu_open() or book_open() or maps_open() or rest_open() or calendar_open()
 
 
 ## Not part of the game: the list of the built maps, to go straight to the start of one.
@@ -749,7 +769,7 @@ func maps_open() -> bool:
 	return maps != null and maps.visible
 
 
-## Stop the world, or let it go on: it stands still behind the menu, the book and the Rest screen.
+## Stop the world, or let it go on: it stands still behind the menu, the book, the Rest screen and the Calendar.
 func hold_world(on: bool) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
@@ -927,13 +947,15 @@ func _process(delta: float) -> void:
 			overlay.status = overlay.trimmed(house.hint())
 		elif book_open() and not _in_bar:
 			overlay.status = overlay.trimmed(book.hint())
+		elif calendar_open() and not _in_bar:
+			overlay.status = overlay.trimmed(calendar.hint())
 	_cross.visible = mouse_look
 	_look_wait -= delta
 	if _look_wait <= 0.0 and level.herd != null:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · 1-4 Tab: who acts · M: Town Portal · R: rest · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · X fireball · Z meteors\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · X fireball · Z meteors\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
 		"on" if any_day else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off",
@@ -1032,6 +1054,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			rest.key(event)
 		return
+	if calendar_open():
+		# The Calendar takes the mouse itself; of the keys it has Esc.
+		if event is InputEventKey and event.pressed and not event.echo:
+			calendar.key(event)
+		return
 	if book_open():
 		# The book takes the mouse itself; of the keys it has Esc, and M that opened it.
 		if event is InputEventKey and event.pressed and not event.echo:
@@ -1078,6 +1105,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					open_book()
 			KEY_R:
 				open_rest()
+			KEY_T:
+				open_calendar()
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
