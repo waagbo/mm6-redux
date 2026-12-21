@@ -37,11 +37,11 @@ const BUTTONS := {
 	exit = {box = Rect2(283.0, 308.0, 154.0, 37.0), key = KEY_NONE, pic = "restexit", text = "exit"},
 }
 const HEAL := Rect2(27.0, 161.0, 171.0, 37.0)       # "Rest & Heal 8 Hours", in the middle of the rest button left of its food
-const FOOD_END := Vector2(248.0, 170.0)             # the food it takes, ending at x 248
+const FOOD_END := Vector2(247.0, 170.0)             # the food it takes, ending at x 247 ("\r392": 639 - 392)
 const WITHOUT := Rect2(48.0, 210.0, 185.0, 22.0)    # "Wait without healing", over the waits
 const TIME_AT := Vector2(368.0, 168.0)
 const DATE_AT := [Vector2(350.0, 190.0), Vector2(350.0, 222.0), Vector2(350.0, 254.0)]     # Day, Month, Year
-const DATE_END := 450.0                             # where their numbers end
+const DATE_END := 449.0                             # where their numbers end ("\r190": 639 - 190)
 const NONE := 0             # nothing going on
 const WAITING := 1          # a wait: the clock runs, nobody heals
 const RESTING := 2          # a rest: the party was healed at its start; the screen closes at its end
