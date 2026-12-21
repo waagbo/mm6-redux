@@ -66,6 +66,45 @@ _Avoid_: high-res model, new model
 A creature model built from the sprite's own low-resolution views, before the 4K sheets.
 _Avoid_: low-res model, legacy model
 
+### Magic
+
+**Spellbook**:
+The game's book of a member's spells, opened by the frame's Cast Spell button or C, with
+a page for each school the member has, showing the spells it knows.
+_Avoid_: spell list, magic book, grimoire
+
+**School**:
+One of the nine kinds of magic, each a skill: Fire, Air, Water, Earth, Spirit, Mind,
+Body, Light and Dark. A school has eleven spells; a member casts only those of the
+schools it has.
+_Avoid_: element, magic type, discipline
+
+**Mastery**:
+How well a member has a skill, besides its level: Normal, Expert or Master. A spell's
+spell points, recovery and power depend on its school's mastery.
+_Avoid_: rank, tier, expertise level
+
+**Spell points**:
+What a member spends to cast a spell; they come back with a rest.
+_Avoid_: mana, SP (in prose), magic points
+
+**Quick spell**:
+The one spell a member has set to cast without opening the Spellbook.
+_Avoid_: ready spell, hotkey spell, favourite
+
+**Active spell**:
+A spell that lasts: it changes a member's or the whole party's numbers until the time on
+the clock when it ends.
+_Avoid_: buff, effect, enchantment (for a spell)
+
+**Book of Learning**:
+An item that teaches a member one spell of a school it has.
+_Avoid_: spellbook (for the item), tome
+
+**Spell Scroll**:
+An item that casts one spell once, by anyone, and is used up.
+_Avoid_: scroll (alone), one-shot
+
 ### Maps over time
 
 **Opening hours**:

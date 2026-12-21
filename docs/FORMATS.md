@@ -289,29 +289,112 @@ The screen frame (the game draws at 640x480)
     whose Hst is not 0, its distance to the party less its radius below 307.2 sets red,
     below 5120 yellow. The distance is the game's quick one (0x445420): with the three
     sides sorted a >= b >= c, a + 11b/32 + c/4.
+- Read from `MM6.exe`, the member record (the viewer keeps it in `party.gd` and works its
+  numbers out in `member.gd`, again whenever the member's condition or age changes). A
+  member is 0x161c bytes, the four of the party from 0x908f34:
+  - +0x12 the class (byte); the stats as int16 pairs, base then bonus: Might +0x14,
+    Intellect +0x18, Personality +0x1c, Endurance +0x20, Speed +0x24, Accuracy +0x28,
+    Luck +0x2c; +0x30 an armour class bonus; +0x32 the level and +0x34 its bonus; +0x36
+    an age bonus; +0x60 the 31 skills in `skilldes.txt`'s order, a byte each, the level
+    in the low six bits and the mastery in the top two (0 Normal, 1 Expert, 2 Master;
+    `global.txt` 431, 433, 432); +0xbf the known spells, a byte for each spell (+0xbf +
+    spell - 1; the game reads it at 0x42c9f9, and a Book of Learning sets it at 0x459966
+    if the member has the school, the skill at +0x6c + school); +0x144 the 138 items of
+    the pack, 0x1c bytes each (number, enchantment, its strength, special enchantment,
+    charges, flags with 2 for broken, body slot + 1); the resistances as int16 pairs,
+    base then bonus: Fire +0x1254, Cold +0x1258, Electricity +0x125c, Poison +0x1260,
+    Magic +0x1264; +0x1268 the member's active spells; +0x1380 its conditions; +0x1414
+    hit points, +0x1418 spell points; +0x141c the year of birth; +0x1428 the items worn
+    by body slot (int32, the item's place in the pack + 1): 0 the off hand, 1 the hand,
+    2 the bow, 3 armour, 4 helm, 5 belt, 6 cloak, 7 gauntlets, 8 boots, 9 amulet, 10-15
+    rings; +0x152e the Spellbook's page; bytes added to a blow's attack (+0x1570), its
+    damage (+0x1572), a shot's attack (+0x1574), full hit points (+0x1578) and full spell
+    points (+0x157a).
+  - A new member (0x483d90, for its class) is level 1 with 251-350 experience, born in
+    1144 - rand() % 6, with its class's skills at level 1 (31 bytes by class / 3 at
+    0x4c2694, 1 for a skill it has; a Paladin Sword and Spirit, an Archer Bow and Air, a
+    Cleric Mace and Body, a Sorcerer Dagger and Fire) and the first spell of each of
+    their schools. The Quick Start (0x485540, then 0x485769-0x485eb1) sets the stats:
+    Roderick 17 5 15 15 15 13 6 (Might, Intellect, Personality, Endurance, Accuracy,
+    Speed, Luck), Alexis 14 15 5 15 17 13 6, Serena 11 7 17 15 13 11 12, Zoltan 11 17 7 15
+    13 13 9; and adds skills, all at level 1, Normal: Sword, Shield, Chain, Spirit; Axe,
+    Bow, Air, Perception; Mace, Mind, Body, Meditation; Dagger, Fire, Water, Meditation.
+    Each weapon and armour skill gives its item (table 0x485ec0), worn in the body slot
+    of its kind (bytes by `items.txt`'s Equip Stat at 0x4bf8a0; the parser 0x449090
+    numbers weapon and weapon1or2 0, weapon2 1, missile 2, armor 3, shield 4, helm 5,
+    belt 6, cloak 7, gauntlets 8, boots 9, ring 10, amulet 11, weaponw 12): Longsword 1,
+    Wooden Shield 84, Chain Mail 71; Hand Axe 23, Crossbow 47; Mace 50; Dagger 15. Each
+    magic skill teaches its school's first spell (0x485c09 and on): Roderick knows
+    Spirit Arrow (45), Alexis Wizard Eye (12), Serena Meditation (56) and Cure Weakness
+    (67), Zoltan Torch Light (1) and Awaken (23). It also packs a Book of Learning of each
+    such school's second spell (the book of spell n is item 299 + n: 301, 312, 323 and
+    so on; 0x485c1a), a random level-2 ring (0x4857d3) and, for the first member, item
+    505; a Knight gets 10 Magic resistance (0x48578f). Hit points and spell points start
+    full (0x485e94). The viewer leaves out the books and the rings: it has no packs.
+  - A stat (0x47d960 Might, 0x47daa0 Intellect, 0x47dbe0 Personality, 0x47dd20
+    Endurance, 0x47de60 Accuracy, 0x47dfa0 Speed, 0x47e0e0 Luck) = base x its share by
+    age / 100 x its share by the worst condition / 100 + active spells (0x483800) +
+    items (0x482e80) + its bonus. The age is the clock's year less the year of birth,
+    plus the age bonus (0x4828a0). The share by age (0x482d80) is by the band the age is
+    in (int32 at 0x4c2834: below 50, 100, 150, older), 4 bytes a stat at 0x4c2844: Might
+    and Endurance 100 75 40 10, Intellect and Personality 100 150 100 10, Accuracy and
+    Speed 100 100 40 10, Luck always 100. The share by condition is 18 bytes a stat at
+    0x4c27b4, by the worst condition (0x482d30: the order at 0x4c276c, 17 for Good): 100
+    for Good, Unconscious and Dead; Afraid gives Might and Speed 120, Intellect and
+    Personality 50; Insane Might 200 and Intellect 10; poison and disease 75 down to 10.
+    Luck also gets 5, 20 or 10 with three kinds of hired people (0x467f30, professions
+    27, 28, 47). A stat's bonus (0x482dc0): thresholds at 0x4c2860 and bonuses at
+    0x4c289c (15 gives +1, 17 +2, 13 0, 11 -1, 5 -4).
+  - The level (0x47d930) = level + bonus + active spells + items (5 for each with special
+    enchantment 25). Full hit points (0x481ea0) = (level + Endurance bonus) x the class's
+    hit points a level (bytes at 0x4c2640) + Bodybuilding (its level x (mastery + 1) x
+    hit points a level, 0x483992) + items + the class's base (0x4c2630 by class / 3) +
+    the hit point bonus; at least 1. Full spell points (0x482090), by the byte at
+    0x482560 + class - 3: (level + the bonus of Personality for Clerics and Paladins,
+    Intellect for Sorcerers and Archers, both for Druids) x spell points a level
+    (0x4c2654) + Meditation (the same, 0x4839c3) + items + the base (0x4c2638) + the spell
+    point bonus; below 1 it is 0; Knights have none.
+  - Armour class (0x482700) = Speed bonus + the armour skills (0x483c66: for each item
+    worn, the level of its Leather, Chain or Plate skill, a shield's level x (mastery +
+    1), a staff's and a spear's level from Expert) + active spells + items (Mod1 + Mod2 of
+    each item of kind 3-11) + the armour class bonus; below 1 it is 0.
+  - Recovery (0x481a80), by the int16 of each skill group at 0x4c2750 (club 100, staff
+    100, sword 90, dagger 60, axe 100, spear 80, bow 100, mace 80, blaster 30, shield 10,
+    leather 10, chain 20, plate 30): for a shot the bow's; for a blow the hand's weapon's,
+    or the off hand's item's when that is longer (a club's without either); plus the
+    body armour's and the shield's (half at Expert, none at Master); less the Speed
+    bonus, the weapon skill's level from Expert for a sword, an axe or a bow, 25 with
+    Haste and 20 for a weapon of swiftness (special enchantments 41 and 59, artifacts 404
+    and 405); at least 0. A blow's is then at least 30 (0x42a237).
+  - A blow (0x47e270): attack = Accuracy bonus + the weapon skill (0x4839f6: the level of
+    the first weapon worn in slot order, a blaster's x 3 at Master) + active spells + the
+    Mod2 of the weapons in the hand and the off hand + the blow's attack bonus. Damage
+    (0x47e410): the hand's weapon's dice (one die more for a spear with the off hand
+    empty) and its Mod2, the same for a weapon in the off hand, each doubled against the
+    creatures its slaying names and tripled one time in ten for a dagger at Master; + the
+    Might bonus + the weapon skill (0x483add: an axe's or a spear's level at Master, a
+    mace's from Expert) + active spells + the damage bonus; at least 1.
+  - A shot (0x47e810): with a blaster (items 64, 65) in the hand, a blow's attack; else
+    the Accuracy bonus + the bow skill's level (0x483be7) + active spells + the bow's Mod2
+    + the shot's attack bonus. Damage (0x47ead0): the bow's dice and its Mod2, doubled by
+    slaying; no Might bonus.
+  - Death (0x47ff33) counts the base Endurance with what items give it, not the worked-out
+    one. A blow on a member stuns it for 20 less the bonus of its worked-out Endurance
+    (0x431df7). A resistance (0x47f670, by the damage kind: Magic, Fire, Electricity,
+    Cold, Poison) = base + bonus + the party's active spell + items, 20 more with one kind
+    of hired person (profession 37).
+  - The viewer keeps the record as the build exports it (`world.json` "party", the tables
+    in "party_rules") and works out the stats, level, hit points, spell points, armour
+    class, recovery, blow, shot, stun and death's Endurance by these routines. What it
+    does not keep yet counts 0: active spells, enchanted items and artifacts, hired
+    people, broken items, a second weapon. The Quick Start party has hit points 31 31 24
+    24, spell points 7 7 22 22, armour class 14 0 0 0, recovery 120, 100 (bow 100), 81,
+    60, a blow's attack 2 3 1 1 and Alexis's shot 3.
 - Read from `MM6.exe`, fighting in real time (the viewer's `combat.gd`, `creatures.gd`
   and `party.gd`). A tick is 1/128 s (GetTickCount ms x 128 / 1000, 0x420d70); a delay
   of n in the game's tables lasts n x 2.1333 ticks (the double at 0x4b9318), so 100 is
   1.67 s. Distances are game units (100 to a metre here).
-  - The party a new game starts with is the Quick Start party (0x485540): Roderick 17 5
-    15 15 15 13 6 (Might, Intellect, Personality, Endurance, Accuracy, Speed, Luck) with
-    Sword, Shield, Chain, Spirit; Alexis 14 15 5 15 17 13 6 with Axe, Bow, Air,
-    Perception; Serena 11 7 17 15 13 11 12 with Mace, Mind, Body, Meditation; Zoltan 11
-    17 7 15 13 13 9 with Dagger, Fire, Water, Meditation; all skills at level 1. Each
-    weapon and armour skill gives its item, equipped (table 0x485ec0): Longsword 1,
-    Wooden Shield 84, Chain Mail 71; Hand Axe 23, Crossbow 47; Mace 50; Dagger 15. Each
-    member also gets a random level-2 ring (0x4857d3), which the viewer does not roll.
-  - Their numbers, from tables in `MM6.exe` that the build reads: a stat's bonus from the
-    thresholds at 0x4c2860 and bonuses at 0x4c289c (15 gives +1, 17 +2, 13 0, 11 -1, 5
-    -4); full hit points (0x481ea0) = HP per level (bytes at 0x4c2640 by class) x (level
-    + Endurance bonus) + the base (0x4c2630 by class / 3); spell points (0x482090) the
-    same with 0x4c2654, 0x4c2638 and Personality (Cleric, Paladin) or Intellect
-    (Sorcerer, Archer), plus Meditation; armour class (0x482700) = Speed bonus + a level
-    of each armour skill worn + the armour's own; recovery (0x481a80) = the weapon's
-    (int16 by skill group at 0x4c2750: club 100, staff 100, sword 90, dagger 60, axe 100,
-    spear 80, bow 100, mace 80) + the armour's (shield 10, leather 10, chain 20, plate 30)
-    - the Speed bonus, a blow at least 30. So: hit points 31 31 24 24, spell points 7 7
-    22 22, armour class 14 0 0 0, recovery 120, 100 (bow 100), 81, 60.
+  - The party, its record and the numbers it fights with: "the member record" above.
   - The attack (key A, or a click on a creature whose Hst is not 0: 0x42ae47, 0x420aef,
     message 0x17, routine 0x429ec0): the selected member, if it can act, attacks the
     creature under the mouse, or else the nearest one drawn within 5120 (0x42a430),
