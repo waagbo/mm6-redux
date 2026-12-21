@@ -706,9 +706,10 @@ class Build:
 
     def rest_encounter(self, stem):
         """What breaks a rest on the map, from MapStats: `chance` in 100 of an encounter ("Enc"),
-        and of 100 encounters how many bring each of the three slots in ("M1", "M2", "M3")."""
+        and of 100 encounters how many bring in slot 1 and slot 2 ("M1", "M2").  The others
+        bring in slot 3: the game does not read "M3"."""
         row = self.stats.get(stem)
-        enc, *slots = [int(c.strip() or 0) for c in row[9:13]] if row else (0, 0, 0, 0)
+        enc, *slots = [int(c.strip() or 0) for c in row[9:12]] if row else (0, 0, 0)
         return dict(chance=enc, slots=slots)
 
     # ---- one face the viewer builds itself -----------------------------------------

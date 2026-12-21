@@ -548,7 +548,8 @@ Sound effects
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
 - The Rest screen: hired people do not lower the food a rest takes. Indoors an encounter
-  comes in where the party could see it, not anywhere in the party's sector. In the
+  comes in where the party could see it, on a floor no higher than its own; the game takes
+  any place in the party's sector with a floor within 1024 units, up or down. In the
   game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
   creature goes back to where it started with its full hit points, and the angered
   ones are peaceful again if their kind is; here they stay where they are. A pressed button

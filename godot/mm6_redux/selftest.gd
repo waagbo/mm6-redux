@@ -1342,8 +1342,8 @@ func _on_foot() -> void:
 ## everyone to sleep (the dead too: the game's faces, no gem, nobody to be chosen) and
 ## closes the screen eight hours later with everyone awake; a rest or a wait going on
 ## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait or a rest at
-## once and waking everyone.  No encounter comes here (see _encounters).  After every button the food and every member's hit points,
-## spell points and conditions are checked.
+## once and waking everyone.  No encounter comes here (see _encounters).  After every button
+## the food and every member's hit points, spell points and conditions are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
 	var r: Control = g.rest
@@ -1561,6 +1561,8 @@ func _encounters(o: Control) -> void:
 	var turn: Vector3 = g.player.rotation
 	var clock: float = g.time
 	var food := int(g.party.get("Food", 0))
+	_check("New Sorpigal has the game's chances of an encounter (%s)" % g.level.info.get("rest_encounter"),
+		g.level.info.get("rest_encounter") == {chance = 10.0, slots = [50.0, 50.0]})
 	g.party.Food = 10
 	t.setup(g.world.get("party", []))
 	t.hurt(1, 5, g.time)
@@ -1573,7 +1575,7 @@ func _encounters(o: Control) -> void:
 	var lucky := _seed_rest(r, true)
 	var came := _broken_rest(r)
 	var minutes: float = g.time - before
-	var awake: Array = range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP))
+	var awake := _who_is_awake()
 	_check("an encounter breaks a rest: the screen closes and the world goes on, \"%s\" with the game's sound" % g.last_message,
 		not g.rest_open() and r.state == r.NONE and g._world.process_mode == Node.PROCESS_MODE_INHERIT
 		and g.last_message == "Encounter!" and (s == null or (s.heard == [227] and s.has(227))))
@@ -1596,7 +1598,7 @@ func _encounters(o: Control) -> void:
 	_check("it was put on the ground there, not under it (%s m above it)" % ", ".join(over.map(str)),
 		not over.is_empty() and over.min() > -0.05)
 	_check("the sleepers sleep on, and the one awake is selected",
-		range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) == awake and [t.selected] == awake)
+		_who_is_awake() == awake and [t.selected] == awake)
 	await _snap("00_encounter")
 	_send_away(came)
 	# A dozen more: any member may wake, for any of the minutes, and both of the map's groups come.
@@ -1611,7 +1613,7 @@ func _encounters(o: Control) -> void:
 		g._unhandled_input(_key(KEY_R))
 		from = _seed_rest(r, true, from) + 1
 		came = _broken_rest(r)
-		awake = range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP))
+		awake = _who_is_awake()
 		each = each and not g.rest_open() and awake.size() == 1 and came.size() >= 3 and came.size() <= 5
 		woke[awake.front()] = true
 		lasted[roundi(g.time - before)] = true
@@ -2048,18 +2050,24 @@ func _click_rest(r: Control, name: String) -> void:
 
 
 ## Give the Rest screen's dice the first seed from `from` on that breaks the next rest
-## (`broken`), or does not, on a map with an encounter 10 times in 100: the first number they
-## throw, 1-100, is at most 10.  Returns the seed.
+## (`broken`), or does not: the first number they throw, 1-100, is at most the map's chance
+## of an encounter.  Returns the seed.
 func _seed_rest(r: Control, broken: bool, from := 1) -> int:
+	var chance := int(g.level.info.rest_encounter.chance)
 	var dice := RandomNumberGenerator.new()
 	var n := from
 	while true:
 		dice.seed = n
-		if (dice.randi() % 100 + 1 <= 10) == broken:
+		if (dice.randi() % 100 + 1 <= chance) == broken:
 			break
 		n += 1
 	r.rng.seed = n
 	return n
+
+
+## The members who are not Asleep, 1-4.
+func _who_is_awake() -> Array:
+	return range(1, 5).filter(func(n: int) -> bool: return not g.team.has(n, g.team.ASLEEP))
 
 
 ## Click Rest & Heal on the open Rest screen; returns the creatures it brings.

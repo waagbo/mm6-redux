@@ -988,9 +988,9 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   the member rand & 3 wakes, even a dead one, 60 + rand % 6 minutes pass, the state is
   set to 0 (0x42c7d4) and the screen closes (message 0x71, which with state 0 clears
   nobody's Asleep: the others sleep on), and "Encounter!" (481) shows for 2 seconds with
-  sound 227 `encounter`; no food is eaten and nobody heals. Else the food is eaten (0x4875a0), the state is 2,
-  480 minutes are to pass, the party rests and heals at once (0x484d40), the byte
-  0x908d6c is set to 0 and every member is Asleep again.
+  sound 227 `encounter`; no food is eaten and nobody heals. Else the food is eaten
+  (0x4875a0), the state is 2, 480 minutes are to pass, the party rests and heals at once
+  (0x484d40), the byte 0x908d6c is set to 0 and every member is Asleep again.
 - Bringing an encounter in (0x454bd0, `__fastcall`: the map's row, the slot; it returns the
   slot, or 0 when none can come, and the rest then goes on):
   - The map must have a creature that can be hit (0x409170) and is not a plain peasant

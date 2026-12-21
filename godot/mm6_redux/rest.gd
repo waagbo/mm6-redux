@@ -15,7 +15,8 @@ extends Control
 ## An encounter may break a rest as it starts (_encounter): the screen closes on a group of
 ## the map's creatures near the party, with one member awake.
 ##
-## Not the game's: hired people do not lower the food; closing the screen with more than
+## Not the game's: hired people do not lower the food; indoors an encounter comes in where
+## the party could see it (level.gd, _encounter_place); closing the screen with more than
 ## four hours of a rest or a wait left does not send the creatures back to where they
 ## started (0x408f80); a refusal has no word from the active member (speech 13), and
 ## opening the screen does not stop the sounds (0x48fb40); a pressed button shows for
@@ -59,9 +60,9 @@ const HOURGLASS_PICTURES := 120
 const FOOD_ELSEWHERE := 2   # the food a rest takes indoors, and outdoors on anything but the ground (0x47c160)
 const HOSTILE_INSIDE := 2560.0      # how near a hostile creature keeps the party from resting, in game
 const HOSTILE_OUTSIDE := 5120.0     # units, indoors and outdoors (0x42a680)
-const SAY := 2.0            # seconds the game shows a refusal in the status bar (0x442bd0, edx 2)
+const SAY := 2.0            # seconds the game shows a refusal or an encounter in the status bar (0x442bd0, edx 2)
 const ENCOUNTER_MINUTES := 60       # an encounter comes this long after the party lay down ...
-const ENCOUNTER_SPREAD := 6         # ... and up to one less than this many minutes more (0x42c7af)
+const ENCOUNTER_LATER := 6          # ... and up to one less than this many minutes later (0x42c7af)
 const PRESSED := 0.1        # seconds a pressed button shows
 
 var game: Node
@@ -210,7 +211,7 @@ func _encounter() -> bool:
 	if not game.level.encounter(slot, game.player.global_position, rng):
 		return false
 	game.team.end(rng.randi() % game.team.members.size() + 1, game.team.ASLEEP)
-	game.pass_time(ENCOUNTER_MINUTES + rng.randi() % ENCOUNTER_SPREAD)
+	game.pass_time(ENCOUNTER_MINUTES + rng.randi() % ENCOUNTER_LATER)
 	close()
 	game.say(texts.encounter, SAY)
 	game.sound(Sounds.ENCOUNTER)

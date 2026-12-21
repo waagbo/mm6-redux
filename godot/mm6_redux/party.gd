@@ -307,7 +307,7 @@ func rest_and_heal() -> void:
 
 
 ## Every member falls Asleep at the clock's time `now`, the dead too, whether or not it was
-## asleep: a rest after its heal (0x42c87b).
+## asleep: as a rest starts (0x42c6b6) and again after its heal (0x42c87b).
 func fall_asleep(now: float) -> void:
 	for m in members:
 		m.conditions[ASLEEP] = now

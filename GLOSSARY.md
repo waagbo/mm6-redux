@@ -30,6 +30,11 @@ The healing comes at once, at the start; the eight hours then pass. A trip by co
 or on foot heals the party in the same way, but it is not a rest.
 _Avoid_: sleep, camp, heal
 
+**Encounter**:
+A group of one of the map's kinds of creature that breaks a rest as it starts: it comes in
+near the party, and one member wakes to it.
+_Avoid_: ambush, random attack
+
 **Wait**:
 Time passing on the rest screen without healing: until dawn, an hour or five minutes.
 _Avoid_: rest (for a wait), skip
