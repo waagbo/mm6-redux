@@ -50,7 +50,8 @@ Work from the repository root. Paths below are relative to it.
 
 - Python: `.venv/bin/python`. Blender: `/Applications/Blender.app/Contents/MacOS/Blender`
   (or `$BLENDER`). Godot 4 is not on PATH: start a command that needs it with
-  `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`.
+  `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`, and run Godot through the queue
+  all sessions share (`tools/queue.py`, see CLAUDE.md), as written below.
 - `<skill>` is this skill's folder, `<scratch>` your scratch folder. Reference pictures,
   downloads and check sheets go in scratch; only finished files go in `assets/models/`.
 - **Credits are the owner's money**, on two accounts: Meshy and ElevenLabs. Call `get_balance`
@@ -233,9 +234,9 @@ Then load it the way the viewer will:
 
 ```bash
 GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot; cd godot/mm6_redux && \
-  $GODOT --headless --path . --import 2>&1 | grep -i error; \
-  $GODOT --headless --path . -s <absolute skill path>/scripts/godot_check.gd -- <name> 2>&1 | grep -E "GODOT|ERROR"; \
-  $GODOT --headless --path . -- --shots <scratch>/shots 2>&1 | grep -E "SELFTEST|SCRIPT ERROR"
+  python3 ../../tools/queue.py -- $GODOT --headless --path . --import 2>&1 | grep -i error; \
+  python3 ../../tools/queue.py -- $GODOT --headless --path . -s <absolute skill path>/scripts/godot_check.gd -- <name> 2>&1 | grep -E "GODOT|ERROR"; \
+  python3 ../../tools/queue.py -- $GODOT --headless --path . -- --shots <scratch>/shots 2>&1 | grep -E "SELFTEST|SCRIPT ERROR"
 ```
 
 Every file must load and the self test must end with `0 failed`.

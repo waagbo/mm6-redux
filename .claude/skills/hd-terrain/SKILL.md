@@ -16,7 +16,8 @@ Work from the repository root. Paths below are relative to it.
 - Python: `.venv/bin/python`
 - Godot 4 is not on PATH. The commands below write `$GODOT` for it; a shell variable
   does not survive from one command to the next, so start each command with
-  `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`
+  `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`. Each Godot run goes through
+  the queue all sessions share (`tools/queue.py`, see CLAUDE.md), as written below.
 - `<scratch>` is your scratch folder. Nothing made while checking belongs in the repository.
 - Map names are the game's file stems: `oute3` New Sorpigal, `oute2` Misty Islands,
   `outd2` Bootleg Bay, `outd3` Castle Ironfist. Those four have high resolution terrain
@@ -78,7 +79,7 @@ that way:
 ### 3. Let Godot take in the new pictures
 
 ```bash
-$GODOT --headless --path godot/mm6_redux --import
+python3 tools/queue.py -- $GODOT --headless --path godot/mm6_redux --import
 ```
 
 Without this the viewer cannot load the map's new `splat.png`, `shade.png` and
@@ -91,7 +92,7 @@ that viewer shows the new terrain once it is restarted.
 First the checks, without a window:
 
 ```bash
-$GODOT --headless --path godot/mm6_redux -- --map <map> --terrain <scratch>/<map>_check 2>&1 | tee <scratch>/<map>_check.log
+python3 tools/queue.py -- $GODOT --headless --path godot/mm6_redux -- --map <map> --terrain <scratch>/<map>_check 2>&1 | tee <scratch>/<map>_check.log
 ```
 
 The last line must read `SELFTEST n passed, 0 failed, ...`. It loads the map with the
@@ -108,7 +109,7 @@ Then the pictures, which need a real window. It comes to the front for about hal
 minute; that is part of the job and needs no asking.
 
 ```bash
-$GODOT --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map <map> --terrain <scratch>/<map>_shots 2>&1 | tee <scratch>/<map>_shots.log
+python3 tools/queue.py --window -- $GODOT --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --map <map> --terrain <scratch>/<map>_shots 2>&1 | tee <scratch>/<map>_shots.log
 .venv/bin/python .claude/skills/hd-terrain/scripts/compare.py <scratch>/<map>_shots
 ```
 
