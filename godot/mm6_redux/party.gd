@@ -19,9 +19,9 @@ const CLOSE := 2
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
-# names them in this order from global.txt.  Only a blow sets any yet (Unconscious, Dead),
-# and only those two have effects; the game's tests of the others are in comments and in
-# docs/FORMATS.md, "Conditions".
+# names them in this order from global.txt.  Weak, Asleep, Unconscious and Dead have their
+# effects; the others are kept and do nothing, and the game's tests of them are in comments
+# and in docs/FORMATS.md, "Conditions".
 enum { CURSED, WEAK, ASLEEP, AFRAID, DRUNK, INSANE, POISONED_LIGHT, DISEASED_LIGHT,
 	POISONED_MEDIUM, DISEASED_MEDIUM, POISONED_SEVERE, DISEASED_SEVERE, PARALYZED,
 	UNCONSCIOUS, DEAD, STONED, ERADICATED }
@@ -120,10 +120,10 @@ func worst(n: int) -> int:
 	return GOOD
 
 
-## Member `n` (1-4) can act at all: not Unconscious or Dead.  (0x4876e0 also stops one
-## who is Asleep, Paralyzed, Stoned or Eradicated.)
+## Member `n` (1-4) can act at all: not Asleep, Unconscious or Dead.  (0x4876e0 also stops
+## one who is Paralyzed, Stoned or Eradicated.)
 func able(n: int) -> bool:
-	return n >= 1 and n <= members.size() and not has(n, UNCONSCIOUS) and not has(n, DEAD)
+	return n >= 1 and n <= members.size() and not has(n, ASLEEP) and not has(n, UNCONSCIOUS) and not has(n, DEAD)
 
 
 ## Member `n` can act now: able, and its recovery has run out.
@@ -278,6 +278,20 @@ func rest_and_heal() -> void:
 		refresh(n)
 		m.hp = int(m.full_hp)
 		m.sp = int(m.full_sp)
+
+
+## Every member falls Asleep at the clock's time `now`, the dead too, whether or not it was
+## asleep: a rest after its heal (0x42c87b).
+func fall_asleep(now: float) -> void:
+	for m in members:
+		m.conditions[ASLEEP] = now
+
+
+## Every member wakes (Asleep ends): a rest or a wait on the Rest screen is over (0x41d3d1),
+## or Exit or Esc ends one (0x42bb97).
+func wake() -> void:
+	for m in members:
+		m.conditions[ASLEEP] = 0.0
 
 
 ## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at

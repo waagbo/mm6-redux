@@ -4,14 +4,15 @@ extends Control
 ## it (0x41d920): in the frame's opening, over a world and a clock that stand still.  It
 ## shows the time, the date, the landscape of the hour, the turning hourglass and the food
 ## a rest takes on the ground under the party.  Rest & Heal eats that food, heals the
-## living at once (party.gd, rest_and_heal) and closes the screen eight hours later; the
-## three waits move the clock on without healing and leave the screen open.  The time
+## living at once (party.gd, rest_and_heal), puts every member to sleep and closes the
+## screen eight hours later, when they wake; the three waits move the clock on without
+## healing and leave the screen open.  The time
 ## passes six minutes a drawn frame, as in the game (0x41d330), each step through
 ## pass_time, so the clock on the screen runs.  Exit and Esc close it, passing what is left
 ## of a rest or a wait at once.  The pictures, the words, the keys and the places are the
 ## game's own (res://assets/ui/rest, made by tools/build_godot.py).
 ##
-## Not the game's: a rest is never broken by an encounter; nobody is shown asleep; hired
+## Not the game's: a rest is never broken by an encounter; hired
 ## people do not lower the food; closing the screen with more than four hours of a rest or
 ## a wait left does not send the creatures back to where they started (0x408f80); a
 ## refusal has no word from the active member (speech 13), and opening the screen does not
@@ -128,12 +129,14 @@ func open() -> void:
 
 
 ## Exit and Esc (0xa7, then 0x71 at 0x42bb84): what is left of a rest or a wait passes at
-## once, and the world goes on.
+## once and everyone wakes, and the world goes on.
 func close() -> void:
 	if not visible:
 		return
-	if state != NONE and minutes_left > 0.0:
-		game.pass_time(minutes_left)
+	if state != NONE:
+		if minutes_left > 0.0:
+			game.pass_time(minutes_left)
+		game.team.wake()
 	state = NONE
 	minutes_left = 0.0
 	visible = false
@@ -166,9 +169,9 @@ func choose(name: String) -> void:
 			close()
 
 
-## Rest & Heal 8 Hours (0x42c67d): the food is eaten, every member who is not dead wakes
-## with full hit points and spell points, and the screen closes eight hours later.
-## Refused while a rest or a wait is going on, and without the food.
+## Rest & Heal 8 Hours (0x42c67d): the food is eaten, every member who is not dead is healed
+## to full hit points and spell points, then everyone falls asleep, and the screen closes
+## eight hours later.  Refused while a rest or a wait is going on, and without the food.
 func rest() -> void:
 	_press("rest")
 	if state != NONE:
@@ -180,6 +183,7 @@ func rest() -> void:
 		state = RESTING
 		minutes_left = REST_MINUTES
 		game.team.rest_and_heal()
+		game.team.fall_asleep(game.time)
 
 
 ## Wait 5 Minutes, Wait 1 Hour, Wait until Dawn (0x42c507, 0x42c565, 0x42c8d2): the clock
@@ -230,12 +234,13 @@ func _process(delta: float) -> void:
 
 
 ## A step of a rest or a wait (0x41d330): six minutes pass, or what is left of them; once
-## nothing is left it is over, and a rest closes the screen.
+## nothing is left it is over, everyone wakes, and a rest closes the screen.
 func _step() -> void:
 	if minutes_left >= STEP:
 		minutes_left -= STEP
 		game.pass_time(STEP)
 		return
+	game.team.wake()
 	if minutes_left > 0.0:
 		game.pass_time(minutes_left)
 		minutes_left = 0.0

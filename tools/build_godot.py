@@ -44,6 +44,9 @@ SCALE = 0.01          # game units -> metres, same as the glTF export
 # Portraits 0-7 are the male faces a-h, 8-11 the female faces a-d.
 START_PARTY = ((9, 0), (12, 11), (3, 9), (6, 7))
 START_NAMES = 506
+# The expressions a face shows for a condition (the jump table at 0x484cf0) that the viewer
+# draws: Weak 3, Asleep 4, Unconscious 11.  Expression 1 is the face at ease.
+CONDITION_FACES = (1, 3, 4, 11)
 # What they are like: the Quick Start party (0x485540), which is the party of a new game.
 # Each member is first reset for its class (0x483d90): level 1, born in BORN less
 # rand() % 6, its class's skills (CLASS_SKILLS) at level 1 and the first spell of each of
@@ -1148,18 +1151,29 @@ class Build:
         print(f"buildings: {len(shown)} to enter, {len(listing)} room videos, {len(faces - {0})} portraits")
 
     def party(self):
-        """The four people of a new game: name, class, portrait picture and the face it has
-        while unconscious (expression 11, 0x4849b4), and its member record (record())."""
+        """The four people of a new game: name, class, portrait picture (the face at ease),
+        the pictures of the faces it shows for a condition (faces(), by expression), and its
+        member record (record())."""
         with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
             classes = [r[0].strip() for r in csv.reader(f) if r][1:]
         names = self.global_lines()
         at, items, skills = exe_reader(self.games_dir / "MM6.exe"), self.item_rows(), self.skill_names()
+        pictures = self.faces()
         out = []
         for k, ((cls, face), (stats, given)) in enumerate(zip(START_PARTY, QUICK_START)):
             stem = "male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]
-            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}01.png",
-                            unconscious=f"ui/{stem}11.png", **self.record(cls, stats, given, at, items, skills)))
+            faces = {str(e): f"ui/{stem}{n:02d}.png" for e, n in pictures.items()}
+            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=faces["1"],
+                            faces=faces, **self.record(cls, stats, given, at, items, skills)))
         return out
+
+    def faces(self):
+        """expression -> number of its picture, for CONDITION_FACES: the game finds an
+        expression's frames in the portrait frame table, DPFT, as the first record whose first
+        field is the expression (0x489060), and draws the picture its second field names
+        (0x41a7a0).  Those used here have one frame each."""
+        table = json.loads((self.ex / "tables" / "dpft.json").read_text())
+        return {e: next(r["index"] for r in table if r["portrait"] == e) for e in CONDITION_FACES}
 
     def skill_names(self):
         """The game's 31 skills in their order (skilldes.txt), Staff ... Learning."""
@@ -1258,7 +1272,7 @@ class Build:
         small = dict(hitsfull="hp", hitshalf="hp_half", hitsqtr="hp_quarter", manafull="sp", buttgem="gem",
                      buttyel="gem_yel", buttred="gem_red", dead="dead", compass="compass", mapback="mapback")
         small.update({f"mapdir{k}": f"mapdir{k}" for k in range(1, 9)})
-        small.update({Path(p[face]).stem: Path(p[face]).stem for p in self.party() for face in ("portrait", "unconscious")})
+        small.update({Path(f).stem: Path(f).stem for p in self.party() for f in p["faces"].values()})
         for src, dst in small.items():
             upscale(icons / f"{src}.png", d / f"{dst}.png", self.factor, False)
         # The gold frame round the selected member's face, six pictures in turn (0x4353f0).

@@ -1455,7 +1455,7 @@ func _rest(o: Control) -> void:
 		g.last_message == "You don't have enough food to rest" and g.time == before and r.state == r.NONE
 		and _party_numbers() == kept and (s == null or s.heard == [Sounds.ERROR]))
 	g.party.Food = 10
-	var blow: float = g.time
+	var blow: float = g.time - 60.0     # an hour before the rest, to tell the rest's own Asleep by its time
 	t.hurt(2, int(t.members[1].hp) + 1, blow)       # below 1 hit point, not below minus its Endurance: unconscious
 	t.hurt(3, 1000, blow)
 	t.begin(3, t.WEAK, blow)
@@ -1464,19 +1464,30 @@ func _rest(o: Control) -> void:
 		t.begin(4, c, blow)
 	var conditions := _worst_of_each()
 	var dead_hp := int(t.members[2].hp)
+	var start: float = g.time
 	_click_rest(r, "rest")
 	await _drawn(2)
 	var healed: bool = int(t.members[0].hp) == int(t.members[0].full_hp) and int(t.members[1].hp) == int(t.members[1].full_hp) \
-		and t.worst(2) == t.GOOD and int(t.members[2].hp) == dead_hp and int(t.members[3].sp) == int(t.members[3].full_sp)
+		and not t.has(2, t.UNCONSCIOUS) and int(t.members[2].hp) == dead_hp and int(t.members[3].sp) == int(t.members[3].full_sp)
 	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
 		int(g.party.Food), ", ".join(conditions.map(func(c: int) -> String: return t.word(c)))],
 		int(g.party.Food) == 9 and healed and r.state == r.RESTING
 		and conditions == [t.GOOD, t.UNCONSCIOUS, t.DEAD, t.ASLEEP])
+	_check("Rest ends Unconscious, Weak, Asleep, Afraid and Drunk, not Cursed; the dead keep every condition with its time",
+		t.since(3, t.DEAD) == blow and t.since(3, t.WEAK) == blow and t.since(4, t.CURSED) == blow
+		and [t.WEAK, t.AFRAID, t.DRUNK].all(func(c: int) -> bool: return not t.has(4, c)) and t.since(4, t.ASLEEP) != blow)
 	var left := _worst_of_each()
-	_check("Rest ends Unconscious, Weak, Asleep, Afraid and Drunk, not Cursed; the dead keep every condition with its time (%s)" % [
-		", ".join(left.map(func(c: int) -> String: return t.word(c)))], left == [t.GOOD, t.GOOD, t.DEAD, t.CURSED]
-		and t.since(3, t.DEAD) == blow and t.since(3, t.WEAK) == blow and t.since(4, t.CURSED) == blow
-		and [t.WEAK, t.ASLEEP, t.AFRAID, t.DRUNK].all(func(c: int) -> bool: return not t.has(4, c)))
+	var faces: Array = range(1, 5).map(func(n: int) -> String: return o.face(n).resource_path.get_file())
+	var sleeping: Array = range(1, 5).map(func(n: int) -> String:
+		return String(g.world.party[n - 1].portrait).get_file().replace("01.png", "04.png"))
+	var chosen: int = t.selected
+	var choosable: Array = range(1, 5).filter(func(n: int) -> bool: return n != chosen and t.choose(n))
+	_check("then every member, the dead too, is Asleep from the rest's start (%s), and the living show it: the faces of expression 4 (%s), no gem, and nobody else can be chosen" % [
+		", ".join(left.map(func(c: int) -> String: return t.word(c))), ", ".join(faces)],
+		range(1, 5).all(func(n: int) -> bool: return t.since(n, t.ASLEEP) == start and not t.is_ready(n) and t.gem(n) == "")
+		and left == [t.ASLEEP, t.ASLEEP, t.DEAD, t.ASLEEP] and choosable.is_empty() and t.selected == chosen
+		and faces == [sleeping[0], sleeping[1], "dead.png", sleeping[3]])
+	await _snap("00_rest_asleep")
 	kept = _party_numbers()
 	if s != null:
 		s.heard.clear()
@@ -1484,9 +1495,24 @@ func _rest(o: Control) -> void:
 	_check("while it rests, a wait is refused: \"%s\"" % g.last_message,
 		g.last_message == "You are already resting!" and r.state == r.RESTING and (s == null or s.heard == [Sounds.ERROR]))
 	await _rest_screen_idle(r)
-	_check("eight hours later (%s, %.0f minutes) the screen closes by itself and the world goes on; no more food is eaten" % [
-		g.date(), g.time - before], not g.rest_open() and is_equal_approx(g.time - before, 480.0)
-		and g._world.process_mode == Node.PROCESS_MODE_INHERIT and _party_numbers() == kept)
+	var woke := _worst_of_each()
+	_check("eight hours later (%s, %.0f minutes) the screen closes by itself, everyone wakes (%s) and the world goes on; no more food is eaten" % [
+		g.date(), g.time - before, ", ".join(woke.map(func(c: int) -> String: return t.word(c)))],
+		not g.rest_open() and is_equal_approx(g.time - before, 480.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and range(1, 5).all(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) and woke == [t.GOOD, t.GOOD, t.DEAD, t.CURSED]
+		and _party_numbers() == _awake(kept))
+	# Exit during a rest.
+	g._unhandled_input(_key(KEY_R))
+	before = g.time
+	_click_rest(r, "rest")
+	await _drawn(3)
+	var asleep: bool = range(1, 5).all(func(n: int) -> bool: return t.has(n, t.ASLEEP))
+	kept = _party_numbers()
+	_click_rest(r, "exit")
+	_check("Exit during a rest passes what is left of it at once (%.0f minutes), closes the screen and wakes everyone" % (g.time - before),
+		asleep and not g.rest_open() and is_equal_approx(g.time - before, 480.0) and int(g.party.Food) == 8
+		and range(1, 5).all(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) and _party_numbers() == _awake(kept))
+	kept = _party_numbers()
 	# The tent, the game's keys on the screen, Esc.
 	if s != null:
 		s.heard.clear()
@@ -1746,6 +1772,14 @@ func _click_rest(r: Control, name: String) -> void:
 func _party_numbers() -> Array:
 	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array:
 		return [int(m.hp), int(m.sp), m.conditions.duplicate()])
+
+
+## `numbers` of _party_numbers() as they are once everyone has woken: no member Asleep.
+func _awake(numbers: Array) -> Array:
+	var out: Array = numbers.duplicate(true)
+	for k in range(1, out.size()):
+		out[k][2][g.team.ASLEEP] = 0.0
+	return out
 
 
 ## Every member's worst condition (party.gd's numbers; GOOD for none).
