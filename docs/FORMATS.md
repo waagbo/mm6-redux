@@ -688,7 +688,7 @@ Travel on foot (read from `MM6.exe`)
 Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b348)
 - The frame's Rest button is a tent: `BUTTCAMP`, box 525, 399, 30 x 61 (made at
   0x418cd1), hint `global.txt` 182. It and the key R send message 0x68. (The frame's
-  key T sends 0xcb, the Calendar's; 0x418a0d.)
+  key T sends 0xcb, the Calendar's; 0x418a0d, under "The Calendar".)
 - 0x68 (0x42c5c2) opens the Rest screen unless the game is turn based (478), or bit
   0x08 or 0x80 of the party's flags at 0x90e838 is set (479), or a hostile creature is
   near (480). The movement code sets 0x08 while the party stands on nothing, in the air
@@ -788,6 +788,56 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   0x42f31f, of another message (taken to be a room at an inn), sets the state to 2,
   opens the screen and waits until 6:00 (to dawn and one hour more), going on through
   the rest's heal.
+
+The Calendar (read from `MM6.exe`; positions on the 640x480 screen)
+- The frame's Calendar spine is a button made at 0x418a0d: box 588, 263, 30 x 87,
+  message 0xcb, key T, hint `global.txt` 78, picture `BUTTBK4`.
+- 0xcb (0x42eacf): a screen that is open is closed (0x4190d0), the world stands still
+  (0x420db0) and the sounds stop (0x48fb40(-1, -1)); then a window of the whole screen, kind 9, with the message
+  as its book (0x419320), and a window of kind 0x63 at 588, 270 for the spine. Kind
+  0x63 (drawn at 0x41021f) draws the button's picture at the window's place, with no
+  sound: the pressed spine is 7 pixels below the button's box.
+- Kind 9 is a book (0x40d210): the sounds stop, 0x40cfe0 plays 230 `openbook` and loads
+  `book`, `pagemask`, `TABEXIT`, `TABSPELL` and `mapbordr`; the Exit tab is a button
+  at 360, 332, 55 x 17, message 0x71, no key, hint `global.txt` 79; the screen number
+  (0x4bcdd8) is 3. Then by the book (message - 0xb1, the switch at 0x40d28c) its own
+  pictures: for the Calendar (0x40da9b) `time_bg` and the moon of each of five phases,
+  `moon_new`, `moon_4`, `moon_2`, `moon_2` again and `moon_ful` (pointers at 0x4cb130).
+  It makes no other button.
+- Drawing (0x40ebd0, then 0x40ed20 for the Calendar): `book` at 8, 8; `TABEXIT` at 360,
+  332, see-through; the opening's corners at 7, 8 and 461, 8 (0x417dc0); `time_bg` (360
+  x 300) at 47, 22; the moon of the phase (76 x 77) at 282, 198; the title, `global.txt`
+  525, in `book2.fnt` centred over the window (8, 8, 460 wide) at y 22 in it, as the
+  Town Portal's (0x443b40). Then six lines in `book.fnt`, in the colour 0x4b in red,
+  green and blue (made at 0x40ed49; 0x40aab0 paints a letter's body in it and keeps its
+  shadow), through 0x4435f0(window, x 70, y, colour, text), which puts them at the
+  window's x + 70 and y + y. The y of line k is 55 + k x (2h - 6), h the height of
+  `book.fnt` (25): 63, 107, 151, 195, 239, 283 on the screen. Each is
+  `%s\t100:\t110...`: its name, a colon 100 pixels from where the line starts and what
+  follows at 110 (0x443745: `\tNNN` puts the pen NNN pixels right of the line's start,
+  and lines after a line break start there too).
+  - Time (526): `%d:%02d %s - %s`, the hour of 12 (above 12 less 12, 0 as 12), the
+    minutes, am or pm (from 12:00 on), and the part of the day: through the byte table
+    0x40f04c and the switch at 0x40ee39, hours 0-4 and 21-23 Night (567), 5 Dawn (55),
+    6-19 Day (56), 20 Dusk (566).
+  - Day (56): `%d - %s`, the day of the month from 1 and the weekday, the day of the
+    month % 7 (0x4d5048, Monday first).
+  - Month (146): `%d - %s`, the month from 1 and its name (0x4d5018, lines 415-426,
+    copied at 0x40f070).
+  - Year (245): the year (0x908d10).
+  - Moon (530): the phase's name. The phase is the byte of the day of the month (0-27)
+    in the table at 0x4bc1dc: New on the 1st-3rd, Quarter 4th-7th, Half 8th-10th, Three
+    Quarter 11th-14th, Full 15th-17th, then Three Quarter, Half and Quarter again to the
+    28th (0 0 0 1 1 1 1 2 2 2 3 3 3 3 4 4 4 3 3 3 3 2 2 2 1 1 1 1). The names (0x4cb218,
+    set at 0x40c540) are `global.txt` 150, 171, 102, 169 and 92; the same byte picks the
+    picture, so a three quarter moon shows `moon_2`, the half moon's.
+  - Location (531): the map's name in `MapStats.txt` (0x446bd0 looks up the map's file),
+    or "Unknown" (0x4bcd80) for a map without a row. Every map of the game has one.
+- Keys go to the buttons of the windows from the top down, and the search stops at the
+  first window of the whole screen (0x417f90, called for every typed key at 0x45456e).
+  On the book that is the Exit tab alone, which has no key, and the key-down switch
+  (0x454592) has none for T: T and R do nothing while the Calendar is open. Esc and the
+  Exit tab send 0x71, which closes the book with 231 `closebook` (0x40cdc5).
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,

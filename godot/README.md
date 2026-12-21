@@ -64,6 +64,7 @@ step afterwards only redoes what changed.
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
 | R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
+| T | the game's Calendar, as the frame's Calendar spine opens it; Esc or the Exit tab closes it (T does not, as in the game) |
 | 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
 | Tab | select the next member who is ready |
 | Shift | run |
@@ -273,6 +274,21 @@ The Rest screen
   Exit Rest and Esc close the screen, passing what is left of a rest or a wait at once.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
+The Calendar
+- T, or a click on the frame's Calendar spine (the right-hand one of the four books),
+  opens the game's Calendar, a page of the book laid out as `MM6.exe` draws it
+  (`docs/FORMATS.md`, "The Calendar"): under the title, in the game's words, fonts and
+  places, the time with the part of the day (night, dawn, day or dusk), the day of the
+  month with its weekday, the month with its name, the year, the phase of the moon with
+  its picture, and the name of the map. The moon follows the game's table of the 28
+  days of a month: new on the 1st, full from the 15th to the 17th. The world and its
+  clock stand still while it is open, and the frame is switched on, also when U has
+  turned it off. In a wide window the book is in the middle of the opening, with black
+  beside it, as the Rest screen is.
+- It opens and closes with the book's sounds, and the spine shows pressed as it opens.
+  Esc and the Exit tab close it; over the tab the status bar says so. T, R and the
+  other keys do nothing on it, as in the game, nor does a click on the page.
+
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
   draws it (`docs/FORMATS.md`, "The screen inside a building"): the room's video plays
@@ -301,7 +317,7 @@ Buildings
   count); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
-  while no building, menu, book or Rest screen is open. Travel and walking on add their
+  while no building, menu, book, Rest screen or Calendar is open. Travel and walking on add their
   days and, as in the game, heal the party as a rest does and end every member's
   recovery; a week passes when every member is unconscious or dead. Months have 28 days, so
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
@@ -450,10 +466,11 @@ Sound effects
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
   are no saved games. On the Controls page, Char. Voice Volume can be set and is kept,
   but has nothing to act on yet (no voices).
-- The frame is a display. Its books and buttons do nothing but the tent, and a portrait
-  cannot be opened. The two windows for hired people stay empty. The arch over the small
-  map always has its daytime sky, and the world its daylight, whatever the hour. The
-  small map shows a whole map from the start; the game reveals it as you explore.
+- The frame is a display. Its books and buttons do nothing but the tent and the
+  Calendar's spine, and a portrait cannot be opened. The two windows for hired people
+  stay empty. The arch over the small map always has its daytime sky, and the world its
+  daylight, whatever the hour. The small map shows a whole map from the start; the game
+  reveals it as you explore.
   Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
@@ -475,6 +492,9 @@ Sound effects
   word from the active member (the game's speech 13: there are no voices), and opening
   the screen does not stop the sounds that are playing, as the game does. There is no
   turn-based mode to refuse a rest in, and no Water Walk to refuse it over water.
+- The Calendar: opening it does not stop the sounds that are playing, as the game does,
+  and its spine shows pressed for a tenth of a second, where the game shows it for a
+  frame.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
@@ -507,7 +527,11 @@ Sound effects
   into `assets/ui/menu`, with the two lines of `global.txt` the menu asks with. The Rest
   screen's pictures go into `assets/ui/rest`: the marble, the pressed buttons and tent
   enlarged, the 240 landscapes of the times of day at their own size in `terra/`, the
-  hourglass in `hglas/`, and `rest.json` with its lines of `global.txt`. The Town Portal
+  hourglass in `hglas/`, and `rest.json` with its lines of `global.txt`. The Calendar's
+  page, its moons and the pressed spine go into `assets/ui/calendar`, with
+  `calendar.json`: its lines of `global.txt`, and from `MM6.exe` the phase of the moon of
+  each day of the month and the part of the day of each hour; its font `book` into
+  `assets/ui`. The Town Portal
   book's pictures go into `assets/ui/book`, with `portal.json`: its texts and its six
   towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
   three gems and the six pictures of the gold frame round the selected face
@@ -754,7 +778,13 @@ the food, hit points and spell points checked after each, the waits moving the c
 minutes a drawn frame without healing, a rest refused
 during a wait and without food, a rest eating the food, healing the hurt and the
 unconscious but not the dead, and closing eight hours later; Exit and Esc; the tent; M
-on the screen. Outside those checks the creatures keep
+on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+`00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
+sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
+9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
+1166 it checks every line and the moon against values worked out by hand; T, R and a
+click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
+close it. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part

@@ -12,8 +12,10 @@ The game's time: game minutes since midnight before day 0, a Monday, 1 January 1
 _Avoid_: game time, timer
 
 **Calendar**:
-The game's page that shows the date and time.
-_Avoid_: date screen, clock page
+The game's page of the book, opened by the frame's Calendar spine or T, that shows the
+time and the part of the day, the date with its weekday, the phase of the moon and the
+name of the map.
+_Avoid_: date screen, clock page, time book
 
 ### Resting
 
