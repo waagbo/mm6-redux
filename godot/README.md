@@ -797,24 +797,40 @@ saves pictures of the fireball, the ragdoll and the meteors.
     make quests        # or: Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd
 
 plays the first quests a new party meets, each from New Game, and fails if one cannot
-be solved. `make quests QUESTS="83 126"` plays only those. A full run takes about
-twelve minutes for its 22 quests, most of it walking and loading maps.
+be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
+more), the longest first by how long each took here the last time, and shows each
+result as it comes; a full run takes about five minutes for its 22 quests, most of it
+walking and loading maps. Every process keeps its whole log in
+`godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111)
+- `make quests QUESTS="83 126"` plays only those.
+- `make quests WHERE="d06 house:49"` plays the quests that go through those maps or
+  buildings, for a change that touches only them. `tests/quest_maps.json` records where
+  each quest goes; every run brings it up to date for the quests it played, so commit it
+  with a scenario that changes it. A quest without a record is always played. Castle
+  Ironfist is the hub (16 of the 22 go through `outd3`); a dungeon or a building picks
+  one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
+  the full run.
+
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111, 200 after 86)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
 and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89, 95, 200, 201) plays it.
+proves are taken as solved: one that follows a blocked quest (89 after 88, 95 after 90,
+201 after 200) plays it. When that one was blocked in the same process, the later one
+stops at the same place: it is reported blocked without being played again (`AFTER`),
+and `tools/quests.py` puts the two in the same process.
 
 The creatures are calm for the whole run (see Creatures, `--calm`): they stand where
 they were put and leave the party alone, so a quest fails only for what the quest needs,
 and nothing it needs walks off or hides. The test checks that: the first time the party
 walks in a map it notes where every creature stands and which way it faces, and fails
 when one has moved or turned by the end of a walk. Which creatures a map rolls is still
-chance, from one seed for the whole run. The first line of the output gives the seed,
-e.g. `QUESTS seed 655024`, and `make quests QUESTS="83 seed=655024"` plays that run
-again with the same creatures (`Level.dice` in `level.gd`).
+chance, from one seed for the whole run, the same in every process. The first line of
+the output gives the seed, e.g. `QUESTS seed=655024`, and `make quests QUESTS="83
+seed=655024"` plays that quest again with the same creatures: a map's creatures depend
+only on the seed and the map (`Level.dice` in `level.gd`).
 
 | Quest | Given by | Solved by |
 |---|---|---|

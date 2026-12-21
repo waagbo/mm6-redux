@@ -139,9 +139,13 @@ faq: extracted/.complete
 	$(PY) tools/build_faq.py --game $(GAME)
 	@echo "open docs/faq/index.html"
 
-# QUESTS="83 126" plays only those
+# QUESTS="83 126 seed=<n>" plays only those; WHERE="d06 house:49" the quests that go
+# through those maps or buildings; JOBS the Godot processes that share them out. The
+# run takes one place in the queue, and waits for 40% of memory: each process holds
+# about 1.6 GB.
+JOBS ?= 4
 quests:
-	$(QUEUE) --limit 120 -- "$(GODOT)" --headless --fixed-fps 60 --path $(PROJECT) -s tests/quests_test.gd -- $(QUESTS)
+	$(QUEUE) --limit 30 --free-mem 40 -- $(PY) tools/quests.py --godot "$(GODOT)" --jobs $(JOBS) --quests "$(QUESTS)" --where "$(WHERE)"
 
 queue:
 	@$(QUEUE) --status
