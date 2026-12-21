@@ -38,7 +38,7 @@ const SPINE := Rect2(588.0, 263.0, 30.0, 87.0)      # the Calendar book's spine 
 const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
 const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
 const Party := preload("res://party.gd")
-const AT_EASE := 1          # the expression of a face without a condition
+const AT_EASE := 1          # the expression of a face without a condition (0x4849da, not traced)
 const DEAD_FACE := 98       # the gravestone's
 # A condition's expression (the jump table at 0x484cf0): Cursed 2, Weak 3, Asleep 4, Afraid
 # 5, Drunk 6, Insane 7, a poison 8, a disease 9, Paralyzed 10, Unconscious 11, Dead 98,

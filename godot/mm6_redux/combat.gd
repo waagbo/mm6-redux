@@ -146,8 +146,13 @@ func _blow(n: int, c: RefCounted) -> void:
 	var m: Dictionary = game.team.members[n - 1]
 	if not _hits(int(m.melee.attack), int(_herd().kind(c).get("ac", 0)), 1):
 		return
-	var dice: Array = m.melee.dice
-	_wound(n, c, game.team.weakened(n, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2]))), "Phys")
+	_wound(n, c, _weapon_damage(n, m.melee.dice), "Phys")
+
+
+## A weapon's damage for member `n`: its dice and add, at least 1, halved if the member is
+## Weak (0x430f24 for a blow, 0x4315ba for an arrow).
+func _weapon_damage(n: int, dice: Array) -> int:
+	return game.team.weakened(n, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])))
 
 
 ## A member's roll to hit armour class `ac` with `attack` (0x421cb0): a random number
@@ -402,8 +407,7 @@ func _arrow_lands(mi: Dictionary, c: RefCounted) -> void:
 	var range_class := 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
 	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), range_class):
 		return
-	var dice: Array = m.ranged.dice
-	_wound(n, c, game.team.weakened(n, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2]))), "Phys")
+	_wound(n, c, _weapon_damage(n, m.ranged.dice), "Phys")
 
 
 ## True if the segment a-b comes within `r` of the segment p-q.

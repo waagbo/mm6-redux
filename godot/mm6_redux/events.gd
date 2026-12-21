@@ -187,7 +187,9 @@ func _chosen() -> Array:
 	return [randi() % count + 1]
 
 
-## The number of the condition a script variable is (Condition0-Condition16), or -1.
+## The number of the condition a script variable is (Condition0-Condition16), or -1: the
+## variables 0x57-0x67 write member + 0x10c8 + 8 x the variable, condition n at + 0x1380 +
+## 8 x n (0x440fc4).
 static func condition(v: String) -> int:
 	return int(v.substr(9)) if v.begins_with("Condition") and v.substr(9).is_valid_int() else -1
 

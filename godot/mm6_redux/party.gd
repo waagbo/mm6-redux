@@ -148,8 +148,10 @@ func is_ready(n: int) -> bool:
 	return able(n) and float(members[n - 1].recovery) <= 0.0
 
 
-## Choose member `n` (the keys 1-4, a click on a face): only one that is ready, as the
-## game has it (0x42021e).  True if `n` is now the selected one.
+## Choose member `n` (the keys 1-4, a click on a face): only one that is ready.  The game's
+## choice (0x42021e) tests only the recovery, and a member who cannot act (asleep,
+## unconscious, dead) loses the selection at the next frame (0x488b42, tick()); the viewer
+## refuses that member at once.  True if `n` is now the selected one.
 func choose(n: int) -> bool:
 	if is_ready(n):
 		selected = n
