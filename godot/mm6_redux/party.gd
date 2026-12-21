@@ -42,7 +42,7 @@ const PREFER_ORDER := ["K", "P", "A", "D", "C", "S", "M", "F"]
 const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "Cleric", S = "Sorcerer",
 	M = "Knight", F = "Cavalier"}
 
-## {name, cls, portrait, unconscious (picture), and the record: cls_number, stats, bonus,
+## {name, cls, portrait, faces (picture by expression), and the record: cls_number, stats, bonus,
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
 ## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =

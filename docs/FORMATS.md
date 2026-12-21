@@ -408,7 +408,8 @@ The screen frame (the game draws at 640x480)
     x (the viewer's arrows do so, but in the game the party's have no such classes: see
     "the missile of Spirit Arrow" below). Attack = Accuracy bonus + weapon skill (melee 0x47e270, ranged 0x47e810). Damage:
     the weapon's dice (items.txt Mod1, Mod2) + the Might bonus for a blow (0x47e410),
-    without it for an arrow (0x47ead0), at least 1. A creature's resistance to the kind
+    without it for an arrow (0x47ead0), at least 1; a Weak member's is halved (shifted
+    right by one: 0x430f24 for a blow, 0x4315ba for an arrow). A creature's resistance to the kind
     (0x421dc0) takes all of it from 200 up, else halves it up to four times, each time
     rand() % (res + 30) >= 30. The status bar says "%s hits %s for %lu damage" (global.txt
     164) or "%s inflicts %lu points killing %s" (175) when Show Damage is on. A kill's
@@ -454,7 +455,8 @@ The screen frame (the game draws at 640x480)
     can act, be chosen or be hit, nor has a gem. The
     health bar (0x417c10) is `hitsfull` above half (40 + (r - 0.5) x 76 high), `hitshalf`
     down to a quarter (19 + (r - 0.25) x 84), `hitsqtr` below (r x 76), none at 0; the
-    face is expression 11 (`<face>11`) while unconscious and `dead` when dead.
+    face is the worst condition's (under "Conditions"): expression 11 (`<face>11`) while
+    unconscious, `dead` when dead.
   - The whole party down (0x488b1b, then 0x453ce3): the "losegame" video, a week passes,
     the gold is lost (half kept with Guardian Angel), every condition and buff is cleared,
     each member has 1 hit point, spell points stay, the first is selected, and the party
@@ -488,7 +490,7 @@ The screen frame (the game draws at 640x480)
     roll. Every actor that can be hit (0x409170) whose middle (z + height / 2) is within
     reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473):
     the spell's damage (0x47f0a0: Fireball rand() % 6 + 1 for each point of skill,
-    0x47f10a; a meteor 8 + skill, 0x47f165), halved if the caster is weak, less the
+    0x47f10a; a meteor 8 + skill, 0x47f165), halved if the caster is Weak (0x4318d4), less the
     actor's resistance to the spell's kind (0x481a60, 0x421dc0). The status bar says
     "%s hits %s for %lu points" (global.txt 134) with the spell's name, if Show Damage is
     on. The actor is then pushed (0x431989): its speed (int16 at actor + 0x84, 0x86, 0x88)
@@ -828,10 +830,14 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   jump table at 0x484cf0): Cursed 2, Weak 3, Asleep 4, Afraid 5, Drunk 6, Insane 7, a
   poison 8, a disease 9, Paralyzed 10, Unconscious 11, Dead 98, Stoned 12, Eradicated
   99; but an expression 0x22-0x24 the face shows runs to its end first. A member without
-  a condition shows the faces of one at ease (0x4849da, not traced).
+  a condition shows the faces of one at ease (0x4849da, not traced). The picture of an
+  expression (0x489060): the first 10-byte DPFT record whose first u16 is the
+  expression (expression 1 when none is), its second field the number of the picture,
+  `<face>NN` (0x41a7a0). The build copies expressions 1, 3, 4 and 11 (at ease, Weak,
+  Asleep, Unconscious) of the party's four faces, and the gravestone `dead`.
 - The tests of the list, each looking only at the conditions named. The viewer's tests
-  read only Unconscious and Dead, the two that have effects there, except the rest's,
-  which reads all three:
+  read only Asleep, Unconscious and Dead, the conditions with effects there besides
+  Weak:
   - Can act (0x4876e0): none of Asleep, Paralyzed, Unconscious, Dead, Stoned and
     Eradicated.
   - Can be hit by a creature (0x4219b0): none of Paralyzed, Unconscious, Dead, Stoned
@@ -854,6 +860,58 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
 - A party whose every member cannot act wakes (0x453e3d) with every condition gone: 0x24
   dwords from member + 0x1380 are set to 0, the 17 conditions and the dword pair after
   them.
+- Weak: a Weak member's blow, arrow, and Fireball or meteor on a creature do half (under
+  "Fighting"; the party takes a Weak caster's burst whole). It changes no statistic: the
+  seven tables of 18 bytes from 0x4c27b4 to 0x4c2820, the percentage of a statistic kept
+  for each worst condition, are 100 for Weak and Asleep (Afraid, Drunk, Insane, the
+  poisons and the diseases lower some). A Cursed member's blow or missile is lost half
+  the time (0x430ec2, 0x43152d). Also set by: walking on without food (0x42c17b,
+  0x42c1c4; under "Travel on foot"), a day without a rest (0x488261, below), a party
+  spell's end (0x4889ca, taken to be Haste), and a creature's special attack (0x480010,
+  through the table at 0x481a00 after a Luck roll: Weak at 0x480fe6, Asleep at 0x481074,
+  unless an item protects). Read besides by a temple (0x49daf6: a member with a
+  condition, or without full points, needs healing) and by spells (0x423910, 0x4270a0,
+  0x42730f, 0x427a96, 0x427b1f).
+- The clock's routine, once a frame (0x4880a0), counts the members who can act
+  (0x488959). If none can and the screen is not the Rest screen (0x4bcdd8 is not 5),
+  the first member in the party's order who is Asleep wakes (0x488ad9), the dead
+  included, one a frame; with nobody asleep the party is lost (the dword 0x6199c0 is set
+  to 8 at 0x488b1b; the dword 0x55bd98 also does it, not traced). A selected member who
+  cannot act gives the selection to the next one up (0x487780 at 0x488b42), and a party
+  spell whose caster cannot act ends (0x488a90, not traced further). Read in passing,
+  not checked: once a day from 3:00 (0x48824d) the byte 0x908d6c, the days since a
+  rest, counts up; above 1 every member not Weak becomes Weak (0x488261); a food is
+  eaten (the dword 0x908d2c), and without one the hit points become hp / (days + 1) + 1
+  (0x4882d3); above 3 days each member is made Dead if rand() % 100 < 5 x days, else
+  Insane if rand() % 100 < 10 x days (0x48830c-0x4883b3).
+- Asleep is read besides by a delayed speech, said only by a member who can act
+  (0x4868e1), the turn-based queue (0x404d0f), and a spell sharing hit points among
+  those who can act (0x427144, taken to be Shared Life). Choosing a member (0x42021e)
+  tests only the recovery: a sleeper chosen loses the selection at the next frame.
+- Scripts (the interpreter at 0x43c948): ForPlayer (0x43cf82) picks who the Compare,
+  Set, Add and Subtract after it act on: 0-3 that member, 4 Current (the selected
+  member; rand() & 3 while nobody is), 5 All, 6 Random (rand() & 3 for each command). A
+  script starts at Current while a member is selected, else at Random (0x43c87c). All
+  runs Set, Add and Subtract on every member (Set 0x43d281), and Compare is true when it
+  is for one of them (0x43d05a); the jump tables are at 0x43e4dc and 0x43e4a4.
+  Variables 0x57 + n are condition n (`Condition0`-`Condition16` in `tools/mm6/evt.py`;
+  the code writes member + 0x10c8 + 8 x the variable), 0x68 the worst (`MainCondition`):
+  - Compare of a condition (0x440338) asks whether the member has it, whatever the value.
+    Set (0x440fc4) and Add (0x441dc3) give it with the clock's time, over an earlier one,
+    whatever the value, and play sound 20001; Subtract (0x442965) ends it, with the same
+    sound.
+  - Compare `MainCondition` (0x440346) is true for a member without a condition, else when
+    its worst's number (0x482d30) is at least the value. Set (0x441025) and Add (0x441e23)
+    end every condition (0x24 dwords from member + 0x1380); Subtract (0x442a16) does
+    nothing.
+  - Every fountain that gives a permanent statistic then Sets a condition, value 0, on
+    the drinker, the first time and every time after: severe disease (`Condition11`) in
+    `outb2`, Dead (`Condition14`) in `outc1` and `outb1`, Eradicated (`Condition16`) in
+    `outb1` and `outb3` (the seven statistics of Dragonsand's south island). By the code
+    above that gives the drinker the condition; the scripts may have meant to end it,
+    which is Subtract. Also a failed search of `GLOBAL.EVT` event 442 leaves the member
+    Dead (439's Weak), and the cauldron of `d19` a member who is not Cursed. Only
+    `icons.lod` holds the scripts. The viewer does as the code says.
 
 Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b348)
 - The frame's Rest button is a tent: `BUTTCAMP`, box 525, 399, 30 x 61 (made at
@@ -954,6 +1012,8 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   (+0x3e) is set back to its kind's (0x56c19a + 72 x the monster's number). It is also
   called at 0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the
   dword 0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
+- During a rest the selection (0x4d50e8) stays as it was, the gold frame with it, and
+  the clock's routine wakes nobody (the Rest screen is up).
 - Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at
   0x42f31f, of another message (taken to be a room at an inn), sets the state to 2,
   opens the screen and waits until 6:00 (to dawn and one hour more), going on through

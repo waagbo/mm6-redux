@@ -113,10 +113,12 @@ The screen frame
   within 5120 game units (about 51 m), yellow when one is, red when one is within 307.2
   (3 m, a creature's reach), measured as the game does (`docs/FORMATS.md`). Which kinds
   are hostile comes from the game's creature table (Hst), written by the build into
-  `world.json` as `creatures`. A member who is recovering, unconscious or dead has no gem.
+  `world.json` as `creatures`. A member who is recovering, asleep, unconscious or dead has
+  no gem.
 - The health and spell bars beside each face are as tall as what is left, green, yellow
-  or red as the game draws them; an unconscious member shows the game's face with closed
-  eyes, a dead one the gravestone.
+  or red as the game draws them. A face shows the member's worst condition as the
+  game's does: weary when Weak, eyes closed when Asleep or Unconscious, the gravestone
+  when dead.
 
 Fighting
 - In real time, by the game's rules, read out of `MM6.exe` (`docs/FORMATS.md`,
@@ -293,9 +295,11 @@ The Rest screen
   near!").
 - A rest takes the food the game takes: indoors 2; outdoors by the ground under the
   party (grass 1, snow 3, desert 5, cooled lava and badlands 4, swamp 3, anything else
-  and anything built 2). Rest & Heal 8 Hours eats it, and every member who is not dead
-  wakes with full hit points and spell points; eight hours later the screen closes by
-  itself. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
+  and anything built 2). Rest & Heal 8 Hours eats it, every member who is not dead gets
+  full hit points and spell points, and everyone falls asleep, the dead too: their faces
+  close their eyes, nobody has a gem, and the gold frame stays where it was. Eight hours
+  later everyone wakes and the screen closes by itself; Exit Rest and Esc wake them
+  too. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
   without healing, and the screen stays open. The time runs on the screen, six minutes
   a drawn frame, as in the game. A rest refuses a wait, and a rest or a wait a rest
   ("You are already resting!"), with the game's sound; so does a rest without the food.
@@ -486,10 +490,17 @@ Sound effects
   Fireball and Meteor Shower (Shift+X, Shift+Z). There are no items in hand and no
   statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
-  special attacks (curses, poison, broken items) do nothing. Of the members' conditions
-  only Unconscious and Dead are ever set and have effects. The others (Weak, Asleep,
-  poison and the rest) are kept, and a rest or a blow ends them as the game's does, but
-  nothing sets them, no face shows them, and they change nothing else. Nobody gains levels: a
+  special attacks (curses, poison, sleep, weakness, broken items) do nothing. Of the
+  members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
+  blows, arrows and spells on creatures do half, and a sleeper cannot act until a blow
+  or the end of the rest wakes it (when nobody else can act, the first sleeper wakes).
+  Scripts give and end every condition as the game's do, so the stat fountains of
+  Blackshire, the Frozen Highlands, Kriegspire and Dragonsand leave the drinker
+  diseased, Dead or Eradicated, as `MM6.exe` reads their scripts (`docs/FORMATS.md`,
+  "Conditions"). The others (Cursed, Afraid,
+  Drunk, Insane, poison, disease, Paralyzed, Stoned, Eradicated) change nothing and
+  show the face of one at ease: such a member still acts. Nothing makes a party Weak
+  for days without a rest, and there are no temples to heal. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
@@ -530,8 +541,8 @@ Sound effects
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
 - The Rest screen: a rest is never broken by an encounter (the game rolls the map's
-  encounter chance and may bring a group in, wake one member and close the screen), and
-  nobody is shown asleep on it. Hired people do not lower the food a rest takes. In the
+  encounter chance and may bring a group in, wake one member and close the screen).
+  Hired people do not lower the food a rest takes. In the
   game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
   creature goes back to where it started with its full hit points, and the angered
   ones are peaceful again if their kind is; here they stay where they are. A pressed button
@@ -546,7 +557,7 @@ Sound effects
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
   do not here. Routes whose map is not built say so. A party without the food for a
-  walk to the next map is not made Weak: nothing sets that condition yet.
+  walk to the next map is not made Weak.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -586,7 +597,8 @@ Sound effects
   `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
   three gems and the six pictures of the gold frame round the selected face
   (`aframe1`-`aframe6`, from the sprites), the three health bars, the gravestone and the
-  members' unconscious faces go into `assets/ui` as well, and the creature's box (its
+  members' faces for at ease, Weak, Asleep and Unconscious (`world.json` names them
+  by expression, as the game's DPFT table does) go into `assets/ui` as well, and the creature's box (its
   parchment, frame and health bar, with the line "Hit Points") into `assets/ui/info`,
   its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
   again in a build that is already there (a few seconds).
@@ -830,9 +842,14 @@ standing, as wide as the opening and in 4:3; each button clicked where the game 
 the food, hit points, spell points and conditions checked after each, the waits moving
 the clock six minutes a drawn frame without healing, a rest refused
 during a wait and without food, a rest eating the food, healing the hurt and the
-Unconscious, ending the conditions the game's rest ends but not the dead's, and closing
-eight hours later; Exit and Esc; the tent; M
-on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+Unconscious, ending the conditions the game's rest ends but not the dead's, putting
+everyone to sleep with the game's faces (`00_rest_asleep.png`) and nobody to be chosen,
+and closing eight hours later with everyone awake; Exit and Esc, also during a rest,
+waking everyone; the tent; M
+on the screen. Then the conditions' effects: scripts giving, ending and comparing
+conditions for the member ForPlayer picks (the current one, one, all, one at random),
+a Weak member's face and halved blows and arrows, a blow waking a sleeper, and with the
+others dead the first sleeper waking on the same day. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
 sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
@@ -926,13 +943,14 @@ its speed, bursts on the creature with its explosion and sounds, does its damage
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
 party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
-the time of the burst; Meteor Shower drops 16 meteors that fall and burst on the
-ground; a creature's fire bolt turns into its explosion; Roderick casts Spirit Arrow from
-the Spellbook (C and two clicks), which costs 1 spell point and a recovery of 90, hits and
-misses about as often as the game's roll does, does 1-6 with the game's line, nothing to a
-creature immune to Magic, and with no spell points left is refused with the game's line;
-and indoors Meteor Shower only says the game's line. `-- --only spirit_arrow,indoors` runs
-some of its parts (their names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
+the time of the burst; a Weak caster's Fireball does a creature half the same roll;
+Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's fire bolt
+turns into its explosion; Roderick casts Spirit Arrow from the Spellbook (C and two
+clicks), which costs 1 spell point and a recovery of 90, hits and misses about as often as
+the game's roll does, does 1-6 with the game's line, nothing to a creature immune to Magic,
+and with no spell points left is refused with the game's line; and indoors Meteor Shower
+only says the game's line. `-- --only spirit_arrow,indoors` runs some of its parts (their
+names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
 saves pictures of the fireball, the ragdoll and the meteors.
 
 ## Quests

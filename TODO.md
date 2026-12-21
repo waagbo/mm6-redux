@@ -183,7 +183,7 @@ nothing else stands in their way unless said. They have no test yet.
   equality, as the game does. The Rest screen rests and waits as the game does (R, or
   the frame's tent), and the quest runner waits on it for a route's day, as a player
   does. The Calendar shows the date (T). The Rest screen has no encounters breaking a
-  rest, nobody shown asleep, no hirelings lowering the food, and no creatures sent back
+  rest, no hirelings lowering the food, and no creatures sent back
   when more than four hours pass at once (issue #52). Missing besides: the light and the
   sky of the hour; opening hours; and maps refilling after their "Refil Days".
 - **What the game does in its own code.** Two quest steps are in no script: bit 117

@@ -1336,10 +1336,12 @@ func _on_foot() -> void:
 ## world and a clock that stand still, as wide as the opening or in the game's 4:3.  Its
 ## buttons are clicked where the game has them: the waits move the clock by the game's
 ## minutes, six a drawn frame, without healing; the rest eats the food, heals the living,
-## ends the conditions the game's rest ends (Unconscious among them) but not the dead's, and
-## closes the screen eight hours later; a rest or a wait going on refuses a rest.  Exit and
-## Esc close it, Exit passing what is left of a wait at once.  After every button the food
-## and every member's hit points, spell points and conditions are checked.
+## ends the conditions the game's rest ends (Unconscious among them) but not the dead's, puts
+## everyone to sleep (the dead too: the game's faces, no gem, nobody to be chosen) and
+## closes the screen eight hours later with everyone awake; a rest or a wait going on
+## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait or a rest at
+## once and waking everyone.  After every button the food and every member's hit points,
+## spell points and conditions are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
 	var r: Control = g.rest
@@ -1542,7 +1544,8 @@ func _rest(o: Control) -> void:
 ## the members its condition ops act on (0x43cf82): Set and Add give a condition at the
 ## clock's time, whether or not it was there; Subtract ends it; Compare asks whether one of
 ## them has it; MainCondition is all of them at once (docs/FORMATS.md, "Conditions").  A
-## Weak member's blows and arrows do half their damage.  A blow wakes a sleeper, and when
+## Weak member's blows and arrows do half their damage (its Fireball: tests/spells_test.gd).
+## A blow wakes a sleeper, and when
 ## nobody else can act the first sleeper wakes rather than the party being lost.  Starts
 ## with a new party; ends where it began, with the clock as it was.
 func _weak_and_asleep(o: Control) -> void:
