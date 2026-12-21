@@ -116,6 +116,8 @@ def parse_odm(data):
         nf, = struct.unpack_from("<I", h, 76)
         nb, = struct.unpack_from("<I", h, 92)
         b.head = h
+        # the circle round it seen from above, in game units: the middle's x and y, and the radius
+        b.circle = [*struct.unpack_from("<2i", h, 0xAC), *struct.unpack_from("<i", h, 0xB8)]
         b.vertices = c.arr("3i", nv)
         raw = [c.raw(308) for _ in range(nf)]
         b.order = c.st(f"{nf}H")

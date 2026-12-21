@@ -347,9 +347,9 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, error, click,
-#                   gold, a page turns (two), chest, harp, church bell, a book opens, it closes, teleport, a voice (the
-#                   volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door close,
+#                   error, click, gold, a page turns (two), chest, harp, church bell, an encounter breaks a rest, a book
+#                   opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -704,6 +704,13 @@ class Build:
                                   tiers=tiers)
         return out, missing
 
+    def rest_encounter(self, stem):
+        """What breaks a rest on the map, from MapStats: `chance` in 100 of an encounter ("Enc"),
+        and of 100 encounters how many bring each of the three slots in ("M1", "M2", "M3")."""
+        row = self.stats.get(stem)
+        enc, *slots = [int(c.strip() or 0) for c in row[9:13]] if row else (0, 0, 0, 0)
+        return dict(chance=enc, slots=slots)
+
     # ---- one face the viewer builds itself -----------------------------------------
     def face(self, fid, f, V, inside, doors=()):
         idx = list(f.verts)
@@ -907,7 +914,7 @@ class Build:
         if start is None:
             start = self.entrance(stem)
         info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
-                    actors=actors, encounters=encounters, spawns=spawns,
+                    actors=actors, encounters=encounters, rest_encounter=self.rest_encounter(stem), spawns=spawns,
                     faces=faces, events=events, chests=chests, sprites=swap_sprites,
                     doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
                                 close_speed=x["closeSpeed"],
@@ -921,6 +928,7 @@ class Build:
         else:
             info["steps"] = step_sounds(m, self.dtile)
             info["rest_food"] = rest_food(m, self.dtile)
+            info["model_circles"] = [mod.circle for mod in m.models]
         if inside:
             levels = [s.min_ambient for s in m.sectors[1:]] or [16]
             # wall lines of the small map: [x1, y1, x2, y2, height], once each
