@@ -318,9 +318,14 @@ func run(game: Node, out_dir: String) -> void:
 	_check("New Sorpigal's stables list Castle Ironfist", stables != 0 and g.house.visible and g.house.house_id == 48
 		and g.world.houses["48"].routes.size() == 1 and g.world.houses["48"].routes[0].map == "outd3")
 	_check("on Friday its coach leaves (%s)" % [_lines()], g.weekday() == 4 and _lines() == ["2 days to Castle Ironfist"])
+	g.team.members[0].hp = 3
+	g.team.members[1].recovery = 1000.0
 	_take(0)
 	await _frames(120)
 	_check("the coach arrives at outd3", g.level.map == "outd3" and not g.house.visible)
+	_check("the ride rests and heals the party and ends every member's recovery (hit points %s, recovery %s)" % [
+		g.team.members.map(func(m): return int(m.hp)), g.team.members.map(func(m): return snappedf(m.recovery, 0.01))],
+		g.team.members.all(func(m): return int(m.hp) == int(m.full_hp) and float(m.recovery) == 0.0))
 	_check("on Sunday (%s), by Castle Ironfist's stables, facing the game's way" % g.date(),
 		g.weekday() == 6 and _arrived(14317, 2696, 1024))
 	_check("stands on the ground at Castle Ironfist", g.player.is_on_floor())
@@ -904,6 +909,7 @@ func _screen_frame() -> void:
 	await _combat(o)
 	await _creature_info(o)
 	await _on_foot()
+	await _rest(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1241,6 +1247,9 @@ func _on_foot() -> void:
 	var day: int = g.day()
 	var yaw: float = g.player.rotation.y
 	var stored = h.way.get("yaw")
+	var t: RefCounted = g.team
+	t.members[0].hp = 3
+	t.members[1].recovery = 1000.0
 	g._unhandled_input(_key(KEY_Y))
 	var waited := 0
 	while g.level.map != "outd3" and waited < 300:
@@ -1255,6 +1264,9 @@ func _on_foot() -> void:
 		west and g.level.map == "outd3" and g.day() == day + 5 and int(g.party.Food) == maxi(food - 5, 0)
 		and absf(p.x * 100.0 - (-22600.0 + 45056.0)) < 2.0 and absf(-p.z * 100.0 - home_y) < 2.0
 		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
+	_check("the walk rests and heals the party and ends every member's recovery, as the game's trips do (hit points %s, recovery %s)" % [
+		t.members.map(func(m): return int(m.hp)), t.members.map(func(m): return snappedf(m.recovery, 0.01))],
+		t.members.all(func(m): return int(m.hp) == int(m.full_hp) and m.down == t.UP and float(m.recovery) == 0.0))
 	await _snap("00_on_foot_arrived")
 	# Home again, as it was.
 	g.go({map = "oute3", x = home_x, y = home_y, z = keep.y * 100.0, yaw = 0})
@@ -1270,6 +1282,182 @@ func _on_foot() -> void:
 	g.player.camera.rotation = Vector3.ZERO
 	g.player.reset_physics_interpolation()
 	await _frames(5)
+
+
+## The game's Rest screen (rest.gd), with the frame on, at New Sorpigal's start marker on
+## Friday 5 January 1165 at 9:55 am.  R and the frame's tent open it where the game lets
+## the party rest: not near a hostile creature, not in the air.  It shows the time, the
+## date, the landscape of the hour and the food a rest takes on the ground there, over a
+## world and a clock that stand still, as wide as the opening or in the game's 4:3.  Its
+## buttons are clicked where the game has them: the waits move the clock by the game's
+## minutes, six a drawn frame, without healing; the rest eats the food, heals the living,
+## wakes the unconscious and closes the screen eight hours later; a rest or a wait going on
+## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait at once.
+## Starts with a new party; ends where it began, with the clock and the food as they were.
+func _rest(o: Control) -> void:
+	var r: Control = g.rest
+	_check("the build has the Rest screen", r != null)
+	if r == null:
+		return
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var s: Node = g.sounds
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	t.setup(g.world.get("party", []))
+	var hostile: Array = herd.all.filter(func(c) -> bool: return herd.hostility(c) != 0 and herd.alive(c))
+	if hostile.is_empty():
+		_check("New Sorpigal has hostile creatures to keep the party from resting", false)
+		return
+	_face(hostile[0], 20.0)
+	await _frames(3)
+	g._unhandled_input(_key(KEY_R))
+	_check("20 m from a hostile %s R does not open the Rest screen: \"%s\"" % [hostile[0].title, g.last_message],
+		not g.rest_open() and g.last_message == "There are hostile enemies near!")
+	g.player.set_flying(true)
+	g.player.global_position += Vector3(0.0, 4.0, 0.0)
+	await _frames(3)
+	g._unhandled_input(_key(KEY_R))
+	_check("in the air, near the creature or not: \"%s\"" % g.last_message,
+		not g.rest_open() and g.last_message == "You can't rest here!")
+	g.player.set_flying(false)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	await _frames(10)
+	var near: Array = hostile.filter(func(c) -> bool: return g.team.distance((c.place - keep) * 100.0) < 5120.0)
+	g.time = 4 * g.DAY + 9 * 60.0 + 55.0        # Friday 5 January 1165, 9:55 am
+	g.clear_message()
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_R))
+	var turning: int = r.hourglass
+	await _drawn(3)
+	var shown: Dictionary = r.shown()
+	_check("at the start marker, with no hostile creature within 5120 (%d), R opens it in the frame with the click of the tent, over a world that stands still" % near.size(),
+		g.rest_open() and g.framed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
+		and (s == null or s.heard == [Sounds.CLICK]))
+	_check("it writes the time and the date as the game does (%s; Day %s, Month %s, Year %s)" % [
+		shown.get("time"), shown.get("day"), shown.get("month"), shown.get("year")],
+		shown.get("time") == "9:55 am" and shown.get("day") == "5" and shown.get("month") == "1" and shown.get("year") == "1165")
+	_check("it shows the landscape of 9:54 to 9:59 (terra%03d), and the hourglass turns a picture a drawn frame (%d to %d)" % [
+		r.landscape(), turning, r.hourglass], r.landscape() == 99 and r.hourglass == (turning + 3) % 120)
+	_check("on the grass there a rest takes 1 food (%s)" % shown.get("food"), shown.get("food") == "1" and r.food == 1)
+	var stood: float = g.time
+	await _drawn(20)
+	_check("the clock stands while it is open", g.time == stood)
+	_check("it is in the middle of the opening (%d wider), the world not drawn beside it, as in a building" % r.wide,
+		r.wide == o.wide and r.origin.x == o.origin.x + floorf(r.wide / 2.0 * r.unit) and not g._view.visible)
+	await _snap("00_rest")
+	g.set_original_shape(true)
+	await _drawn(2)
+	_check("in the game's 4:3 it fills the opening", r.wide == 0.0 and r.origin == o.origin)
+	await _snap("00_rest_original")
+	g.set_original_shape(false)
+	await _drawn(2)
+	# The waits, clicked where the game has their buttons.
+	t.hurt(1, 5)
+	var hurt := int(t.members[0].hp)
+	var before: float = g.time
+	if s != null:
+		s.heard.clear()
+	_click_rest(r, "five")
+	await _drawn(2)
+	_check("Wait 5 Minutes, with its click: five minutes pass (%s), nobody is healed, the screen stays" % r.shown().get("time"),
+		is_equal_approx(g.time, before + 5.0) and int(t.members[0].hp) == hurt and g.rest_open() and r.state == r.NONE
+		and r.shown().get("time") == "10:00 am" and (s == null or s.heard == [Sounds.CLICK]))
+	before = g.time
+	_click_rest(r, "hour")
+	await _drawn(2)
+	var running: float = g.time - before
+	await _rest_done(r)
+	_check("Wait 1 Hour: the clock runs on the screen, six minutes a drawn frame, to an hour later (%.0f, then %.0f minutes)" % [
+		running, g.time - before], running >= 6.0 and running <= 12.0 and is_equal_approx(fmod(running, 6.0), 0.0)
+		and is_equal_approx(g.time - before, 60.0) and int(t.members[0].hp) == hurt and g.rest_open())
+	_click_rest(r, "dawn")
+	await _drawn(2)
+	if s != null:
+		s.heard.clear()
+	_click_rest(r, "rest")
+	_check("while it waits, Rest is refused: \"%s\", with the game's sound" % g.last_message,
+		g.last_message == "You are already resting!" and r.state == r.WAITING and (s == null or s.heard == [Sounds.ERROR]))
+	await _rest_done(r)
+	_check("Wait until Dawn: to 5:00 the next morning (%s), still without healing" % g.date(),
+		g.day() == 5 and int(g.time) % int(g.DAY) == 5 * 60 and int(t.members[0].hp) == hurt and g.rest_open())
+	before = g.time
+	_click_rest(r, "hour")
+	await _drawn(2)
+	_click_rest(r, "exit")
+	_check("Exit during a wait passes what is left of it at once and closes the screen (%.0f minutes)" % (g.time - before),
+		not g.rest_open() and is_equal_approx(g.time - before, 60.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	# The rest.
+	g._unhandled_input(_key(KEY_R))
+	g.party.Food = 0
+	before = g.time
+	if s != null:
+		s.heard.clear()
+	_click_rest(r, "rest")
+	await _drawn(3)
+	_check("Rest without the food it takes: \"%s\", with the game's sound, and no time passes" % g.last_message,
+		g.last_message == "You don't have enough food to rest" and g.time == before and r.state == r.NONE
+		and (s == null or s.heard == [Sounds.ERROR]))
+	g.party.Food = 10
+	t.hurt(2, int(t.members[1].hp) + 1)       # below 1 hit point, not below minus its Endurance: unconscious
+	t.hurt(3, 1000)
+	t.members[3].sp = 0
+	var states: Array = t.members.map(func(m: Dictionary) -> String: return m.down)
+	var dead_hp := int(t.members[2].hp)
+	_click_rest(r, "rest")
+	await _drawn(2)
+	var healed: bool = int(t.members[0].hp) == int(t.members[0].full_hp) and int(t.members[1].hp) == int(t.members[1].full_hp) \
+		and t.members[1].down == t.UP and t.members[2].down == t.DEAD and int(t.members[2].hp) == dead_hp \
+		and int(t.members[3].sp) == int(t.members[3].full_sp)
+	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
+		int(g.party.Food), ", ".join(states)], int(g.party.Food) == 9 and healed and r.state == r.RESTING
+		and states == [t.UP, t.OUT, t.DEAD, t.UP])
+	if s != null:
+		s.heard.clear()
+	_click_rest(r, "five")
+	_check("while it rests, a wait is refused: \"%s\"" % g.last_message,
+		g.last_message == "You are already resting!" and r.state == r.RESTING and (s == null or s.heard == [Sounds.ERROR]))
+	await _rest_done(r)
+	_check("eight hours later (%s, %.0f minutes) the screen closes by itself and the world goes on" % [g.date(), g.time - before],
+		not g.rest_open() and is_equal_approx(g.time - before, 480.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	# The tent, the game's keys on the screen, Esc.
+	if s != null:
+		s.heard.clear()
+	var tent: Vector2 = o.origin + (o.TENT.get_center() + Vector2(o.wide, 0.0)) * o.unit
+	_check("a click on the frame's tent opens it too", o.press(tent) and g.rest_open() and (s == null or s.heard == [Sounds.CLICK]))
+	before = g.time
+	g._unhandled_input(_key(KEY_M))
+	await _drawn(2)
+	_check("on it M is the game's key for Wait 5 Minutes, not the book", not g.book_open() and is_equal_approx(g.time - before, 5.0))
+	g._unhandled_input(_key(KEY_ESCAPE))
+	_check("Esc closes it, and the menu does not open", not g.rest_open() and not g.menu_open())
+	g.time = clock
+	g.party.Food = food
+	t.setup(g.world.get("party", []))
+	g.clear_message()
+	await _frames(5)
+
+
+## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.
+func _click_rest(r: Control, name: String) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = r.origin + r.BUTTONS[name].box.get_center() * r.unit
+	r._gui_input(click)
+
+
+## Drawn frames until a rest or a wait on the Rest screen is over.
+func _rest_done(r: Control) -> void:
+	for i in 400:
+		if r.state == r.NONE:
+			return
+		await _drawn(1)
 
 
 ## On foot at game position x, y on the outdoor map, on its ground.
