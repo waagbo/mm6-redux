@@ -33,8 +33,8 @@ const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
-	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
-	95: "resting",      # ... the quest that follows from it
+	90: "event 20",     # Nicolai slips away while the party rests: the game's own code starts it
+	95: "event 20",     # ... the quest that follows from it
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
 	130: "what creatures carry",        # the Queen Spider carries her heart
@@ -721,7 +721,7 @@ func _quest_90() -> bool:
 		return false
 	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _hired() == 13)):
 		return false
-	if not _lacks("resting: Nicolai slips away while the party rests (event 20, started by the game's own code)"):
+	if not _lacks("event 20: Nicolai slips away while the party rests, started by the game's own code, not by a script"):
 		return false
 	return _check("Nicolai is gone", _hired() != 13) \
 		and _check("quest 90 is done", not _quest(90)) \

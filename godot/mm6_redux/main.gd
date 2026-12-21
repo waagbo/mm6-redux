@@ -370,9 +370,9 @@ func date() -> String:
 ## setting it (New Game, a check that needs a date).  The game has several ways
 ## (docs/FORMATS.md, "The clock"): a trip by coach or ship and walking on call 0x496180,
 ## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
-## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
-## (0x453d87); the quest bot's wait stands in for a wait on the Rest screen.  What only
-## some of them do besides moving the clock is left to those callers: 0x496180 also heals
+## frame (rest.gd), which is also where the quest bot waits; when every member is
+## unconscious or dead the game adds the week itself (0x453d87).  What only some of them
+## do besides moving the clock is left to those callers: 0x496180 also heals
 ## the party as a rest does (0x484d40) and ends every member's recovery, which ride() and
 ## walk_on() do after it.
 func pass_time(minutes: float) -> void:

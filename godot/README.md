@@ -935,7 +935,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
-| 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
+| 90 Entertain Nicolai, 95 Find and return him | event 20: he slips away while the party rests, started by the game's own code |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
 | 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
@@ -969,8 +969,12 @@ which
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
-  where it does not leave today, it waits for the next day it does, as a party would wait
-  on the game's Rest screen (it lets whole days pass);
+  where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the
+  game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
+  game will not open the screen there (a hostile creature near), it walks into the open,
+  away from the creature, and tries once more. Every wait it notes is checked against the
+  date the Rest screen showed as it closed. Each quest's party sets out with 1000 food,
+  so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
   before tiles that move the party elsewhere in the map), uses a decoration that opens the
