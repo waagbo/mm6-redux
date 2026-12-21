@@ -829,10 +829,11 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   poison 8, a disease 9, Paralyzed 10, Unconscious 11, Dead 98, Stoned 12, Eradicated
   99; but an expression 0x22-0x24 the face shows runs to its end first. A member without
   a condition shows the faces of one at ease (0x4849da, not traced).
-- The tests of the list, each looking only at the conditions named:
+- The tests of the list, each looking only at the conditions named. The viewer's tests
+  read only Unconscious and Dead, the two that have effects there, except the rest's,
+  which reads all three:
   - Can act (0x4876e0): none of Asleep, Paralyzed, Unconscious, Dead, Stoned and
-    Eradicated. The viewer tests only Unconscious and Dead: the others have no effects
-    there yet.
+    Eradicated.
   - Can be hit by a creature (0x4219b0): none of Paralyzed, Unconscious, Dead, Stoned
     and Eradicated. A sleeper can be hit.
   - Shares a kill's experience (0x421520): none of Unconscious, Dead, Stoned and

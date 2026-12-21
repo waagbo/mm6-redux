@@ -469,7 +469,7 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 	var struck := false
 	for n in range(1, team.members.size() + 1):
 		var m: Dictionary = team.members[n - 1]
-		if team.has_any(n, Party.GONE):      # not the Dead, Stoned or Eradicated (0x430b50)
+		if team.has(n, Party.DEAD):      # (0x430b50 also passes over the Stoned and Eradicated)
 			continue
 		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)), game.time)
 		if not struck:

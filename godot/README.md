@@ -142,9 +142,9 @@ Fighting
   5 m) to search it for the gold of the game's treasure dice.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
   Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
-  17 conditions with the time each began, and its face shows the worst of them. If none
-  can act the party wakes a week later in New Sorpigal where the game puts it, with 1
-  hit point each, no condition and its gold gone.
+  17 conditions with the time each began; an Unconscious or Dead member shows the face
+  for it. If none can act the party wakes a week later in New Sorpigal where the game
+  puts it, with 1 hit point each, no condition and its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
@@ -487,8 +487,9 @@ Sound effects
   statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
   special attacks (curses, poison, broken items) do nothing. Of the members' conditions
-  only Unconscious and Dead are ever set; the others (Weak, Asleep, poison and the
-  rest) are kept but nothing sets them, and they would do nothing. Nobody gains levels: a
+  only Unconscious and Dead are ever set and have effects. The others (Weak, Asleep,
+  poison and the rest) are kept, and a rest or a blow ends them as the game's does, but
+  nothing sets them, no face shows them, and they change nothing else. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
@@ -829,7 +830,7 @@ standing, as wide as the opening and in 4:3; each button clicked where the game 
 the food, hit points, spell points and conditions checked after each, the waits moving
 the clock six minutes a drawn frame without healing, a rest refused
 during a wait and without food, a rest eating the food, healing the hurt and the
-unconscious, ending the conditions the game's rest ends but not the dead's, and closing
+Unconscious, ending the conditions the game's rest ends but not the dead's, and closing
 eight hours later; Exit and Esc; the tent; M
 on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
@@ -924,7 +925,8 @@ casts the viewer's three spells in New Sorpigal (about 40 s) and fails unless a 
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
-party hurts every member; Meteor Shower drops 16 meteors that fall and burst on the
+party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
+the time of the burst; Meteor Shower drops 16 meteors that fall and burst on the
 ground; a creature's fire bolt turns into its explosion; Roderick casts Spirit Arrow from
 the Spellbook (C and two clicks), which costs 1 spell point and a recovery of 90, hits and
 misses about as often as the game's roll does, does 1-6 with the game's line, nothing to a

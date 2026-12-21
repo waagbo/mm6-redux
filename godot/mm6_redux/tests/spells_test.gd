@@ -332,13 +332,20 @@ func _party_in_blast() -> void:
 	if gob == null:
 		return
 	gob.hp = 500
-	for m in g.team.members:
+	var t: RefCounted = g.team
+	for m in t.members:
 		m.hp = 200      # they live through it, so what it takes shows
+	t.members[3].hp = 1     # but the fourth falls
+	var cast: float = g.time
 	g._unhandled_input(_key(KEY_X))
 	await _until_quiet(120)
-	var hurt: Array = g.team.members.map(func(m: Dictionary) -> int: return 200 - int(m.hp))
+	var hurt: Array = t.members.slice(0, 3).map(func(m: Dictionary) -> int: return 200 - int(m.hp))
 	_check("a Fireball that bursts 2 m from the party hurts every member too (%s)" % [hurt],
 		hurt.all(func(h: int) -> bool: return h >= 10 and h <= 60))
+	var fell: int = t.worst(4)
+	var when: float = t.since(4, fell) if fell != t.GOOD else 0.0
+	_check("the member it takes below 1 hit point falls Unconscious or Dead at the clock's time of the burst (%s at %.2f; cast at %.2f, now %.2f)" % [
+		t.word(fell), when, cast, g.time], fell in [t.UNCONSCIOUS, t.DEAD] and when >= cast and when <= g.time)
 	_ready_party()
 
 

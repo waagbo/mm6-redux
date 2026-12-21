@@ -273,8 +273,8 @@ func _process(_delta: float) -> void:
 		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
 		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n)),
-		range(1, game.team.members.size() + 1).map(func(n): return [int(game.team.members[n - 1].hp),
-			int(game.team.members[n - 1].sp), game.team.worst(n)])]
+		game.team.members.map(func(m): return [int(m.hp), int(m.sp)]),
+		range(1, _faces.size() + 1).map(func(n): return game.team.worst(n))]
 	if now != _shown:
 		_shown = now
 		queue_redraw()

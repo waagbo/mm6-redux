@@ -19,24 +19,22 @@ const CLOSE := 2
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
-# names them in this order from global.txt.  Only a blow sets any yet: Unconscious, Dead.
+# names them in this order from global.txt.  Only a blow sets any yet (Unconscious, Dead),
+# and only those two have effects; the game's tests of the others are in comments and in
+# docs/FORMATS.md, "Conditions".
 enum { CURSED, WEAK, ASLEEP, AFRAID, DRUNK, INSANE, POISONED_LIGHT, DISEASED_LIGHT,
 	POISONED_MEDIUM, DISEASED_MEDIUM, POISONED_SEVERE, DISEASED_SEVERE, PARALYZED,
 	UNCONSCIOUS, DEAD, STONED, ERADICATED }
 const CONDITIONS := 17
+const WORDS := ["cursed", "weak", "asleep", "afraid", "drunk", "insane", "poisoned", "diseased",
+	"poisoned", "diseased", "poisoned", "diseased", "paralyzed", "unconscious", "dead", "stoned",
+	"eradicated"]           # for logs and checks
 const GOOD := Member.GOOD   # what worst() gives for a member without any (the game's "Good", 17)
 # The worst first, as 0x484980 looks for the condition a face shows (the table at 0x4c276c).
 const WORST_FIRST := [ERADICATED, STONED, DEAD, UNCONSCIOUS, ASLEEP, PARALYZED, DISEASED_SEVERE,
 	POISONED_SEVERE, DISEASED_MEDIUM, POISONED_MEDIUM, DISEASED_LIGHT, POISONED_LIGHT, INSANE,
 	DRUNK, AFRAID, WEAK, CURSED]
-# Which conditions each of the game's tests looks at (see able(), target(), gain(),
-# rest_and_heal()).  0x4876e0, whether a member can act, also tests Asleep, Paralyzed,
-# Stoned and Eradicated: their effects are to come (Asleep) or out of scope.
-const UNABLE := [UNCONSCIOUS, DEAD]
-const UNHITTABLE := [PARALYZED, UNCONSCIOUS, DEAD, STONED, ERADICATED]     # 0x4219b0
-const UNSHARING := [UNCONSCIOUS, DEAD, STONED, ERADICATED]                 # 0x421520
-const GONE := [DEAD, STONED, ERADICATED]    # not healed by a rest (0x484d40) nor hit by a burst (0x430b50)
-const RESTED := [UNCONSCIOUS, DRUNK, ASLEEP, AFRAID, WEAK]                 # what a rest ends (0x484d40)
+const ENDED_BY_REST := [UNCONSCIOUS, DRUNK, ASLEEP, AFRAID, WEAK]          # 0x484d40
 # The letters of a creature's Pref column: the class it goes for first (0x4219b0), looked
 # for in the order of their bits.  M and F (male, female) find Knights and Cavaliers: the
 # game compares the wrong byte for them (0x421a69).  The starting party has neither.
@@ -66,7 +64,7 @@ func setup(party: Array) -> void:
 		var m: Dictionary = p.duplicate(true)
 		m.born = int(p.born) - _birth_roll.randi() % Member.BORN_ROLL     # the game rolls it (0x483e4d)
 		m.recovery = 0.0
-		m.conditions = _none()
+		m.conditions = _no_conditions()
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		members.append(m)
 		refresh(members.size())
@@ -106,9 +104,11 @@ func has(n: int, c: int) -> bool:
 	return since(n, c) != 0.0
 
 
-## Member `n` is in any of the conditions `list`.
-func has_any(n: int, list: Array) -> bool:
-	return list.any(func(c: int) -> bool: return has(n, c))
+## Condition `c` begins for member `n` at the clock's time `now`, unless the member has it
+## already: the game sets a condition only while its time is 0 (0x47ff5e, 0x4887ad).
+func begin(n: int, c: int, now: float) -> void:
+	if not has(n, c):
+		members[n - 1].conditions[c] = now
 
 
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
@@ -120,9 +120,10 @@ func worst(n: int) -> int:
 	return GOOD
 
 
-## Member `n` (1-4) can act at all: not Unconscious or Dead (0x4876e0; see UNABLE).
+## Member `n` (1-4) can act at all: not Unconscious or Dead.  (0x4876e0 also stops one
+## who is Asleep, Paralyzed, Stoned or Eradicated.)
 func able(n: int) -> bool:
-	return n >= 1 and n <= members.size() and not has_any(n, UNABLE)
+	return n >= 1 and n <= members.size() and not has(n, UNCONSCIOUS) and not has(n, DEAD)
 
 
 ## Member `n` can act now: able, and its recovery has run out.
@@ -202,7 +203,7 @@ func hurt(n: int, damage: int, now: float) -> void:
 	if int(m.hp) < 1:
 		# Dead also once the hit points are down to minus their full number (0x488793).
 		var gone := int(m.hp) + int(m.endurance) < 1 or int(m.hp) <= -int(m.full_hp)
-		_begin(m, DEAD if gone else UNCONSCIOUS, now)
+		begin(n, DEAD if gone else UNCONSCIOUS, now)
 		m.recovery = 0.0
 		refresh(n)
 		if selected == n:
@@ -215,12 +216,13 @@ func stun(n: int) -> void:
 	m.recovery = maxf(float(m.recovery), float(m.stun) * REAL_TIME * TICK)
 
 
-## Which member a creature hits (0x4219b0): one that can be hit (see UNHITTABLE; a sleeper
-## can) of the class its Pref column names first, else any.  0: nobody.
+## Which member a creature hits (0x4219b0): one that can be hit, not Unconscious or Dead
+## (the game also passes over the Paralyzed, Stoned and Eradicated, but not a sleeper), of
+## the class its Pref column names first, else any.  0: nobody.
 func target(prefers: String, rng: RandomNumberGenerator) -> int:
 	var open: Array = []
 	for k in members.size():
-		if not has_any(k + 1, UNHITTABLE):
+		if not has(k + 1, UNCONSCIOUS) and not has(k + 1, DEAD):
 			open.append(k + 1)
 	if open.is_empty():
 		return 0
@@ -236,11 +238,11 @@ func target(prefers: String, rng: RandomNumberGenerator) -> int:
 
 
 ## A kill's experience (0x421520): shared equally among the members who are not
-## Unconscious, Dead, Stoned or Eradicated.
+## Unconscious or Dead (the game also leaves out the Stoned and Eradicated).
 func gain(exp: int) -> void:
 	var sharing: Array = []
 	for n in range(1, members.size() + 1):
-		if not has_any(n, UNSHARING):
+		if not has(n, UNCONSCIOUS) and not has(n, DEAD):
 			sharing.append(members[n - 1])
 	if sharing.is_empty():
 		return
@@ -254,7 +256,7 @@ func revive() -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		m.hp = 1
-		m.conditions = _none()
+		m.conditions = _no_conditions()
 		m.recovery = 0.0
 		refresh(n)
 	_acted = [false, false, false, false]
@@ -268,10 +270,10 @@ func revive() -> void:
 ## effects here yet.)
 func rest_and_heal() -> void:
 	for n in range(1, members.size() + 1):
-		if has_any(n, GONE):
+		if has(n, DEAD) or has(n, STONED) or has(n, ERADICATED):
 			continue
 		var m: Dictionary = members[n - 1]
-		for c in RESTED:
+		for c in ENDED_BY_REST:
 			m.conditions[c] = 0.0
 		refresh(n)
 		m.hp = int(m.full_hp)
@@ -343,15 +345,13 @@ func look(herd: Node, at: Vector3) -> void:
 			danger = NEAR
 
 
-# Condition `c` begins at `now` for member `m`, unless it has it already: the game sets a
-# condition only while its time is 0 (0x47ff5e, 0x4887ad).
-static func _begin(m: Dictionary, c: int, now: float) -> void:
-	if float(m.conditions[c]) == 0.0:
-		m.conditions[c] = now
+## A condition's word for logs and checks ("good" for GOOD).
+static func word(c: int) -> String:
+	return WORDS[c] if c != GOOD else "good"
 
 
-# A member's conditions when it has none.
-static func _none() -> Array:
+## A member's conditions while it has none: every time 0.
+static func _no_conditions() -> Array:
 	var out: Array = []
 	out.resize(CONDITIONS)
 	out.fill(0.0)
