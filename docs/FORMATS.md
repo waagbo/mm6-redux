@@ -793,10 +793,11 @@ The Calendar (read from `MM6.exe`; positions on the 640x480 screen)
 - The frame's Calendar spine is a button made at 0x418a0d: box 588, 263, 30 x 87,
   message 0xcb, key T, hint `global.txt` 78, picture `BUTTBK4`.
 - 0xcb (0x42eacf): a screen that is open is closed (0x4190d0), the world stands still
-  (0x420db0) and the sounds stop (0x48fb40(-1, -1)); then a window of the whole screen, kind 9, with the message
-  as its book (0x419320), and a window of kind 0x63 at 588, 270 for the spine. Kind
-  0x63 (drawn at 0x41021f) draws the button's picture at the window's place, with no
-  sound: the pressed spine is 7 pixels below the button's box.
+  (0x420db0) and the sounds stop (0x48fb40(-1, -1)); then a window of the whole
+  screen, kind 9, with the message as its book (0x419320), and a window of kind 0x63 at
+  588, 270 for the spine. Kind 0x63 (drawn at 0x41021f) draws the button's picture at
+  the window's place, with no sound: the pressed spine is 7 pixels below the button's
+  box.
 - Kind 9 is a book (0x40d210): the sounds stop, 0x40cfe0 plays 230 `openbook` and loads
   `book`, `pagemask`, `TABEXIT`, `TABSPELL` and `mapbordr`; the Exit tab is a button
   at 360, 332, 55 x 17, message 0x71, no key, hint `global.txt` 79; the screen number
@@ -836,8 +837,12 @@ The Calendar (read from `MM6.exe`; positions on the 640x480 screen)
 - Keys go to the buttons of the windows from the top down, and the search stops at the
   first window of the whole screen (0x417f90, called for every typed key at 0x45456e).
   On the book that is the Exit tab alone, which has no key, and the key-down switch
-  (0x454592) has none for T: T and R do nothing while the Calendar is open. Esc and the
-  Exit tab send 0x71, which closes the book with 231 `closebook` (0x40cdc5).
+  (0x454592) has none for T: T and R do nothing while the Calendar is open. That switch
+  has cases for Enter, Ctrl, Esc, Page Down, End, the arrows, Delete, F1 and F4; what
+  they do on a book, but for Esc, was not traced. With a screen open (0x4bcdd8 not 0)
+  a click goes to the first window from the top that holds the point (0x41f1e6), which
+  is the book: the frame's buttons are not reached. Esc and the Exit tab send 0x71,
+  which closes the book with 231 `closebook` (0x40cdc5).
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,

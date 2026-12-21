@@ -287,7 +287,8 @@ The Calendar
   beside it, as the Rest screen is.
 - It opens and closes with the book's sounds, and the spine shows pressed as it opens.
   Esc and the Exit tab close it; over the tab the status bar says so. T, R and the
-  other keys do nothing on it, as in the game, nor does a click on the page.
+  other keys do nothing on it, as in the game, nor does a click on the page or on the
+  frame.
 
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
@@ -317,9 +318,9 @@ Buildings
   count); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
-  while no building, menu, book, Rest screen or Calendar is open. Travel and walking on add their
-  days and, as in the game, heal the party as a rest does and end every member's
-  recovery; a week passes when every member is unconscious or dead. Months have 28 days, so
+  while no building, menu, book, Rest screen or Calendar is open. Travel and walking on
+  add their days and, as in the game, heal the party as a rest does and end every
+  member's recovery; a week passes when every member is unconscious or dead. Months have 28 days, so
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
@@ -531,9 +532,8 @@ Sound effects
   page, its moons and the pressed spine go into `assets/ui/calendar`, with
   `calendar.json`: its lines of `global.txt`, and from `MM6.exe` the phase of the moon of
   each day of the month and the part of the day of each hour; its font `book` into
-  `assets/ui`. The Town Portal
-  book's pictures go into `assets/ui/book`, with `portal.json`: its texts and its six
-  towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
+  `assets/ui`. The Town Portal book's pictures go into `assets/ui/book`, with
+  `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
   three gems and the six pictures of the gold frame round the selected face
   (`aframe1`-`aframe6`, from the sprites), the three health bars, the gravestone and the
   members' unconscious faces go into `assets/ui` as well, and the creature's box (its

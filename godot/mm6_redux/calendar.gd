@@ -6,7 +6,8 @@ extends Control
 ## with its weekday, the month with its name, the year, the phase of the moon, whose picture
 ## it shows, and the name of the map the party is on.  Esc and the book's Exit tab close
 ## it.  T, with the book open, does nothing, as in the game: its keys go to the buttons of
-## the window on top, and none of the book's has a key (0x417f90).  The pictures, the
+## the window on top, and none of the book's has a key (0x417f90); its clicks go to the
+## window on top too (0x41f1e6), so the frame's buttons are not pressed.  The pictures, the
 ## words, the fonts and the places are the game's own (res://assets/ui/calendar, with the
 ## Town Portal's book in res://assets/ui/book, made by tools/build_godot.py).
 ##
@@ -20,16 +21,16 @@ const DIR := "res://assets/ui/calendar/"
 const BOOK_DIR := "res://assets/ui/book/"
 const CORNER_DIR := "res://assets/ui/house/"
 const SCREEN := Vector2(640.0, 480.0)
-const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # "book", the window: the frame's opening
-const EXIT := Rect2(360.0, 332.0, 55.0, 17.0)       # the book's Exit tab (0x40d249): its picture and its box
-const CORNERS := [Vector2(7.0, 8.0), Vector2(461.0, 8.0)]     # border5, border6: the opening's upper corners, drawn again
-const PAGE := Vector2(47.0, 22.0)                   # "time_bg", 360 x 300
-const MOON := Vector2(282.0, 198.0)                 # the moon of the phase, 76 x 77
-const SPINE := Vector2(588.0, 270.0)                # the frame's Calendar spine, pressed (buttbk4; the window made at 0x42eb3d)
-const TITLE_Y := 30.0                               # the title's top, 22 below the window's
+const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # "book" (0x40ebec), the window: the frame's opening
+const EXIT := Rect2(360.0, 332.0, 55.0, 17.0)       # the book's Exit tab (0x40d249, drawn at 0x40ec07): its picture and its box
+const CORNERS := [Vector2(7.0, 8.0), Vector2(461.0, 8.0)]     # border5, border6: the opening's upper corners, drawn again (0x417dc0)
+const PAGE := Vector2(47.0, 22.0)                   # "time_bg", 360 x 300 (0x40ed9b)
+const MOON := Vector2(282.0, 198.0)                 # the moon of the phase, 76 x 77 (0x40edc7)
+const SPINE_PRESSED := Vector2(588.0, 270.0)        # the frame's Calendar spine, pressed (buttbk4; the window made at 0x42eb3d)
+const TITLE_Y := 30.0                               # the title's top, 22 below the window's (0x40ee22)
 const LINE := Vector2(78.0, 63.0)                   # where the first line starts: 70, 55 into the window (0x40eeae)
-const COLON := 100.0        # "\t100:" and "\t110": from where a line starts, the colon and what follows it
-const VALUE := 110.0
+const COLON := 100.0        # "\t100:" and "\t110" (0x4bcdbc; 0x443745): from where a line starts, the colon
+const VALUE := 110.0        # and what follows it
 const INK := Color8(75, 75, 75)     # the lines' colour: 0x4b in red, green and blue (0x40ed49)
 const LINES := ["time", "day", "month", "year", "moon", "location"]
 const PRESSED := 0.1        # seconds the pressed spine shows
@@ -44,7 +45,7 @@ var unit := 1.0             # window pixels per pixel of the game's screen
 var origin := Vector2.ZERO  # where the book's screen starts in the window
 var wide := 0.0             # how much wider than 460 the opening is; the book is in its middle
 var hover := ""             # what the mouse is on: "" or "exit"
-var pressed := ""           # "spine" while the frame's spine shows pressed
+var spine_pressed := false  # the frame's spine shows pressed
 
 var _pressed_time := 0.0
 var _pic := {}
@@ -102,7 +103,7 @@ func open() -> void:
 	if not game.testing:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	fit()
-	pressed = "spine"
+	spine_pressed = true
 	_pressed_time = PRESSED
 	game.sound(Sounds.BOOK_OPEN)
 
@@ -113,7 +114,7 @@ func close() -> void:
 		return
 	visible = false
 	hover = ""
-	pressed = ""
+	spine_pressed = false
 	game.sound(Sounds.BOOK_CLOSE)
 	game.hold_world(false)
 	game.show_world(true)
@@ -124,10 +125,12 @@ func close() -> void:
 
 # ---- what it shows ---------------------------------------------------------------------------
 
-## What the page writes after each line's name, as 0x40ed20 writes it: "9:00 am - Day",
-## "1 - Monday", "1 - January", "1165", the moon's phase and the map's name; and the
-## picture of the moon.  The hour is the game's twelve, midnight and noon 12; the
-## weekday is the day of the month's.
+## What the page writes, as 0x40ed20 writes it: its title, the names of its lines, and
+## after each name "9:00 am - Day", "1 - Monday", "1 - January", "1165", the moon's phase
+## and the map's name; and the picture of the moon.  The hour is the game's twelve,
+## midnight and noon 12, and from 12:00 it is pm (0x40edcc, 0x40ee5e); the part of the
+## day is the hour's (0x40ee33); the weekday is the day of the month's (0x40eebb); the
+## phase is the day of the month's (0x40eda0).
 func shown() -> Dictionary:
 	var calendar: Dictionary = game.world.get("calendar", {})
 	var h: int = game.hour()
@@ -138,6 +141,8 @@ func shown() -> Dictionary:
 	var of_month: int = game.day() % 28
 	var phase: int = moon_days[of_month]
 	return {
+		title = String(texts.get("title", "")),
+		names = LINES.map(func(n: String) -> String: return String(texts.get(n, ""))),
 		time = "%d:%02d %s - %s" % [twelve, int(game.time) % 60, halves[0 if h < 12 else 1], hours[h]],
 		day = "%d - %s" % [of_month + 1, days[of_month % 7] if days.size() == 7 else ""],
 		month = "%d - %s" % [game.month() + 1, months[game.month()] if months.size() == 12 else ""],
@@ -220,7 +225,7 @@ func _process(delta: float) -> void:
 	if _pressed_time > 0.0:
 		_pressed_time -= delta
 		if _pressed_time <= 0.0:
-			pressed = ""
+			spine_pressed = false
 
 
 ## In the game's order (0x40ebd0, then 0x40ed20): the book, its Exit tab, the frame's
@@ -242,15 +247,15 @@ func _draw() -> void:
 	var words := shown()
 	_put("time_bg", PAGE)
 	_put(words.picture, MOON)
-	_title.draw_centred(self, PackedStringArray([texts.get("title", "")]), VIEW.position.x, VIEW.size.x, TITLE_Y)
+	_title.draw_centred(self, PackedStringArray([words.title]), VIEW.position.x, VIEW.size.x, TITLE_Y)
 	for i in LINES.size():
 		var at := LINE + Vector2(0.0, i * line_step())
-		_font.draw(self, texts.get(LINES[i], ""), at, INK)
+		_font.draw(self, words.names[i], at, INK)
 		_font.draw(self, ":", at + Vector2(COLON, 0.0), INK)
 		_font.draw(self, words[LINES[i]], at + Vector2(VALUE, 0.0), INK)
-	if pressed == "spine" and game.framed:
+	if spine_pressed and game.framed:
 		draw_set_transform(frame, 0.0, Vector2(unit, unit))
-		_put("buttbk4", SPINE + Vector2(wide, 0.0))
+		_put("buttbk4", SPINE_PRESSED + Vector2(wide, 0.0))
 
 
 ## How far apart the lines are: twice the height of book.fnt less 6 (55, 2h + 49, 4h + 43 ...

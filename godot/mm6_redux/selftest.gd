@@ -1478,12 +1478,14 @@ func _calendar(o: Control) -> void:
 	if s != null:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_T))
-	var spine_pressed: bool = c.pressed == "spine"
+	var spine_pressed: bool = c.spine_pressed
 	await _drawn(3)
 	_check("T opens it in the frame, with the book's sound and the frame's spine pressed, over a world that stands still",
 		g.calendar_open() and g.framed and spine_pressed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
 		and (s == null or s.heard == [Sounds.BOOK_OPEN]))
 	var shown: Dictionary = c.shown()
+	_check("its title and the names of its lines are the game's (%s: %s)" % [shown.title, ", ".join(shown.names)],
+		shown.title == "Time in Enroth" and shown.names == ["Time", "Day", "Month", "Year", "Moon", "Location"])
 	_check("on Monday 1 January 1165 at 9:00 am it writes the game's lines (%s; %s; %s; %s; %s moon, %s; %s)" % [
 		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture, shown.location],
 		shown.time == "9:00 am - Day" and shown.day == "1 - Monday" and shown.month == "1 - January"
@@ -1500,20 +1502,24 @@ func _calendar(o: Control) -> void:
 	await _snap("00_calendar_original")
 	g.set_original_shape(false)
 	await _drawn(2)
-	g.time = (4 * 28 + 15) * g.DAY + 12 * 60.0 + 5.0       # Tuesday 16 May 1165, 12:05 pm
-	await _drawn(2)
+	stood = (4 * 28 + 15) * g.DAY + 12 * 60.0 + 5.0       # Tuesday 16 May 1165, 12:05 pm
+	g.time = stood
+	await _drawn(5)
 	shown = c.shown()
-	_check("on Tuesday 16 May 1165 at 12:05 pm: %s; %s; %s; %s; %s moon, %s" % [
-		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture],
+	_check("on Tuesday 16 May 1165 at 12:05 pm: %s; %s; %s; %s; %s moon, %s; %s; the clock stands" % [
+		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture, shown.location],
 		shown.time == "12:05 pm - Day" and shown.day == "16 - Tuesday" and shown.month == "5 - May"
-		and shown.year == "1165" and shown.moon == "Full" and shown.picture == "moon_ful")
-	g.time = (336 + 9 * 28 + 11) * g.DAY + 20 * 60.0 + 15.0     # Friday 12 October 1166, 8:15 pm
-	await _drawn(2)
+		and shown.year == "1165" and shown.moon == "Full" and shown.picture == "moon_ful"
+		and shown.location == "New Sorpigal" and g.time == stood)
+	stood = (336 + 9 * 28 + 11) * g.DAY + 20 * 60.0 + 15.0     # Friday 12 October 1166, 8:15 pm
+	g.time = stood
+	await _drawn(5)
 	shown = c.shown()
-	_check("on Friday 12 October 1166 at 8:15 pm: %s; %s; %s; %s; %s moon, %s" % [
-		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture],
+	_check("on Friday 12 October 1166 at 8:15 pm: %s; %s; %s; %s; %s moon, %s; %s; the clock stands" % [
+		shown.time, shown.day, shown.month, shown.year, shown.moon, shown.picture, shown.location],
 		shown.time == "8:15 pm - Dusk" and shown.day == "12 - Friday" and shown.month == "10 - October"
-		and shown.year == "1166" and shown.moon == "Three Quarter" and shown.picture == "moon_2")
+		and shown.year == "1166" and shown.moon == "Three Quarter" and shown.picture == "moon_2"
+		and shown.location == "New Sorpigal" and g.time == stood)
 	await _snap("00_calendar_1166")
 	# What does nothing on it, as in the game.
 	if s != null:
@@ -1537,7 +1543,7 @@ func _calendar(o: Control) -> void:
 		s.heard.clear()
 	var spine: Vector2 = o.origin + (o.SPINE.get_center() + Vector2(o.wide, 0.0)) * o.unit
 	_check("a click on the frame's Calendar spine opens it too", o.press(spine) and g.calendar_open()
-		and c.pressed == "spine" and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+		and c.spine_pressed and (s == null or s.heard == [Sounds.BOOK_OPEN]))
 	await _drawn(2)
 	g._unhandled_input(_key(KEY_ESCAPE))
 	_check("Esc closes it, and the menu does not open", not g.calendar_open() and not g.menu_open()
