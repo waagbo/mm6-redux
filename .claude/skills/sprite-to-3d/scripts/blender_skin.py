@@ -21,7 +21,10 @@ moments = int(moments)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=glb)
 scene = bpy.context.scene
-arm = next(o for o in scene.objects if o.type == "ARMATURE")
+arm = next((o for o in scene.objects if o.type == "ARMATURE"), None)
+if not arm:
+    print("SKIN none: no skeleton, so the skin does not bend")
+    sys.exit(0)
 obj = max((o for o in scene.objects if o.type == "MESH"), key=lambda o: len(o.data.vertices))
 mesh, world = obj.data, np.array(obj.matrix_world)
 n = len(mesh.vertices)
