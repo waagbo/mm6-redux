@@ -103,6 +103,7 @@ func run(game: Node, out_dir: String) -> void:
 		g.models.is_empty() or g.level.creatures.size() > 0)
 	_population("d01")
 	await _crowd("02_d01_crowd")
+	await _encounter_inside()
 
 	# ---- first door: point, use, wait, walk through
 	var key := _face_with_event(1, g.player.global_position)
@@ -932,6 +933,7 @@ func _screen_frame() -> void:
 	await _creature_info(o)
 	await _on_foot()
 	await _rest(o)
+	await _encounters(o)
 	await _weak_and_asleep(o)
 	await _calendar(o)
 	await _spellbook(o)
@@ -1340,7 +1342,7 @@ func _on_foot() -> void:
 ## everyone to sleep (the dead too: the game's faces, no gem, nobody to be chosen) and
 ## closes the screen eight hours later with everyone awake; a rest or a wait going on
 ## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait or a rest at
-## once and waking everyone.  After every button the food and every member's hit points,
+## once and waking everyone.  No encounter comes here (see _encounters).  After every button the food and every member's hit points,
 ## spell points and conditions are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
@@ -1468,6 +1470,7 @@ func _rest(o: Control) -> void:
 	var conditions := _worst_of_each()
 	var dead_hp := int(t.members[2].hp)
 	var start: float = g.time
+	_seed_rest(r, false)
 	_click_rest(r, "rest")
 	await _drawn(2)
 	var healed: bool = int(t.members[0].hp) == int(t.members[0].full_hp) and int(t.members[1].hp) == int(t.members[1].full_hp) \
@@ -1507,6 +1510,7 @@ func _rest(o: Control) -> void:
 	# Exit during a rest.
 	g._unhandled_input(_key(KEY_R))
 	before = g.time
+	_seed_rest(r, false)
 	_click_rest(r, "rest")
 	await _drawn(3)
 	var asleep: bool = range(1, 5).all(func(n: int) -> bool: return t.has(n, t.ASLEEP))
@@ -1536,6 +1540,137 @@ func _rest(o: Control) -> void:
 	t.setup(g.world.get("party", []))
 	g.clear_message()
 	await _frames(5)
+
+
+## An encounter breaks a rest (docs/FORMATS.md, "Resting and waiting"), with the frame on, at
+## New Sorpigal's start marker, where MapStats has it 10 times in 100: goblins half of the
+## time, apprentice mages the other half, three to five of them, 512 to 1535 game units from
+## the party.  One member wakes and the others sleep on, an hour and up to five minutes have
+## passed, no food is eaten, nobody is healed, and the screen is closed.  No encounter comes
+## where only peasants are left on the map, nor in open country, away from everything built
+## (0x454bd0).  Starts with a new party; ends where it began, with the clock, the food and
+## the creatures as they were.
+func _encounters(o: Control) -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var s: Node = g.sounds
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	g.party.Food = 10
+	t.setup(g.world.get("party", []))
+	t.hurt(1, 5, g.time)
+	t.members[3].sp = int(t.members[3].full_sp) / 2
+	var kept := _party_numbers()
+	var before: float = g.time
+	g._unhandled_input(_key(KEY_R))
+	if s != null:
+		s.heard.clear()
+	var lucky := _seed_rest(r, true)
+	var came := _broken_rest(r)
+	var minutes: float = g.time - before
+	var awake: Array = range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP))
+	_check("an encounter breaks a rest: the screen closes and the world goes on, \"%s\" with the game's sound" % g.last_message,
+		not g.rest_open() and r.state == r.NONE and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and g.last_message == "Encounter!" and (s == null or (s.heard == [227] and s.has(227))))
+	_check("an hour and up to five minutes have passed (%.0f), no food is eaten and nobody is healed" % minutes,
+		minutes >= 60.0 and minutes <= 65.0 and _awake(_party_numbers()) == kept)
+	_check("one member is awake (%s), the others asleep since they lay down" % ", ".join(awake.map(str)),
+		awake.size() == 1 and range(1, 5).all(func(n: int) -> bool: return n in awake or t.since(n, t.ASLEEP) == before))
+	var off := 0.0
+	var apart := 0.0
+	if not came.is_empty():
+		off = Vector2(came[0].place.x - keep.x, came[0].place.z - keep.z).length()
+		for c in came:
+			apart = maxf(apart, Vector2(c.place.x - came[0].place.x, c.place.z - came[0].place.z).length())
+	_check("a group of the map's goblins or mages is there (%s), %.1f m from the party, %.1f m across" % [
+		", ".join(came.map(func(c) -> String: return c.rec.monster)), off, apart],
+		came.size() >= 3 and came.size() <= 5 and _slot_of(came) != 0 and off > 4.5 and off < 16.0 and apart < 4.0)
+	var put: Array = came.map(func(c) -> Vector3: return c.place)
+	await _frames(40)
+	var over: Array = put.map(func(p: Vector3) -> float: return snappedf(p.y - g.level.floor_at(p.x, p.z).y, 0.01))
+	_check("it was put on the ground there, not under it (%s m above it)" % ", ".join(over.map(str)),
+		not over.is_empty() and over.min() > -0.05)
+	_check("the sleepers sleep on, and the one awake is selected",
+		range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) == awake and [t.selected] == awake)
+	await _snap("00_encounter")
+	_send_away(came)
+	# A dozen more: any member may wake, for any of the minutes, and both of the map's groups come.
+	var woke := {}
+	var lasted := {}
+	var slots := {}
+	var each := true
+	var from := lucky + 1
+	for k in 12:
+		t.setup(g.world.get("party", []))
+		before = g.time
+		g._unhandled_input(_key(KEY_R))
+		from = _seed_rest(r, true, from) + 1
+		came = _broken_rest(r)
+		awake = range(1, 5).filter(func(n: int) -> bool: return not t.has(n, t.ASLEEP))
+		each = each and not g.rest_open() and awake.size() == 1 and came.size() >= 3 and came.size() <= 5
+		woke[awake.front()] = true
+		lasted[roundi(g.time - before)] = true
+		slots[_slot_of(came)] = true
+		_send_away(came)
+	_check("so are a dozen more: members %s wake, after %s minutes, for groups %s" % [woke.keys(), lasted.keys(), slots.keys()],
+		each and woke.size() >= 3 and lasted.size() >= 3 and lasted.keys().all(func(m: int) -> bool: return m >= 60 and m <= 65)
+		and slots.size() == 2 and not slots.has(0))
+	# Where the game brings nothing in, the same roll leaves the party to its rest.
+	var everyone: Array = herd.all
+	herd.all = everyone.filter(func(c) -> bool:
+		return String(c.rec.monster).left(9) in ["PeasantF1", "PeasantF2", "PeasantM1"])
+	var peasants: int = herd.all.size()
+	_check("with only peasants left on the map (%d of its %d creatures) the same roll brings nothing: the party rests" % [
+		peasants, everyone.size()], peasants > 0 and _undisturbed(r, lucky))
+	herd.all = everyone
+	_stand_at(3000.0, 17500.0)
+	await _frames(10)
+	_check("nor does it in open country, 75 m from anything built", _undisturbed(r, lucky))
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	g.time = clock
+	g.party.Food = food
+	t.setup(g.world.get("party", []))
+	g.clear_message()
+	await _frames(5)
+
+
+## The same in a dungeon, Goblinwatch, just inside its door: the group stands on a floor the
+## party can see, 256 to 767 game units away.  The creatures that keep the party from
+## resting at the door are out of the way meanwhile, as if it had killed them.
+func _encounter_inside() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	var at: Vector3 = g.player.global_position
+	var herd: Node = g.level.herd
+	var everyone: Array = herd.all
+	herd.all = everyone.filter(func(c) -> bool: return g.team.distance((c.place - at) * 100.0) > 3000.0)
+	g.party.Food = 10
+	g._unhandled_input(_key(KEY_R))
+	var opened: bool = g.rest_open()
+	_seed_rest(r, true)
+	var came := _broken_rest(r)
+	var off: float = 0.0 if came.is_empty() else Vector2(came[0].place.x - at.x, came[0].place.z - at.z).length()
+	_check("in Goblinwatch an encounter breaks a rest too: %s, %.1f m from the party" % [
+		", ".join(came.map(func(c) -> String: return c.rec.monster)), off],
+		opened and not g.rest_open() and g.last_message == "Encounter!" and _slot_of(came) != 0
+		and off > 2.0 and off < 8.2 and absf(came[0].place.y - at.y) <= 10.24)
+	_send_away(came)
+	herd.all = everyone
+	g.time = clock
+	g.party.Food = food
+	g.team.setup(g.world.get("party", []))
+	g.clear_message()
+	await _frames(2)
 
 
 ## Weak and Asleep (party.gd, events.gd, combat.gd), with the frame on, at New Sorpigal's
@@ -1910,6 +2045,60 @@ func _click_rest(r: Control, name: String) -> void:
 	click.pressed = true
 	click.position = r.origin + r.BUTTONS[name].box.get_center() * r.unit
 	r._gui_input(click)
+
+
+## Give the Rest screen's dice the first seed from `from` on that breaks the next rest
+## (`broken`), or does not, on a map with an encounter 10 times in 100: the first number they
+## throw, 1-100, is at most 10.  Returns the seed.
+func _seed_rest(r: Control, broken: bool, from := 1) -> int:
+	var dice := RandomNumberGenerator.new()
+	var n := from
+	while true:
+		dice.seed = n
+		if (dice.randi() % 100 + 1 <= 10) == broken:
+			break
+		n += 1
+	r.rng.seed = n
+	return n
+
+
+## Click Rest & Heal on the open Rest screen; returns the creatures it brings.
+func _broken_rest(r: Control) -> Array:
+	var there: Array = g.level.herd.all.duplicate()
+	_click_rest(r, "rest")
+	return g.level.herd.all.filter(func(c) -> bool: return not there.has(c))
+
+
+## Rest where the party stands, the dice thrown from `lucky`, and leave the screen again.
+## True if the rest went on: food eaten, everyone healed, no creature come.
+func _undisturbed(r: Control, lucky: int) -> bool:
+	g.team.setup(g.world.get("party", []))
+	g.team.hurt(1, 5, g.time)
+	g.party.Food = 10
+	g._unhandled_input(_key(KEY_R))
+	var opened: bool = g.rest_open()
+	r.rng.seed = lucky
+	var came := _broken_rest(r)
+	var rested: bool = r.state == r.RESTING and int(g.party.Food) == 10 - r.food \
+		and int(g.team.members[0].hp) == int(g.team.members[0].full_hp)
+	r.close()
+	_send_away(came)
+	return opened and rested and came.is_empty()
+
+
+## Which of the map's three encounter groups (MapStats) all of `came` belong to, 0 for none.
+func _slot_of(came: Array) -> int:
+	for slot in g.level.info.encounters:
+		var tiers: Array = g.level.info.encounters[slot].tiers
+		if not came.is_empty() and came.all(func(c) -> bool: return tiers.has(c.rec)):
+			return int(slot)
+	return 0
+
+
+## Take creatures off the map again.
+func _send_away(came: Array) -> void:
+	for c in came:
+		g.level.herd.remove(c)
 
 
 ## The food, and every member's hit points, spell points and conditions: what a rest changes

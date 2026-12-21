@@ -182,10 +182,10 @@ nothing else stands in their way unless said. They have no test yet.
   their timetable, and scripts compare `Hour`, `DayOfYear`, `DayOfWeek` and `Month` for
   equality, as the game does. The Rest screen rests and waits as the game does (R, or
   the frame's tent), and the quest runner waits on it for a route's day, as a player
-  does. The Calendar shows the date (T). The Rest screen has no encounters breaking a
-  rest, no hirelings lowering the food, and no creatures sent back
-  when more than four hours pass at once (issue #52). Missing besides: the light and the
-  sky of the hour; opening hours; and maps refilling after their "Refil Days".
+  does. An encounter can break a rest. The Calendar shows the date (T). The Rest screen
+  has no hirelings lowering the food, and no creatures sent back when more than four
+  hours pass at once (issue #52). Missing besides: the light and the sky of the hour;
+  opening hours; and maps refilling after their "Refil Days".
 - **What the game does in its own code.** Two quest steps are in no script: bit 117
   ("visited all the stables", #116), and event 20 (Nicolai leaves while the party rests,
   #95). Both have to be found in `MM6.exe`.

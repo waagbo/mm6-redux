@@ -23,6 +23,11 @@ const MAX_CREATURES := 500  # a group that would reach this is left out
 const SPREAD_INSIDE := 0.64 # metres from the spawn point to the 2nd, 3rd... creature of its group
 const SPREAD_OUTSIDE := 1.28
 const FLOOR_REACH := 10.24  # indoors a place counts only if its floor is this close in height
+# Where an encounter that breaks a rest appears (0x454bd0), in game units.
+const NEAR_INSIDE := [256, 512]     # how far from the party: at least, and how many more it may be
+const NEAR_OUTSIDE := [512, 1024]
+const NEAR_BUILT := 256     # outdoors, no further than this outside the circle round one of the map's models
+const NEAR_TRIES := 99      # places it tries; the game counts to 100 and gives the last one up unseen
 const STEP := 0.3           # a floor this far above a creature's feet still counts as below it
 const SEA := -0.03
 
@@ -167,6 +172,9 @@ func _body(body_name: String, layer: int) -> StaticBody3D:
 	b.name = body_name
 	b.collision_layer = layer
 	b.collision_mask = 0
+	# Rays find the map while the world stands still too: an encounter is put down with the
+	# Rest screen open.
+	b.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
 	add_child(b)
 	return b
 
@@ -985,6 +993,39 @@ func spawn_group(at: Vector3, index: int, count: int) -> Array:
 	for c in added:
 		_add_creature(c[0], c[1])
 	return added
+
+
+## An encounter breaks a rest (0x454bd0): a group of the map's slot `slot` (1-3) comes in
+## near the party, whose feet are at `at`.  False if none can: the map has no creature but
+## peasants and bodies, or `dice` finds no place for it.  True once there is a place, even
+## when the slot has no creature to fill it with.
+func encounter(slot: int, at: Vector3, dice: RandomNumberGenerator) -> bool:
+	if not herd.any_foe():
+		return false
+	for k in NEAR_TRIES:
+		var place = _encounter_place(at, dice)
+		if place != null:
+			spawn_group(place, slot, 0)
+			return true
+	return false
+
+
+## A place for an encounter at a random distance and angle from the party at `at`, or null
+## if it will not do.  Indoors it must be in the open with a floor near the party's height.
+## Outdoors the game takes only a place at one of the map's models (0x454dcb), so nothing
+## comes in open country.
+func _encounter_place(at: Vector3, dice: RandomNumberGenerator):
+	var near: Array = NEAR_INSIDE if inside else NEAR_OUTSIDE
+	var far := float(dice.randi() % int(near[1]) + int(near[0])) * S
+	var angle := float(dice.randi() % 2048) / 2048.0 * TAU
+	var p := at + Vector3(cos(angle), 0.0, -sin(angle)) * far
+	if inside:
+		return _open_floor(at, p)
+	for c in info.get("model_circles", []):
+		var side := Vector3(p.x / S - float(c[0]), -p.z / S - float(c[1]), 0.0)
+		if game.team.distance(side) < float(c[2]) + NEAR_BUILT:
+			return _settle(p, false)
+	return null
 
 
 ## A place `spread` away from the spawn point at a random angle.  Indoors it must be in the

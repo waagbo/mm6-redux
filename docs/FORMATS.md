@@ -981,15 +981,33 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   drawing of its own; taken to make no sound); during a rest or a wait 477 and sound
   27; with less food than it takes (the dword 0x908d2c) 482 and sound 27. Else every
   member is made Asleep, and an encounter is rolled with the map's row of
-  `MapStats.txt` (0x446bd0; 56-byte rows from 0x55f628): if rand % 100 + 1 is at most its
-  encounter percentage (+0x24), a group is picked by its M1/M2/M3 percentages (+0x25,
-  +0x26) and 0x454bd0 brings it in near the party, but only on a map with a creature
-  that can be hit and is not a peasant (types 40, 41 and 44 do not count). With one
-  come, a member picked at random wakes, 60 + rand % 6 minutes pass, the screen closes
-  (message 0x71), "Encounter!" (481) shows for 2 seconds with sound 227 `encounter`;
-  no food is eaten and nobody heals. Else the food is eaten (0x4875a0), the state is 2,
+  `MapStats.txt` (0x446bd0; 56-byte rows from 0x55f628; a map without a row takes one at
+  random): if rand % 100 + 1 is at most its encounter percentage (+0x24, "Enc"), a second
+  rand % 100 + 1 picks the slot: 1 up to M1 (+0x25), 2 up to M1 + M2 (+0x26), else 3 (M3
+  is not read), and 0x454bd0 (below) brings its group in near the party. With one come,
+  the member rand & 3 wakes, even a dead one, 60 + rand % 6 minutes pass, the state is
+  set to 0 (0x42c7d4) and the screen closes (message 0x71, which with state 0 clears
+  nobody's Asleep: the others sleep on), and "Encounter!" (481) shows for 2 seconds with
+  sound 227 `encounter`; no food is eaten and nobody heals. Else the food is eaten (0x4875a0), the state is 2,
   480 minutes are to pass, the party rests and heals at once (0x484d40), the byte
   0x908d6c is set to 0 and every member is Asleep again.
+- Bringing an encounter in (0x454bd0, `__fastcall`: the map's row, the slot; it returns the
+  slot, or 0 when none can come, and the rest then goes on):
+  - The map must have a creature that can be hit (0x409170) and is not a plain peasant
+    (kind (number - 1) / 3 is not 40, 41 or 44), however far away.
+  - It makes a spawn point of radius 32 and the slot as index, at a random place, and
+    tries up to 100: a distance d and an angle of rand % 2048 from the party's x and y.
+    Outdoors d is 512 + rand % 1024, the z is the floor there (0x45e2e0), and the place
+    is taken only if it is within the radius + 256 of the middle of one of the map's
+    models, seen from above by the quick measure (0x445360; the middle at +0xac and the
+    radius at +0xb8 of the model's 188-byte header). The code reads like a test turned
+    round (0x454dcb sets the flag that ends the search at a model, 0x454df0 goes on
+    without it), but so it is: in open country nothing ever breaks a rest.
+    Indoors d is 256 + rand % 512, and the place must be in the party's sector
+    (0x48c3d0) with a floor (0x45dd10) within 1024 of the party's z.
+  - The count is looked at last, so a place found by the 100th try is not used either.
+  - 0x455910 fills the spawn point as it does the map's own ("Filling a monster spawn
+    point"): a slot without a creature brings none, but the rest is broken all the same.
 - Exit Rest (0xa7 at 0x42e55f) shows its button pressed (type 0x60, no sound) and sends
   0x71. 0x71 on the Rest screen (0x42bb84; Esc too): with a rest or a wait going on,
   what is left passes at once (0x487980) and Asleep is cleared; the pictures are freed,

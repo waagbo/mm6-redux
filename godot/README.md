@@ -304,6 +304,13 @@ The Rest screen
   a drawn frame, as in the game. A rest refuses a wait, and a rest or a wait a rest
   ("You are already resting!"), with the game's sound; so does a rest without the food.
   Exit Rest and Esc close the screen, passing what is left of a rest or a wait at once.
+- An encounter can break a rest as it starts, as often as the map's "Enc" in MapStats says
+  (10 times in 100 in New Sorpigal): the screen closes with "Encounter!" and the game's
+  sound, a group of one of the map's three kinds stands near the party, 5 to 15 m away
+  outdoors and 2.5 to 7.7 m indoors, and an hour and up to five minutes have passed. One
+  member is awake; the others sleep on until a blow wakes them or nobody else can act.
+  No food is eaten and nobody is healed. As in the game none comes where the map has no
+  living creature but peasants, nor outdoors away from everything built.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -540,9 +547,8 @@ Sound effects
   one of the game's screens: outdoors, dungeons, temples, castles and other places, each
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
-- The Rest screen: a rest is never broken by an encounter (the game rolls the map's
-  encounter chance and may bring a group in, wake one member and close the screen).
-  Hired people do not lower the food a rest takes. In the
+- The Rest screen: hired people do not lower the food a rest takes. Indoors an encounter
+  comes in where the party could see it, not anywhere in the party's sector. In the
   game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
   creature goes back to where it started with its full hit points, and the angered
   ones are peaceful again if their kind is; here they stay where they are. A pressed button
@@ -626,13 +632,15 @@ Sound effects
   WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
   speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
 - The sound effects the viewer plays and the voices of the buildings the maps lead into
-  (511 for all the maps) go into `assets/sounds` as
+  (512 for all the maps) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
   map's `scene.json` gets the footstep sound of every map square, each dungeon's its
   door sound, and decorations and doors their sound or silence. Each outdoor map's
-  `scene.json` also gets the food a rest takes on every square (`rest_food`).
+  `scene.json` also gets the food a rest takes on every square (`rest_food`) and the
+  circle round each of its models (`model_circles`), and every map's the chances of an
+  encounter that breaks a rest (`rest_encounter`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
 - For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
@@ -846,7 +854,11 @@ Unconscious, ending the conditions the game's rest ends but not the dead's, putt
 everyone to sleep with the game's faces (`00_rest_asleep.png`) and nobody to be chosen,
 and closing eight hours later with everyone awake; Exit and Esc, also during a rest,
 waking everyone; the tent; M
-on the screen. Then the conditions' effects: scripts giving, ending and comparing
+on the screen. An encounter breaks a rest, the dice seeded for it (`00_encounter.png`):
+the screen closed, the words and the sound, 60 to 65 minutes, nothing eaten, nobody
+healed, one member awake, and a group of the map's kinds on the ground near the party;
+a dozen more of them; and none with only peasants left on the map or in open country. In
+Goblinwatch one comes too. Then the conditions' effects: scripts giving, ending and comparing
 conditions for the member ForPlayer picks (the current one, one, all, one at random),
 a Weak member's face and halved blows and arrows, a blow waking a sleeper, and with the
 others dead the first sleeper waking on the same day. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
