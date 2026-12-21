@@ -198,7 +198,8 @@ nothing else stands in their way unless said. They have no test yet.
 
 What the coverage report of the `sprite-to-3d` skill lists as not an HD model yet
 (`coverage.py outd3`; issue #54). Each wants an HD model with a rig and all six clips. An old
-model is redone, rig and clips included.
+model is redone, rig and clips included. Bodies the rigging service cannot take (Bat, Cobra,
+Ghost, Ooze, Spider, Blood Sucker) wait for a rig built by hand, which the skill cannot make yet.
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|

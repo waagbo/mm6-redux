@@ -59,7 +59,7 @@ _Avoid_: monster type, species
 
 **HD model**:
 The 3D model of a creature that Meshy builds from the 4K sheet, the sprite's four views
-redrawn. A creature kind counts as HD when that sheet is kept beside its models.
+redrawn. A creature kind counts as HD when that sheet is kept in the repository.
 _Avoid_: high-res model, new model
 
 **Old model**:

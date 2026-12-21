@@ -46,6 +46,10 @@ class Game:
         """The three tiers of a creature kind, with the names the game shows for them."""
         self.monsters += [(base + t, name) for t, name in zip("ABC", names)]
 
+    def creature_without_tiers(self, monster, name):
+        """The Hive has such: one body, whose monster name ends in no tier letter."""
+        self.monsters.append((monster, name))
+
     def house(self, number, *exits):
         """`exits`: the picture and the map number of its "Other Exits"; without them the row ends early, as the game's do."""
         self.houses.append([str(number)] + ["x"] * 9 + (["x"] * 10 + list(exits) if exits else []))
@@ -117,8 +121,7 @@ class Coverage(unittest.TestCase):
         g = self.game
         for base in ("Crab", "Gull", "Wolf", "Imp", "Newt", "Yeti"):
             g.creature(base, base, f"Big {base}", f"King {base}")
-        g.creature("Warden", "The Warden")
-        g.monsters[-1] = ("zWarden", "The Warden")      # a body without tiers has no tier letter
+        g.creature_without_tiers("zWarden", "The Warden")
         g.map("outx1", "Long Beach", slots=("Gull", "Wolf", "Yeti"), actors=("CrabA", "crabC"), spawns=(1, 8),
               script=[dict(event=90, op="MoveToMap", map="D91.Blv", house=0)])
         g.map("d91", "Wet Cave", slots=("Newt", "Imp"), actors=("CrabB", "zWarden"),
@@ -148,6 +151,14 @@ class Coverage(unittest.TestCase):
             "Gull": ("old model", "bird", "flinch, fidget"),
             "Wolf": ("old model", "wolf", "rigged, " + ", ".join(clips)),
             "WolfF": ("still a sprite", "-", "-")})      # called a Wolf too, but the wolf's model is not hers
+
+    def test_does_not_count_a_model_that_is_listed_but_gone(self):
+        g = self.game
+        g.creature("Crab", *("Crab",) * 3)
+        g.map("outx1", "Long Beach", actors=("CrabA",))
+        g.model("crab", "Crab", "rigged", sheet=True)
+        (g.models / "crab.glb").unlink()
+        self.assertEqual(self.kinds("outx1")["Crab"]["shown as"], "still a sprite")
 
     def test_finds_the_names_of_a_creature_the_monster_table_spells_with_a_space(self):
         g = self.game

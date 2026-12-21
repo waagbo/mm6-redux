@@ -49,6 +49,12 @@ class Tables:
             return name[:-1]
         raise SystemExit(f"no monster called {name} in dmonlist.json; try sprite_poses.py --find")
 
+    def tiers(self, monster):
+        """The keys in `monsters` of a creature's kind: its tiers A, B and C, or the one of a body without tiers."""
+        low = monster.lower()
+        three = [low[:-1] + t for t in "abc"]
+        return three if low in three and all(n in self.monsters for n in three) else [low]
+
     def monster(self, name, tier="a"):
         """The DMONLIST entry of one tier (a, b or c)."""
         return self.monsters[(self.base(name) + tier).lower()]

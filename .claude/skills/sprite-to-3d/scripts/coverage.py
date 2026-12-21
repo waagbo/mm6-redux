@@ -13,10 +13,13 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True          # keep the skill folder free of caches
 sys.path.insert(0, str(Path(__file__).parent))
+from check_model import CLIPS
 from sprites import Tables
 
-FILES = ("rigged", "walking", "running", "attack", "flinch", "fidget", "death")
-STATES = ("still a sprite", "old model", "HD model")
+FILES = ("rigged", *CLIPS)
+SPRITE, OLD, HD = STATES = ("still a sprite", "old model", "HD model")      # the most work left first
+SLOT, SLOT_WIDTH = 13, 4                # mapstats.csv: the picture name of the first of a map's three creatures
+EXITS = slice(20, 22)                   # 2devents.csv: a building's "Other Exits", picture and map number
 
 
 def number(cell):
@@ -28,12 +31,12 @@ class Maps:
 
     def __init__(self, extracted):
         self.dir = extracted
-        self.about = self.json("maps/index")
+        self.about = self.load("maps/index")
         self.stats = {r[2].strip().lower().split(".")[0]: r for r in self.rows("mapstats")}
         self.stem = {int(r[0]): stem for stem, r in self.stats.items()}
         self.houses = {int(r[0]): r for r in self.rows("2devents")}
 
-    def json(self, name):
+    def load(self, name):
         return json.loads((self.dir / f"{name}.json").read_text())
 
     def rows(self, table):
@@ -42,7 +45,7 @@ class Maps:
             return [r for r in csv.reader(f) if r and r[0].strip().isdigit()]
 
     def script(self, stem):
-        return self.json(f"scripts/{stem}")["records"]
+        return self.load(f"scripts/{stem}")["records"]
 
     def dungeons(self, stem):
         """The indoor maps whose entrance is on this map: a script leads in, or a building's "Other Exits" does."""
@@ -51,7 +54,7 @@ class Maps:
             if r["op"] == "MoveToMap":
                 found.add(str(r["map"]).lower().split(".")[0])       # "0" is a spot on the same map
             elif r["op"] == "EnterHouse" and r["house"] in self.houses:
-                exits = self.houses[r["house"]][20:22]              # picture and map; a short row has none
+                exits = self.houses[r["house"]][EXITS]              # a short row has none
                 if len(exits) == 2 and number(exits[0]):
                     found.add(self.stem.get(number(exits[1])))
         return [s for s in self.stats if s in found and self.about[s]["kind"] == "indoor"]
@@ -59,19 +62,13 @@ class Maps:
     def monsters(self, stem, tables):
         """The DMONLIST names of the creatures of a map: placed ones, and those of the MapStats slots that a spawn
         point or a script brings in. A slot stands for its three tiers: tier A's name is given for it."""
-        placed = self.json(f"maps/{stem}")
+        placed = self.load(f"maps/{stem}")
         names = list(tables.monsters)
         found = {names[a["monster"] - 1] for a in placed["actors"]}
         # an index is 1-3 for a group of that slot, and 4-12 for one creature: 4-6 tier A, 7-9 B, 10-12 C
         slots = {(s["index"] - 1) % 3 for s in placed["spawns"] if s["kind"] == "monster"}
         slots |= {r["mapMonster"] - 1 for r in self.script(stem) if r["op"] == "SummonMonsters"}
-        return found | {self.stats[stem][13 + 4 * s].strip().lower() + "a" for s in slots}
-
-
-def tiers(tables, monster):
-    """The names a creature kind has in DMONLIST: its tiers A, B and C, or the one name of a body without tiers."""
-    names = [monster[:-1] + t for t in "abc"]
-    return names if monster in names and all(n in tables.monsters for n in names) else [monster]
+        return found | {self.stats[stem][SLOT + SLOT_WIDTH * s].strip().lower() + "a" for s in slots}
 
 
 class Models:
@@ -83,14 +80,14 @@ class Models:
         self.listing = json.loads((models / "monsters.json").read_text())
         self.key = {t["monster"].lower(): key for key, entry in self.listing.items() for t in entry["tiers"]}
 
-    def of(self, monster):
-        """What a creature is shown as, its model's name, and which of FILES that model has."""
+    def progress(self, monster):
+        """What a creature is shown as (one of STATES), its model's name, and which of FILES that model has."""
         key = self.key.get(monster)
-        if not key:
-            return STATES[0], "-", []
-        entry = self.listing[key]
-        return (STATES[2 if (self.sheets / f"{key}_sheet.png").exists() else 1], key,
-                [f for f in FILES if f in entry and (self.dir / entry[f]).exists()])
+        entry = self.listing.get(key, {})
+        has = [f for f in ("model", *FILES) if f in entry and (self.dir / entry[f]).exists()]
+        if "model" not in has:
+            return SPRITE, "-", []
+        return HD if (self.sheets / f"{key}_sheet.png").exists() else OLD, key, has[1:]
 
 
 def table(rows):
@@ -117,14 +114,14 @@ def main():
     tables, models = Tables(a.extracted), Models(a.models, a.sheets)
     where = {}                                    # the kind's names -> the maps it is on
     for stem in stems:
-        for names in {tuple(tiers(tables, m)) for m in maps.monsters(stem, tables)}:
+        for names in {tuple(tables.tiers(m)) for m in maps.monsters(stem, tables)}:
             where.setdefault(names, []).append(stem)
     rows, count, done = [], dict.fromkeys(STATES, 0), 0
     for names, on in where.items():
         name = tables.monsters[names[0]]["name"]
-        shown_as, key, files = models.of(names[0])
+        shown_as, key, files = models.progress(names[0])
         count[shown_as] += 1
-        done += shown_as == STATES[2] and len(files) == len(FILES)
+        done += shown_as == HD and len(files) == len(FILES)
         rows.append((name[:-1] if len(names) == 3 else name, " / ".join(tables.shown[n] for n in names), shown_as, key,
                      ", ".join(files) or "-", ", ".join(on)))
     rows.sort(key=lambda r: (STATES.index(r[2]), r[0]))
