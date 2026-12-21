@@ -119,12 +119,12 @@ The screen frame
 
 Fighting
 - In real time, by the game's rules, read out of `MM6.exe` (`docs/FORMATS.md`,
-  "fighting in real time"; `combat.gd`). Each member is the game's character record:
-  the Quick Start party's stats, level, skills with their mastery, the spells it knows,
+  "fighting in real time"; `combat.gd`). Each member is the game's member record: the
+  Quick Start party's stats, level, skills with their mastery, the spells it knows,
   resistances and what it wears (`docs/FORMATS.md`, "the member record"). Its numbers
-  are worked out in play by the program's routines (`member.gd`): 31, 31, 24 and 24 hit points,
-  armour class 14 for Roderick in his chain mail and shield, a longsword, a hand axe
-  and a crossbow, a mace and a dagger.
+  are worked out in play by the program's routines (`member.gd`): 31, 31, 24 and 24 hit
+  points, armour class 14 for Roderick in his chain mail and shield, a longsword, a hand
+  axe and a crossbow, a mace and a dagger.
 - Q, or a click (or E) on a hostile creature, makes the selected member attack: a blow
   within 4 m of the creature, else Alexis shoots her crossbow and the others pass. The
   game's roll to hit, the weapon's dice, the Might bonus for a blow, the creature's
@@ -465,7 +465,9 @@ Sound effects
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
   Books of Learning it packs (each magic school's second spell) are left out: there are
   no packs. Active spells, enchanted items and hired people, which the game's routines
-  add to the members' numbers, count nothing yet. Turn-based
+  add to the members' numbers, count nothing yet, and nothing breaks an item. A blow
+  does not roll a second weapon in the off hand, a dagger at Master does not triple one
+  blow in ten, and no weapon slays a kind of creature: nobody has those yet. Turn-based
   mode is not there.
 - When the whole party is down the game first plays its "losegame" video; the viewer
   does not (the week that passes, it does).
@@ -546,9 +548,9 @@ Sound effects
   its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
   again in a build that is already there (a few seconds).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
-  party as the game's character records (`party`, from the Quick Start party) and the
-  tables in `MM6.exe` its numbers are worked out from (`party_rules`), the game's creature table (`creatures`, from `monsters.txt`: number,
-  name, level, hit points, armour class, hostility, speed, recovery, attacks with their
+  party as the game's member records (`party`, from the Quick Start party) and the
+  tables in `MM6.exe` its numbers are worked out from (`party_rules`), the game's
+  creature table (`creatures`, from `monsters.txt`: number, name, level, hit points, armour class, hostility, speed, recovery, attacks with their
   dice and missile, treasure, resistances, by picture name), the missiles (`missiles`:
   speed, lifetime and pictures from the object list) and the lines of `global.txt` a
   fight shows. `tools/build_godot.py --world-only` writes it again in a build that is
@@ -766,11 +768,11 @@ draws each frame it photographs itself, so the pictures are made all the same. `
 every map and prints how many of each it rolled. Add `--disable-vsync` before the `--`
 for frame times that are not capped by the display. The runs show the bare world; the
 first one switches the frame on at the start to check it (layout, party, compass,
-status bar, the members' records on Shift+Tab, small map) and saves `00_frame.png`, `00_frame_entrance.png` and
-`02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
+status bar, the members' records on Shift+Tab, small map) and saves `00_frame.png`,
+`00_frame_entrance.png` and `02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
-points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a goblin
-killed and its body searched, an arrow from Alexis, a goblin striking back, members
+points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
+goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members
 falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders

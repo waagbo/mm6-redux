@@ -80,7 +80,10 @@ SP_STATS = ([2], [1], [1, 2])          # the stats of each case, by the numbers 
 # conditions 0-16, then Good).  Stats are numbered as the game's bonus routines number them.
 AGE_STEPS, AGE_SHARES, CONDITION_SHARES = 0x4C2834, 0x4C2844, 0x4C27B4
 STAT_NAMES = ("Might", "Intellect", "Personality", "Endurance", "Accuracy", "Speed", "Luck")
-RESISTANCE_NAMES = ("Fire", "Electricity", "Cold", "Poison", "Magic")    # rows of stats.txt
+# The resistances in the order of stats.txt's rows and the Stats screen, which the viewer
+# keeps them in; the record holds them Fire, Cold, Electricity, Poison, Magic (+0x1254).
+RESISTANCE_NAMES = ("Fire", "Electricity", "Cold", "Poison", "Magic")
+KNIGHT_MAGIC = 10                      # a Knight's (class 0) base Magic resistance (Quick Start, 0x48578f)
 MASTERY_WORDS = (431, 433, 432)        # Normal, Expert, Master (lines of global.txt)
 DELAYS = 0x4C2750                      # int16 recovery by an item's skill group (GetAttackDelay 0x481a80)
 GROUPS = ("Club", "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate")
@@ -1121,15 +1124,16 @@ class Build:
 
     def party(self):
         """The four people of a new game: name, class, portrait picture and the face it has
-        while unconscious (expression 11, 0x4849b4), and its character record (record())."""
+        while unconscious (expression 11, 0x4849b4), and its member record (record())."""
         with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
             classes = [r[0].strip() for r in csv.reader(f) if r][1:]
-        names = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        names = self.global_lines()
+        at, items, skills = exe_reader(self.games_dir / "MM6.exe"), self.item_rows(), self.skill_names()
         out = []
         for k, ((cls, face), (stats, given)) in enumerate(zip(START_PARTY, QUICK_START)):
             stem = "male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]
             out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}01.png",
-                            unconscious=f"ui/{stem}11.png", **self.record(cls, stats, given)))
+                            unconscious=f"ui/{stem}11.png", **self.record(cls, stats, given, at, items, skills)))
         return out
 
     def skill_names(self):
@@ -1137,16 +1141,22 @@ class Build:
         with open(self.ex / "tables" / "skilldes.csv", newline="", encoding="utf-8") as f:
             return [r[0].strip() for r in csv.reader(f) if r][1:32]
 
-    def record(self, cls, stats, given):
-        """A member of a new party as the game's character record (docs/FORMATS.md, "The
+    def global_lines(self):
+        """global.txt's lines by number."""
+        return {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+
+    def item_rows(self):
+        """items.txt's rows by item number."""
+        return {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7 and r[0].strip().isdigit()}
+
+    def record(self, cls, stats, given, at, items, skills):
+        """A member of a new party as the game's member record (docs/FORMATS.md, "The
         member record"): class number, base stats (STAT_NAMES), the bonus fields that scripts
         and fountains change, level, birth year, each of the 31 skills as [level, mastery]
         (mastery 0 Normal, 1 Expert, 2 Master; level 0: not had), the spells it knows by
         number, base resistances (RESISTANCE_NAMES) and the items it wears by body slot.  The
-        numbers that come from these are worked out in play (party.gd, member.gd)."""
-        at = exe_reader(self.games_dir / "MM6.exe")
-        skills = self.skill_names()
-        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7 and r[0].strip().isdigit()}
+        numbers that come from these are worked out in play (party.gd, member.gd).  `at` reads
+        MM6.exe, `items` is item_rows() and `skills` skill_names()."""
         slots = at(SLOTS, 13)
         own = at(CLASS_SKILLS + 31 * (cls // 3), 31)
         has = {k for k in range(31) if own[k] == 1} | {skills.index(name) for name in given}
@@ -1155,29 +1165,32 @@ class Build:
             if name in SKILL_ITEM:
                 n = SKILL_ITEM[name]
                 worn[str(slots[EQUIP_TYPES[items[n][4].strip().lower()]])] = n
+        resistances = [0] * len(RESISTANCE_NAMES)
+        if cls == 0:
+            resistances[RESISTANCE_NAMES.index("Magic")] = KNIGHT_MAGIC
         return dict(cls_number=cls, stats=list(stats), level=1, born=BORN,
                     bonus=dict(stats=[0] * 7, level=0, age=0, ac=0, hp=0, sp=0, attack=0, damage=0, shoot=0,
-                               resistances=[0] * 5),
+                               resistances=[0] * len(RESISTANCE_NAMES)),
                     skills=[[1, 0] if k in has else [0, 0] for k in range(31)],
                     spells=[SCHOOL_SPELLS * (k - MAGIC_SKILLS[0]) + 1 for k in MAGIC_SKILLS if k in has],
-                    resistances=[0] * 5, worn=worn)
+                    resistances=resistances, worn=worn)
 
     def party_rules(self, members):
         """What MM6.exe works the members' numbers out from (docs/FORMATS.md, "The member
         record"), for party.gd and member.gd: the stats' bonuses; hit points and spell
         points by class; the shares of a stat by age and by condition; the recovery and the
         sound of each skill group; the items the members wear; and the names of the stats,
-        resistances, skills, masteries and spells."""
-        at = exe_reader(self.games_dir / "MM6.exe")
-        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7 and r[0].strip().isdigit()}
-        lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        resistances, skills, masteries and spells.  Items: their kind (EQUIP_TYPES), skill
+        group (GROUPS), Mod1 as [count, sides] (the dice of a weapon, the armour of the rest)
+        and Mod2."""
+        at, items, lines = exe_reader(self.games_dir / "MM6.exe"), self.item_rows(), self.global_lines()
         spells = {int(r[0]): r[2].strip() for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 2 and r[0].strip().isdigit()}
 
-        def worn(n):
+        def item(n):
             r = items[n]
             mod1 = r[6].strip().lower()
             count, sides = (int(x) for x in mod1.split("d")) if "d" in mod1 else (int(mod1 or 0), 0)
-            return dict(name=r[2].strip(), type=EQUIP_TYPES[r[4].strip().lower()], group=GROUPS.index(r[5].strip()),
+            return dict(type=EQUIP_TYPES[r[4].strip().lower()], group=GROUPS.index(r[5].strip()),
                         mod1=[count, sides], mod2=int(r[7] or 0))
         return dict(
             stats=list(STAT_NAMES), resistances=list(RESISTANCE_NAMES), skills=self.skill_names(),
@@ -1191,9 +1204,9 @@ class Build:
             age_shares=[list(at(AGE_SHARES + 4 * k, 4)) for k in range(7)],
             condition_shares=[list(at(CONDITION_SHARES + 18 * k, 18)) for k in range(7)],
             delays=list(struct.unpack(f"<{len(GROUPS)}h", at(DELAYS, 2 * len(GROUPS)))),
-            swing=[SWING.get(g, SWING["Club"]) for g in GROUPS], shoot=SHOOT_SOUND, struck=[list(x) for x in STRUCK],
+            swing=[SWING.get(g, SWING["Club"]) for g in GROUPS], shoot_sound=SHOOT_SOUND, struck=[list(x) for x in STRUCK],
             least_blow=LEAST_BLOW, stun=STUN,
-            items={str(n): worn(n) for n in sorted({n for m in members for n in m["worn"].values()})})
+            items={str(n): item(n) for n in sorted({n for m in members for n in m["worn"].values()})})
 
     # ---- the game's screen frame -------------------------------------------------------
     def ui(self):

@@ -384,12 +384,13 @@ The screen frame (the game draws at 640x480)
     Cold, Poison) = base + bonus + the party's active spell + items, 20 more with one kind
     of hired person (profession 37).
   - The viewer keeps the record as the build exports it (`world.json` "party", the tables
-    in "party_rules") and works out the stats, level, hit points, spell points, armour
-    class, recovery, blow, shot, stun and death's Endurance by these routines. What it
-    does not keep yet counts 0: active spells, enchanted items and artifacts, hired
-    people, broken items, a second weapon. The Quick Start party has hit points 31 31 24
-    24, spell points 7 7 22 22, armour class 14 0 0 0, recovery 120, 100 (bow 100), 81,
-    60, a blow's attack 2 3 1 1 and Alexis's shot 3.
+    in "party_rules"; the known spells as a list of their numbers, the resistances in the
+    order of `stats.txt`: Fire, Electricity, Cold, Poison, Magic) and works out the stats,
+    level, hit points, spell points, armour class, recovery, blow, shot, stun and death's
+    Endurance by these routines. What it does not keep yet counts 0: active spells,
+    enchanted items and artifacts, hired people, broken items, a second weapon. The Quick
+    Start party has hit points 31 31 24 24, spell points 7 7 22 22, armour class 14 0 0 0,
+    recovery 120, 100 (bow 100), 81, 60, a blow's attack 2 3 1 1 and Alexis's shot 3.
 - Read from `MM6.exe`, fighting in real time (the viewer's `combat.gd`, `creatures.gd`
   and `party.gd`). A tick is 1/128 s (GetTickCount ms x 128 / 1000, 0x420d70); a delay
   of n in the game's tables lasts n x 2.1333 ticks (the double at 0x4b9318), so 100 is

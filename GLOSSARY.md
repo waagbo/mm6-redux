@@ -44,6 +44,12 @@ _Avoid_: starvation
 
 ### Members
 
+**Member record**:
+What the game keeps of one member: class, stats, level, skills with their mastery, the
+spells it knows, resistances, conditions and the items it wears. Hit points, armour
+class and the rest are worked out from it.
+_Avoid_: character record, character sheet, stats (for the whole record)
+
 **Condition**:
 A state of one member that the game keeps with the time it began: Weak, Asleep,
 Unconscious, Dead and the game's others. The worst one shows on the member's face.
