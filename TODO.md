@@ -194,22 +194,27 @@ nothing else stands in their way unless said. They have no test yet.
   "Honorary" award. A real promotion needs classes and statistics, which the viewer does
   not have.
 
-## Still sprites in the dungeons of Castle Ironfist
+## Creatures to make in HD: Castle Ironfist and its dungeons
 
-The five dungeons of `outd3` show these as the game's pictures. Each wants a 3D model with
-every clip (the `sprite-to-3d` skill). Bats (`d05`) and spiders (`t1`) have models already.
+What the coverage report of the `sprite-to-3d` skill lists as not an HD model yet
+(`coverage.py outd3`; issue #54). Each wants an HD model with a rig and all six clips. An old
+model is redone, rig and clips included.
 
-| Creatures (the three tiers) | Monster, sprite | Where |
-|---|---|---|
-| Thief, Burglar, Rogue | `Thief`, `thfsta` | `d03` Shadow Guild Hideout |
-| Thug, Ruffian, Brigand | `FighterLeath`, `fgtfsta` | `d03`, `d06` Dragoons' Caverns |
-| Fighter, Soldier, Veteran | `FighterChain`, `figcsta` | `d06` |
-| Ooze, Acidic Ooze, Corrosive Ooze | `Ooze`, `oozwa` | `d06` |
-| Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf`, `dwa1sta` | `d05` Snergle's Caverns: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
-| Ghost, Evil Spirit, Specter | `Ghost`, `gstfly` | `d11` Corlagon's Estate, also called up by event 71 |
-| Skeleton, Skeleton Knight, Skeleton Lord | `Skeleton`, `skesta` | `d11`; `t1` Temple of Baa, also called up by its locked doors and chests (events 5, 6, 9, 10, 23) and by the hundred of event 52 |
-| Lich, Greater Lich, Power Lich | `Lich`, `lchstd` | `d11` |
-| Acolyte, Cleric, Priest of Baa | `Cleric`, `clesta` | `t1`, also called up by events 5, 6, 9, 10 and 23 |
+| Creatures (the three tiers) | Kind | Shown as | Where |
+|---|---|---|---|
+| Acolyte, Cleric, Priest of Baa | `Cleric` | still a sprite | `t1` Temple of Baa, also called up by events 5, 6, 9, 10 and 23 |
+| Ghost, Evil Spirit, Specter | `Ghost` | still a sprite | `d11` Corlagon's Estate, also called up by event 71 |
+| Lich, Greater Lich, Power Lich | `Lich` | still a sprite | `d11` |
+| Ooze, Acidic Ooze, Corrosive Ooze | `Ooze` | still a sprite | `d06` Dragoons' Caverns |
+| Thief, Burglar, Rogue | `Thief` | still a sprite | `d03` Shadow Guild Hideout |
+| Bat, Giant Bat, Vampire Bat | `Bat` | old model, HD pending; no rig, so no walking, running or attack | `d05` Snergle's Caverns |
+| Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf` | old model, HD pending | `d05`: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
+| Fighter, Soldier, Veteran | `FighterChain` | old model, HD pending | `d06` |
+| Thug, Ruffian, Brigand | `FighterLeath` | old model, HD pending | `d03`, `d06` |
+| Skeleton, Skeleton Knight, Skeleton Lord | `Skeleton` | old model, HD pending | `d11`; `t1`, also called up by its locked doors and chests (events 5, 6, 9, 10, 23) and by the hundred of event 52 |
+
+The Blood Sucker of `outd3` and the Spider of `t1` are HD models, but have no rig yet, so no
+walking, running or attack.
 
 Things the party uses that are still pictures:
 
@@ -225,15 +230,16 @@ The Temple of Baa is the slowest map to draw: about 34 ms a frame at its entranc
 self-test, where the other dungeons take 8 to 9 ms and the towns up to 14. It has 254
 lights and 382 sprites, most of them torches.
 
-## Still sprites in Bootleg Bay and its dungeons
+## Creatures to make in HD: Bootleg Bay and its dungeons
 
-These creatures of `outd2` and its four dungeons are shown as the game's pictures. Each
-wants a 3D model with every clip (the `sprite-to-3d` skill). The peasants placed in the
-town, the Lizardmen, goblins, rats and cobras have models already.
+The same for `outd2` and its four dungeons (`coverage.py outd2`).
 
-| Creatures (the three tiers) | Monster, sprite | Where |
-|---|---|---|
-| Cannibal, Head Hunter, Witch Doctor | `PeasantM4`, `natmsta`; `PeasantF4`, `natfsta` | `outd2` Bootleg Bay, `t3` Temple of Tsantsa |
-| Ogre, Ogre Raider, Ogre Chieftain | `Ogre`, `ogAstda` | `d04` Hall of the Fire Lord |
-| Defender, Sentinel, Guardian of VARN | `Jackalman`, `jak1sta` | `d04` (one placed) |
-| Novice, Initiate, Master Monk | `Monk`, `mnk1sta` | `t2` Temple of the Fist, `t4` Temple of the Sun |
+| Creatures (the three tiers) | Kind | Shown as | Where |
+|---|---|---|---|
+| Novice, Initiate, Master Monk | `Monk` | still a sprite | `t2` Temple of the Fist, `t4` Temple of the Sun |
+| Cannibal, Head Hunter, Witch Doctor (the women) | `PeasantF4` | still a sprite | `outd2` Bootleg Bay, `t3` Temple of Tsantsa |
+| Cobra, King Cobra, Queen Cobra | `Cobra` | old model, HD pending; no rig, so no walking, running or attack | `t3` |
+| Defender, Sentinel, Guardian of VARN | `Jackalman` | old model, HD pending | `d04` Hall of the Fire Lord (one placed) |
+| Minotaur, Minotaur Mage, Minotaur King | `Minotaur` | old model, HD pending | `t4` |
+| Ogre, Ogre Raider, Ogre Chieftain | `Ogre` | old model, HD pending | `d04` |
+| Cannibal, Head Hunter, Witch Doctor (the men) | `PeasantM4` | old model, HD pending | `outd2`, `t3` |

@@ -79,10 +79,18 @@ Work from the repository root. Paths below are relative to it.
 
 ## Steps
 
-For "all the enemies in <map>": `extracted/tables/mapstats.csv` names the map's three monster
-pictures and `extracted/maps/<map>.json` lists the placed ones under `actors` (monster id is the
-1-based position in `extracted/tables/dmonlist.json`). Skip names already in
-`assets/models/monsters.json`, and do the rest one after another through the steps below.
+For "all the enemies in <map>", the coverage report says what there is to do:
+
+```bash
+.venv/bin/python <skill>/scripts/coverage.py outd2     # the map and every dungeon entered from it
+```
+
+It prints a line for every creature kind that comes to those maps: its name for the scripts below
+(`kind`), its three tier names, whether it is still a sprite, an old model or an HD model, which of
+the rig and the six clips it has, and where it is met. Take the kinds that are not done one after
+another through the steps below: those still a sprite first, then the old models (step 3, "To redo a
+model"). An HD model that lacks its rig or clips needs only steps 4 and 5. Leave out the maps you
+were not asked for. The report tells what exists, not whether it is good: that is step 5.
 
 ### 1. Read the sprite
 
@@ -252,6 +260,9 @@ Lead with whether the creature is done by the four criteria. Then, briefly:
   generator dropped);
 - credits spent and left;
 - the paths of the check sheets, at the default size, so the owner can look for themselves.
+
+`TODO.md` lists the creatures of some regions that are not HD yet. Run `coverage.py` on the region
+again and bring its list there in step.
 
 Do not write "no collisions" for a clip you did not run `clip_hits.py` on and whose sheet
 you did not open. If the viewer does not
