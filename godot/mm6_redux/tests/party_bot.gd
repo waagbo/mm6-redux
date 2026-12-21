@@ -806,7 +806,8 @@ func go_through(event: int, map: String, what: String) -> bool:
 
 ## In an open dock or stable: take the route to `map` from the keeper's list.  Where it
 ## does not leave today, the party waits whole days for the next day it does, as it would
-## rest in the game (the viewer has no resting; the bot moves the clock on).
+## on the game's Rest screen (the viewer has none yet: the bot lets the days pass through
+## the clock's one routine, main.gd's pass_time).
 func sail(map: String) -> bool:
 	var h: Dictionary = g.world.houses[str(g.house.house_id)]
 	var route := {}
@@ -825,7 +826,7 @@ func sail(map: String) -> bool:
 		return fail("%s goes to %s only once quest bit %d is set" % [h.name, map, bit])
 	var waited := 0
 	while not g.runs_today(route) and waited < 7:
-		g.time += g.DAY
+		g.pass_time(g.DAY)
 		waited += 1
 	if waited > 0:
 		note("wait %d day%s, to %s" % [waited, "" if waited == 1 else "s", g.date()])

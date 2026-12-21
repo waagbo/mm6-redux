@@ -349,6 +349,16 @@ func date() -> String:
 		(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
 
 
+## Time passes at once: every jump of the clock goes through here, so that what comes
+## with time passing sees them all.  The clock running in the world does not.  The game
+## has several ways (docs/FORMATS.md, "the clock"): a trip by coach or ship and walking
+## on call 0x496180, which adds minutes; a party that is all down adds its week itself
+## (0x453d87); the quest bot's wait stands in for the Rest screen.  What only some of
+## them do besides moving the clock is left to those callers.
+func pass_time(minutes: float) -> void:
+	time += minutes
+
+
 ## A coach's or ship's route leaves today: on the days of the game's timetable (any day
 ## with Shift+C), and only once the quest bit it names is set (MM6.exe 0x49cda0).  Routes
 ## of a build made before the timetable was decoded have no days and always leave.
@@ -363,7 +373,7 @@ func runs_today(r: Dictionary) -> bool:
 ## the party arrives where the game puts it, facing its way; on the map it is in, it is only
 ## moved there.  The hired people who shorten a trip in the game are not kept here.
 func ride(r: Dictionary) -> void:
-	time += DAY * maxi(int(r.get("days", 1)), 1)
+	pass_time(DAY * maxi(int(r.get("days", 1)), 1))
 	go({map = r.map, name = r.get("name", ""), x = r.get("x", 0), y = r.get("y", 0), z = r.get("z", 0),
 		yaw = r.get("yaw", 0)}, Callable(), true)
 
@@ -933,7 +943,7 @@ static func beside(map: String, x: float, y: float) -> String:
 ## everyone Weak; the viewer has no such conditions.)
 func walk_on(o: Dictionary) -> void:
 	var days := int(o.get("travel", WALK_DAYS))
-	time += days * DAY
+	pass_time(days * DAY)
 	party.Food = maxi(int(party.get("Food", 0)) - days, 0)
 	go(o)
 

@@ -529,7 +529,7 @@ func treasure_gold(text: String) -> int:
 ## video; the viewer does not.)
 func party_down() -> void:
 	clear()
-	game.time += WEEK * game.DAY
+	game.pass_time(WEEK * game.DAY)
 	game.party.Gold = 0
 	game.team.revive()
 	game.go(REVIVE, Callable(), true)

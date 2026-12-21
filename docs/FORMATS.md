@@ -624,6 +624,34 @@ Travel by coach and ship (read from `MM6.exe`)
   0x908d1c, week of the month at 0x908d18, month (0-11) at 0x908d14, year 1165 +
   months / 12. Months have 28 days, so `day % 7` is the weekday and day 0, the first
   of January 1165, is a Monday (the first flag of a route).
+- The clock: besides running every frame (0x4880a0 adds the frame's counts, the dword
+  at 0x4d519c, then splits the calendar), it is moved on at once in these places, each
+  its own way:
+  - 0x496180 (below): walking on (0x42c15b), a coach or ship (0x49d9b0) and training
+    (0x49a040, which passes time to a set hour).
+  - 0x487980 (`__fastcall`, minutes in ecx, at most 240, else an error): adds minutes x
+    256 counts, then calls 0x4880a0 (the frame's counts and the calendar, as above)
+    and 0x47c120 (ecx 0x6297a8, not traced). 0x41d345 calls it 6 minutes at a time
+    while the dword at 0x4cb684 is 6 or more and takes 6 off it each time (taken to be
+    a rest or a wait; not traced further); 0x42c7c1 with 60 to 65 minutes and 0x42bb92
+    (not traced).
+  - A party that is all down (0x453d87) adds a week, 0x276000 counts, itself, and sets
+    the byte 0x908d6c to 0.
+  - 0x43c5d5, in the script interpreter, adds a year, 0x7620000 counts (not traced).
+  - 0x406700 adds 426.67 counts (float at 0x4b9370), 100 game seconds, and splits the
+    calendar (not traced).
+- 0x496180 (`__stdcall`, a 64-bit count of game minutes) multiplies the minutes by 7680
+  (0x1e00) and by 1/30 (float at 0x4b9410), so 256 counts a minute, and adds them to
+  0x908d08; clears the dwords 0x90e7d8 and 0x90e814 (not identified); works out the
+  calendar again: seconds at 0x908d28, minutes at 0x908d24, hours at 0x908d20, then
+  the week, day and month of the month and year as 0x4880a0 does, and the year (1165 +
+  months / 12) at 0x908d10; calls 0x484d40 on the party (the spells on the party and
+  on each member run down, 0x44aa60 for each, and more per member not traced); sets
+  the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
+  0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
+  a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
+  calls 0x484980, which picks each member's expression from its worst condition (the
+  order at 0x4c276c, conditions at member + 0x1380 + 8 x n).
 - Scripts read the calendar in `Compare` (0x43fe40, a function of variable and value; jump
   table of bytes at 0x440634, of addresses at 0x440510): `Hour` (0x12) is the hour of the
   day, `DayOfYear` (0x13) days % 336 + 1 (0x43ff39), `DayOfWeek` (0x14) days % 7 (0 =

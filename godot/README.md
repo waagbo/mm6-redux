@@ -278,7 +278,8 @@ Buildings
   count); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
-  while no building, menu or book is open. Travel adds its days. Months have 28 days, so
+  while no building, menu or book is open. Travel, walking on and a party that is all
+  down add their days. Months have 28 days, so
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
@@ -893,8 +894,8 @@ which
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
-  where it does not leave today, it waits for the next day it does, as a party would rest
-  in the game (it moves the clock on by whole days);
+  where it does not leave today, it waits for the next day it does, as a party would wait
+  on the game's Rest screen (it lets whole days pass);
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
   before tiles that move the party elsewhere in the map), uses a decoration that opens the

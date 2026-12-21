@@ -452,7 +452,7 @@ func _bootleg_bay() -> void:
 	shift_c.shift_pressed = true
 	g.events.run(_event_entering(58))
 	_check("on Sunday the Zephyr does not sail (%s)" % [_lines()], g.house.visible and g.weekday() == 6 and _lines() == [sorry])
-	g.time += 2.0 * g.DAY           # the party waits two days
+	g.pass_time(2.0 * g.DAY)        # the party waits two days
 	g.house.refresh()
 	_check("on Tuesday it sails to New Sorpigal and to Bootleg Bay East (%s)" % [_lines()],
 		_lines() == ["2 days to New Sorpigal", "3 days to Bootleg Bay East"])
@@ -1403,7 +1403,7 @@ func _menus() -> void:
 	g.items[489] = "a key"
 	g.qbits[9999] = "a quest"
 	g.saved["d01"] = {}
-	g.time += 9.0 * g.DAY
+	g.pass_time(9.0 * g.DAY)
 	m.click(m.spot("new_game"))
 	_check("New Game asks first, in the game's words", g.menu_open() and g.last_message == m.texts.new_game and g.party.Gold == 5)
 	m.click(m.spot("new_game"))
@@ -1693,7 +1693,8 @@ func _timetable() -> void:
 		and not ev._test({"var": "DayOfYear", "value": 3}) and ev._test({"var": "DayOfWeek", "value": 3})
 		and not ev._test({"var": "DayOfWeek", "value": 4}) and ev._test({"var": "Month", "value": 0})
 		and not ev._test({"var": "Month", "value": 6}))
-	g.time = start + g.DAY          # the party waits a day
+	g.time = start                  # the clock as it stood, and the party waits a day
+	g.pass_time(g.DAY)
 	h.refresh()
 	_check("on Tuesday it sails (%s)" % [_lines()], g.weekday() == 1 and h.lines.size() == 1 and h.lines[0].act.is_valid())
 
