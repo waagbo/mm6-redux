@@ -1,11 +1,15 @@
 # Rig creatures by hand, with a script
 
-A creature's skeleton, weights and clips are built by a Blender script in `tools/hand_rig`, with one file of
-numbers per creature: where its joints are, which parts are rigid or hang, and the pose at each of the sprite's
-frames. The Meshy service still makes the model; its rigging and motions are no longer the first choice. The
-script can rig bodies that the service refuses (spider, bat, snake), it costs no credits, and it follows the
-sprite's own frames, where the service offers a library motion or one made from a sentence. The price is
-judgement: someone has to read joints off the model and poses off the sprite, and check each round against both.
+A creature gets a hand-built rig: its skeleton, weights and clips are built by a Blender script in
+`tools/hand_rig`, with one file of numbers per creature kind: where the joints are, which parts are rigid or
+hang, and the pose at each of the sprite's frames. The Meshy service still makes the model; its rigging and
+motions are no longer the first choice. The script costs no credits and follows the sprite's own frames, where the
+service offers a library motion or one made from a sentence. The same route is open to bodies that the service
+refuses (spider, bat, snake), once the tool has their limbs. The price is judgement: someone has to read joints
+off the model and poses off the sprite, and check each round against both.
+
+The service stays the route for four legs and for archers, whose tools (`nock_arrow.py`) are made for its rigs,
+and for a humanoid where the hand route does not get there.
 
 Two prototypes and the first real creature decided it, all on 2026-12-21:
 
