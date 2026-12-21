@@ -90,17 +90,17 @@ func attack(at = null) -> void:
 	var party: Vector3 = game.player.global_position
 	if c != null and _reach(c, party) <= MELEE:
 		_blow(n, c)
-		team.rest(n, float(m.melee.delay))
+		team.recover(n, float(m.melee.delay))
 		game.sound(int(m.melee.sound))
 	elif m.get("ranged") != null:
 		var cam: Camera3D = game.player.camera
 		var to: Vector3 = herd.middle(c) if c != null else cam.global_position - cam.global_transform.basis.z * PICK
 		shoot(n, to)
-		team.rest(n, float(m.ranged.delay))
+		team.recover(n, float(m.ranged.delay))
 		game.sound(int(m.ranged.sound))
 	else:
 		# Too far, and nothing to shoot with: the member dodges and passes (0x42a1b4).
-		team.rest(n, float(m.melee.delay))
+		team.recover(n, float(m.melee.delay))
 		game.sound(int(m.melee.sound))
 
 
@@ -529,7 +529,7 @@ func treasure_gold(text: String) -> int:
 ## video; the viewer does not.)
 func party_down() -> void:
 	clear()
-	game.time += WEEK * game.DAY
+	game.pass_time(WEEK * game.DAY)
 	game.party.Gold = 0
 	game.team.revive()
 	game.go(REVIVE, Callable(), true)

@@ -54,7 +54,8 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   quest itself (`await _quest_86()`), and it stops where that quest stops.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
-  waits whole days for a route's day. It cannot wait for a quest bit:
+  waits for a route's day on the Rest screen, a dawn at a time. It cannot wait for a
+  quest bit:
   - Bit 178 is "has been in Free Haven", set when `outc2` loads (event 212). Royal Lines
     in Castle Ironfist needs it.
   - Bit 179 is the same for Silver Cove (`outd1` event 223). The Adventure from Mist
@@ -71,8 +72,8 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
     reached the Oracle.
   - An UNBLOCKED quest fails the run on purpose: take it off the list.
 - A scenario that fails inside a building used to leave the panel open, and every later
-  quest then failed at its first step. The run now closes the panel between quests. If
-  you add another kind of screen, close it there too.
+  quest then failed at its first step. The run now closes the panel and the Rest screen
+  between quests. If you add another kind of screen, close it there too.
 
 ## What the bot can and cannot do
 
@@ -83,7 +84,9 @@ It can:
 - use teleport tiles (click faces that move the party within the map) and step on floor
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
-- wait for a coach's or ship's day;
+- wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
+  route leaves, Exit Rest, and back in. Where a hostile creature keeps the Rest screen
+  from opening at the door, it walks into the open, away from it, first;
 - walk from one outdoor map into the next over the edge between them
   (`cross_edge(map, along)`). Pick the crossing from the game's map picture
   (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the
@@ -101,7 +104,8 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the goal.
 
 The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
-out of reach (#89, #130). The viewer also has no resting (#90, #95).
+out of reach (#89, #130). Nicolai does not slip away while the party rests: the game's
+own code starts event 20, and it has not been found (#90, #95).
 
 ## Viewer bugs the tests found
 

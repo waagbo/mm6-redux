@@ -87,8 +87,8 @@ nothing else stands in their way unless said. They have no test yet.
   The flag it checks (bit 117, "visited all the stables") is set by no script (see
   Features: the game's own code).
 - Quest #119 (Altar of the Moon): the altar is in `t5` Temple of the Moon (event 27;
-  entrance on `outc2`), Lady Fleise in `outd1`. It also needs SpeakNPC, and resting to
-  wait for midnight (the clock runs; see Features).
+  entrance on `outc2`), Lady Fleise in `outd1`. It also needs SpeakNPC (see Features).
+  The party can wait for midnight on the Rest screen.
 - Quest #121 (the Dragon Tower keys): the keys are in chest 5 of `d15` Icewind Keep
   (entrance on `outc1`).
 - Quest #129 (Ethric's skull): Ethric carries it, in `d14` Tomb of Ethric the Mad
@@ -138,14 +138,14 @@ nothing else stands in their way unless said. They have no test yet.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
   Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
   event 19), are built.
-- Quest #118 (Altar of the Sun) lacks SpeakNPC and resting (see Features). The altar
-  and Lady Fleise are in `outd1` Silver Cove, which is built; the altar answers on days 76,
-  161, 247 and 329 of the year, which the clock reaches, but only by travelling or by
-  playing on for days without resting.
-- Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack
-  resting. Nicolai slips away "while you were resting": event 20 is started
-  by the game's own code, not by any script. The Circus (house 166), where he is found,
-  stands in `outb2` Blackshire and the other circus towns on given days of the year.
+- Quest #118 (Altar of the Sun) lacks SpeakNPC (see Features). The altar and Lady Fleise
+  are in `outd1` Silver Cove, which is built; the altar answers on days 76, 161, 247 and
+  329 of the year, which the party reaches by waiting on the Rest screen.
+- Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack event
+  20: Nicolai slips away "while you were resting", and the game's own code starts that
+  event, not a script (see Features). #95 also lacks hired people as the game keeps them
+  (see Features): at the Circus he cannot be talked to. The Circus (house 166) stands in
+  `outb2` Blackshire and the other circus towns on given days of the year.
 - Quest #130 (the spider queen's heart) lacks what creatures carry, although its maps are
   built. The heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
   The party can fight her now, but her body gives nothing.
@@ -180,9 +180,12 @@ nothing else stands in their way unless said. They have no test yet.
 - **Resting, and the rest of the calendar.** The game's clock runs (from 9:00 on Monday
   1 January 1165, a game day in 48 minutes, travel adds its days), coaches and ships keep
   their timetable, and scripts compare `Hour`, `DayOfYear`, `DayOfWeek` and `Month` for
-  equality, as the game does. Missing: resting and waiting (the game's Rest screen), which
-  #95, #118 and #119 need to reach their hour or day; the light and the sky of the hour;
-  opening hours; and maps refilling after their "Refil Days".
+  equality, as the game does. The Rest screen rests and waits as the game does (R, or
+  the frame's tent), and the quest runner waits on it for a route's day, as a player
+  does. The Calendar shows the date (T). The Rest screen has no encounters breaking a
+  rest, nobody shown asleep, no hirelings lowering the food, and no creatures sent back
+  when more than four hours pass at once (issue #52). Missing besides: the light and the
+  sky of the hour; opening hours; and maps refilling after their "Refil Days".
 - **What the game does in its own code.** Two quest steps are in no script: bit 117
   ("visited all the stables", #116), and event 20 (Nicolai leaves while the party rests,
   #95). Both have to be found in `MM6.exe`.

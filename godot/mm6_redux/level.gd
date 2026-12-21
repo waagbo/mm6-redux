@@ -704,6 +704,22 @@ func on_ground(p: Vector3) -> Vector3:
 	return p if ground == null else p + Vector3(0.0, ground.moved(p), 0.0)
 
 
+## True where the first thing under a place outdoors is the map's ground, not something
+## built on it.
+func on_terrain(at: Vector3) -> bool:
+	var hit := _ray(at + Vector3(0.0, 0.5, 0.0), at - Vector3(0.0, 0.6, 0.0), L_WORLD)
+	return not hit.is_empty() and hit.collider == _terrain
+
+
+## The square of an outdoor map a place is on, as an index into the map's strings of one
+## character a square (the footsteps, the food a rest takes): 128 x 128 squares of 512 game
+## units, row by row from the north-west.  -1 off the map.
+static func square(at: Vector3) -> int:
+	var col := floori(at.x * 100.0 / 512.0) + 64
+	var row := 63 - floori(-at.z * 100.0 / 512.0)
+	return row * 128 + col if col >= 0 and col < 128 and row >= 0 and row < 128 else -1
+
+
 ## Height of what one stands on at a place, where the ground is the only thing there.
 ## NAN indoors and on outdoor maps without high resolution ground, which keep no heights.
 func ground_height(x: float, z: float) -> float:

@@ -1,0 +1,18 @@
+# Light by the game's hours, rendered with a Godot sun
+
+Outdoors, the light changes with the hour of the clock. MM6.exe decides when dawn and dusk fall,
+how dark the night gets and which sky and arch picture show. A Godot sun renders that light: it
+moves across the sky, casts shadows, and changes colour through the day. Everywhere else the
+viewer copies what the game does. Here it does not copy the game's look, a flat dimming of
+the whole world, because the high resolution ground, buildings and creature models are lit by
+Godot's sun, and only a moving sun gives them a dawn, a dusk and shadows. The timings and how
+dark it gets stay the game's, so scripts, opening hours and the player's sense of when night
+falls still match the game. A Shift key, like the viewer's other switches, holds the world at
+daylight for checks and screenshots that need to see it.
+
+## Considered options
+
+- **Exactly the game's look.** Dim the world's light and swap the sky picture, with no moving
+  sun. Faithful, but the HD models and ground would look flat at every hour.
+- **A modern day/night cycle.** A full Godot sky with sun, moon and stars, following the game's
+  hours only loosely. It looks good, but night would no longer fall when the game says it does.

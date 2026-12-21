@@ -63,6 +63,8 @@ step afterwards only redoes what changed.
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
+| R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
+| T | the game's Calendar, as the frame's Calendar spine opens it; Esc or the Exit tab closes it (T does not, as in the game) |
 | 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
 | Tab | select the next member who is ready |
 | Shift | run |
@@ -250,6 +252,44 @@ The Town Portal book
   whose map is not part of it says so and the book stays open. Shift+M has the
   viewer's list of built maps.
 
+The Rest screen
+- R, or a click on the frame's tent, opens the game's Rest screen, laid out as `MM6.exe`
+  draws it (`docs/FORMATS.md`, "Resting and waiting"): the marble, the landscape of the
+  time of day, the turning hourglass, the time and the date, and the food a rest takes,
+  in the game's words and font. The world and its clock stand still while it is open,
+  and the frame is switched on, also when U has turned it off. In a wide window the
+  marble is in the middle of the opening, with black beside it, as a building's room
+  is without its wide picture.
+- As in the game it does not open in the air ("You can't rest here!") nor with a hostile
+  creature within 2560 game units indoors or 5120 outdoors ("There are hostile enemies
+  near!").
+- A rest takes the food the game takes: indoors 2; outdoors by the ground under the
+  party (grass 1, snow 3, desert 5, cooled lava and badlands 4, swamp 3, anything else
+  and anything built 2). Rest & Heal 8 Hours eats it, and every member who is not dead
+  wakes with full hit points and spell points; eight hours later the screen closes by
+  itself. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
+  without healing, and the screen stays open. The time runs on the screen, six minutes
+  a drawn frame, as in the game. A rest refuses a wait, and a rest or a wait a rest
+  ("You are already resting!"), with the game's sound; so does a rest without the food.
+  Exit Rest and Esc close the screen, passing what is left of a rest or a wait at once.
+- The buttons and the tent show their pressed pictures with the game's sounds.
+
+The Calendar
+- T, or a click on the frame's Calendar spine (the right-hand one of the four books),
+  opens the game's Calendar, a page of the book laid out as `MM6.exe` draws it
+  (`docs/FORMATS.md`, "The Calendar"): under the title, in the game's words, fonts and
+  places, the time with the part of the day (night, dawn, day or dusk), the day of the
+  month with its weekday, the month with its name, the year, the phase of the moon with
+  its picture, and the name of the map. The moon follows the game's table of the 28
+  days of a month: new on the 1st, full from the 15th to the 17th. The world and its
+  clock stand still while it is open, and the frame is switched on, also when U has
+  turned it off. In a wide window the book is in the middle of the opening, with black
+  beside it, as the Rest screen is.
+- It opens and closes with the book's sounds, and the spine shows pressed as it opens.
+  Esc and the Exit tab close it; over the tab the status bar says so. T, R and the
+  other keys do nothing on it, as in the game, nor does a click on the page or on the
+  frame.
+
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
   draws it (`docs/FORMATS.md`, "The screen inside a building"): the room's video plays
@@ -278,7 +318,9 @@ Buildings
   count); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
-  while no building, menu or book is open. Travel adds its days. Months have 28 days, so
+  while no building, menu, book, Rest screen or Calendar is open. Travel and walking on
+  add their days and, as in the game, heal the party as a rest does and end every
+  member's recovery; a week passes when every member is unconscious or dead. Months have 28 days, so
   every month starts on a Monday. Shift+Tab shows the date and the hour. Scripts that ask for
   the hour, the day of the year, the weekday or the month get them (the circus is in
   town on its days of the year, a shrine blesses in its month).
@@ -413,7 +455,7 @@ Sound effects
 ## What does not
 
 - No spells but the two of the viewer's keys (Shift+X, Shift+Z), no items in hand, no
-  statistics screen, no resting or waiting. Creatures
+  statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
   special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
@@ -425,11 +467,12 @@ Sound effects
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
   are no saved games. On the Controls page, Char. Voice Volume can be set and is kept,
   but has nothing to act on yet (no voices).
-- The frame is a display. Its books and buttons do nothing, and a portrait cannot be
-  opened. The two windows for hired people stay empty. The arch over the small map
-  always has its daytime sky, and the world its daylight, whatever the hour. The small
-  map shows a whole map from the start; the game reveals it as you
-  explore. Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
+- The frame is a display. Its books and buttons do nothing but the tent and the
+  Calendar's spine, and a portrait cannot be opened. The two windows for hired people
+  stay empty. The arch over the small map always has its daytime sky, and the world its
+  daylight, whatever the hour. The small map shows a whole map from the start; the game
+  reveals it as you explore.
+  Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
   own menus only the shops' lines are shown. Opening hours are ignored: every building
@@ -440,6 +483,19 @@ Sound effects
   one of the game's screens: outdoors, dungeons, temples, castles and other places, each
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
+- The Rest screen: a rest is never broken by an encounter (the game rolls the map's
+  encounter chance and may bring a group in, wake one member and close the screen), and
+  nobody is shown asleep on it. Hired people do not lower the food a rest takes. In the
+  game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
+  creature goes back to where it started with its full hit points, and the angered
+  ones are peaceful again if their kind is; here they stay where they are. A pressed button
+  shows for a tenth of a second, where the game shows it for a frame. A refusal has no
+  word from the active member (the game's speech 13: there are no voices), and opening
+  the screen does not stop the sounds that are playing, as the game does. There is no
+  turn-based mode to refuse a rest in, and no Water Walk to refuse it over water.
+- The Calendar: opening it does not stop the sounds that are playing, as the game does,
+  and its spine shows pressed for a tenth of a second, where the game shows it for a
+  frame.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
@@ -468,17 +524,22 @@ Sound effects
   opening for the world and the colour-keyed opening of the small map made see-through.
   It, the portraits, the small pictures drawn on it, the two fonts and each outdoor
   map's picture are enlarged like the textures and go into `assets/ui` and
-  `assets/<map>/minimap.png`.
-  The pictures of the Escape menu and its Controls page go into `assets/ui/menu`, with
-  the two lines of `global.txt` the menu asks with. The Town Portal book's pictures go
-  into `assets/ui/book`, with `portal.json`: its texts and its six towns, each with its
-  click box, name, map, place and facing, read from `MM6.exe`. The three gems and the
-  six pictures of the gold frame round the selected face (`aframe1`-`aframe6`, from the
-  sprites), the three health bars, the gravestone and the members' unconscious faces
-  go into `assets/ui` as well, and the creature's box (its parchment, frame and health
-  bar, with the line "Hit Points") into `assets/ui/info`, its font `comic` into
-  `assets/ui`. `tools/build_godot.py --ui-only`
-  makes `assets/ui` again in a build that is already there (a few seconds).
+  `assets/<map>/minimap.png`. The pictures of the Escape menu and its Controls page go
+  into `assets/ui/menu`, with the two lines of `global.txt` the menu asks with. The Rest
+  screen's pictures go into `assets/ui/rest`: the marble, the pressed buttons and tent
+  enlarged, the 240 landscapes of the times of day at their own size in `terra/`, the
+  hourglass in `hglas/`, and `rest.json` with its lines of `global.txt`. The Calendar's
+  page, its moons and the pressed spine go into `assets/ui/calendar`, with
+  `calendar.json`: its lines of `global.txt`, and from `MM6.exe` the phase of the moon of
+  each day of the month and the part of the day of each hour; its font `book` into
+  `assets/ui`. The Town Portal book's pictures go into `assets/ui/book`, with
+  `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
+  three gems and the six pictures of the gold frame round the selected face
+  (`aframe1`-`aframe6`, from the sprites), the three health bars, the gravestone and the
+  members' unconscious faces go into `assets/ui` as well, and the creature's box (its
+  parchment, frame and health bar, with the line "Hit Points") into `assets/ui/info`,
+  its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
+  again in a build that is already there (a few seconds).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
   party with its numbers for fighting (worked out from the Quick Start party and tables
   in `MM6.exe`), the game's creature table (`creatures`, from `monsters.txt`: number,
@@ -508,7 +569,8 @@ Sound effects
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
   map's `scene.json` gets the footstep sound of every map square, each dungeon's its
-  door sound, and decorations and doors their sound or silence.
+  door sound, and decorations and doors their sound or silence. Each outdoor map's
+  `scene.json` also gets the food a rest takes on every square (`rest_food`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
 - For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
@@ -688,7 +750,7 @@ room on the disk. A run that takes far too long is stopped as hung.
 
 plays a fixed route through the maps (the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
-Ironfist and back; on the way the timetable: on the first Monday the ship to Mist does
+Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
 days and where each journey lands the party; the islands' boat with its three routes on
@@ -708,7 +770,21 @@ falling, and the party waking in New Sorpigal. Then it holds the right button on
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
 and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
-and five food later. Outside those checks the creatures keep
+and five food later, healed as by a rest. It rests (`00_rest.png`, `00_rest_original.png`):
+R refused near a hostile creature and in the air; R at the start marker opening the
+screen with the tent's click, its time, date, landscape, hourglass and food, the clock
+standing, as wide as the opening and in 4:3; each button clicked where the game has it, with
+the food, hit points and spell points checked after each, the waits moving the clock six
+minutes a drawn frame without healing, a rest refused
+during a wait and without food, a rest eating the food, healing the hurt and the
+unconscious but not the dead, and closing eight hours later; Exit and Esc; the tent; M
+on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+`00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
+sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
+9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
+1166 it checks every line and the moon against values worked out by hand; T, R and a
+click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
+close it. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
@@ -859,7 +935,7 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
-| 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
+| 90 Entertain Nicolai, 95 Find and return him | event 20: he slips away while the party rests, started by the game's own code |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
 | 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
@@ -893,8 +969,12 @@ which
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
-  where it does not leave today, it waits for the next day it does, as a party would rest
-  in the game (it moves the clock on by whole days);
+  where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the
+  game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
+  game will not open the screen there (a hostile creature near), it walks into the open,
+  away from the creature, and tries once more. Every wait it notes is checked against the
+  date the Rest screen showed as it closed. Each quest's party sets out with 1000 food,
+  so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
   before tiles that move the party elsewhere in the map), uses a decoration that opens the

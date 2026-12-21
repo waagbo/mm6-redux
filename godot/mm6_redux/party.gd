@@ -82,9 +82,10 @@ func tick(delta: float) -> void:
 		selected = next_up()
 
 
-## Member `n` has acted and waits `delay` (the game's points of delay) before it can act
-## again; the frame moves on to whoever is next (SetRecoveryDelayRaw 0x482c80).
-func rest(n: int, delay: float) -> void:
+## Member `n` has acted: its recovery is `delay` (the game's points of delay), which must
+## pass before it can act again; the frame moves on to whoever is next
+## (SetRecoveryDelayRaw 0x482c80).
+func recover(n: int, delay: float) -> void:
 	members[n - 1].recovery = delay * REAL_TIME * TICK
 	if n == selected:
 		selected = next_up()
@@ -174,6 +175,42 @@ func revive() -> void:
 		m.recovery = 0.0
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
+
+
+## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
+## member who is not dead wakes, and has its full hit points and spell points.  (The game
+## also ends Weak, Asleep, Drunk and Afraid, and keeps back part of the points of a member
+## who is poisoned, diseased or insane; the viewer keeps no such conditions yet.)
+func rest_and_heal() -> void:
+	for m in members:
+		if m.down == DEAD:
+			continue
+		m.down = UP
+		m.hp = int(m.full_hp)
+		m.sp = int(m.full_sp)
+
+
+## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at
+## member + 0x137c to 0).
+func end_recovery() -> void:
+	for m in members:
+		m.recovery = 0.0
+
+
+## The nearest hostile creature of `herd` that keeps the Rest screen from opening for the
+## party at `at` (metres) (0x42a680): one that is alive and not friendly with its middle
+## within `reach` game units of the party's feet, by the game's quick measure (0x445420);
+## null if there is none.
+func enemy_near(herd: Node, at: Vector3, reach: float):
+	var nearest = null
+	var best := reach
+	for c in herd.all:
+		var middle: Vector3 = c.place + Vector3(0.0, float(c.rec.height) / 2.0, 0.0)
+		var d := distance((middle - at) * 100.0)
+		if herd.hostility(c) != 0 and herd.alive(c) and d < best:
+			nearest = c
+			best = d
+	return nearest
 
 
 func all_down() -> bool:

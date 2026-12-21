@@ -33,14 +33,17 @@ const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
-	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
-	95: "resting",      # ... the quest that follows from it
+	90: "event 20",     # Nicolai slips away while the party rests: the game's own code starts it
+	95: "event 20",     # ... the quest that follows from it
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
 	130: "what creatures carry",        # the Queen Spider carries her heart
 	200: "what creatures carry: the High Cleric's Key",       # and the High Sorcerer's, for the letter's chest in t7
 	201: "what creatures carry: the High Cleric's Key",       # it starts with 200
 }
+
+## The food a party sets out with on every quest.
+const FOOD := 1000
 
 ## A quest whose scenario plays another one first (`await _quest_88()`).  When that one
 ## was blocked in the same run, this one stops at the same place: it is reported blocked
@@ -56,6 +59,7 @@ var blocked: Array = []
 var _outcome := {}      # quest -> [result, why, record] of those played in this process
 var _maps := {}         # where the quest being played has been, for its QUEST_RECORD
 var _houses := {}
+var _rest_closed: Array = []    # the date the Rest screen showed as it closed, each time, in the quest being played
 
 
 func _initialize() -> void:
@@ -100,6 +104,10 @@ func _run() -> void:
 		if a.is_valid_int():
 			only.append(int(a))
 	physics_frame.connect(_note_where)
+	if main.rest != null:
+		main.rest.visibility_changed.connect(func() -> void:
+			if not main.rest.visible:
+				_rest_closed.append(main.date()))
 	for q in _table():
 		if not only.is_empty() and not only.has(q[0]):
 			continue
@@ -107,14 +115,21 @@ func _run() -> void:
 		if await _behind_blocked(q[0]):
 			continue
 		main.house.close(false)     # a quest that failed in a building leaves its panel open
+		if main.rest_open():        # ... or on the Rest screen
+			main.rest.close()
 		main.new_game()
+		# Set-up, not a tactic: the party sets out with food enough that a rest never runs
+		# short (a wait eats none), rather than buying it on the way.
+		main.party.Food = FOOD
 		await bot.frames(30)
 		bot.begin()
 		_maps.clear()
 		_houses.clear()
+		_rest_closed.clear()
 		var started := Time.get_ticks_msec()
 		var before := failed_checks
 		var done: bool = await q[2].call()
+		_waited_on_rest_screen()
 		var why: String = bot.failure
 		var result := ""
 		if done and failed_checks == before:
@@ -187,6 +202,14 @@ func _note_where() -> void:
 		_maps[main.level.map] = true
 	if main.house.visible and main.house.house_id > 0:
 		_houses[main.house.house_id] = true
+
+
+## Every wait the bot made (party_bot.gd `waits`) was a player's wait: on the game's Rest
+## screen, which showed the date waited to as it closed.
+func _waited_on_rest_screen() -> void:
+	for to in bot.waits:
+		_check("the party waited on the Rest screen to %s (it closed at: %s)" % [to,
+			"; ".join(_rest_closed) if not _rest_closed.is_empty() else "it did not open"], _rest_closed.has(to))
 
 
 ## A quest that plays a blocked one first (AFTER) stops where that one stopped: when it
@@ -692,7 +715,7 @@ func _quest_90() -> bool:
 		return false
 	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _hired() == 13)):
 		return false
-	if not _lacks("resting: Nicolai slips away while the party rests (event 20, started by the game's own code)"):
+	if not _lacks("event 20: Nicolai slips away while the party rests, started by the game's own code, not by a script"):
 		return false
 	return _check("Nicolai is gone", _hired() != 13) \
 		and _check("quest 90 is done", not _quest(90)) \

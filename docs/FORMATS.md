@@ -624,6 +624,34 @@ Travel by coach and ship (read from `MM6.exe`)
   0x908d1c, week of the month at 0x908d18, month (0-11) at 0x908d14, year 1165 +
   months / 12. Months have 28 days, so `day % 7` is the weekday and day 0, the first
   of January 1165, is a Monday (the first flag of a route).
+- The clock: besides running every frame (0x4880a0 adds the frame's counts, the dword
+  at 0x4d519c, then works out the date and hour from it), it is moved on at once in
+  these places, each its own way:
+  - 0x496180 (below): walking on (0x42c15b), a coach or ship (0x49d9b0) and training
+    (0x49a040, which passes time to a set hour).
+  - 0x487980 (`__fastcall`, minutes in ecx): over 240 minutes it first sends the
+    creatures back (0x408f80, under "Resting and waiting"); then it adds minutes x 256
+    counts and calls 0x4880a0 (the frame's counts and the date, as above) and 0x47c120
+    (ecx 0x6297a8, not traced). The Rest screen calls it: 6 minutes a drawn frame for a
+    rest or a wait (0x41d345), 60 to 65 minutes when an encounter breaks a rest
+    (0x42c7c1), and what is left at once when the screen is closed (0x42bb92).
+  - When every member is unconscious or dead (0x453d87) the game adds a week, 0x276000
+    counts, itself, and sets the byte 0x908d6c to 0.
+  - 0x43c5d5, in the script interpreter, adds a year, 0x7620000 counts (not traced).
+  - 0x406700 adds 426.67 counts (float at 0x4b9370), 100 game seconds, and works out
+    the date again (0x4880a0; not traced).
+- 0x496180 (`__stdcall`, a 64-bit count of game minutes) multiplies the minutes by 7680
+  (0x1e00) and by 1/30 (float at 0x4b9410), so 256 counts a minute, and adds them to
+  0x908d08; clears the dwords 0x90e7d8 and 0x90e814 (not identified); works out the
+  date again: seconds at 0x908d28, minutes at 0x908d24, hours at 0x908d20, then
+  the week, day and month of the month and year as 0x4880a0 does, and the year (1165 +
+  months / 12) at 0x908d10; calls 0x484d40, the party's rest and heal (under "Resting
+  and waiting"), so every trip and every training heals the party; sets
+  the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
+  0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
+  a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
+  calls 0x484980, which picks each member's expression from its worst condition (the
+  order at 0x4c276c, conditions at member + 0x1380 + 8 x n).
 - Scripts read the calendar in `Compare` (0x43fe40, a function of variable and value; jump
   table of bytes at 0x440634, of addresses at 0x440510): `Hour` (0x12) is the hour of the
   day, `DayOfYear` (0x13) days % 336 + 1 (0x43ff39), `DayOfWeek` (0x14) days % 7 (0 =
@@ -656,6 +684,165 @@ Travel on foot (read from `MM6.exe`)
   (x < -22528 gets 45056 added, and so on), z is the floor there (0x472040), and the
   facing stays.
 - No (0x42c2e8): x and y are put back to the border, -22528 or 22528.
+
+Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b348)
+- The frame's Rest button is a tent: `BUTTCAMP`, box 525, 399, 30 x 61 (made at
+  0x418cd1), hint `global.txt` 182. It and the key R send message 0x68. (The frame's
+  key T sends 0xcb, the Calendar's; 0x418a0d, under "The Calendar".)
+- 0x68 (0x42c5c2) opens the Rest screen unless the game is turn based (478), or bit
+  0x08 or 0x80 of the party's flags at 0x90e838 is set (479), or a hostile creature is
+  near (480). The movement code sets 0x08 while the party stands on nothing, in the air
+  (0x46678c outdoors, 0x464d98 indoors), and 0x80 over water while a party spell is on
+  (taken to be Water Walk; 0x466b12). Turn based and the flags are tested before the
+  creatures. A refusal shows its line in the status bar for 2 seconds (0x442bd0 keeps a
+  status line edx x 1000 ms) and the active member says speech 13.
+- Near (0x42a680): a creature (548-byte records from 0x56f478) whose state is not 4, 5
+  or 11 (dying, dead, removed) and whose hostility byte (+0x3e) is not 0, with the quick
+  distance (0x445420) from its middle to the party under 2560 indoors, 5120 outdoors
+  (the dword at 0x6107d4 is 1 indoors, 2 outdoors).
+- The screen's state: the dword 0x4d4718 (0 nothing, 1 a wait, 2 a rest), the minutes
+  still to pass at 0x4cb684, the food a rest takes at 0x4d4724; its screen number
+  (0x4bcdd8) is 5.
+- Opening (0x41d560): sounds stop (0x48fb40(-1, -1)) and the world stands still
+  (0x420db0); unless a rest is going on, the tent is shown pressed (a window of type
+  0x5a, which plays 75, the click of the frame's buttons); state, minutes and food are
+  set to 0, 0, 2. Outdoors the food is 0x47c160(x, y, z): 2 in the air (flag 0x08) and
+  on water or on a model (0x45e2e0); else by the kind of ground under the party, the
+  `tileset` of the first tile of the square's tileset in `DTILE` as for the footsteps
+  (0x46e1a0; a square under tile 90 has record 0, no kind), through the switch at
+  0x47c201: 0 grass 1, 1 snow 3, 2 desert 5, 3 cooled lava 4, 6 badlands 4, 7 swamp 3,
+  any other kind 2. Indoors it stays 2. Hirelings of professions 0x1d and 0x30 take 1
+  off, of 0x1e 2; it is at least 1. The hourglass starts at picture 11 (the byte
+  0x4bd148). It loads `restmain`, `restb1`-`restb4` and `restexit`, makes a 640 x 480
+  window (0x419320) and its buttons (0x41a170(window, x, y, w, h, 1, 0, message, 0,
+  key, hint, picture, 0); the pictures are the pressed looks, the raised ones are part
+  of `restmain`):
+
+  | Button | Box | Message | Key | Picture |
+  |---|---|---|---|---|
+  | Rest & Heal 8 Hours | 27, 161, 225 x 37 | 0x61 | R | `restb4` (with the food's box) |
+  | Wait until Dawn | 64, 243, 154 x 27 | 0x6d | D | `restb1` |
+  | Wait 1 Hour | 64, 275, 154 x 27 | 0x60 | H | `restb2` |
+  | Wait 5 Minutes | 64, 307, 154 x 27 | 0x5f | M | `restb3` |
+  | Exit Rest | 283, 308, 154 x 37 | 0xa7 | none | `restexit` |
+
+- Drawing (0x41d920, in `create.fnt`, white): `restmain` at 8, 8; the opening's corners
+  over it at 7, 8 and 461, 8; the landscape `TERRA%03d` (444 x 108; the hour x 10 + the
+  minutes / 6, so 240 for the day) at 16, 26; the hourglass `hglas%03d` (80 x 116) at
+  271, 164, one picture further each drawn frame, 0-119; "Rest & Heal 8 Hours" (183) in
+  the middle of the 171 pixels from x 27, halfway down the button; the food at y 170,
+  ending at x 247 (`\r392%d`: in a line, `\rNNN` puts the rest of it to end NNN pixels
+  left of the window's right edge, x + w - 1, the dword at window + 0x10; 0x4437b0);
+  237, 239, 238 and 81 in the middle of their buttons; 236 "Wait without healing" in the
+  middle of the 185 pixels from x 48, halfway down the 22 from y 210; the time `%d:%02d
+  %s` at 368, 168 (12 hours, 0 shown as 12, the halves of the calendar); "Day" (56),
+  "Month" (146) and "Year" (245) at x 350, y 190, 222 and 254, each with its number
+  ending at x 449 (`%s\r190%d`: the day and the month counted from 1). Then, while a
+  rest or a wait goes on, a step.
+- A step (0x41d330), once a drawn frame: with 6 or more minutes left, 6 pass
+  (0x487980) and 6 are taken off; else every member's Asleep (member + 0x1390) is
+  cleared, what is left passes, and it is over: after a rest the screen closes
+  (0x4190d0), the world goes on (0x420df0), the screen number goes back to 0 and
+  outdoors 0x47bfe0 and 0x47c150 run (not traced); after a wait the screen stays open.
+- The waits (0x5f at 0x42c507, 0x60 at 0x42c565, 0x6d at 0x42c8d2): during a rest
+  "You are already resting!" (477) and sound 27; else the button shows pressed (type
+  0x5a: sound 75), the state is 1 and the minutes 5, 60, or to dawn: 0x488bd0(hour) x
+  60 - the minutes, where 0x488bd0(h) is 5 - h before 5 and 29 - h from 5 on (dawn is
+  at 5:00, and from 5:00 it is a day away). A wait going on is replaced.
+- Rest & Heal (0x61 at 0x42c67d): the button shows pressed (type 0x62, which has no
+  drawing of its own; taken to make no sound); during a rest or a wait 477 and sound
+  27; with less food than it takes (the dword 0x908d2c) 482 and sound 27. Else every
+  member is made Asleep, and an encounter is rolled with the map's row of
+  `MapStats.txt` (0x446bd0; 56-byte rows from 0x55f628): if rand % 100 + 1 is at most its
+  encounter percentage (+0x24), a group is picked by its M1/M2/M3 percentages (+0x25,
+  +0x26) and 0x454bd0 brings it in near the party, but only on a map with a creature
+  that can be hit and is not a peasant (types 40, 41 and 44 do not count). With one
+  come, a member picked at random wakes, 60 + rand % 6 minutes pass, the screen closes
+  (message 0x71), "Encounter!" (481) shows for 2 seconds with sound 227 `encounter`;
+  no food is eaten and nobody heals. Else the food is eaten (0x4875a0), the state is 2,
+  480 minutes are to pass, the party rests and heals at once (0x484d40), the byte
+  0x908d6c is set to 0 and every member is Asleep again.
+- Exit Rest (0xa7 at 0x42e55f) shows its button pressed (type 0x60, no sound) and sends
+  0x71. 0x71 on the Rest screen (0x42bb84; Esc too): with a rest or a wait going on,
+  what is left passes at once (0x487980) and Asleep is cleared; the pictures are freed,
+  the state and the minutes set to 0, and the dword 0x4d50a4 to 1.
+- 0x484d40, the party's rest and heal: the 16 spells on the party (0x908e34) and on
+  each member (member + 0x1268) go through 0x44aa60, and 0x484520 ends what for a time
+  raises the members' skills and statistics. Every member not Dead (member + 0x13f0),
+  Stoned (+0x13f8) or Eradicated (+0x1400) loses Unconscious (+0x13e8), Drunk
+  (+0x13a0), Asleep (+0x1390), Afraid (+0x1398) and Weak (+0x1388), and gets its full hit
+  points (+0x1414) and spell points (+0x1418, full from 0x482090). Then severe poison or
+  disease (conditions 10, 11) leaves a quarter of both, medium (8, 9) a third, light (6,
+  7) half; Insane (+0x13a8) leaves no spell points. Last the faces (0x484980), and the
+  byte 0x908d6c is set to 0. (Condition n is at member + 0x1380 + 8 x n.)
+- 0x408f80, called by 0x487980 when more than 240 minutes pass at once (on the Rest
+  screen only when Exit or Esc passes what is left; the steps are 6): every creature
+  that is not dying, dead or removed, and does not have both timers at +0x114 and +0x124
+  running, goes back to where it started (+0x92 to +0x7e) with its full hit points
+  (+0x5c to +0x28), stands (state 0, no speed), faces a random way unless it has a way
+  of its own, and goes through 0x44c140 (not traced); then every creature's hostility
+  (+0x3e) is set back to its kind's (0x56c19a + 72 x the monster's number). It is also
+  called at 0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the
+  dword 0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
+- Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at
+  0x42f31f, of another message (taken to be a room at an inn), sets the state to 2,
+  opens the screen and waits until 6:00 (to dawn and one hour more), going on through
+  the rest's heal.
+
+The Calendar (read from `MM6.exe`; positions on the 640x480 screen)
+- The frame's Calendar spine is a button made at 0x418a0d: box 588, 263, 30 x 87,
+  message 0xcb, key T, hint `global.txt` 78, picture `BUTTBK4`.
+- 0xcb (0x42eacf): a screen that is open is closed (0x4190d0), the world stands still
+  (0x420db0) and the sounds stop (0x48fb40(-1, -1)); then a window of the whole
+  screen, kind 9, with the message as its book (0x419320), and a window of kind 0x63 at
+  588, 270 for the spine. Kind 0x63 (drawn at 0x41021f) draws the button's picture at
+  the window's place, with no sound: the pressed spine is 7 pixels below the button's
+  box.
+- Kind 9 is a book (0x40d210): the sounds stop, 0x40cfe0 plays 230 `openbook` and loads
+  `book`, `pagemask`, `TABEXIT`, `TABSPELL` and `mapbordr`; the Exit tab is a button
+  at 360, 332, 55 x 17, message 0x71, no key, hint `global.txt` 79; the screen number
+  (0x4bcdd8) is 3. Then by the book (message - 0xb1, the switch at 0x40d28c) its own
+  pictures: for the Calendar (0x40da9b) `time_bg` and the moon of each of five phases,
+  `moon_new`, `moon_4`, `moon_2`, `moon_2` again and `moon_ful` (pointers at 0x4cb130).
+  It makes no other button.
+- Drawing (0x40ebd0, then 0x40ed20 for the Calendar): `book` at 8, 8; `TABEXIT` at 360,
+  332, see-through; the opening's corners at 7, 8 and 461, 8 (0x417dc0); `time_bg` (360
+  x 300) at 47, 22; the moon of the phase (76 x 77) at 282, 198; the title, `global.txt`
+  525, in `book2.fnt` centred over the window (8, 8, 460 wide) at y 22 in it, as the
+  Town Portal's (0x443b40). Then six lines in `book.fnt`, in the colour 0x4b in red,
+  green and blue (made at 0x40ed49; 0x40aab0 paints a letter's body in it and keeps its
+  shadow), through 0x4435f0(window, x 70, y, colour, text), which puts them at the
+  window's x + 70 and y + y. The y of line k is 55 + k x (2h - 6), h the height of
+  `book.fnt` (25): 63, 107, 151, 195, 239, 283 on the screen. Each is
+  `%s\t100:\t110...`: its name, a colon 100 pixels from where the line starts and what
+  follows at 110 (0x443745: `\tNNN` puts the pen NNN pixels right of the line's start,
+  and lines after a line break start there too).
+  - Time (526): `%d:%02d %s - %s`, the hour of 12 (above 12 less 12, 0 as 12), the
+    minutes, am or pm (from 12:00 on), and the part of the day: through the byte table
+    0x40f04c and the switch at 0x40ee39, hours 0-4 and 21-23 Night (567), 5 Dawn (55),
+    6-19 Day (56), 20 Dusk (566).
+  - Day (56): `%d - %s`, the day of the month from 1 and the weekday, the day of the
+    month % 7 (0x4d5048, Monday first).
+  - Month (146): `%d - %s`, the month from 1 and its name (0x4d5018, lines 415-426,
+    copied at 0x40f070).
+  - Year (245): the year (0x908d10).
+  - Moon (530): the phase's name. The phase is the byte of the day of the month (0-27)
+    in the table at 0x4bc1dc: New on the 1st-3rd, Quarter 4th-7th, Half 8th-10th, Three
+    Quarter 11th-14th, Full 15th-17th, then Three Quarter, Half and Quarter again to the
+    28th (0 0 0 1 1 1 1 2 2 2 3 3 3 3 4 4 4 3 3 3 3 2 2 2 1 1 1 1). The names (0x4cb218,
+    set at 0x40c540) are `global.txt` 150, 171, 102, 169 and 92; the same byte picks the
+    picture, so a three quarter moon shows `moon_2`, the half moon's.
+  - Location (531): the map's name in `MapStats.txt` (0x446bd0 looks up the map's file),
+    or "Unknown" (0x4bcd80) for a map without a row. Every map of the game has one.
+- Keys go to the buttons of the windows from the top down, and the search stops at the
+  first window of the whole screen (0x417f90, called for every typed key at 0x45456e).
+  On the book that is the Exit tab alone, which has no key, and the key-down switch
+  (0x454592) has none for T: T and R do nothing while the Calendar is open. That switch
+  has cases for Enter, Ctrl, Esc, Page Down, End, the arrows, Delete, F1 and F4; what
+  they do on a book, but for Esc, was not traced. With a screen open (0x4bcdd8 not 0)
+  a click goes to the first window from the top that holds the point (0x41f1e6), which
+  is the book: the frame's buttons are not reached. Esc and the Exit tab send 0x71,
+  which closes the book with 231 `closebook` (0x40cdc5).
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
