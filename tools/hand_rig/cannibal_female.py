@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from posing import SIDES, X, Y, Z, frame, gait, rot, smooth, through, turn
+from posing import SIDES, X, Y, Z, frame, gait, rot, smooth, through, unit
 
 JOINTS = {      # read off orthographic renders of the model with a 5 cm grid, and off slices through the arms
     "Hips": (-0.045, 1.05, 0.06), "Spine": (-0.045, 1.15, 0.06), "Spine1": (-0.045, 1.28, 0.06),
@@ -82,11 +82,13 @@ def skin(s):
 
 # ------------------------------------------------------------------ what the clips share
 
+LIMP = -20, -40     # degrees back from straight down: the cloth of the dead, above and below its middle
 MARGIN = 0.085      # from a leg's bone to the cloth over it: the cloth lies on the inner halves of the thighs
 
 
-def swing_loin(p, u, flow=0.0):
-    """The loincloth hangs straight down until a leg comes before it, and then lies over that leg."""
+def swing_loin(p, flow=0.0, limp=0.0):
+    """The loincloth hangs straight down until a leg comes before it, and then lies over that leg. `limp` (0 to 1) is
+    how far it has sunk between the legs of a body on its back."""
     hips = p.R("Hips")
     root = p.joint("Hips")
     legs = [[hips.T @ (p.joint(s + b) - root) for b in ("UpLeg", "Leg", "Foot")] for s in SIDES]
@@ -112,6 +114,7 @@ def swing_loin(p, u, flow=0.0):
 
     first, knee = lay(REST["Loin"] - REST["Hips"], 0.27, max(hang, 0.0) + flow, 85)
     second, _ = lay(knee, 0.23, max(hang, first - 60), first + 20)
+    first, second = first + (LIMP[0] - first) * limp, second + (LIMP[1] - second) * limp
     p.turn("Loin", rot(X, -first))
     p.turn("Loin1", rot(X, first - second))
 
@@ -120,11 +123,11 @@ REST_ARM = {s: (REST[s + "ForeArm"] - REST[s + "Arm"], REST[s + "Hand"] - REST[s
             for s, out in (("Left", SHIELD_FACE), ("Right", TUSK_SIDE))}
 
 
-def arms(p, u, table, loop=False):
+def arms(p, u, table):
     """table: side -> [(share, upper arm, forearm, side)], directions in the world; None is the stance."""
     for s, rows in table.items():
         full = [(t, *(r if r[0] is not None else REST_ARM[s])) for t, *r in rows]
-        a, b, c = (through(u, [(row[0], np.asarray(row[k], float) / np.linalg.norm(row[k])) for row in full], loop)
+        a, b, c = (through(u, [(row[0], unit(row[k])) for row in full])
                    for k in (1, 2, 3))
         p.arm(s, a, b, c, REST_ARM[s][2])
 
@@ -145,13 +148,16 @@ def curve(u, *points):
 # ------------------------------------------------------------------ the clips
 # A sprite frame of six lasts a sixth of the clip; its pose is met in the middle of it: 0.08, 0.25, 0.42, ...
 
-SPEED = 1.4             # metres a second that a second of the walking clip covers in the viewer (creatures.gd)
 METRE = 1.901 / 1.771   # model units in a metre: the viewer draws her 1.77 m tall
+WALK, RUN = 0.75, 0.5625            # seconds: the sprite's walk; the run is the viewer's own
+WALK_SPEED, RUN_SPEED = 1.4, 5.0    # metres a second these cover in the viewer (creatures.gd): the walk is fitted
+                                    # to each tier's speed, the run is not and runs true for the middle one
 
 
 def walking(p, u):
+    u = (u + 0.5) % 1       # the sprite's walk starts on the other foot
     # shield held upright before her left side, turned half outwards; the tusk hangs beside the right thigh
-    gait(p, u, stride=SPEED * METRE * 0.75, duty=0.62, lift=0.09, drop=0.03, bob=0.012, sway=0.012, lean=3,
+    gait(p, u, stride=WALK_SPEED * METRE * WALK, duty=0.62, lift=0.09, drop=0.03, bob=0.012, sway=0.012, lean=3,
          twist=6, tilt=1.5, spine_twist=5, heel=34, narrow=0.035)
     swing = math.cos(2 * math.pi * u)
     k = math.cos(2 * math.pi * u - 0.5)
@@ -159,12 +165,13 @@ def walking(p, u):
     p.turn("RightArm", rot(X, -13 * swing + 2) @ rot(Z, -5))
     p.turn("RightForeArm", rot(X, -9 - 7 * k))
     p.turn("RightHand", rot(X, 6 * k))
-    swing_loin(p, u)
+    swing_loin(p)
 
 
 def running(p, u):
+    u = (u + 0.5) % 1
     # the sprite has one walk for both; this is that carriage at speed, the body leaning into it
-    gait(p, u, stride=4.7 * METRE * 0.5625, duty=0.33, ahead=0.42, lift=0.23, drop=0.075, bob=0.03, sway=0.006,
+    gait(p, u, stride=RUN_SPEED * METRE * RUN, duty=0.33, ahead=0.42, lift=0.23, drop=0.075, bob=0.03, sway=0.006,
          lean=13, twist=9, tilt=1.5, spine_twist=8, spine_bow=5, heel=42, narrow=0.055, run=True)
     swing = math.cos(2 * math.pi * u)
     k = math.cos(2 * math.pi * u - 0.4)
@@ -172,15 +179,15 @@ def running(p, u):
     p.turn("RightArm", rot(X, -36 * swing + 12) @ rot(Z, -12))
     p.turn("RightForeArm", rot(X, -48 - 22 * k))
     p.turn("RightHand", rot(X, 8 * k))
-    swing_loin(p, u, flow=5)
+    swing_loin(p, flow=5)
 
 
 def attack(p, u):
     # tusk arm straight out to the right (1), raised with the shield across her and the right foot off the
     # ground (2), stepping in (3), a deep lunge onto the right foot as the tusk sweeps down to her left and the
     # shield is flung back (4), coming up (5), and back to the stance (6)
-    twist = float(curve(u, (0, 0), (0.09, -10), (0.25, -26), (0.42, 4), (0.57, 40), (0.75, 34), (0.92, 8), (1, 0)))
-    spine = curve(u, (0, (0, 0, 0)), (0.09, (-3, -6, 0)), (0.25, (-9, -14, 0)), (0.42, (10, 4, 0)),
+    twist = float(curve(u, (0, 0), (0.09, -10), (0.25, -48), (0.42, 4), (0.57, 48), (0.75, 42), (0.92, 8), (1, 0)))
+    spine = curve(u, (0, (0, 0, 0)), (0.09, (-3, -6, 0)), (0.25, (-9, -22, 0)), (0.42, (10, 4, 0)),
                   (0.57, (20, 14, 0)), (0.75, (12, 10, 0)), (0.92, (3, 2, 0)), (1, (0, 0, 0)))
     p.body(shift=curve(u, (0, (0, 0, 0)), (0.09, (0.05, -0.012, 0)), (0.25, (0.07, -0.02, -0.03)),
                        (0.42, (0.03, -0.12, 0.10)), (0.57, (0.02, -0.33, 0.20)), (0.75, (0.02, -0.20, 0.16)),
@@ -189,12 +196,12 @@ def attack(p, u):
            neck=(-spine[0] * 0.7, -(twist + spine[1]) * 0.75, 0))
     none = (None, None, None)
     feet(p, u, {
-        "Right": [(0, (0, 0, 0), 0, 0), (0.09, (-0.02, 0.04, -0.05), 22, -4), (0.25, (-0.05, 0.17, -0.22), 48, -8),
-                  (0.40, (0.04, 0.12, 0.22), 8, 10), (0.50, (0.17, 0.0, 0.42), 0, 26), (0.80, (0.17, 0.0, 0.42), 0, 26),
-                  (0.90, (0.07, 0.05, 0.16), 14, 12), (1, (0, 0, 0), 0, 0)],
-        "Left": [(0, (0, 0, 0), 0, 0), (0.38, (0, 0, 0), 4, 0), (0.50, (-0.05, 0.03, -0.12), 40, 14),
-                 (0.58, (-0.08, 0.0, -0.20), 58, 22), (0.76, (-0.08, 0.0, -0.20), 46, 22),
-                 (0.88, (-0.04, 0.03, -0.09), 24, 10), (1, (0, 0, 0), 0, 0)]})
+        "Right": [(0, (0, 0, 0), 0, 0), (0.09, (-0.02, 0.04, -0.05), 22, -4), (0.25, (0.0, 0.17, -0.32), 52, -30),
+                  (0.37, (0.06, 0.12, 0.20), 8, 10), (0.46, (0.25, 0.0, 0.42), 0, 34), (0.87, (0.25, 0.0, 0.42), 0, 34),
+                  (0.94, (0.10, 0.05, 0.16), 14, 12), (1, (0, 0, 0), 0, 0)],
+        "Left": [(0, (0, 0, 0), 0, 0), (0.25, (0, 0, 0), 0, -24), (0.44, (0, 0, 0), 6, 0),
+                 (0.51, (-0.22, 0.05, -0.16), 40, 20), (0.58, (-0.40, 0.0, -0.24), 58, 34), (0.75, (-0.40, 0.0, -0.24), 46, 34),
+                 (0.81, (-0.16, 0.05, -0.10), 24, 14), (0.88, (0, 0, 0), 0, 0), (1, (0, 0, 0), 0, 0)]})
     arms(p, u, {
         "Right": [(0, *none), (0.09, (-0.92, -0.30, 0.0), (-0.98, 0.08, 0.15), (0.05, 1, 0.1)),
                   (0.25, (-0.80, 0.35, -0.15), (-0.62, 0.77, 0.12), (0.70, 0.55, 0.35)),
@@ -203,12 +210,12 @@ def attack(p, u):
                   (0.75, (0.05, -0.86, 0.50), (0.58, -0.66, 0.48), (-0.15, 0.45, 0.88)),
                   (0.90, (-0.32, -0.92, 0.18), (0.10, -0.88, 0.46), (-0.75, 0.0, 0.62)), (1, *none)],
         "Left": [(0, *none), (0.09, (0.50, -0.55, 0.62), (-0.55, 0.0, 0.83), (0.83, 0.0, 0.55)),
-                 (0.25, (-0.12, -0.42, 0.90), (-0.93, 0.12, 0.34), (0.32, 0.0, 0.95)),
+                 (0.25, (-0.48, -0.52, 0.71), (-0.95, 0.12, 0.28), (0.28, 0.0, 0.96)),
                  (0.42, (0.80, -0.55, 0.30), (-0.25, 0.0, 0.97), (0.97, 0.0, 0.25)),
-                 (0.57, (0.80, -0.50, 0.12), (0.72, -0.34, 0.60), (0.66, 0.0, -0.75)),
-                 (0.75, (0.76, -0.58, 0.05), (0.66, -0.36, 0.66), (0.72, 0.0, -0.69)), (0.92, *none), (1, *none)]})
+                 (0.57, (0.88, -0.22, 0.16), (0.72, -0.30, 0.62), (0.66, 0.0, -0.75)),
+                 (0.75, (0.82, -0.42, 0.08), (0.66, -0.34, 0.66), (0.72, 0.0, -0.69)), (0.92, *none), (1, *none)]})
     p.turn("RightHand", rot(X, float(curve(u, (0, 0), (0.09, 14), (0.25, -12), (0.57, 10), (1, 0)))))
-    swing_loin(p, u)
+    swing_loin(p)
 
 
 def flinch(p, u):
@@ -241,7 +248,7 @@ def flinch(p, u):
                  (0.42, (0.50, -0.45, 0.74), (-0.62, 0.02, 0.78), (0.76, 0.14, 0.63)),
                  (0.58, (0.76, -0.60, 0.22), (-0.10, -0.15, 0.98), (0.98, 0.15, 0.12)),
                  (0.75, (0.74, -0.65, 0.12), (0.20, -0.18, 0.96), (0.96, 0.10, -0.18)), (0.92, *none), (1, *none)]})
-    swing_loin(p, u)
+    swing_loin(p)
 
 
 def fidget(p, u):
@@ -249,7 +256,7 @@ def fidget(p, u):
     k = math.sin(math.pi * u) ** 2
     s = math.sin(2 * math.pi * u)
     p.body(shift=(0.006 * k, -0.003 * k, 0), spine=(-1.6 * k, 1.5 * s * k, 0), neck=(1.5 * k, 5 * s * k, 0))
-    feet(p, u, {s_: [(0, (0, 0, 0), 0, 0)] for s_ in SIDES})
+    feet(p, u, {side: [(0, (0, 0, 0), 0, 0)] for side in SIDES})
     p.turn("LeftArm", rot(X, -1.2 * k))
     p.turn("RightArm", rot(Z, -1.6 * k))
     p.turn("RightForeArm", rot(X, -3 * k))
@@ -280,7 +287,7 @@ def death(p, u):
                   (0.70, (0.22, 0.20, 0.95), (0.28, -0.40, 0.88), (0.05, 0.85, 0.52), (-0.2, 0.5, -0.84)),
                   (1, (0.22, 0.20, 0.95), (0.28, -0.40, 0.88), (0.05, 0.85, 0.52), (-0.2, 0.5, -0.84))]}
     for s, rows in legs.items():
-        thigh, shin, toes, top = (through(u, [(r[0], np.asarray(r[k], float) / np.linalg.norm(r[k])) for r in rows])
+        thigh, shin, toes, top = (through(u, [(r[0], unit(r[k])) for r in rows])
                                   for k in (1, 2, 3, 4))
         p.point(s + "UpLeg", s + "Leg", thigh)
         p.point(s + "Leg", s + "Foot", shin)
@@ -296,9 +303,9 @@ def death(p, u):
                  (0.29, (0.52, 0.20, 0.84), (-0.70, -0.14, 0.68), (0.45, 0.65, 0.60)),
                  (0.40, (0.50, 0.48, 0.74), (-0.10, -0.28, 0.95), (0.62, 0.74, 0.28)),
                  (0.50, (0.35, 0.82, 0.42), (0.45, 0.84, 0.28), (0.20, 0.22, -0.95)), (0.70, *spread), (1, *spread)]})
-    swing_loin(p, u)
+    swing_loin(p, limp=float(curve(u, (0, 0), (0.45, 0), (0.72, 1), (1, 1))))
 
 
-CLIPS = {"walking": (0.75, walking), "running": (0.5625, running), "attack": (0.75, attack), "flinch": (0.75, flinch),
+CLIPS = {"walking": (WALK, walking), "running": (RUN, running), "attack": (0.75, attack), "flinch": (0.75, flinch),
          "fidget": (0.75, fidget), "death": (0.625, death)}
-SETTLE = {"death": lambda u: 1.0, "walking": lambda u: 1.0}
+SETTLE = {"walking", "death"}

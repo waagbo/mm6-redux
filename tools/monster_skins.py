@@ -42,7 +42,7 @@ TONE = {"druid"}
 # models where a grey that keeps its colour in every tier lies beside a grey that changes (the female Cannibal's
 # feathers, a yellowish grey, beside her mauve hide): how many times more a colour's distance from grey counts
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
-CHROMA = {"cannibal_female": 6.0}
+CHROMA = {"cannibal_female": 24.0}
 
 
 def glb_texture(path):

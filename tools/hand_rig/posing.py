@@ -57,16 +57,12 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
-def through(u, points, loop=False):
+def through(u, points):
     """The value at share u of a curve through (share, value) points, numbers or vectors.
 
     The curve passes every point without overshooting and without stopping at it (a monotone cubic), so a
-    body keyed at the sprite's six moments moves through them and does not halt at each one. With loop=True
-    the points are one turn of a cycle of length 1."""
+    body keyed at the sprite's six moments moves through them and does not halt at each one."""
     pts = sorted(((float(s), np.asarray(v, float)) for s, v in points), key=lambda p: p[0])
-    if loop:
-        pts = [(s - 1, v) for s, v in pts] + pts + [(s + 1, v) for s, v in pts]
-        u = u % 1.0
     if len(pts) == 1 or u <= pts[0][0]:
         return pts[0][1]
     if u >= pts[-1][0]:
@@ -119,7 +115,6 @@ class Skeleton:
                                       ("Foot", "ToeBase", s + "Leg"), ("ToeBase", "ToeEnd", s + "Foot")):
                 bones.append((s + part, s + part, s + end, parent))
         bones += list(extra)
-        self.bones = bones
         self.leaves = [("HeadTop_End", "Head")] + [(s + n, s + p) for s in SIDES
                                                   for n, p in (("HandMiddle4", "Hand"), ("Toe_End", "ToeBase"))]
         self.names = [b[0] for b in bones]
@@ -178,10 +173,10 @@ class Pose:
 
     # ---- legs
 
-    def leg(self, side, ankle, pitch=0.0, yaw=0.0, toes=None, knee=None):
-        """Put an ankle at a place, the knee bent forward (or toward `knee`) and the sole turned: pitch + lifts
-        the heel, yaw + turns the toes to the creature's left. toes: the toes' own pitch in the world; left
-        out, they go with the foot."""
+    def leg(self, side, ankle, pitch=0.0, yaw=0.0, toes=None):
+        """Put an ankle at a place, or as near as the leg reaches, the knee bent forward and the sole turned:
+        pitch + lifts the heel, yaw + turns the toes to the creature's left. toes: the toes' own pitch in the
+        world; left out, they go with the foot."""
         up, low, foot = (side + b for b in ("UpLeg", "Leg", "Foot"))
         a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
         b = np.linalg.norm(self.sk.head[foot] - self.sk.head[low])
@@ -189,7 +184,7 @@ class Pose:
         to = np.asarray(ankle, float) - h
         d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.9985))
         u = unit(to)
-        pole = rot(Y, yaw * 0.6) @ Z if knee is None else np.asarray(knee, float)
+        pole = rot(Y, yaw * 0.6) @ Z
         v = unit(pole - np.dot(pole, u) * u)
         c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
         self.point(up, low, c * u + math.sqrt(1 - c * c) * v)
@@ -197,7 +192,6 @@ class Pose:
         self.hold(foot, rot(Y, yaw) @ rot(X, pitch))
         if toes is not None:
             self.hold(side + "ToeBase", rot(Y, yaw) @ rot(X, toes))
-        return np.linalg.norm(to) - d            # how far the leg falls short
 
     def on_ball(self, side, ball, pitch, yaw=0.0):
         """Where the ankle is when the ball of the foot is at `ball` and the heel is lifted by `pitch` about it."""

@@ -11,15 +11,16 @@ seconds and no credits, so change a number in the creature's file and run it aga
 - The weights are Blender's bone heat. The creature's file then puts right what heat cannot know: what is
   rigid, which arm carries what, a loincloth. The texture's colour at each vertex helps it tell parts apart.
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
-  triangles that join them are taken out of the rigged mesh.
+  triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
 - A body never goes below the ground it stood on. A clip in the file's SETTLE is also let down onto it.
 
 The creature's file gives JOINTS, EXTRA_BONES, skin(Skin), CLIPS {name: (seconds, function(pose, share))} and
-SETTLE. cannibal_female.py is the example to start from; references/hand-rig.md in the sprite-to-3d skill is
-the way to make one.
+SETTLE (names of clips). cannibal_female.py is the example to start from; references/hand-rig.md in the
+sprite-to-3d skill is the way to make one.
 """
+import functools
 import importlib
 import sys
 import time
@@ -28,7 +29,7 @@ from pathlib import Path
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -38,6 +39,12 @@ FPS = 80
 AXES = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)      # glTF axes -> Blender's, for column vectors
 AXES4 = np.eye(4)
 AXES4[:3, :3] = AXES
+
+
+def from_line(at, a, b):
+    """Distance from each place to the line from a to b."""
+    t = np.clip((at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
+    return np.linalg.norm(at - (a + t[:, None] * (b - a)), axis=1)
 
 
 class Skin:
@@ -63,13 +70,14 @@ class Skin:
             self.weights[where, self.column[b]] = 0
         none = where & (self.weights.sum(1) < 1e-6)
         self.weights[none, self.column[self.skeleton.parent[bones[0]]]] = 1
-        self.even()
+        self.normalise()
 
-    def even(self):
+    def normalise(self):
         self.weights /= np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
 
     def part(self, a, b):
-        """Cut a from b where the generator fused two things that only touch: the triangles that join them go."""
+        """Cut a from b where the generator fused two things that only touch: the triangles that join them go,
+        and the hole left in each is closed."""
         self.parted.append((a, b))
 
     def soften(self, where, passes):
@@ -95,9 +103,7 @@ class Skin:
 
     def near(self, a, b):
         """Distance from each vertex to the line between two joints."""
-        a, b = self.skeleton.joints[a], self.skeleton.joints[b]
-        t = np.clip((self.at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-        return np.linalg.norm(self.at - (a + t[:, None] * (b - a)), axis=1)
+        return from_line(self.at, self.skeleton.joints[a], self.skeleton.joints[b])
 
 
 def options():
@@ -240,11 +246,9 @@ def bone_heat(obj, arm, skin):
     bpy.data.objects.remove(copy)
     cold = skin.weights.sum(1) < 1e-6
     if cold.any():
-        ends = [(skin.skeleton.head[n], skin.skeleton.tail[n]) for n in skin.skeleton.names]
-        t = [np.clip((skin.at[cold] - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1) for a, b in ends]
-        d = np.stack([np.linalg.norm(skin.at[cold] - (a + s[:, None] * (b - a)), axis=1) for (a, b), s in zip(ends, t)], 1)
+        d = np.stack([from_line(skin.at[cold], skin.skeleton.head[n], skin.skeleton.tail[n]) for n in skin.skeleton.names], 1)
         skin.weights[np.flatnonzero(cold), d.argmin(1)] = 1
-    skin.even()
+    skin.normalise()
     print(f"RIG   bone heat on {len(skin.at)} vertices, {int(cold.sum())} it left out went to their nearest bone")
 
 
@@ -253,7 +257,7 @@ def bind(obj, arm, skin, weld):
     w[w < 0.01] = 0
     order = np.argsort(-w, axis=1)
     w[np.arange(len(w))[:, None], order[:, 4:]] = 0
-    skin.even()
+    skin.normalise()
     obj.parent = arm
     obj.modifiers.new("Armature", "ARMATURE").object = arm
     for j, n in enumerate(skin.skeleton.names):
@@ -264,22 +268,75 @@ def bind(obj, arm, skin, weld):
         arm.data.bones[n].use_deform = True
 
 
+def closed(ring, at, there):
+    """The triangles of least area that close a ring of vertices, as places in the ring; none that is there already."""
+    def area(i, j, k):
+        if frozenset((ring[i], ring[j], ring[k])) in there:
+            return 1e9
+        return float(np.linalg.norm(np.cross(at[ring[j]] - at[ring[i]], at[ring[k]] - at[ring[i]])))
+
+    @functools.cache
+    def least(i, k):
+        if k - i < 2:
+            return 0.0, ()
+        return min((least(i, j)[0] + least(j, k)[0] + area(i, j, k), least(i, j)[1] + least(j, k)[1] + ((i, j, k),))
+                   for j in range(i + 1, k))
+    return least(0, len(ring) - 1)[1]
+
+
 def cut(obj, skin, weld):
-    """Take out the triangles that join what the creature's file parts."""
+    """Take out the triangles that join what the creature's file parts, and close the hole left on each side."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    gone = []
+    bm.verts.ensure_lookup_table()
+    uv = bm.loops.layers.uv.active
+    taken = made = still_open = 0
     for a, b in skin.parted:
-        gone += [f for f in bm.faces if any(a[weld[v.index]] for v in f.verts) and any(b[weld[v.index]] for v in f.verts)]
-    bmesh.ops.delete(bm, geom=list(set(gone)), context="FACES_ONLY")
+        gone = [f for f in bm.faces if any(a[weld[v.index]] for v in f.verts) and any(b[weld[v.index]] for v in f.verts)]
+        copy, sides = {}, set()
+        for f in gone:
+            own = [int(weld[v.index]) for v in f.verts]
+            copy.update(zip(own, (v.index for v in f.verts)))
+            sides.update(zip(own, own[1:] + own[:1]))
+        rim = {p: q for p, q in sides if (q, p) not in sides}       # the way round that a triangle in the hole goes
+        material, smooth_face = gone[0].material_index, gone[0].smooth
+        bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
+        taken += len(gone)
+        beside = {int(weld[v.index]): f for f in bm.faces for v in f.verts}
+        there = {frozenset(int(weld[v.index]) for v in f.verts) for f in bm.faces}
+        while rim:
+            ring = [next((p for p in rim if not (a[p] or b[p])), next(iter(rim)))]      # from where the two meet
+            while ring[-1] in rim:
+                ring.append(rim.pop(ring[-1]))
+            if ring[-1] != ring[0]:
+                still_open += 1
+                continue
+            meet = [i for i, p in enumerate(ring) if not (a[p] or b[p])]
+            patches = [ring[:-1]]
+            if len(meet) > 2:       # it runs along the one and back along the other: a patch for each
+                patches = [ring[i:k + 1] for i, k in zip(meet, meet[1:])] + [[ring[i] for i in meet[:-1]]]
+            for patch in patches:
+                if len(patch) < 3:
+                    continue
+                own = np.array(patch[1:-1])                         # one plain colour, the usual one along this side
+                usual = own[np.linalg.norm(skin.colour[own] - np.median(skin.colour[own], 0), axis=1).argmin()]
+                spot = sum((c[uv].uv for c in beside[int(usual)].loops), Vector((0, 0))) / 3
+                for corners in closed(patch, skin.at, there):
+                    f = bm.faces.new([bm.verts[copy[patch[i]]] for i in corners])
+                    f.material_index, f.smooth = material, smooth_face
+                    for c in f.loops:
+                        c[uv].uv = spot
+                    there.add(frozenset(patch[i] for i in corners))
+                    made += 1
     bm.to_mesh(obj.data)
     bm.free()
-    print(f"RIG   {len(set(gone))} triangles cut")
+    print(f"RIG   {taken} triangles cut, {made} put in to close the holes"
+          + (f", {still_open} HOLES LEFT OPEN" if still_open else ""))
 
 
 class Clips:
-    def __init__(self, obj, arm, sk, skin, weld):
-        self.obj, self.arm, self.sk = obj, arm, sk
+    def __init__(self, arm, sk, skin):
+        self.arm, self.sk = arm, sk
         self.rest = {b.name: np.array(b.bone.matrix_local) for b in arm.pose.bones}
         self.back = {n: np.linalg.inv(m) for n, m in self.rest.items()}
         self.at = np.concatenate([skin.at, np.ones((len(skin.at), 1))], 1)
@@ -304,8 +361,7 @@ class Clips:
             pose = Pose(self.sk)
             pose_at(pose, u)
             low = self.lowest(pose)
-            lift = max(0.0, -low) + min(0.0, -low) * (settle(u) if settle else 0.0)
-            pose.local["Hips"][1, 3] += lift
+            pose.local["Hips"][1, 3] += -low if settle else max(0.0, -low)
             for b in self.arm.pose.bones:
                 m = AXES4 @ pose.local.get(b.name, np.eye(4)) @ AXES4.T
                 b.matrix_basis = Matrix((self.back[b.name] @ m @ self.rest[b.name]).tolist())
@@ -347,13 +403,13 @@ def main():
     bind(obj, arm, skin, weld)
     if skin.parted:
         cut(obj, skin, weld)
-    clips = Clips(obj, arm, sk, skin, weld)
+    clips = Clips(arm, sk, skin)
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)
     for clip in wanted or creature.CLIPS:
         seconds, pose_at = creature.CLIPS[clip]
-        clips.key(clip, seconds, pose_at, creature.SETTLE.get(clip))
+        clips.key(clip, seconds, pose_at, clip in creature.SETTLE)
         export(out / f"{name}_{clip}.glb", obj, arm, True)
         clips.clear()
         print(f"RIG   {clip}: {seconds:.4g} s")
