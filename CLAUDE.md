@@ -4,19 +4,18 @@ A Godot 4.7 walk-through of Might and Magic VI, built from the files of the user
 copy of the game. `godot/README.md` describes the viewer, its tools and the self-test;
 `docs/FORMATS.md` the game's file formats; `Makefile` the setup steps.
 
-## Workflow: one worktree, one branch, one pull request per feature
+## Workflow: one branch, one pull request per feature
 
-Several agents work on this project at once, so every change is made in its own git
-worktree, never in the main checkout (which stays on `main`).
+Every change is made on its own branch in this checkout and reaches `main` through a pull
+request. Sessions share the checkout, so a branch switch changes the files under every
+session working in it.
 
-1. **Start.** Make a worktree on a new branch named for the feature: Claude Code's
-   worktree tool, or `git worktree add ../mm6-redux-<feature> -b <feature> origin/main`.
-   In it, run `make worktree build`. It links the game files from the main checkout.
-   If the branch's build scripts are the ones the main checkout's build was made with,
-   it clones that build copy-on-write, in seconds and with almost no disk. Otherwise it
-   builds the Godot assets, which takes about half an hour and 11 GB. Then it imports
-   them. Done when `make build` ends without errors. After a rebase that brings a new
-   `tools/build_godot.py`, `make build` builds again by itself.
+1. **Start.** `git status` must show no changes to tracked files: any there are another
+   session's work in progress, so ask the user before going on. Then
+   `git fetch origin && git switch -c <feature> origin/main`, the branch named for the
+   feature, and `make build`. Done when `make build` ends without errors. When the
+   branch, or a later rebase, brings a new `tools/build_godot.py`, `make build` builds
+   again by itself (about half an hour).
 2. **Work and commit** on the branch. Commit in small steps with messages that say
    what changed and why.
 3. **Test.** Done when every check that the change touches is green:
@@ -35,8 +34,7 @@ worktree, never in the main checkout (which stays on `main`).
    re-run the checks if the rebase brought in changes, push, then
    `gh pr merge --squash --delete-branch`. A feature that is not complete or not
    green stays an open pull request, with what is missing said in its description.
-6. **Clean up.** Leave the worktree, `git worktree remove ../mm6-redux-<feature>`,
-   and `git pull` in the main checkout.
+6. **Clean up.** `git switch main && git pull`.
 
 ## What goes in the repository
 
