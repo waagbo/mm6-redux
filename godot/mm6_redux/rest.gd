@@ -14,8 +14,10 @@ extends Control
 ## Not the game's: a rest is never broken by an encounter; nobody is shown asleep; hired
 ## people do not lower the food; closing the screen with more than four hours of a rest or
 ## a wait left does not send the creatures back to where they started (0x408f80); a
-## pressed button shows for PRESSED seconds, not for one frame.  On a wide screen the marble is in the middle of the opening, black beside it, as
-## a building's room is without its wide picture.
+## refusal has no word from the active member (speech 13), and opening the screen does not
+## stop the sounds (0x48fb40); a pressed button shows for PRESSED seconds, not for one
+## frame.  On a wide screen the marble is in the middle of the opening, black beside it,
+## as a building's room is without its wide picture.
 
 const Sounds := preload("res://sounds.gd")
 const GameFont := preload("res://font.gd")
@@ -42,18 +44,19 @@ const WITHOUT := Rect2(48.0, 210.0, 185.0, 22.0)    # "Wait without healing", ov
 const TIME_AT := Vector2(368.0, 168.0)
 const DATE_AT := [Vector2(350.0, 190.0), Vector2(350.0, 222.0), Vector2(350.0, 254.0)]     # Day, Month, Year
 const DATE_END := 449.0                             # where their numbers end ("\r190": 639 - 190)
-const NONE := 0             # nothing going on
-const WAITING := 1          # a wait: the clock runs, nobody heals
-const RESTING := 2          # a rest: the party was healed at its start; the screen closes at its end
+enum { NONE, WAITING, RESTING }     # nothing going on; a wait: the clock runs, nobody heals; a rest:
+#                                     the party was healed at its start, the screen closes at its end
 const STEP := 6.0           # minutes a drawn frame (0x41d330)
 const REST_MINUTES := 480.0
 const HOUR_MINUTES := 60.0
 const FIVE_MINUTES := 5.0
 const DAWN := 5             # the hour Wait until Dawn waits for (0x488bd0)
-const HOURGLASS_FIRST := 11         # its picture when the screen opens
+const HOURGLASS_FIRST := 11         # its picture when the screen opens (the byte 0x4bd148, set at 0x41d560)
 const HOURGLASS_PICTURES := 120
-const ELSEWHERE := 2        # the food a rest takes indoors, and outdoors on anything but the ground (0x47c160)
-const SAY := 2.0            # seconds the game shows a refusal in the status bar
+const FOOD_ELSEWHERE := 2   # the food a rest takes indoors, and outdoors on anything but the ground (0x47c160)
+const HOSTILE_INSIDE := 2560.0      # how near a hostile creature keeps the party from resting, in game
+const HOSTILE_OUTSIDE := 5120.0     # units, indoors and outdoors (0x42a680)
+const SAY := 2.0            # seconds the game shows a refusal in the status bar (0x442bd0, edx 2)
 const PRESSED := 0.1        # seconds a pressed button shows
 
 var game: Node
@@ -62,8 +65,8 @@ var unit := 1.0             # window pixels per pixel of the game's screen
 var origin := Vector2.ZERO  # where the screen starts in the window: the marble's place less (8, 8)
 var wide := 0.0             # how much wider than 460 the opening is; the marble is in its middle
 var state := NONE
-var left := 0.0             # minutes of the rest or the wait still to pass
-var food := ELSEWHERE       # what a rest takes here, as the screen opened
+var minutes_left := 0.0     # of the rest or the wait going on
+var food := FOOD_ELSEWHERE  # what a rest takes here, as the screen opened
 var hourglass := HOURGLASS_FIRST    # its picture now
 var pressed := ""           # the button that shows pressed: one of BUTTONS, or "tent"
 
@@ -108,7 +111,7 @@ func open() -> void:
 	if visible or _font == null:
 		return
 	state = NONE
-	left = 0.0
+	minutes_left = 0.0
 	food = food_needed()
 	hourglass = HOURGLASS_FIRST
 	visible = true
@@ -129,10 +132,10 @@ func open() -> void:
 func close() -> void:
 	if not visible:
 		return
-	if state != NONE and left > 0.0:
-		game.pass_time(left)
+	if state != NONE and minutes_left > 0.0:
+		game.pass_time(minutes_left)
 	state = NONE
-	left = 0.0
+	minutes_left = 0.0
 	visible = false
 	pressed = ""
 	_terra = null
@@ -175,7 +178,7 @@ func rest() -> void:
 	else:
 		game.party.Food = int(game.party.Food) - food
 		state = RESTING
-		left = REST_MINUTES
+		minutes_left = REST_MINUTES
 		game.team.rest_and_heal()
 
 
@@ -189,7 +192,7 @@ func wait(button: String, minutes: float) -> void:
 	_press(button)
 	game.sound(Sounds.CLICK)
 	state = WAITING
-	left = minutes
+	minutes_left = minutes
 
 
 ## Whole hours from `hour` to the next dawn at 5 (0x488bd0): from 5 itself, a day.
@@ -229,13 +232,13 @@ func _process(delta: float) -> void:
 ## A step of a rest or a wait (0x41d330): six minutes pass, or what is left of them; once
 ## nothing is left it is over, and a rest closes the screen.
 func _step() -> void:
-	if left >= STEP:
-		left -= STEP
+	if minutes_left >= STEP:
+		minutes_left -= STEP
 		game.pass_time(STEP)
 		return
-	if left > 0.0:
-		game.pass_time(left)
-		left = 0.0
+	if minutes_left > 0.0:
+		game.pass_time(minutes_left)
+		minutes_left = 0.0
 	var was := state
 	state = NONE
 	if was == RESTING:
@@ -250,9 +253,9 @@ func food_needed() -> int:
 	var level: Node = game.level
 	var at: Vector3 = game.player.global_position
 	if level.inside or not level.info.has("rest_food") or not level.on_terrain(at):
-		return ELSEWHERE
+		return FOOD_ELSEWHERE
 	var square: int = level.square(at)
-	return ELSEWHERE if square < 0 else level.info.rest_food.unicode_at(square) - 48
+	return FOOD_ELSEWHERE if square < 0 else level.info.rest_food.unicode_at(square) - 48
 
 
 ## The landscape of the time of day: terra000-239, one for each six minutes.
@@ -354,17 +357,12 @@ func _draw() -> void:
 	if glass != null:
 		draw_texture_rect(glass, Rect2(HOURGLASS, glass.get_size() / _k), false)
 	var words := shown()
-	var tall: float = _font.height
-	_font.draw_centred(self, PackedStringArray([texts.heal]), HEAL.position.x, HEAL.size.x,
-		HEAL.position.y + floorf((HEAL.size.y - tall) / 2.0))
+	_centred(texts.heal, HEAL)
 	_right(words.food, FOOD_END)
 	for name in BUTTONS:
-		var b: Dictionary = BUTTONS[name]
-		if b.text != "":
-			_font.draw_centred(self, PackedStringArray([texts[b.text]]), b.box.position.x, b.box.size.x,
-				b.box.position.y + floorf((b.box.size.y - tall) / 2.0))
-	_font.draw_centred(self, PackedStringArray([texts.without]), WITHOUT.position.x, WITHOUT.size.x,
-		WITHOUT.position.y + floorf((WITHOUT.size.y - tall) / 2.0))
+		if BUTTONS[name].text != "":
+			_centred(texts[BUTTONS[name].text], BUTTONS[name].box)
+	_centred(texts.without, WITHOUT)
 	_font.draw(self, words.time, TIME_AT)
 	var names := ["day", "month", "year"]
 	for i in names.size():
@@ -375,6 +373,12 @@ func _draw() -> void:
 	elif pressed == "tent" and game.framed:
 		draw_set_transform(frame, 0.0, Vector2(unit, unit))
 		_put("buttcamp", TENT + Vector2(wide, 0.0))
+
+
+## Words in the middle of a box, across and down, as 0x41d920 puts them.
+func _centred(s: String, box: Rect2) -> void:
+	_font.draw_centred(self, PackedStringArray([s]), box.position.x, box.size.x,
+		box.position.y + floorf((box.size.y - _font.height) / 2.0))
 
 
 ## Words ending at x `end.x`, as the game's "\r" in a line puts them.

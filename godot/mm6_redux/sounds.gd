@@ -225,7 +225,3 @@ func ground_sound(at: Vector3, running: bool) -> int:
 		walk = WALK_DIRT if square < 0 else WALK_FIRST + level.info.steps.unicode_at(square) - 65
 	return walk - RUN_LESS if running else walk
 
-
-## True where the first thing under a place is the map's ground, not something built on it.
-func on_terrain(at: Vector3) -> bool:
-	return game.level.on_terrain(at)

@@ -323,7 +323,7 @@ func run(game: Node, out_dir: String) -> void:
 	_take(0)
 	await _frames(120)
 	_check("the coach arrives at outd3", g.level.map == "outd3" and not g.house.visible)
-	_check("the ride rests and heals the party and ends every member's recovery (hit points %s, recovery %s)" % [
+	_check("the ride heals the party as a rest does and ends every member's recovery (hit points %s, recovery %s)" % [
 		g.team.members.map(func(m): return int(m.hp)), g.team.members.map(func(m): return snappedf(m.recovery, 0.01))],
 		g.team.members.all(func(m): return int(m.hp) == int(m.full_hp) and float(m.recovery) == 0.0))
 	_check("on Sunday (%s), by Castle Ironfist's stables, facing the game's way" % g.date(),
@@ -1264,7 +1264,7 @@ func _on_foot() -> void:
 		west and g.level.map == "outd3" and g.day() == day + 5 and int(g.party.Food) == maxi(food - 5, 0)
 		and absf(p.x * 100.0 - (-22600.0 + 45056.0)) < 2.0 and absf(-p.z * 100.0 - home_y) < 2.0
 		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
-	_check("the walk rests and heals the party and ends every member's recovery, as the game's trips do (hit points %s, recovery %s)" % [
+	_check("the walk heals the party as a rest does and ends every member's recovery, as the game's trips do (hit points %s, recovery %s)" % [
 		t.members.map(func(m): return int(m.hp)), t.members.map(func(m): return snappedf(m.recovery, 0.01))],
 		t.members.all(func(m): return int(m.hp) == int(m.full_hp) and m.down == t.UP and float(m.recovery) == 0.0))
 	await _snap("00_on_foot_arrived")
@@ -1293,6 +1293,7 @@ func _on_foot() -> void:
 ## minutes, six a drawn frame, without healing; the rest eats the food, heals the living,
 ## wakes the unconscious and closes the screen eight hours later; a rest or a wait going on
 ## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait at once.
+## After every button the food and every member's hit points and spell points are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
 	var r: Control = g.rest
@@ -1361,23 +1362,24 @@ func _rest(o: Control) -> void:
 	await _drawn(2)
 	# The waits, clicked where the game has their buttons.
 	t.hurt(1, 5)
-	var hurt := int(t.members[0].hp)
+	t.members[3].sp = int(t.members[3].full_sp) / 2
+	var kept := _party_numbers()
 	var before: float = g.time
 	if s != null:
 		s.heard.clear()
 	_click_rest(r, "five")
 	await _drawn(2)
 	_check("Wait 5 Minutes, with its click: five minutes pass (%s), nobody is healed, the screen stays" % r.shown().get("time"),
-		is_equal_approx(g.time, before + 5.0) and int(t.members[0].hp) == hurt and g.rest_open() and r.state == r.NONE
+		is_equal_approx(g.time, before + 5.0) and _party_numbers() == kept and g.rest_open() and r.state == r.NONE
 		and r.shown().get("time") == "10:00 am" and (s == null or s.heard == [Sounds.CLICK]))
 	before = g.time
 	_click_rest(r, "hour")
 	await _drawn(2)
 	var running: float = g.time - before
-	await _rest_done(r)
-	_check("Wait 1 Hour: the clock runs on the screen, six minutes a drawn frame, to an hour later (%.0f, then %.0f minutes)" % [
+	await _rest_screen_idle(r)
+	_check("Wait 1 Hour: the clock runs on the screen, six minutes a drawn frame, to an hour later (%.0f, then %.0f minutes), without healing" % [
 		running, g.time - before], running >= 6.0 and running <= 12.0 and is_equal_approx(fmod(running, 6.0), 0.0)
-		and is_equal_approx(g.time - before, 60.0) and int(t.members[0].hp) == hurt and g.rest_open())
+		and is_equal_approx(g.time - before, 60.0) and _party_numbers() == kept and g.rest_open())
 	_click_rest(r, "dawn")
 	await _drawn(2)
 	if s != null:
@@ -1385,18 +1387,20 @@ func _rest(o: Control) -> void:
 	_click_rest(r, "rest")
 	_check("while it waits, Rest is refused: \"%s\", with the game's sound" % g.last_message,
 		g.last_message == "You are already resting!" and r.state == r.WAITING and (s == null or s.heard == [Sounds.ERROR]))
-	await _rest_done(r)
+	await _rest_screen_idle(r)
 	_check("Wait until Dawn: to 5:00 the next morning (%s), still without healing" % g.date(),
-		g.day() == 5 and int(g.time) % int(g.DAY) == 5 * 60 and int(t.members[0].hp) == hurt and g.rest_open())
+		g.day() == 5 and int(g.time) % int(g.DAY) == 5 * 60 and _party_numbers() == kept and g.rest_open())
 	before = g.time
 	_click_rest(r, "hour")
 	await _drawn(2)
 	_click_rest(r, "exit")
 	_check("Exit during a wait passes what is left of it at once and closes the screen (%.0f minutes)" % (g.time - before),
-		not g.rest_open() and is_equal_approx(g.time - before, 60.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+		not g.rest_open() and is_equal_approx(g.time - before, 60.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and _party_numbers() == kept)
 	# The rest.
 	g._unhandled_input(_key(KEY_R))
 	g.party.Food = 0
+	kept = _party_numbers()
 	before = g.time
 	if s != null:
 		s.heard.clear()
@@ -1404,12 +1408,12 @@ func _rest(o: Control) -> void:
 	await _drawn(3)
 	_check("Rest without the food it takes: \"%s\", with the game's sound, and no time passes" % g.last_message,
 		g.last_message == "You don't have enough food to rest" and g.time == before and r.state == r.NONE
-		and (s == null or s.heard == [Sounds.ERROR]))
+		and _party_numbers() == kept and (s == null or s.heard == [Sounds.ERROR]))
 	g.party.Food = 10
 	t.hurt(2, int(t.members[1].hp) + 1)       # below 1 hit point, not below minus its Endurance: unconscious
 	t.hurt(3, 1000)
 	t.members[3].sp = 0
-	var states: Array = t.members.map(func(m: Dictionary) -> String: return m.down)
+	var conditions: Array = t.members.map(func(m: Dictionary) -> String: return m.down)
 	var dead_hp := int(t.members[2].hp)
 	_click_rest(r, "rest")
 	await _drawn(2)
@@ -1417,27 +1421,33 @@ func _rest(o: Control) -> void:
 		and t.members[1].down == t.UP and t.members[2].down == t.DEAD and int(t.members[2].hp) == dead_hp \
 		and int(t.members[3].sp) == int(t.members[3].full_sp)
 	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
-		int(g.party.Food), ", ".join(states.map(func(d: String) -> String: return d if d != "" else "up"))], int(g.party.Food) == 9 and healed and r.state == r.RESTING
-		and states == [t.UP, t.OUT, t.DEAD, t.UP])
+		int(g.party.Food), ", ".join(conditions.map(func(d: String) -> String: return d if d != "" else "up"))],
+		int(g.party.Food) == 9 and healed and r.state == r.RESTING and conditions == [t.UP, t.OUT, t.DEAD, t.UP])
+	kept = _party_numbers()
 	if s != null:
 		s.heard.clear()
 	_click_rest(r, "five")
 	_check("while it rests, a wait is refused: \"%s\"" % g.last_message,
 		g.last_message == "You are already resting!" and r.state == r.RESTING and (s == null or s.heard == [Sounds.ERROR]))
-	await _rest_done(r)
-	_check("eight hours later (%s, %.0f minutes) the screen closes by itself and the world goes on" % [g.date(), g.time - before],
-		not g.rest_open() and is_equal_approx(g.time - before, 480.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	await _rest_screen_idle(r)
+	_check("eight hours later (%s, %.0f minutes) the screen closes by itself and the world goes on; no more food is eaten" % [
+		g.date(), g.time - before], not g.rest_open() and is_equal_approx(g.time - before, 480.0)
+		and g._world.process_mode == Node.PROCESS_MODE_INHERIT and _party_numbers() == kept)
 	# The tent, the game's keys on the screen, Esc.
 	if s != null:
 		s.heard.clear()
 	var tent: Vector2 = o.origin + (o.TENT.get_center() + Vector2(o.wide, 0.0)) * o.unit
-	_check("a click on the frame's tent opens it too", o.press(tent) and g.rest_open() and (s == null or s.heard == [Sounds.CLICK]))
 	before = g.time
+	_check("a click on the frame's tent opens it too", o.press(tent) and g.rest_open() and (s == null or s.heard == [Sounds.CLICK])
+		and g.time == before and _party_numbers() == kept)
 	g._unhandled_input(_key(KEY_M))
 	await _drawn(2)
-	_check("on it M is the game's key for Wait 5 Minutes, not the book", not g.book_open() and is_equal_approx(g.time - before, 5.0))
+	_check("on it M is the game's key for Wait 5 Minutes, not the book", not g.book_open() and is_equal_approx(g.time - before, 5.0)
+		and _party_numbers() == kept)
+	before = g.time
 	g._unhandled_input(_key(KEY_ESCAPE))
-	_check("Esc closes it, and the menu does not open", not g.rest_open() and not g.menu_open())
+	_check("Esc closes it, and the menu does not open", not g.rest_open() and not g.menu_open() and g.time == before
+		and _party_numbers() == kept)
 	g.time = clock
 	g.party.Food = food
 	t.setup(g.world.get("party", []))
@@ -1454,8 +1464,13 @@ func _click_rest(r: Control, name: String) -> void:
 	r._gui_input(click)
 
 
-## Drawn frames until a rest or a wait on the Rest screen is over.
-func _rest_done(r: Control) -> void:
+## The food, and every member's hit points and spell points: what a rest changes and a wait does not.
+func _party_numbers() -> Array:
+	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array: return [int(m.hp), int(m.sp)])
+
+
+## Drawn frames until the Rest screen has nothing going on: a rest or a wait is over.
+func _rest_screen_idle(r: Control) -> void:
 	for i in 400:
 		if r.state == r.NONE:
 			return
@@ -1675,7 +1690,7 @@ func _sounds() -> void:
 	var walk: int = s.ground_sound(feet, false)
 	var run: int = s.ground_sound(feet, true)
 	_check("the ground at the start has its own footsteps (%s, running %s)" % [s.names.get(walk, "?"), s.names.get(run, "?")],
-		not g.level.inside and s.on_terrain(feet) and str(s.names.get(walk, "")).begins_with("Walk")
+		not g.level.inside and g.level.on_terrain(feet) and str(s.names.get(walk, "")).begins_with("Walk")
 		and str(s.names.get(run, "")).begins_with("Run") and walk - run == Sounds.RUN_LESS and walk != Sounds.WALK_WOOD)
 	_check("a place over the ground that is not on it sounds of wood, as what is built does",
 		s.ground_sound(feet + Vector3(0.0, 5.0, 0.0), false) == Sounds.WALK_WOOD)

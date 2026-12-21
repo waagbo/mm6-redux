@@ -369,9 +369,10 @@ func date() -> String:
 ## (docs/FORMATS.md, "The clock"): a trip by coach or ship and walking on call 0x496180,
 ## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
 ## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
-## (0x453d87).  What only some of them do besides moving the clock is left to those
-## callers: 0x496180 also rests and heals the party and ends every member's recovery,
-## which ride() and walk_on() do after it.
+## (0x453d87); the quest bot's wait stands in for a wait on the Rest screen.  What only
+## some of them do besides moving the clock is left to those callers: 0x496180 also heals
+## the party as a rest does (0x484d40) and ends every member's recovery, which ride() and
+## walk_on() do after it.
 func pass_time(minutes: float) -> void:
 	time += minutes
 
@@ -386,8 +387,8 @@ func runs_today(r: Dictionary) -> bool:
 	return any_day or week.size() != 7 or int(week[weekday()]) != 0
 
 
-## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party rests and
-## heals on the way and nobody is still recovering (0x496180), the hour stays, and the
+## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party is healed
+## as by a rest and nobody is still recovering (0x496180), the hour stays, and the
 ## party arrives where the game puts it, facing its way; on the map it is in, it is only
 ## moved there.  The hired people who shorten a trip in the game are not kept here.
 func ride(r: Dictionary) -> void:
@@ -716,11 +717,12 @@ func book_open() -> bool:
 ## (479) nor with a hostile creature within 2560 game units indoors, 5120 outdoors (480;
 ## 0x42a680); it says so in the status bar.  A build without the screen's pictures has none.
 func open_rest() -> void:
-	if rest == null or _changing or house.visible or menu_open() or book_open() or maps_open() or rest_open():
+	if rest == null or _changing or panel_open():
 		return
+	var reach := Rest.HOSTILE_INSIDE if level.inside else Rest.HOSTILE_OUTSIDE
 	if player.flying or not player.is_on_floor():
 		say(rest.texts.here, Rest.SAY)
-	elif level.herd != null and team.enemies_near(level.herd, player.global_position, 2560.0 if level.inside else 5120.0):
+	elif level.herd != null and team.enemies_near(level.herd, player.global_position, reach):
 		say(rest.texts.hostile, Rest.SAY)
 	else:
 		rest.open()
@@ -728,6 +730,12 @@ func open_rest() -> void:
 
 func rest_open() -> bool:
 	return rest != null and rest.visible
+
+
+## A building, the menu, the book, the list of maps or the Rest screen is open: the world,
+## its clock and what can be used in it wait.
+func panel_open() -> bool:
+	return house.visible or menu_open() or book_open() or maps_open() or rest_open()
 
 
 ## Not part of the game: the list of the built maps, to go straight to the start of one.
@@ -900,7 +908,7 @@ func set_interface_visible(on: bool) -> void:
 func _process(delta: float) -> void:
 	if level == null:
 		return
-	if not house.visible and not menu_open() and not book_open() and not maps_open() and not rest_open():      # the clock stands with the world
+	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
 	if _message_time > 0.0:
 		_message_time -= delta
@@ -908,8 +916,7 @@ func _process(delta: float) -> void:
 			_lay_message()
 	var event := target()
 	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var usable := (event != 0 or who != null) and not house.visible and not menu_open() and not book_open() and not maps_open() \
-		and not rest_open()
+	var usable := (event != 0 or who != null) and not panel_open()
 	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
@@ -940,7 +947,7 @@ func _process(delta: float) -> void:
 ## none that way, stay at the border.  The party waits at the border while it is asked,
 ## where the game puts it back if the answer is no (0x42c334).
 func _at_border() -> void:
-	if level.inside or player.flying or _changing or house.visible or menu_open() or book_open() or maps_open():
+	if level.inside or player.flying or _changing or panel_open():
 		return
 	var p: Vector3 = player.global_position
 	var x := p.x * 100.0
@@ -983,8 +990,8 @@ static func beside(map: String, x: float, y: float) -> String:
 	return "out" + GRID_COLUMNS[column] + GRID_ROWS[row]
 
 
-## Walk on to the map beside (0x42c0d1): the days go by, the party rests and heals on the
-## way and nobody is still recovering (0x496180), a food is eaten each day, and the party
+## Walk on to the map beside (0x42c0d1): the days go by, the party is healed as by a rest
+## and nobody is still recovering (0x496180), a food is eaten each day, and the party
 ## arrives on the ground there, facing as it did.  (Short of food the game makes everyone
 ## Weak; the viewer has no such conditions.)
 func walk_on(o: Dictionary) -> void:
