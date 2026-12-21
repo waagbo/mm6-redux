@@ -468,9 +468,9 @@ Sound effects
 - The Rest screen: a rest is never broken by an encounter (the game rolls the map's
   encounter chance and may bring a group in, wake one member and close the screen), and
   nobody is shown asleep on it. Hired people do not lower the food a rest takes. In the
-  game more than four hours passing at once (a rest, a long wait, a trip) sends every
-  creature back to where it started with its full hit points, and makes the angered
-  ones peaceful again if their kind is; here they stay where they are. A pressed button
+  game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
+  creature goes back to where it started with its full hit points, and the angered
+  ones are peaceful again if their kind is; here they stay where they are. A pressed button
   shows for a tenth of a second, where the game shows it for a frame. There is no
   turn-based mode to refuse a rest in, and no Water Walk to refuse it over water.
 - Travel is instant and free: the game takes gold for the passage and shows the

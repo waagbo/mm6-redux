@@ -774,12 +774,15 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   disease (conditions 10, 11) leaves a quarter of both, medium (8, 9) a third, light (6,
   7) half; Insane (+0x13a8) leaves no spell points. Last the faces (0x484980), and the
   byte 0x908d6c is set to 0. (Condition n is at member + 0x1380 + 8 x n.)
-- 0x408f80, when more than 240 minutes pass at once: every creature that is not dying,
+- 0x408f80, called by 0x487980 when more than 240 minutes pass at once (on the Rest
+  screen only when Exit or Esc passes what is left; the steps are 6): every creature that is not dying,
   dead or removed, and does not have both timers at +0x114 and +0x124 running, goes back
   to where it started (+0x92 to +0x7e) with its full hit points (+0x5c to +0x28),
   stands (state 0, no speed), faces a random way unless it has a way of its own, and
   goes through 0x44c140 (not traced); then every creature's hostility (+0x3e) is set
-  back to its kind's (0x56c19a + 72 x the monster's number).
+  back to its kind's (0x56c19a + 72 x the monster's number). It is also called at
+  0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the dword
+  0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
 - Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at 0x42f31f,
   of another message (taken to be a room at an inn), sets the state to 2, opens the screen and waits until
   6:00 (to dawn and one hour more), going on through the rest's heal.
