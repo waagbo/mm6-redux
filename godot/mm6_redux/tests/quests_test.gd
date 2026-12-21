@@ -7,10 +7,14 @@ extends SceneTree
 ## A quest that follows another starts from a party that has solved that one (_assume()).
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd [-- <quest> ... seed=<n>]
+##   Godot --headless --path godot/mm6_redux -s tests/quests_test.gd -- list
 ##
 ## `--fixed-fps 60` lets the walks run as fast as the computer can go (a minute of
 ## walking takes a few seconds) with the same physics steps as in play.  Name quest
 ## numbers after `--` to play only those.  Exits non-zero if any quest cannot be solved.
+## `make quests` runs this through tools/quests.py, which shares the quests out among
+## several of these processes and picks them by the maps they go through (`list` tells it
+## the quests; each result is followed by a QUEST_RECORD line for it).
 ##
 ## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
 ## Those the viewer cannot solve yet are in BLOCKED: they are played as far as they go,
@@ -38,15 +42,29 @@ const BLOCKED := {
 	201: "map t7",      # it plays 200 first
 }
 
+## A quest whose scenario plays another one first (`await _quest_88()`).  When that one
+## was blocked in the same run, this one stops at the same place: it is reported blocked
+## without being played again.
+const AFTER := {89: 88, 95: 90, 201: 200}
+
 var main: Node
 var bot: RefCounted
 var failed_checks := 0
 var solved: Array = []
 var unsolved: Array = []
 var blocked: Array = []
+var _outcome := {}      # quest -> [result, why, record] of those played in this process
+var _maps := {}         # where the quest being played has been, for its QUEST_RECORD
+var _houses := {}
 
 
 func _initialize() -> void:
+	if OS.get_cmdline_user_args().has("list"):
+		print("QUEST_LIST " + JSON.stringify({
+			quests = _table().map(func(q): return {quest = q[0], name = q[1]}),
+			after = AFTER, blocked = BLOCKED.keys()}))
+		quit(0)
+		return
 	# Creatures stand where they were put and leave the party alone, so a quest fails only
 	# for what the quest needs.  The bot checks that they do (party_bot.gd creatures_stayed).
 	Level.Creatures.calm = true
@@ -81,7 +99,60 @@ func _run() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.is_valid_int():
 			only.append(int(a))
-	var quests := [
+	physics_frame.connect(_note_where)
+	for q in _table():
+		if not only.is_empty() and not only.has(q[0]):
+			continue
+		print("\nquest %d: %s" % [q[0], q[1]])
+		if await _behind_blocked(q[0]):
+			continue
+		main.house.close(false)     # a quest that failed in a building leaves its panel open
+		main.new_game()
+		await bot.frames(30)
+		bot.begin()
+		_maps.clear()
+		_houses.clear()
+		var started := Time.get_ticks_msec()
+		var before := failed_checks
+		var done: bool = await q[2].call()
+		var why: String = bot.failure
+		var result := ""
+		if done and failed_checks == before:
+			if BLOCKED.has(q[0]):
+				result = "UNBLOCKED"
+				unsolved.append(q[0])
+				print("UNBLOCKED quest %d: it can be solved now; take it off BLOCKED in tests/quests_test.gd and move it to the proven quests in TODO.md" % q[0])
+			else:
+				result = "SOLVED"
+				solved.append(q[0])
+				print("SOLVED quest %d (%.0f m on foot, %d creatures stayed where they were put)" % [
+					q[0], bot.walked, bot.watched])
+		elif BLOCKED.has(q[0]) and why.contains(BLOCKED[q[0]]) and failed_checks == before:
+			result = "BLOCKED"
+			blocked.append(q[0])
+			print("BLOCKED quest %d, as TODO.md says: %s" % [q[0], why])
+		else:
+			result = "NOT SOLVED"
+			unsolved.append(q[0])
+			print("NOT SOLVED quest %d%s%s" % [q[0], (": " + why) if why != "" else "",
+				(" (expected to stop at: %s)" % BLOCKED[q[0]]) if BLOCKED.has(q[0]) else ""])
+		var record := {quest = q[0], result = result, ms = Time.get_ticks_msec() - started,
+			maps = _sorted(_maps.keys()), houses = _sorted(_houses.keys())}
+		_outcome[q[0]] = [result, why, record]
+		print("QUEST_RECORD " + JSON.stringify(record))
+	physics_frame.disconnect(_note_where)
+	var numbers := func(list: Array) -> String: return ", ".join(list.map(func(n): return str(n)))
+	print("\nQUESTS %d of %d solvable%s; %d blocked as TODO.md says%s" % [
+		solved.size(), solved.size() + unsolved.size(),
+		(", not: %s" % numbers.call(unsolved)) if not unsolved.is_empty() else "",
+		blocked.size(), (" (%s)" % numbers.call(blocked)) if not blocked.is_empty() else ""])
+	bot.release()
+	quit(1 if not unsolved.is_empty() else 0)
+
+
+## The quests, in the order a full run plays them: number, title, scenario.
+func _table() -> Array:
+	return [
 		[81, "Show Sulman's letter to Andover Potbello", _quest_81],
 		[82, "Bring Sulman's letter to Wilbur Humphrey", _quest_82],
 		[83, "Find the Goblinwatch combination", _quest_83],
@@ -108,39 +179,43 @@ func _run() -> void:
 		# given in Bootleg Bay
 		[134, "Destroy the crystal in the Temple of the Fist", _quest_134],
 	]
-	for q in quests:
-		if not only.is_empty() and not only.has(q[0]):
-			continue
-		print("\nquest %d: %s" % [q[0], q[1]])
-		main.house.close(false)     # a quest that failed in a building leaves its panel open
-		main.new_game()
-		await bot.frames(30)
-		bot.begin()
-		var before := failed_checks
-		var done: bool = await q[2].call()
-		var why: String = bot.failure
-		if done and failed_checks == before:
-			if BLOCKED.has(q[0]):
-				unsolved.append(q[0])
-				print("UNBLOCKED quest %d: it can be solved now; take it off BLOCKED in tests/quests_test.gd and move it to the proven quests in TODO.md" % q[0])
-			else:
-				solved.append(q[0])
-				print("SOLVED quest %d (%.0f m on foot, %d creatures stayed where they were put)" % [
-					q[0], bot.walked, bot.watched])
-		elif BLOCKED.has(q[0]) and why.contains(BLOCKED[q[0]]) and failed_checks == before:
-			blocked.append(q[0])
-			print("BLOCKED quest %d, as TODO.md says: %s" % [q[0], why])
-		else:
-			unsolved.append(q[0])
-			print("NOT SOLVED quest %d%s%s" % [q[0], (": " + why) if why != "" else "",
-				(" (expected to stop at: %s)" % BLOCKED[q[0]]) if BLOCKED.has(q[0]) else ""])
-	var numbers := func(list: Array) -> String: return ", ".join(list.map(func(n): return str(n)))
-	print("\nQUESTS %d of %d solvable%s; %d blocked as TODO.md says%s" % [
-		solved.size(), solved.size() + unsolved.size(),
-		(", not: %s" % numbers.call(unsolved)) if not unsolved.is_empty() else "",
-		blocked.size(), (" (%s)" % numbers.call(blocked)) if not blocked.is_empty() else ""])
-	bot.release()
-	quit(1 if not unsolved.is_empty() else 0)
+
+
+## Where the party is, every physics step: the maps and buildings of the quest being played.
+func _note_where() -> void:
+	if main.level != null:
+		_maps[main.level.map] = true
+	if main.house.visible and main.house.house_id > 0:
+		_houses[main.house.house_id] = true
+
+
+## A quest that plays a blocked one first (AFTER) stops where that one stopped: when it
+## was played in this process, report this one from it instead of playing it again.
+func _behind_blocked(q: int) -> bool:
+	if not AFTER.has(q) or not _outcome.has(AFTER[q]) or _outcome[AFTER[q]][0] != "BLOCKED":
+		return false
+	var why: String = _outcome[AFTER[q]][1]
+	var record: Dictionary = _outcome[AFTER[q]][2].duplicate()
+	record.quest = q
+	record.ms = 0
+	if BLOCKED.has(q) and why.contains(BLOCKED[q]):
+		record.result = "BLOCKED"
+		blocked.append(q)
+		print("BLOCKED quest %d, as TODO.md says: %s (not played again: it starts with quest %d, which stopped there)" % [q, why, AFTER[q]])
+	else:
+		record.result = "NOT SOLVED"
+		unsolved.append(q)
+		print("NOT SOLVED quest %d: it starts with quest %d, which stopped at: %s%s" % [q, AFTER[q], why,
+			(" (expected to stop at: %s)" % BLOCKED[q]) if BLOCKED.has(q) else ""])
+	_outcome[q] = [record.result, why, record]
+	print("QUEST_RECORD " + JSON.stringify(record))
+	await process_frame
+	return true
+
+
+static func _sorted(list: Array) -> Array:
+	list.sort()
+	return list
 
 
 ## One check.  Returns `ok` so a scenario can stop at the first step that fails.
@@ -168,6 +243,7 @@ const SOLVED := {
 	81: {give = [], fetch = [], back = [1]},            # a new party has the letter and the quest
 	82: {give = [], fetch = [], back = [9]},            # 81 gives it; the party keeps the letter
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
+	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
 	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
 }
 
@@ -680,9 +756,10 @@ func _quest_96() -> bool:
 ## refuses the regent's order, and the regent sends the party to the temple beyond
 ## Kriegspire, where the Letter from Zenofex lies in a chest.
 func _quest_200() -> bool:
-	if not await _quest_86():
+	# 86 taken as solved leaves Free Haven unvisited: the party walks there as in 86.
+	if not (_assume(81) and _assume(82) and _assume(86) and await _coach("outd3")):
 		return false
-	if not (await _travel("outc2") and await _ask(304, 380)):
+	if not (await _walk_to_free_haven() and await _ask(304, 380)):
 		return false
 	if not (await _travel("outd3") and await _ask(4, 101)):
 		return false
