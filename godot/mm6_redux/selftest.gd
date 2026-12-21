@@ -1738,7 +1738,8 @@ func _click_rest(r: Control, name: String) -> void:
 	r._gui_input(click)
 
 
-## The food, and every member's hit points and spell points: what a rest changes and a wait does not.
+## The food, and every member's hit points, spell points and conditions: what a rest changes
+## and a wait does not.
 func _party_numbers() -> Array:
 	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array:
 		return [int(m.hp), int(m.sp), m.conditions.duplicate()])
