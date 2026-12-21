@@ -126,6 +126,21 @@ CALENDAR_DAYS = (145, 230, 243, 227, 91, 188, 222)
 CALENDAR_MONTHS = tuple(range(415, 427))
 CALENDAR_HALVES = (472, 473)
 BOOK_PICS = ("book", "townport", "tabexit")            # the open book, the map on its pages, the Exit tab
+# The Rest screen (docs/FORMATS.md, "Resting and waiting"; opened at 0x41d560, drawn at
+# 0x41d920): its marble, the pressed pictures of its five buttons and of the frame's tent,
+# the landscape of each six minutes of the day (TERRA000-239, the hour x 10 + the minutes / 6)
+# and the turning hourglass (hglas000-119).  The landscapes are copied at their own size:
+# 240 of them enlarged would take some 300 MB.  The words are lines of global.txt.
+REST_PICS = ("restmain", "restb1", "restb2", "restb3", "restb4", "restexit", "buttcamp")
+REST_LANDSCAPES = 240
+REST_HOURGLASS = 120
+REST_TEXTS = dict(rest=182, heal=183, without=236, dawn=237, five=238, hour=239, exit=81, day=56, month=146, year=245,
+                  already=477, here=479, hostile=480, encounter=481, food=482)
+# The food a rest takes outdoors, by the kind of ground under the party (DTILE "tileset"),
+# the switch at 0x47c201: grass 1, snow 3, desert 5, cooled lava 4, badlands 4, swamp 3;
+# every other kind, and a square without one, 2.
+REST_FOOD = {0: 1, 1: 3, 2: 5, 3: 4, 6: 4, 7: 3}
+REST_FOOD_OTHER = 2
 # The box a right click on a creature shows (docs/FORMATS.md, "the creature's box"): the
 # parchment and the pieces of its frame (loaded at 0x418227), the health bar's pieces,
 # the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
@@ -269,8 +284,8 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 75, 200, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, click, gold, chest,
-#                   harp, church bell, a book opens, it closes, teleport, a voice (the volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, error, click, gold,
+#                   chest, harp, church bell, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -352,6 +367,19 @@ def step_sounds(m, dtile):
         kind = dtile[first]["tileset"] if first else -1
         walk = STEP_DEFAULT if kind < 0 else STEP_OF_KIND.get(kind, STEP_OTHER if kind <= 27 else STEP_DEFAULT)
         out.append(chr(65 + walk - STEP_WALK[0]))
+    return "".join(out)
+
+
+def rest_food(m, dtile):
+    """The food a rest takes on each of an outdoor map's 128 x 128 squares, one digit a
+    square, row by row from the north-west (MM6.exe 0x47c160).  The kind of ground is the
+    one the footsteps go by: 0x46e1a0 takes the first tile of the square's tileset, and
+    for a square below 90 record 0 of DTILE, which has no kind."""
+    out = []
+    for t in m.tiles:
+        s = (t - 90) // 36
+        first = m.tilesets[s][1] if t >= 90 and s < 4 else 0
+        out.append(str(REST_FOOD.get(dtile[first]["tileset"], REST_FOOD_OTHER)))
     return "".join(out)
 
 
@@ -828,6 +856,7 @@ class Build:
             info["door_sound"] = DOOR_SOUNDS[number] if number < len(DOOR_SOUNDS) else DOOR_SOUNDS[0]
         else:
             info["steps"] = step_sounds(m, self.dtile)
+            info["rest_food"] = rest_food(m, self.dtile)
         if inside:
             levels = [s.min_ambient for s in m.sectors[1:]] or [16]
             # wall lines of the small map: [x1, y1, x2, y2, height], once each
@@ -1146,7 +1175,22 @@ class Build:
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
         (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
-        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines)
+        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines)
+
+    def rest(self, d, lines):
+        """The Rest screen in ui/rest: its pictures, the landscapes of the times of day in
+        rest/terra at their own size, the hourglass in rest/hglas, and in rest.json its words."""
+        icons = self.ex / "images" / "icons"
+        for name in REST_PICS:
+            upscale(icons / f"{name}.png", d / "rest" / f"{name}.png", self.factor, False)
+        (d / "rest" / "terra").mkdir(parents=True, exist_ok=True)
+        for k in range(REST_LANDSCAPES):
+            shutil.copyfile(icons / f"terra{k:03d}.png", d / "rest" / "terra" / f"terra{k:03d}.png")
+        for k in range(REST_HOURGLASS):
+            upscale(icons / f"hglas{k:03d}.png", d / "rest" / "hglas" / f"hglas{k:03d}.png", self.factor, False)
+        (d / "rest" / "rest.json").write_text(json.dumps(
+            dict(texts={k: lines.get(n, "") for k, n in REST_TEXTS.items()}), indent=1))
+        return len(REST_PICS) + REST_LANDSCAPES + REST_HOURGLASS
 
     def book(self, d, lines):
         """The Town Portal book in ui/book: its pictures, the font of its title, and in
