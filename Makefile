@@ -10,7 +10,7 @@
 #   make worktree  in a git worktree: reuse the main checkout's game files
 #   make queue   who runs and who waits in the queue (below)
 #
-# build, import, hd, selftest and quests wait in a queue shared by every worktree
+# build, import, hd, selftest and quests wait in a queue shared by every session
 # (tools/queue.py): for a free place, for memory, and for room on the disk. Several
 # agents work here at once, and together their runs filled the machine.
 #
@@ -32,7 +32,7 @@ VENV    := .venv
 PY      := $(VENV)/bin/python
 PROJECT := godot/mm6_redux
 QUEUE   := $(PYTHON) tools/queue.py
-# the self-test's screenshots, one folder per worktree
+# the self-test's screenshots, one folder per checkout
 SHOTS   ?= /tmp/mm6_selftest-$(notdir $(CURDIR))
 # videos are also converted to MP4 when ffmpeg is there
 MP4     := $(if $(shell command -v ffmpeg),--mp4)

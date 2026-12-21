@@ -675,11 +675,11 @@ that file to get the sprite back.
 
 ## Self-test
 
-    make selftest      # screenshots in /tmp/mm6_selftest-<worktree>, or SHOTS=<dir>
+    make selftest      # screenshots in /tmp/mm6_selftest-<checkout folder>, or SHOTS=<dir>
     # or: Godot --path godot/mm6_redux --resolution 1280x720 --always-on-top -- --shots <dir>
 
 `make selftest`, `make quests`, `make build` and `make hd` wait their turn in a queue
-that every worktree of the repository shares (`tools/queue.py`; `make queue` shows it):
+that every session shares, in this checkout and in any worktree of it (`tools/queue.py`; `make queue` shows it):
 two runs at a time, one window at a time, and only while there is memory to spare and
 room on the disk. A run that takes far too long is stopped as hung.
 

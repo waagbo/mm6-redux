@@ -17,7 +17,7 @@ Work from the repository root. Paths below are relative to it.
 - Godot 4 is not on PATH. The commands below write `$GODOT` for it; a shell variable
   does not survive from one command to the next, so start each command with
   `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`. Each Godot run goes through
-  the queue all worktrees share (`tools/queue.py`, see CLAUDE.md), as written below.
+  the queue all sessions share (`tools/queue.py`, see CLAUDE.md), as written below.
 - `<scratch>` is your scratch folder. Nothing made while checking belongs in the repository.
 - Map names are the game's file stems: `oute3` New Sorpigal, `oute2` Misty Islands,
   `outd2` Bootleg Bay, `outd3` Castle Ironfist. Those four have high resolution terrain

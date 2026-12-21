@@ -51,7 +51,7 @@ Work from the repository root. Paths below are relative to it.
 - Python: `.venv/bin/python`. Blender: `/Applications/Blender.app/Contents/MacOS/Blender`
   (or `$BLENDER`). Godot 4 is not on PATH: start a command that needs it with
   `GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot;`, and run Godot through the queue
-  all worktrees share (`tools/queue.py`, see CLAUDE.md), as written below.
+  all sessions share (`tools/queue.py`, see CLAUDE.md), as written below.
 - `<skill>` is this skill's folder, `<scratch>` your scratch folder. Reference pictures,
   downloads and check sheets go in scratch; only finished files go in `assets/models/`.
 - **Credits are the owner's money**, on two accounts: Meshy and ElevenLabs. Call `get_balance`

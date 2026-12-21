@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Run a heavy command (a build, Godot's import, the self-test, the quest tests) in turn
-with the heavy commands of every other worktree of this repository, once the machine has
+with the heavy commands of every other session on this repository, once the machine has
 room for it.
 
-Several agents work on this project at once, each in its own worktree (CLAUDE.md). One
+Several agents work on this project at once (CLAUDE.md), in one checkout or in worktrees. One
 Godot test or build takes one to three cores and 1-3 GB of memory. Started together,
 seven of them filled the 16 GB machine's memory and its swap, the load average reached
 190, a windowed self-test lost its GPU, and runs that take 13 minutes took 80. So a
 command run through this script:
 
-- waits for one of SLOTS places (2; MM6_QUEUE_SLOTS) shared by all worktrees, in the
+- waits for one of SLOTS places (2; MM6_QUEUE_SLOTS) shared by all sessions, in the
   order the commands asked. A windowed command (--window: the self-test, whose window
   must stay visible) also needs the single window place, and waits while a test window
   opened outside the queue is up; a command without a window goes past one that waits

@@ -29,7 +29,7 @@ session working in it.
    - Creature models: the checks of the `sprite-to-3d` skill.
    - Docs only: none.
 
-   Builds and checks run in a **queue** shared by every worktree: the make targets
+   Builds and checks run in a **queue** shared by every session: the make targets
    (`build`, `import`, `hd`, `selftest`, `quests`) wait for a free place, for memory and
    for room on the disk, then run. Start every other Godot or build run (a skill's
    check, a probe script) through it too: `python3 tools/queue.py -- <command>`, with
