@@ -1,11 +1,15 @@
 # Might and Magic VI: Redux (Godot 4.7)
 
-A first-person walk-through of part of the game, played from the files decoded out of
+A first-person walk-through of the game, played from the files decoded out of
 your own copy. Nothing is redrawn or rewritten: geometry, textures, sprites, sky, scripts,
 names and dialogue are the game's, converted by `tools/build_godot.py`. The project in
 `godot/mm6_redux` is the engine side only; it is empty until that script has run.
 
-Built by default:
+Built by default: every map of the game, the 67 that MapStats lists (the fifteen outdoor
+maps, the dungeons `d01` to `d20`, the temples `t1` to `t8`, the castles `cd1` to `cd3`, and
+the other places, among them the Free Haven sewer, the Oracle, the Hive, the Arena and the
+maps the game calls "pending" and never leads to). Shift+M goes straight to the start of
+any of them. The party starts in New Sorpigal; the maps it reaches first, and how:
 
 | Map | File | Reached from |
 |---|---|---|
@@ -34,18 +38,15 @@ Built by default:
 `make init build run` in the top folder does all of this (see `Makefile`). By hand:
 
     .venv/bin/python tools/extract.py                 # once, if extracted/ is missing
-    .venv/bin/python tools/build_godot.py             # fills godot/mm6_redux/assets (about 40 s)
+    .venv/bin/python tools/build_godot.py             # fills godot/mm6_redux/assets (about 15 min)
     ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot --headless --path godot/mm6_redux --import
     ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot --path godot/mm6_redux
 
 or open `godot/mm6_redux/project.godot` in the Godot editor and press F5.
-Other maps: `tools/build_godot.py --maps oute3 d01 d02 d18 oute2 d07 outd3 outd1 outc2 outb2
-outc1 d03 d05 d06 d11 t1 outd2 d04 t2 t3 t4 outa1 outa2 outa3 outb1 outb3 outc3 oute1` is the
-standard set (the first is where you start; `outd1` to `outc1` are the towns of the Town
-Portal book besides New Sorpigal and Mist, `d03` to `t1` the dungeons whose entrances are
-on Castle Ironfist's map, `outd2` Bootleg Bay with the four whose entrances are on its
-map, and the last seven the rest of the outdoor maps, so that every one can be walked
-to). A script, a ship or a walk that leads to a map that was not built says so.
+Fewer maps: `tools/build_godot.py --maps oute3 d01 d02` (or `make build MAPS="oute3 d01
+d02"`) builds only those, the party starting in the first. A script, a ship or a walk
+that leads to a map that was not built says so. A map without a Party Start (Hermit's
+Isle, the Dragon's Lair) begins where the game's events bring the party in.
 A rebuild is made beside the old `assets` folder and swapped in when it is complete,
 and keeps Godot's import settings, so a running viewer is not cut off and the import
 step afterwards only redoes what changed.
@@ -436,8 +437,9 @@ Sound effects
   sold something are never heard. The Exit, Yes and Cancel buttons do not show their
   pressed picture.
 - The list of maps (Shift+M) is the viewer's own plain panel over the darkened world, not
-  one of the game's screens: outdoor maps first, then the dungeons, each going to the start
-  of its map.
+  one of the game's screens: outdoors, dungeons, temples, castles and other places, each
+  in the game's order and going to the start of its map. It scrolls when the maps do not
+  fit the window, and opens on the map the party is in.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
@@ -496,12 +498,12 @@ Sound effects
 - What the screen inside a building is drawn from goes into `assets/ui` (the fonts
   `arrus` and `create`, `house/` with the boards, buttons, the leather strip and the
   pictures of ways, `faces/` with the portraits of everybody in the built maps'
-  buildings), enlarged like the textures. The room videos (103 for the 21 maps) go
+  buildings), enlarged like the textures. The room videos (114 for all the maps) go
   into `assets/rooms`: each video's frames, unchanged, side by side in one lossless
   WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
   speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
 - The sound effects the viewer plays and the voices of the buildings the maps lead into
-  (271 for the 21 maps) go into `assets/sounds` as
+  (511 for all the maps) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
@@ -528,7 +530,8 @@ those.
 ## Wide rooms
 
 The game's room videos are 460 x 344 and fill the opening of a 4:3 screen. For each of
-the 103 rooms the built maps lead into, `assets/houses_hd` has one still picture, 3618 x
+103 of the 114 rooms the maps lead into (all but those of the maps built last),
+`assets/houses_hd` has one still picture, 3618 x
 1548: the video's first frame enlarged four times by a learned upscaler (Topaz "Low
 Resolution V2"), and the room continued to the left and right by an image model
 (Gemini "nano banana 3"), both run through ElevenLabs by `tools/hd_houses.py` (its
@@ -857,8 +860,8 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 90 Entertain Nicolai, 95 Find and return him | resting: he slips away while the party rests, in the game's own code |
-| 96 Find the Third Eye | the Oracle beneath Free Haven's High Council, not built (the party walks to Free Haven first, as #86 does) |
-| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire, not built |
+| 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
+| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 | 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
 

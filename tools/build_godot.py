@@ -8,7 +8,8 @@ together from its pieces, and everything the viewer has to change at run time (d
 switches, faces that start an event) is written out face by face instead of being baked
 into the static mesh.
 
-    python tools/build_godot.py --maps oute3 d01 d02
+    python tools/build_godot.py                   # every map of the game, the viewer starting in New Sorpigal
+    python tools/build_godot.py --maps oute3 d01 d02    # only these, starting in the first
     python tools/build_godot.py --music-only      # add the music to a build that is already there
     python tools/build_godot.py --sounds-only     # the same for the sound effects
     python tools/build_godot.py --houses-only     # the same for the screen shown inside buildings
@@ -651,6 +652,18 @@ class Build:
         return rec
 
     # ---- script -------------------------------------------------------------------
+    def entrance(self, stem):
+        """Where the game's events bring the party into `stem`: the first MoveToMap to it in
+        the maps' scripts.  For the maps without a Party Start: Hermit's Isle (outa3), which
+        the Supreme Temple of Baa (t6) lets out onto, and the Dragon's Lair (zddb01), which
+        the Mire of the Damned (outc3) leads into."""
+        for path in sorted((self.ex / "scripts").glob("*.json")):
+            for r in sorted(json.loads(path.read_text())["records"], key=lambda r: (r["event"], r.get("step", 0))):
+                if r["op"] == "MoveToMap" and str(r.get("map", "")).lower().split(".")[0] == stem:
+                    return dict(pos=[r["x"], r["y"], r["z"]], yaw=r["yaw"])
+        print(f"  {stem}: no Party Start and no event leads in; the viewer cannot start there")
+        return None
+
     def events(self, stem):
         """Script of a map (or "global", the NPC dialogue script) with names and texts resolved.
         Returns (events, notes); notes lists what the script may swap in at run time."""
@@ -799,6 +812,8 @@ class Build:
             index = self.dec[name]["sft"] if name in self.dec else self.groups.get(name)
             if index is not None and self.frames(index):
                 swap_sprites[name] = self.frames(index)
+        if start is None:
+            start = self.entrance(stem)
         info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
                     actors=actors, encounters=encounters, spawns=spawns,
                     faces=faces, events=events, chests=chests, sprites=swap_sprites,
@@ -1246,10 +1261,9 @@ def main():
     ap.add_argument("--game", type=Path, default=Path("game"))
     ap.add_argument("--extracted", type=Path, default=Path("extracted"))
     ap.add_argument("--project", type=Path, default=Path("godot/mm6_redux"))
-    ap.add_argument("--maps", nargs="+", default=["oute3", "d01", "d02", "d18", "oute2", "d07", "outd3", "outd1", "outc2", "outb2", "outc1",
-                                                  "d03", "d05", "d06", "d11", "t1", "outd2", "d04", "t2", "t3", "t4",
-                                                  "outa1", "outa2", "outa3", "outb1", "outb3", "outc3", "oute1"],
-                    help="first one is where the viewer starts")
+    ap.add_argument("--maps", nargs="+", default=["all"],
+                    help="the maps to build, the viewer starting in the first; all (the default): every map "
+                         "of MapStats, in its order, starting in New Sorpigal")
     ap.add_argument("--factor", type=int, default=4, help="texture and sprite enlargement")
     ap.add_argument("--music-only", action="store_true",
                     help="only refresh assets/music, for the maps that are already built")
@@ -1297,10 +1311,13 @@ def main():
     (out / "sprites").mkdir()
     b = Build(a.game, a.extracted, out, a.factor)
     stems = [s.lower() for s in a.maps]
+    start = stems[0]
+    if stems == ["all"]:
+        stems, start = list(b.stats), "oute3"
     titles = {s: b.map(s) for s in stems}
     n = b.textures()
     b.ui()
-    world = dict(start=stems[0], maps=titles, **b.world(stems))
+    world = dict(start=start, maps=titles, **b.world(stems))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     print(f"{n} textures, {sum(v is not None for v in b.sprites.values())} sprites")
     b.buildings(world, final / "rooms")

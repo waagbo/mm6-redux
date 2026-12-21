@@ -35,11 +35,11 @@ const BLOCKED := {
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
 	90: "resting",      # Nicolai slips away while the party rests (event 20, the game's own code)
 	95: "resting",      # ... the quest that follows from it
-	96: "map oracle",   # on foot to Free Haven; the Oracle beneath its High Council is not built
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
+	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
 	130: "what creatures carry",        # the Queen Spider carries her heart
-	200: "map t7",      # it plays 86 first; the Superior Temple of Baa beyond Kriegspire is not built
-	201: "map t7",      # it plays 200 first
+	200: "what creatures carry: the High Cleric's Key",       # and the High Sorcerer's, for the letter's chest in t7
+	201: "what creatures carry: the High Cleric's Key",       # it starts with 200
 }
 
 ## A quest whose scenario plays another one first (`await _quest_88()`).  When that one
@@ -728,7 +728,7 @@ func _quest_95() -> bool:
 func _quest_96() -> bool:
 	if not (await _coach("outd3") and await _walk_to_free_haven()):
 		return false
-	if not _lacks("map oracle: the Oracle beneath the High Council in Free Haven is not built"):
+	if not _lacks("a way into the Oracle: event 153 of Free Haven leads in (MoveToMap, house 170), but no face or decoration of the map starts it, as faces start 150 to 152 beside it"):
 		return false
 	if not await _go_to("oracle"):
 		return false
@@ -767,9 +767,10 @@ func _quest_200() -> bool:
 		return false
 	if not (await _travel("outc2") and await _travel("outb1")):
 		return false
-	if not _lacks("map t7: the Superior Temple of Baa beyond Kriegspire is not built"):
-		return false
 	if not await _go_to("t7"):
+		return false
+	# The letter's chest (event 40) opens only for the two keys, which no chest or script gives.
+	if not _lacks("what creatures carry: the High Cleric's Key (item 567) and the High Sorcerer's Key (item 492), which open the chest with the letter (event 40)"):
 		return false
 	if not await _open_chest_with(502, "the Letter from Zenofex"):
 		return false
