@@ -12,9 +12,9 @@ extends Control
 ## game's own (res://assets/ui/rest, made by tools/build_godot.py).
 ##
 ## Not the game's: a rest is never broken by an encounter; nobody is shown asleep; hired
-## people do not lower the food; a long rest or wait does not send the creatures back to
-## where they started (0x408f80); a pressed button shows for PRESSED seconds, not for one
-## frame.  On a wide screen the marble is in the middle of the opening, black beside it, as
+## people do not lower the food; closing the screen with more than four hours of a rest or
+## a wait left does not send the creatures back to where they started (0x408f80); a
+## pressed button shows for PRESSED seconds, not for one frame.  On a wide screen the marble is in the middle of the opening, black beside it, as
 ## a building's room is without its wide picture.
 
 const Sounds := preload("res://sounds.gd")
