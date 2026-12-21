@@ -28,6 +28,11 @@ func setup(g: Node) -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centre)
 	var panel := PanelContainer.new()
+	# Godot's own panel, nearly opaque: the list is tall enough to reach the viewer's texts.
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.13, 0.13, 0.15, 0.96)
+	style.set_corner_radius_all(4)
+	panel.add_theme_stylebox_override("panel", style)
 	centre.add_child(panel)
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
