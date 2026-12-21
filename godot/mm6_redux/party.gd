@@ -1,9 +1,12 @@
 extends RefCounted
-## The four members of the party in play, as MM6.exe keeps them: their hit points and
-## spell points, which one is selected (the gold frame round a face, 0x4353f0), which are
-## ready to act (their recovery has run out), who is down, and the danger the gem beside
-## each ready face shows (0x401290, drawn at 0x486c06).  See docs/FORMATS.md, "The party
-## in play" and "Fighting".
+## The four members of the party in play, as MM6.exe keeps them: each one's character
+## record and the numbers worked out from it (member.gd), their hit points and spell
+## points, which one is selected (the gold frame round a face, 0x4353f0), which are ready
+## to act (their recovery has run out), who is down, and the danger the gem beside each
+## ready face shows (0x401290, drawn at 0x486c06).  See docs/FORMATS.md, "The party in
+## play", "The member record" and "Fighting".
+
+const Member := preload("res://member.gd")
 
 const TICK := 1.0 / 128.0       # the game's clock, in seconds
 const REAL_TIME := 128.0 / 60.0 # ticks per point of a delay in real time (the double 2.1333 at 0x4b9318)
@@ -16,6 +19,9 @@ const CLOSE := 2
 const UP := ""              # what a member is: able to act,
 const OUT := "unconscious"  # down with hit points below 1,
 const DEAD := "dead"        # or dead: hit points and Endurance together below 1 (0x47fee0)
+const UNCONSCIOUS := 13     # the game's numbers of those conditions (member + 0x1380 + 8 x n)
+const DEAD_CONDITION := 14
+const START_YEAR := 1165    # the clock's year at day 0
 # The letters of a creature's Pref column: the class it goes for first (0x4219b0), looked
 # for in the order of their bits.  M and F (male, female) find Knights and Cavaliers: the
 # game compares the wrong byte for them (0x421a69).  The starting party has neither.
@@ -23,9 +29,15 @@ const PREFER_ORDER := ["K", "P", "A", "D", "C", "S", "M", "F"]
 const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "Cleric", S = "Sorcerer",
 	M = "Knight", F = "Cavalier"}
 
-## {name, cls, portrait, unconscious (picture), full_hp, full_sp, ac, endurance, melee,
-## ranged, stun (the build's party), hp, sp, recovery (seconds, 0 = ready), down (UP, OUT, DEAD)}
+## {name, cls, portrait, unconscious (picture), and the record: cls_number, stats, bonus,
+## level, born, skills, spells, resistances, worn (the build's party); full_hp, full_sp, ac,
+## endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp, recovery (seconds,
+## 0 = ready), down (UP, OUT, DEAD)}
 var members: Array = []
+## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
+var rules: Dictionary = {}
+var year := START_YEAR      # the clock's year, which the members' ages are counted to
+var _born := RandomNumberGenerator.new()    # its own, to leave the seeded global one alone
 var selected := 0           # 1-4, or 0 while nobody is ready
 var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE (red)
 var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
@@ -33,16 +45,49 @@ var _acted := [false, false, false, false]  # who has had a turn this round (0x9
 
 func setup(party: Array) -> void:
 	members.clear()
+	_born.randomize()
 	for p in party:
 		var m: Dictionary = p.duplicate(true)
-		m.hp = int(p.get("full_hp", 1))
-		m.sp = int(p.get("full_sp", 0))
+		m.born = int(p.born) - _born.randi() % Member.BORN_ROLL     # the game rolls it (0x483e4d)
 		m.recovery = 0.0
 		m.down = UP
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		members.append(m)
+		refresh(members.size())
+		m.hp = int(m.full_hp)
+		m.sp = int(m.full_sp)
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0      # New Game selects the first (0x485fae)
+
+
+## Work member `n`'s numbers out again from its record (member.gd): each time something
+## they depend on changes, here its condition and its age.
+func refresh(n: int) -> void:
+	Member.work_out(members[n - 1], rules, worst(n), year)
+
+
+## The clock's year is `y`: the members' ages count to it.
+func age_to(y: int) -> void:
+	if y == year:
+		return
+	year = y
+	for n in range(1, members.size() + 1):
+		refresh(n)
+
+
+## Member `n`'s worst condition by the game's number (Member.GOOD for none).
+func worst(n: int) -> int:
+	match String(members[n - 1].down):
+		DEAD:
+			return DEAD_CONDITION
+		OUT:
+			return UNCONSCIOUS
+	return Member.GOOD
+
+
+## Member `n`'s record for the party's list (Shift+Tab), in lines.
+func describe(n: int) -> Array:
+	return Member.describe(members[n - 1], rules, worst(n), year)
 
 
 ## Member `n` (1-4) can act at all: not unconscious or dead (0x4876e0).
@@ -126,6 +171,7 @@ func hurt(n: int, damage: int) -> void:
 		var gone := int(m.hp) + int(m.endurance) < 1 or int(m.hp) <= -int(m.full_hp)
 		m.down = DEAD if gone else OUT
 		m.recovery = 0.0
+		refresh(n)
 		if selected == n:
 			selected = next_up()
 
@@ -169,10 +215,12 @@ func gain(exp: int) -> void:
 ## After the whole party was down (0x453e3d): every condition gone, 1 hit point each,
 ## spell points as they were, the first member selected.
 func revive() -> void:
-	for m in members:
+	for n in range(1, members.size() + 1):
+		var m: Dictionary = members[n - 1]
 		m.hp = 1
 		m.down = UP
 		m.recovery = 0.0
+		refresh(n)
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
 
@@ -182,10 +230,12 @@ func revive() -> void:
 ## also ends Weak, Asleep, Drunk and Afraid, and keeps back part of the points of a member
 ## who is poisoned, diseased or insane; the viewer keeps no such conditions yet.)
 func rest_and_heal() -> void:
-	for m in members:
+	for n in range(1, members.size() + 1):
+		var m: Dictionary = members[n - 1]
 		if m.down == DEAD:
 			continue
 		m.down = UP
+		refresh(n)
 		m.hp = int(m.full_hp)
 		m.sp = int(m.full_sp)
 

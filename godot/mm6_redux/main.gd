@@ -563,9 +563,12 @@ func tell(text: String) -> void:
 
 
 func show_party() -> void:
-	var lines: Array = [date(), "Gold %d   Food %d" % [int(party.get("Gold", 0)), int(party.get("Food", 0))], "", "Carrying:"]
+	var lines: Array = [date(), "Gold %d   Food %d" % [int(party.get("Gold", 0)), int(party.get("Food", 0))], ""]
 	if any_day:
 		lines.insert(1, "Coaches and ships leave every day (Shift+C)")
+	for n in range(1, team.members.size() + 1):
+		lines.append_array(team.describe(n))
+	lines.append_array(["", "Carrying:"])
 	lines.append_array(items.values() if not items.is_empty() else ["nothing"])
 	var quests: Array = []
 	for q in qbits:
@@ -858,6 +861,8 @@ func show_world(on: bool) -> void:
 ## What a new party has besides gold and food: the letter it carries and the quest to
 ## show it (world.json, from the game's item and quest tables).
 func _start_party() -> void:
+	team.rules = world.get("party_rules", {})
+	team.year = year()
 	team.setup(world.get("party", []))
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
@@ -928,6 +933,7 @@ func _process(delta: float) -> void:
 		return
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
+	team.age_to(year())
 	if _message_time > 0.0:
 		_message_time -= delta
 		if _message_time <= 0.0:

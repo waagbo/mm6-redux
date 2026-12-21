@@ -45,19 +45,43 @@ SCALE = 0.01          # game units -> metres, same as the glTF export
 START_PARTY = ((9, 0), (12, 11), (3, 9), (6, 7))
 START_NAMES = 506
 # What they are like: the Quick Start party (0x485540), which is the party of a new game.
-# Base Might, Intellect, Personality, Endurance, Accuracy, Speed and Luck, and the skills
-# it gives each member, all at level 1.  A skill that has an item puts it in the member's
-# hands or on its back (jump table 0x485ec0).  The random ring each also gets (0x4857d3)
-# is not rolled here.
+# Each member is first reset for its class (0x483d90): level 1, born in BORN less
+# rand() % 6, its class's skills (CLASS_SKILLS) at level 1 and the first spell of each of
+# their schools.  The Quick Start then sets the base Might, Intellect, Personality,
+# Endurance, Accuracy, Speed and Luck, and gives the skills below, all at level 1, Normal.
+# A skill that has an item puts it in the member's hands or on its back (jump table
+# 0x485ec0), in the body slot its kind of item goes in (SLOTS); a magic skill teaches its
+# school's first spell (0x485c09 and on).  Not here: the random ring each also gets
+# (0x4857d3), and the Book of Learning of each school's second spell it packs (items 301,
+# 312 and so on, 0x485c1a): the viewer has no packs.
 QUICK_START = (((17, 5, 15, 15, 15, 13, 6), ("Sword", "Shield", "Chain", "Spirit")),
                ((14, 15, 5, 15, 17, 13, 6), ("Axe", "Bow", "Air", "Perception")),
                ((11, 7, 17, 15, 13, 11, 12), ("Mace", "Mind", "Body", "Meditation")),
                ((11, 17, 7, 15, 13, 13, 9), ("Dagger", "Fire", "Water", "Meditation")))
 SKILL_ITEM = dict(Staff=61, Sword=1, Dagger=15, Axe=23, Spear=31, Bow=47, Mace=50, Shield=84, Leather=66, Chain=71, Plate=76)
+BORN = 1144                            # a new member's birth year, less rand() % 6 (0x483e4d)
+CLASS_SKILLS = 0x4C2694                # 31 bytes by class / 3: 1 for a skill the class starts with (0x483ead)
+SCHOOL_SPELLS = 11                     # spells a school: the first of school k (skill 12 + k) is 11k + 1
+MAGIC_SKILLS = range(12, 21)           # Fire, Air, Water, Earth, Spirit, Mind, Body, Light, Dark
+# items.txt's Equip Stat, as the parser (0x449090) numbers it, and the body slot each kind
+# of item is worn in (bytes by that number, 0x4bf8a0): 0 the off hand, 1 the hand, 2 the
+# bow, 3 armour, 4 helm, 5 belt, 6 cloak, 7 gauntlets, 8 boots, 9 amulet, 10-15 rings.
+EQUIP_TYPES = dict(weapon=0, weapon1or2=0, weapon2=1, missile=2, armor=3, shield=4, helm=5, belt=6, cloak=7,
+                   gauntlets=8, boots=9, ring=10, amulet=11, weaponw=12)
+SLOTS = 0x4BF8A0
 STAT_STEPS, STAT_BONUS, STAT_COUNT = 0x4C2860, 0x4C289C, 29     # a stat's bonus: thresholds, bonuses (0x482dc0)
 HP_PER_LEVEL, HP_BASE = 0x4C2640, 0x4C2630     # bytes by class; by class / 3 (GetFullHP 0x481ea0)
 SP_PER_LEVEL, SP_BASE = 0x4C2654, 0x4C2638     # (GetFullSP 0x482090)
-SP_STAT = {3: 2, 9: 2, 6: 1, 12: 1}    # Cleric and Paladin cast with Personality, Sorcerer and Archer with Intellect
+SP_CASES = 0x482560                    # bytes by class - 3: 0 Personality, 1 Intellect, 2 both (0x4820b4)
+SP_STATS = ([2], [1], [1, 2])          # the stats of each case, by the numbers of STAT_NAMES
+# A stat is worked out (0x47d960 and on) from its base times a share by age and by the
+# worst condition: ages at 0x4c2834 (int32 x 4: below 50, 100, 150, else), the share by
+# age at 0x4c2844 (4 bytes a stat, 0x482d80) and by condition at 0x4c27b4 (18 bytes a stat:
+# conditions 0-16, then Good).  Stats are numbered as the game's bonus routines number them.
+AGE_STEPS, AGE_SHARES, CONDITION_SHARES = 0x4C2834, 0x4C2844, 0x4C27B4
+STAT_NAMES = ("Might", "Intellect", "Personality", "Endurance", "Accuracy", "Speed", "Luck")
+RESISTANCE_NAMES = ("Fire", "Electricity", "Cold", "Poison", "Magic")    # rows of stats.txt
+MASTERY_WORDS = (431, 433, 432)        # Normal, Expert, Master (lines of global.txt)
 DELAYS = 0x4C2750                      # int16 recovery by an item's skill group (GetAttackDelay 0x481a80)
 GROUPS = ("Club", "Staff", "Sword", "Dagger", "Axe", "Spear", "Bow", "Mace", "Blaster", "Shield", "Leather", "Chain", "Plate")
 SWING = dict(Club=83, Staff=81, Sword=84, Dagger=85, Axe=78, Spear=80, Mace=83)   # a blow's sound (0x42a353); bare hands 83
@@ -934,13 +958,14 @@ class Build:
                                    topics=[num(r[10]), num(r[11]), num(r[12])])
         dialogue, _ = self.events("global")
         start_items = [dict(id=i, name=self.items[i]) for i in (505,) if i in self.items]
+        party = self.party()
         # The quest a new party has: the game's quest table notes it as "Set when the party starts".
         start_quests = [dict(bit=int(r[0]), text=r[1].strip()) for r in rows(self.ex / "tables" / "quests.csv")
                         if len(r) > 2 and "party starts" in r[2].lower()]
         calendar = dict(days=[lines.get(n, "") for n in CALENDAR_DAYS], months=[lines.get(n, "") for n in CALENDAR_MONTHS],
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
-                    start_quests=start_quests, party=self.party(), calendar=calendar,
+                    start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
                     creatures=self.creatures(), missiles=self.missiles(), spells=self.cast(),
                     combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
 
@@ -1096,62 +1121,79 @@ class Build:
 
     def party(self):
         """The four people of a new game: name, class, portrait picture and the face it has
-        while unconscious (expression 11, 0x4849b4), and what they fight with (fighters())."""
+        while unconscious (expression 11, 0x4849b4), and its character record (record())."""
         with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
             classes = [r[0].strip() for r in csv.reader(f) if r][1:]
         names = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         out = []
-        for k, ((cls, face), numbers) in enumerate(zip(START_PARTY, self.fighters())):
+        for k, ((cls, face), (stats, given)) in enumerate(zip(START_PARTY, QUICK_START)):
             stem = "male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]
             out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}01.png",
-                            unconscious=f"ui/{stem}11.png", **numbers))
+                            unconscious=f"ui/{stem}11.png", **self.record(cls, stats, given)))
         return out
 
-    def fighters(self):
-        """The numbers of each member of a new party, worked out by the game's rules from
-        the Quick Start party and the tables in MM6.exe: full hit points and spell points,
-        armour class, Endurance, and for a blow and for a shot the attack bonus, the dice
-        [count, sides, add], the recovery and the sound; how long a blow on it stuns it, and
-        the sound of being hit."""
+    def skill_names(self):
+        """The game's 31 skills in their order (skilldes.txt), Staff ... Learning."""
+        with open(self.ex / "tables" / "skilldes.csv", newline="", encoding="utf-8") as f:
+            return [r[0].strip() for r in csv.reader(f) if r][1:32]
+
+    def record(self, cls, stats, given):
+        """A member of a new party as the game's character record (docs/FORMATS.md, "The
+        member record"): class number, base stats (STAT_NAMES), the bonus fields that scripts
+        and fountains change, level, birth year, each of the 31 skills as [level, mastery]
+        (mastery 0 Normal, 1 Expert, 2 Master; level 0: not had), the spells it knows by
+        number, base resistances (RESISTANCE_NAMES) and the items it wears by body slot.  The
+        numbers that come from these are worked out in play (party.gd, member.gd)."""
         at = exe_reader(self.games_dir / "MM6.exe")
-        steps = struct.unpack(f"<{STAT_COUNT}h", at(STAT_STEPS, 2 * STAT_COUNT))
-        gains = struct.unpack(f"<{STAT_COUNT}b", at(STAT_BONUS, STAT_COUNT))
-        bonus = lambda v: next((b for t, b in zip(steps, gains) if v >= t), gains[-1])
-        per_hp, base_hp, per_sp, base_sp = at(HP_PER_LEVEL, 18), at(HP_BASE, 6), at(SP_PER_LEVEL, 18), at(SP_BASE, 6)
-        delay = struct.unpack(f"<{len(GROUPS)}h", at(DELAYS, 2 * len(GROUPS)))
-        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7}
-        group = lambda r: r[5].strip()
-        dice = lambda r: [int(x) for x in r[6].strip().lower().split("d")] + [int(r[7] or 0)]
-        out = []
-        for (cls, _), (stats, skills) in zip(START_PARTY, QUICK_START):
-            might, intellect, personality, endurance, accuracy, speed, luck = stats
-            gear = [items[SKILL_ITEM[s]] for s in skills if s in SKILL_ITEM]
-            hand = next((r for r in gear if r[4].strip() in ("Weapon", "Weapon2", "Weapon1or2")), None)
-            bow = next((r for r in gear if r[4].strip() == "Missile"), None)
-            worn = [r for r in gear if r[4].strip() in ("Armor", "Shield")]
-            # Armour class (0x482700): the Speed bonus, a skill level for each piece worn (a
-            # shield's times its mastery + 1, which is 1 here) and the armour's own (Mod1 + Mod2).
-            ac = max(0, bonus(speed) + len(worn) + sum(int(r[6] or 0) + int(r[7] or 0) for r in worn))
-            # Recovery (0x481a80): the weapon's, the armour's, less the Speed bonus.
-            armour = sum(delay[GROUPS.index(group(r))] for r in worn)
-            swing = delay[GROUPS.index(group(hand))] if hand else delay[0]
-            # A blow (0x47e270, 0x47e410): Accuracy bonus and weapon skill to hit; the weapon's
-            # dice and the Might bonus for damage.
-            melee = dict(attack=bonus(accuracy) + (1 if hand else 0),
-                         dice=dice(hand)[:2] + [dice(hand)[2] + bonus(might)] if hand else [0, 1, bonus(might)],
-                         delay=max(LEAST_BLOW, swing + armour - bonus(speed)), sound=SWING.get(group(hand), 83) if hand else 83)
-            # A shot (0x47e810, 0x47ead0): the same with the bow skill, and no Might bonus.
-            ranged = dict(attack=bonus(accuracy) + 1, dice=dice(bow), delay=max(0, delay[GROUPS.index("Bow")] + armour - bonus(speed)),
-                          sound=SHOOT_SOUND) if bow else None
-            hp = per_hp[cls] * (1 + bonus(endurance)) + base_hp[cls // 3]
-            sp = 0
-            if cls in SP_STAT:
-                meditation = per_sp[cls] if "Meditation" in skills else 0
-                sp = max(0, per_sp[cls] * (1 + bonus(stats[SP_STAT[cls]])) + meditation + base_sp[cls // 3])
-            heavy = any(group(r) in ("Chain", "Plate") for r in worn)
-            out.append(dict(full_hp=max(1, hp), full_sp=sp, ac=ac, endurance=endurance, melee=melee, ranged=ranged,
-                            stun=STUN - bonus(endurance), struck=list(STRUCK[0 if heavy else 1])))
-        return out
+        skills = self.skill_names()
+        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7 and r[0].strip().isdigit()}
+        slots = at(SLOTS, 13)
+        own = at(CLASS_SKILLS + 31 * (cls // 3), 31)
+        has = {k for k in range(31) if own[k] == 1} | {skills.index(name) for name in given}
+        worn = {}
+        for name in given:
+            if name in SKILL_ITEM:
+                n = SKILL_ITEM[name]
+                worn[str(slots[EQUIP_TYPES[items[n][4].strip().lower()]])] = n
+        return dict(cls_number=cls, stats=list(stats), level=1, born=BORN,
+                    bonus=dict(stats=[0] * 7, level=0, age=0, ac=0, hp=0, sp=0, attack=0, damage=0, shoot=0,
+                               resistances=[0] * 5),
+                    skills=[[1, 0] if k in has else [0, 0] for k in range(31)],
+                    spells=[SCHOOL_SPELLS * (k - MAGIC_SKILLS[0]) + 1 for k in MAGIC_SKILLS if k in has],
+                    resistances=[0] * 5, worn=worn)
+
+    def party_rules(self, members):
+        """What MM6.exe works the members' numbers out from (docs/FORMATS.md, "The member
+        record"), for party.gd and member.gd: the stats' bonuses; hit points and spell
+        points by class; the shares of a stat by age and by condition; the recovery and the
+        sound of each skill group; the items the members wear; and the names of the stats,
+        resistances, skills, masteries and spells."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+        items = {int(r[0]): r for r in rows(self.ex / "tables" / "items.csv") if len(r) > 7 and r[0].strip().isdigit()}
+        lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
+        spells = {int(r[0]): r[2].strip() for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 2 and r[0].strip().isdigit()}
+
+        def worn(n):
+            r = items[n]
+            mod1 = r[6].strip().lower()
+            count, sides = (int(x) for x in mod1.split("d")) if "d" in mod1 else (int(mod1 or 0), 0)
+            return dict(name=r[2].strip(), type=EQUIP_TYPES[r[4].strip().lower()], group=GROUPS.index(r[5].strip()),
+                        mod1=[count, sides], mod2=int(r[7] or 0))
+        return dict(
+            stats=list(STAT_NAMES), resistances=list(RESISTANCE_NAMES), skills=self.skill_names(),
+            masteries=[lines.get(n, "") for n in MASTERY_WORDS], spells={str(k): v for k, v in sorted(spells.items())},
+            stat_steps=list(struct.unpack(f"<{STAT_COUNT}h", at(STAT_STEPS, 2 * STAT_COUNT))),
+            stat_bonuses=list(struct.unpack(f"<{STAT_COUNT}b", at(STAT_BONUS, STAT_COUNT))),
+            hp_per_level=list(at(HP_PER_LEVEL, 18)), hp_base=list(at(HP_BASE, 6)),
+            sp_per_level=list(at(SP_PER_LEVEL, 18)), sp_base=list(at(SP_BASE, 6)),
+            sp_stats=[[], [], []] + [SP_STATS[c] for c in at(SP_CASES, 15)],
+            age_steps=list(struct.unpack("<4i", at(AGE_STEPS, 16))),
+            age_shares=[list(at(AGE_SHARES + 4 * k, 4)) for k in range(7)],
+            condition_shares=[list(at(CONDITION_SHARES + 18 * k, 18)) for k in range(7)],
+            delays=list(struct.unpack(f"<{len(GROUPS)}h", at(DELAYS, 2 * len(GROUPS)))),
+            swing=[SWING.get(g, SWING["Club"]) for g in GROUPS], shoot=SHOOT_SOUND, struck=[list(x) for x in STRUCK],
+            least_blow=LEAST_BLOW, stun=STUN,
+            items={str(n): worn(n) for n in sorted({n for m in members for n in m["worn"].values()})})
 
     # ---- the game's screen frame -------------------------------------------------------
     def ui(self):
