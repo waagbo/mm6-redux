@@ -177,6 +177,37 @@ func revive() -> void:
 	selected = 1 if not members.is_empty() else 0
 
 
+## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
+## member who is not dead wakes, and has its full hit points and spell points.  (The game
+## also ends Weak, Asleep, Drunk and Afraid, and keeps back part of the points of a member
+## who is poisoned, diseased or insane; the viewer keeps no such conditions yet.)
+func rest_and_heal() -> void:
+	for m in members:
+		if m.down == DEAD:
+			continue
+		m.down = UP
+		m.hp = int(m.full_hp)
+		m.sp = int(m.full_sp)
+
+
+## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at
+## member + 0x137c to 0).
+func end_recovery() -> void:
+	for m in members:
+		m.recovery = 0.0
+
+
+## A hostile creature of `herd` near the party at `at` (metres), which keeps it from resting
+## (0x42a680): one that is alive and not friendly with its middle within `reach` game units
+## of the party's feet at `at` (metres), by the game's quick measure (0x445420).
+func enemies_near(herd: Node, at: Vector3, reach: float) -> bool:
+	for c in herd.all:
+		var middle: Vector3 = c.place + Vector3(0.0, float(c.rec.height) / 2.0, 0.0)
+		if herd.hostility(c) != 0 and herd.alive(c) and distance((middle - at) * 100.0) < reach:
+			return true
+	return false
+
+
 func all_down() -> bool:
 	for k in members.size():
 		if able(k + 1):

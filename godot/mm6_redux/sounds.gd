@@ -14,7 +14,8 @@ const BUS := "Sound"
 # numbers in the game's sound table
 const ENTER := 6            # walking into a building
 const DOOR_CLOSE := 7       # leaving one; and leaving the game
-const CLICK := 75           # a button of the screen frame
+const ERROR := 27           # a rest that is refused on the Rest screen
+const CLICK := 75           # a button of the screen frame, and of the Rest screen
 const GOLD := 200           # the party finds gold
 const CHEST := 208          # a chest opens
 const HARP := 217           # sample for the music volume
@@ -219,17 +220,12 @@ func step_now() -> int:
 func ground_sound(at: Vector3, running: bool) -> int:
 	var level: Node = game.level
 	var walk := WALK_WOOD
-	if not level.inside and level.info.has("steps") and on_terrain(at):
-		var col := floori(at.x * 100.0 / 512.0) + 64
-		var row := 63 - floori(-at.z * 100.0 / 512.0)
-		walk = WALK_DIRT
-		if col >= 0 and col < 128 and row >= 0 and row < 128:
-			walk = WALK_FIRST + level.info.steps.unicode_at(row * 128 + col) - 65
+	if not level.inside and level.info.has("steps") and level.on_terrain(at):
+		var square: int = level.square(at)
+		walk = WALK_DIRT if square < 0 else WALK_FIRST + level.info.steps.unicode_at(square) - 65
 	return walk - RUN_LESS if running else walk
 
 
 ## True where the first thing under a place is the map's ground, not something built on it.
 func on_terrain(at: Vector3) -> bool:
-	var level: Node = game.level
-	var hit: Dictionary = level._ray(at + Vector3(0.0, 0.5, 0.0), at - Vector3(0.0, 0.6, 0.0), level.L_WORLD)
-	return not hit.is_empty() and hit.collider == level._terrain
+	return game.level.on_terrain(at)
