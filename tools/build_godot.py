@@ -141,6 +141,24 @@ REST_TEXTS = dict(rest=182, heal=183, without=236, dawn=237, five=238, hour=239,
 # every other kind, and a square without one, 2.
 REST_FOOD = {0: 1, 1: 3, 2: 5, 3: 4, 6: 4, 7: 3}
 REST_FOOD_OTHER = 2
+# The Calendar (docs/FORMATS.md, "The Calendar"): a page of the book, opened by message 0xcb
+# (0x42eacf), its pictures loaded at 0x40da9b, drawn at 0x40ed20 over the book's `book` and
+# `tabexit` (BOOK_PICS).  Its page `time_bg`, the moon of each phase (New, Quarter, Half,
+# Three Quarter, Full: 0x40da9b loads moon_2 for both the half and the three quarter moon),
+# and the frame's Calendar spine as it shows pressed (buttbk4; 0x418a0d).  Its lines are in
+# book.fnt, its title in BOOK_FONT.  Its words are lines of global.txt: the title, the
+# names of its six lines and the Exit tab's; the phases' names (set at 0x40c540); and the
+# word for each part of the day, by the case of the switch at 0x40ee39 (Night, Dawn, Dusk,
+# Day).  Read from MM6.exe: which phase each day of the month has (28 bytes) and which
+# case each hour of the day takes (24 bytes).
+CALENDAR_PICS = ("time_bg", "moon_new", "moon_4", "moon_2", "moon_ful", "buttbk4")
+CALENDAR_MOONS = ("moon_new", "moon_4", "moon_2", "moon_2", "moon_ful")
+CALENDAR_FONT = "book"
+CALENDAR_TEXTS = dict(title=525, time=526, day=56, month=146, year=245, moon=530, location=531, exit=79)
+CALENDAR_PHASES = (150, 171, 102, 169, 92)
+CALENDAR_PARTS = (567, 55, 566, 56)
+CALENDAR_MOON_DAYS = 0x4BC1DC
+CALENDAR_HOURS = 0x40F04C
 # The box a right click on a creature shows (docs/FORMATS.md, "the creature's box"): the
 # parchment and the pieces of its frame (loaded at 0x418227), the health bar's pieces,
 # the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
@@ -1175,7 +1193,25 @@ class Build:
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
         (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
-        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines)
+        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
+            + self.calendar(d, lines)
+
+    def calendar(self, d, lines):
+        """The Calendar in ui/calendar: its pictures, the font of its lines, and in
+        calendar.json its words, the phase of the moon each day of the month has, the word
+        each hour of the day has, and the picture of each phase, as MM6.exe has them.  The
+        book it is a page of is the Town Portal's (ui/book)."""
+        icons = self.ex / "images" / "icons"
+        for name in CALENDAR_PICS:
+            upscale(icons / f"{name}.png", d / "calendar" / f"{name}.png", self.factor, False)
+        self.font(CALENDAR_FONT, d)
+        at = exe_reader(self.games_dir / "MM6.exe")
+        parts = [lines.get(n, "") for n in CALENDAR_PARTS]
+        (d / "calendar" / "calendar.json").write_text(json.dumps(dict(
+            texts={k: lines.get(n, "") for k, n in CALENDAR_TEXTS.items()},
+            phases=[lines.get(n, "") for n in CALENDAR_PHASES], moons=list(CALENDAR_MOONS),
+            moon_days=list(at(CALENDAR_MOON_DAYS, 28)), hours=[parts[k] for k in at(CALENDAR_HOURS, 24)]), indent=1))
+        return len(CALENDAR_PICS)
 
     def rest(self, d, lines):
         """The Rest screen in ui/rest: its pictures, the landscapes of the times of day in
