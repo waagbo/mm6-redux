@@ -17,7 +17,7 @@ extends SceneTree
 
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
-const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
+const PARTS := ["fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
@@ -62,8 +62,8 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	var does := {fireball = _fireball, ragdoll = _ragdoll, blast = _party_in_blast, meteors = _meteors,
-		bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals, indoors = _indoors}
+	var does := {fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
+		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -203,6 +203,34 @@ func _fireball() -> void:
 		moved.dot(away) > 0.3 and moved.dot(away) < 2.0 and gob.push.length() < 0.1)
 	_check("it stands on the ground again (%.2f m above it)" % (gob.place.y - g.level.on_ground(gob.place).y),
 		absf(gob.place.y - g.level.on_ground(gob.place).y) < 0.15)
+
+
+## A Weak caster's Fireball does a creature half the damage of the same roll (0x4318d4).
+func _weak_caster() -> void:
+	_ready_party()
+	var gob = await _place_goblin(12.0, [])
+	if gob == null:
+		return
+	var spot: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var look: Vector3 = g.player.camera.rotation
+	var done: Array = []
+	for weak in [false, true]:
+		if weak:
+			g.team.begin(4, g.team.WEAK, g.time)
+		gob.hp = 500
+		g.player.global_position = spot
+		g.player.rotation = turn
+		g.player.camera.rotation = look
+		g.player.reset_physics_interpolation()
+		await _frames(3)
+		cb.rng.seed = 21
+		g._unhandled_input(_key(KEY_X))
+		await _until_quiet(240)
+		done.append(500 - int(gob.hp))
+	_check("Weak, Zoltan's Fireball does the %s half the damage of the same roll (%d, then %d)" % [gob.title, done[0], done[1]],
+		done[0] >= 10 and done[1] == done[0] / 2)
+	_ready_party()
 
 
 func _place_goblin(metres: float, used: Array) -> RefCounted:

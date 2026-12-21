@@ -9,9 +9,15 @@ const Sounds := preload("res://sounds.gd")
 const CHIMING := ["Sex", "Class", "HP", "SP", "Award", "Experience", "QBit", "PlayerBit", "Food", "FoodRandom",
 	"MainCondition"]
 
+# ForPlayer's choice (0x43cf82): 0-3 a member, or one of these.
+const CURRENT := 4          # the selected member
+const ALL := 5
+const RANDOM := 6           # one at random, again for each op
+
 var game: Node
 var _skipped := {}
 var _message := ""          # text set by SetMessage, shown by SimpleMessage
+var _who := CURRENT         # the members the ops of the script running act on
 
 
 func _init(g: Node) -> void:
@@ -32,7 +38,11 @@ func run_dialogue(id: int) -> void:
 		_run(ev.ops, false, 0)
 
 
-func _run(ops: Array, quiet: bool, from: int) -> void:
+## `who` carries ForPlayer's choice over to the rest of a script that went on after a
+## journey; a script that starts afresh acts on the selected member, or on one at random
+## while nobody is selected (0x43c87c).
+func _run(ops: Array, quiet: bool, from: int, who := -1) -> void:
+	_who = who if who >= 0 else (CURRENT if game.team.selected > 0 else RANDOM)
 	var i := from
 	for guard in 2000:
 		if i >= ops.size():
@@ -42,8 +52,10 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 		match o.op:
 			"Exit":
 				return
-			"Hint", "MazeInfo", "ForPlayer", "OnTimer", "OnLoadMap", "OnRefillTimer":
+			"Hint", "MazeInfo", "OnTimer", "OnLoadMap", "OnRefillTimer":
 				pass
+			"ForPlayer":
+				_who = int(o.who)
 			"FaceExpression":       # a portrait's face for a moment: the frame's portraits do not change
 				pass
 			"SetDoorState":
@@ -75,7 +87,7 @@ func _run(ops: Array, quiet: bool, from: int) -> void:
 				if not quiet:
 					game.house.open(int(o.house))
 			"MoveToMap":      # the rest of the script runs once the party has gone through
-				game.travel(o, _run.bind(ops, quiet, i + 1))
+				game.travel(o, _run.bind(ops, quiet, i + 1, _who))
 				return
 			"OpenChest":
 				game.show_chest(int(o.chest))
@@ -151,7 +163,33 @@ func _test(o: Dictionary) -> bool:
 			return (game.day() / 28) % 12 == value
 	if v.begins_with("MapVar"):
 		return int(game.level.vars.get(v, 0)) >= value
+	var team: RefCounted = game.team
+	if condition(v) >= 0:
+		# Whether one of the members has it, whatever the value (0x440338 reads its time).
+		return _chosen().any(func(n: int) -> bool: return team.has(n, condition(v)))
+	if v == "MainCondition":
+		# The worst's number is at least the value, or there is none (0x440346).
+		return _chosen().any(func(n: int) -> bool: return team.worst(n) == team.GOOD or team.worst(n) >= value)
 	return int(game.party.get(v, 0)) >= value
+
+
+## The members (1-4) an op acts on, as ForPlayer chose them (the switches at 0x43d2aa and
+## 0x43d083): one, all, the selected one, or one at random (rand() & 3), also for CURRENT
+## while nobody is selected.  The game's Compare is true when one of them passes.
+func _chosen() -> Array:
+	var count: int = game.team.members.size()
+	if _who == ALL:
+		return range(1, count + 1)
+	if _who == CURRENT and game.team.selected > 0:
+		return [game.team.selected]
+	if _who >= 0 and _who < count:
+		return [_who + 1]
+	return [randi() % count + 1]
+
+
+## The number of the condition a script variable is (Condition0-Condition16), or -1.
+static func condition(v: String) -> int:
+	return int(v.substr(9)) if v.begins_with("Condition") and v.substr(9).is_valid_int() else -1
 
 
 ## True for the variables the game chimes for: the ones listed, and every statistic,
@@ -170,6 +208,8 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 		v = v.trim_suffix("Random")
 		value = randi() % value + 1
 	var label: String = o.get("name", "")
+	if v == "MainCondition" and how < 0:
+		return      # Subtract does nothing with it, silently (0x442a16)
 	if not quiet:
 		if chimes(v):
 			game.sound(Sounds.QUEST)
@@ -204,6 +244,18 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 			return
 	if v.begins_with("MapVar"):
 		game.level.vars[v] = value if how == 0 else int(game.level.vars.get(v, 0)) + how * value
+		return
+	# A condition of the members ForPlayer chose, whatever the value: Set and Add give it at
+	# the clock's time (0x440fc4, 0x441dc3), Subtract ends it (0x442965); Set and Add of
+	# MainCondition end every condition (0x441025, 0x441e23).
+	if condition(v) >= 0 or v == "MainCondition":
+		for n in _chosen():
+			if v == "MainCondition":
+				game.team.cure(n)
+			elif how < 0:
+				game.team.end(n, condition(v))
+			else:
+				game.team.set_since(n, condition(v), game.time)
 		return
 	var before := int(game.party.get(v, 0))
 	game.party[v] = value if how == 0 else maxi(before + how * value, 0) if v in ["Gold", "Food"] else before + how * value

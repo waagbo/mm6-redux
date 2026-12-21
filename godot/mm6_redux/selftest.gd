@@ -932,6 +932,7 @@ func _screen_frame() -> void:
 	await _creature_info(o)
 	await _on_foot()
 	await _rest(o)
+	await _weak_and_asleep(o)
 	await _calendar(o)
 	await _spellbook(o)
 	g.set_interface_visible(false)
@@ -1533,6 +1534,147 @@ func _rest(o: Control) -> void:
 	t.setup(g.world.get("party", []))
 	g.clear_message()
 	await _frames(5)
+
+
+## Weak and Asleep (party.gd, events.gd, combat.gd), with the frame on, at New Sorpigal's
+## start marker.  A search that fails (the game's own Global.evt 439) makes the selected
+## member Weak at the clock's time, and its face shows it.  A script's ForPlayer chooses
+## the members its condition ops act on (0x43cf82): Set and Add give a condition at the
+## clock's time, whether or not it was there; Subtract ends it; Compare asks whether one of
+## them has it; MainCondition is all of them at once (docs/FORMATS.md, "Conditions").  A
+## Weak member's blows and arrows do half their damage.  A blow wakes a sleeper, and when
+## nobody else can act the first sleeper wakes rather than the party being lost.  Starts
+## with a new party; ends where it began, with the clock as it was.
+func _weak_and_asleep(o: Control) -> void:
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var cb: Node = g.combat
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	t.setup(g.world.get("party", []))
+	var names := func(c: int) -> String:
+		return ", ".join(range(1, 5).filter(func(n: int) -> bool: return t.has(n, c)).map(
+			func(n: int) -> String: return t.members[n - 1].name))
+	# The game's script of a search that fails, Perception being below 5: the selected one is Weak.
+	g.time = clock + 17.0
+	t.choose(2)
+	var searched: float = g.time
+	g.events.run_dialogue(439)
+	await _drawn(2)
+	_check("a search that fails (Global.evt 439) makes the selected member Weak at the clock's time, nobody else (%s), with the game's line (%s)" % [
+		names.call(t.WEAK), g.last_message], t.since(2, t.WEAK) == searched and names.call(t.WEAK) == "Alexis"
+		and g.last_message == "Search Failed!")
+	_check("its face is the game's of expression 3 (%s); Weak can still act: Alexis has a gem and can be chosen" % [
+		o.face(2).resource_path.get_file()], o.face(2).resource_path.get_file() == "girld03.png"
+		and t.is_ready(2) and t.gem(2) != "" and t.choose(2))
+	await _snap("00_weak")
+	# ForPlayer and the condition ops.
+	var at: float = g.time
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition4", "value": 0}])
+	_check("ForPlayer Player3, then Set Condition4: Serena alone is Drunk, at the clock's time (%s)" % names.call(t.DRUNK),
+		names.call(t.DRUNK) == "Serena" and t.since(3, t.DRUNK) == at)
+	g.time += 30.0
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "Condition0", "value": 1},
+		{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition4", "value": 7}])
+	_check("ForPlayer All, then Add Condition0: everyone is Cursed (%s); Set again gives Serena's Drunk the new time, whatever the value" % names.call(t.CURSED),
+		range(1, 5).all(func(n: int) -> bool: return t.since(n, t.CURSED) == g.time) and t.since(3, t.DRUNK) == g.time)
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "Condition0", "value": 10}])
+	_check("ForPlayer Player1, then Subtract Condition0: Roderick alone is no longer Cursed (%s)" % names.call(t.CURSED),
+		names.call(t.CURSED) == "Alexis, Serena, Zoltan")
+	var asks := func(who: int, condition: String, value: int) -> bool:
+		g.level.vars.erase("MapVar99")
+		_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": condition, "value": value, "jump": 4},
+			{"op": "Set", "var": "MapVar99", "value": 1}, {"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 2}])
+		return int(g.level.vars.get("MapVar99", 0)) == 2
+	t.choose(1)
+	_check("Compare Condition4 asks whether one of the chosen has it, whatever the value: ForPlayer All yes, Player4 no, the selected Roderick no",
+		asks.call(5, "Condition4", 0) and asks.call(5, "Condition4", 9) and not asks.call(3, "Condition4", 1)
+		and not asks.call(4, "Condition4", 1))
+	_check("Compare MainCondition: true without a condition, else when the worst's number is at least the value (Alexis Cursed and Weak: Weak, 1; Roderick none)",
+		asks.call(1, "MainCondition", 1) and not asks.call(1, "MainCondition", 2) and asks.call(0, "MainCondition", 16))
+	_script([{"op": "ForPlayer", "who": 6}, {"op": "Set", "var": "Condition12", "value": 0}])
+	_check("ForPlayer Random: one member, any, is Paralyzed (%s)" % names.call(t.PARALYZED),
+		range(1, 5).filter(func(n: int) -> bool: return t.has(n, t.PARALYZED)).size() == 1)
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "MainCondition", "value": 0},
+		{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "Condition1", "value": 0}])
+	_check("ForPlayer All, then Set MainCondition: every condition of everyone is gone; Alexis is made Weak again (%s)" % [
+		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n))))],
+		_worst_of_each() == [t.GOOD, t.WEAK, t.GOOD, t.GOOD])
+	# Weak's blows and arrows do half (0x430f24, 0x4315ba).
+	var goblins: Array = herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c))
+	goblins.sort_custom(func(a, b) -> bool: return a.place.distance_to(keep) < b.place.distance_to(keep))
+	if goblins.size() < 2:
+		_check("New Sorpigal has goblins to fight", false)
+		return
+	# Whichever creature the attack picks, the same one both times: they stand still meanwhile.
+	Creatures.calm = true
+	var strike := func(n: int, gob, rolls: int, metres: float) -> int:
+		_face(gob, metres)
+		await _frames(3)
+		var was := {}
+		for c in herd.all:
+			if herd.alive(c):
+				was[c] = c.hp
+				c.hp = 1000
+		cb.rng.seed = rolls
+		t.members[n - 1].recovery = 0.0
+		t.choose(n)
+		cb.attack()
+		for k in 200:
+			if cb.missiles.is_empty():
+				break
+			await _frames(1)
+		var done := 0
+		for c in was:
+			done += 1000 - int(c.hp)
+			c.hp = was[c]
+		return done
+	for who in [[1, goblins[0], 2.0, "Roderick's blow"], [2, goblins[1], 12.0, "Alexis's arrow"]]:
+		var n: int = who[0]
+		var well := 0
+		var weak := 0
+		var rolls := 0
+		t.end(n, t.WEAK)
+		for k in 60:
+			well = await strike.call(n, who[1], k, who[2])
+			rolls = k
+			if well >= 2:
+				break
+		t.begin(n, t.WEAK, g.time)
+		weak = await strike.call(n, who[1], rolls, who[2])
+		_check("Weak, %s does half the damage of the same roll (%d, then %d)" % [who[3], well, weak], well >= 2 and weak == well / 2)
+	Creatures.calm = false
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	await _frames(3)
+	# A blow wakes a sleeper; with nobody else able to act, the first sleeper wakes (0x4880a0).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition2", "value": 0}])
+	var slept: bool = t.has(3, t.ASLEEP) and not t.is_ready(3) and t.gem(3) == "" and o.face(3).resource_path.get_file() == "girlb04.png"
+	t.hurt(3, 1, g.time)
+	_check("asleep, Serena cannot act and shows the face of expression 4; a blow wakes her", slept and not t.has(3, t.ASLEEP) and t.is_ready(3))
+	var day: int = g.day()
+	t.hurt(1, 1000, g.time)
+	t.hurt(2, 1000, g.time)
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Condition2", "value": 0}])
+	await _frames(10)
+	_check("with Roderick and Alexis dead and the others asleep, the first sleeper wakes and is selected; the party is not lost (%s, member %d)" % [
+		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n)))), t.selected],
+		_worst_of_each() == [t.DEAD, t.DEAD, t.GOOD, t.ASLEEP] and t.selected == 3 and g.day() == day and g.level.map == "oute3")
+	t.setup(g.world.get("party", []))
+	g.time = clock
+	g.clear_message()
+	await _frames(5)
+
+
+## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.
+func _script(ops: Array) -> void:
+	var steps: Array = []
+	for k in ops.size():
+		steps.append(ops[k].merged({"step": k}))
+	g.events._run(steps, false, 0)
 
 
 ## The game's Calendar (calendar.gd), with the frame on, at New Sorpigal's start marker.

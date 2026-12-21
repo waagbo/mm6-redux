@@ -111,6 +111,23 @@ func begin(n: int, c: int, now: float) -> void:
 		members[n - 1].conditions[c] = now
 
 
+## Condition `c` of member `n` begins at `now` whether or not it had it: a script's Set and
+## Add write the clock over its time (0x440fc4, 0x441dc3).
+func set_since(n: int, c: int, now: float) -> void:
+	members[n - 1].conditions[c] = now
+
+
+## Member `n` no longer has condition `c` (a script's Subtract, 0x442965).
+func end(n: int, c: int) -> void:
+	members[n - 1].conditions[c] = 0.0
+
+
+## Every condition of member `n` is gone (a script's Set or Add of MainCondition, 0x441025:
+## the 0x24 dwords from member + 0x1380).
+func cure(n: int) -> void:
+	members[n - 1].conditions = _no_conditions()
+
+
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
 ## table at 0x4c276c); GOOD if it has none.
 func worst(n: int) -> int:
@@ -149,11 +166,18 @@ func cycle() -> void:
 			return
 
 
-## Time passes: recovery runs down (0x482bb0), and when nobody is selected the next
-## ready member is.
+## Time passes in the world (0x4880a0, each frame but on the Rest screen): recovery runs
+## down (0x482bb0); when nobody can act, the first member who is Asleep wakes, the dead
+## too (0x488ad9), one a frame; and when nobody is selected, or the selected one cannot
+## act, the next ready member is (0x488b42).
 func tick(delta: float) -> void:
 	for m in members:
 		m.recovery = maxf(float(m.recovery) - delta, 0.0)
+	if all_down():
+		for n in range(1, members.size() + 1):
+			if has(n, ASLEEP):
+				end(n, ASLEEP)
+				break
 	if selected == 0 or not able(selected):
 		selected = next_up()
 
@@ -317,11 +341,24 @@ func enemy_near(herd: Node, at: Vector3, reach: float):
 	return nearest
 
 
+## Nobody can act.
 func all_down() -> bool:
 	for k in members.size():
 		if able(k + 1):
 			return false
 	return true
+
+
+## The party is lost (0x4880a0, then 0x488b1b): nobody can act, and nobody is asleep to be
+## woken.
+func lost() -> bool:
+	return all_down() and range(1, members.size() + 1).all(func(n: int) -> bool: return not has(n, ASLEEP))
+
+
+## The damage member `n` does: half while it is Weak (a blow 0x430f24, an arrow or other
+## missile 0x4315ba, a spell 0x4318d4).
+func weakened(n: int, damage: int) -> int:
+	return damage >> 1 if has(n, WEAK) else damage
 
 
 ## The gem beside member `n`'s face: "" while it recovers or cannot act (the game draws
