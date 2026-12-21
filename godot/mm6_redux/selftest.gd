@@ -1004,9 +1004,9 @@ func _combat(o: Control) -> void:
 		g.sounds.heard.clear()
 	var was: int = gob.hp
 	g._unhandled_input(_key(KEY_Q))
-	var rest: float = t.members[0].recovery
+	var recovery: float = t.members[0].recovery
 	_check("Q: Roderick strikes the Goblin in front with his sword's sound, recovers 2 s (120 x 2.1333 ticks), the frame moves on (%.2f s, member %d)" % [
-		rest, t.selected], absf(rest - 120.0 * 128.0 / 60.0 / 128.0) < 0.01 and t.selected == 2
+		recovery, t.selected], absf(recovery - 120.0 * 128.0 / 60.0 / 128.0) < 0.01 and t.selected == 2
 		and (g.sounds == null or g.sounds.heard.has(84)))
 	var tries := 0
 	while gob.hp == was and tries < 30:
@@ -1044,15 +1044,15 @@ func _combat(o: Control) -> void:
 	t.choose(2)
 	g._unhandled_input(_key(KEY_Q))
 	var shot: bool = cb.missiles.size() == 1
-	rest = t.members[1].recovery
+	recovery = t.members[1].recovery
 	await _frames(20)
 	await _snap("00_combat_arrow")
 	var flew := 0
 	while not cb.missiles.is_empty() and flew < 420:
 		await _frames(1)
 		flew += 1
-	_check("Q with Alexis twenty metres off: her crossbow shoots an arrow that flies and lands, she recovers 1.67 s (%.2f)" % rest,
-		shot and cb.missiles.is_empty() and absf(rest - 100.0 / 60.0) < 0.01)
+	_check("Q with Alexis twenty metres off: her crossbow shoots an arrow that flies and lands, she recovers 1.67 s (%.2f)" % recovery,
+		shot and cb.missiles.is_empty() and absf(recovery - 100.0 / 60.0) < 0.01)
 	# A hostile creature next to the party comes for it and strikes.
 	for m in t.members:
 		m.hp = m.full_hp

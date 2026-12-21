@@ -84,7 +84,7 @@ func tick(delta: float) -> void:
 
 ## Member `n` has acted and waits `delay` (the game's points of delay) before it can act
 ## again; the frame moves on to whoever is next (SetRecoveryDelayRaw 0x482c80).
-func rest(n: int, delay: float) -> void:
+func recover(n: int, delay: float) -> void:
 	members[n - 1].recovery = delay * REAL_TIME * TICK
 	if n == selected:
 		selected = next_up()
