@@ -1333,6 +1333,8 @@ func _rest(o: Control) -> void:
 	if s != null:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_R))
+	var first: int = r.hourglass
+	await _drawn(1)         # in step with the drawn frames: the key came in after a physics step
 	var turning: int = r.hourglass
 	await _drawn(3)
 	var shown: Dictionary = r.shown()
@@ -1342,8 +1344,8 @@ func _rest(o: Control) -> void:
 	_check("it writes the time and the date as the game does (%s; Day %s, Month %s, Year %s)" % [
 		shown.get("time"), shown.get("day"), shown.get("month"), shown.get("year")],
 		shown.get("time") == "9:55 am" and shown.get("day") == "5" and shown.get("month") == "1" and shown.get("year") == "1165")
-	_check("it shows the landscape of 9:54 to 9:59 (terra%03d), and the hourglass turns a picture a drawn frame (%d to %d)" % [
-		r.landscape(), turning, r.hourglass], r.landscape() == 99 and r.hourglass == (turning + 3) % 120)
+	_check("it shows the landscape of 9:54 to 9:59 (terra%03d), and the hourglass starts at the game's picture 11 (%d) and turns a picture a drawn frame (%d to %d)" % [
+		r.landscape(), first, turning, r.hourglass], r.landscape() == 99 and first == 11 and r.hourglass == (turning + 3) % 120)
 	_check("on the grass there a rest takes 1 food (%s)" % shown.get("food"), shown.get("food") == "1" and r.food == 1)
 	var stood: float = g.time
 	await _drawn(20)
@@ -1415,7 +1417,7 @@ func _rest(o: Control) -> void:
 		and t.members[1].down == t.UP and t.members[2].down == t.DEAD and int(t.members[2].hp) == dead_hp \
 		and int(t.members[3].sp) == int(t.members[3].full_sp)
 	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
-		int(g.party.Food), ", ".join(states)], int(g.party.Food) == 9 and healed and r.state == r.RESTING
+		int(g.party.Food), ", ".join(states.map(func(d: String) -> String: return d if d != "" else "up"))], int(g.party.Food) == 9 and healed and r.state == r.RESTING
 		and states == [t.UP, t.OUT, t.DEAD, t.UP])
 	if s != null:
 		s.heard.clear()
