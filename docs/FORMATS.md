@@ -405,7 +405,8 @@ The screen frame (the game draws at 640x480)
     is ready and has not acted this round (0x487780, one flag a member at 0x970cfc).
   - To hit (0x421cb0): rand() % (AC + 2 x attack + 30) >= AC + 15, from range class 2
     (a missile shot from 1024 units or more) 1.5 x that, from class 3 (2560 or more) 2
-    x. Attack = Accuracy bonus + weapon skill (melee 0x47e270, ranged 0x47e810). Damage:
+    x (the viewer's arrows do so, but in the game the party's have no such classes: see
+    "the missile of Spirit Arrow" below). Attack = Accuracy bonus + weapon skill (melee 0x47e270, ranged 0x47e810). Damage:
     the weapon's dice (items.txt Mod1, Mod2) + the Might bonus for a blow (0x47e410),
     without it for an arrow (0x47ead0), at least 1. A creature's resistance to the kind
     (0x421dc0) takes all of it from 200 up, else halves it up to four times, each time
@@ -460,8 +461,8 @@ The screen frame (the game draws at 640x480)
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
-- Read from `MM6.exe`, Fireball and Meteor Shower (the viewer casts them with Shift+X and
-  Shift+Z), spells' missiles, and what missiles do when they stop:
+- Spells, read from `MM6.exe`: Fireball and Meteor Shower (the viewer casts them with
+  Shift+X and Shift+Z), spells' missiles, and what missiles do when they stop:
   - A spell's missile is the object in the table of int32 by spell number at 0x4bdbd4
     (read at 0x43ec3d): Fireball (6) 1050, Meteor Shower (9) 1080. Its sound is the int16
     at 0x4c28e0 + 2 x spell, played when it is cast (0x43f99c: 10050, 10080); the next
@@ -499,7 +500,7 @@ The screen frame (the game draws at 640x480)
     "Can't cast Meteor Shower indoors!"). All start straight above the target, 2500 units
     higher plus rand() % 1000, at the meteor's speed (1000); the first is aimed at the
     target, each of the others at a spot rand() % 1024 - 512 beside it in x and y.
-- Read from `MM6.exe`, a member's cast (0x422510 puts it in a queue, 0x422580 works it):
+- Spells, read from `MM6.exe`: a member's cast (0x422510 puts it in a queue, 0x422580 works it):
   - The target is the creature under the mouse if it can be hit, else the nearest one in
     view within 5120 units (0x42a430), as for an attack; with none the missile goes
     straight ahead.
@@ -519,17 +520,21 @@ The screen frame (the game draws at 640x480)
     leaves from a third of the party's height towards the target.
   - At the end (0x425ce9) the member recovers for the table's points of delay x 2.1333
     ticks; Speed does not shorten it, as it does an attack's. Then the spell's sound.
-- Read from `MM6.exe`, the missile of Spirit Arrow, object 5000: 4000 units a second, 768
-  ticks, straight (flags 372), with a violet light. Object 5001 does not exist, so it has
-  no explosion. Its case (0x45cd5d) is also the arrow's (500) and Flame Arrow's (1010):
+- Spells, read from `MM6.exe`: the missile of Spirit Arrow, object 5000: 4000 units a
+  second, 768 ticks, straight (flags 372), with a violet light. Object 5001 does not
+  exist, so it has no explosion. Its case (0x45cd5d) is also the arrow's (500) and Flame Arrow's (1010):
   where it stops, on an actor, a wall or the ground, it does its hit (0x432240), is gone,
   and the spell's sound + 1 plays, hit or miss.
   - The spells 2, 35, 39 and 45 must roll to hit (0x431867), as an arrow does and with 5
     for each point of skill on top: rand() % (AC + 2 x attack + 30) + 5 x skill >= AC +
-    15, or 1.5 or 2 times that from range class 2 or 3 (0x421cb0). The attack is the
-    member's for a shot (0x47e810), with a bow or without. (That the class goes by the
-    distance flown, as an arrow's, is taken from the arrow: where the spell's is set was
-    not traced.)
+    15 (0x421cb0). The attack is the member's for a shot (0x47e810), with a bow or without.
+  - The distance does not count. The object's byte + 0x54, which the roll reads as the
+    range class, is for the party's missiles the low byte of the distance in units
+    (0x4046f0 returns the distance at + 0xc; copied at 0x4231ce for a spell and at
+    0x422d92 for an arrow); only creatures' missiles get 1, 2 or 3 there by the distance
+    (0x4050aa and on). So a shot from any distance rolls as from near, but for the three
+    distances in 256 whose low byte is 0 (the attack is then the blow's), 2 or 3 (1.5 or 2
+    times as hard); the viewer leaves those three out for spells.
   - A miss does nothing: no line, and the actor does not turn hostile. A hit does the
     spell's damage (0x47f0a0; Spirit Arrow rand() % 6 + 1 whatever the skill, 0x47f3a4),
     halved if the caster is weak, less the actor's resistance to the spell's kind (Magic),

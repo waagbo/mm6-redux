@@ -9,6 +9,10 @@ extends RefCounted
 ##
 ## Three spells are built: Fireball, Meteor Shower and Spirit Arrow.  A member who chooses
 ## another is told so, and keeps its spell points.
+##
+## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56) and
+## a weak one's spells do full damage (0x4318cc), as the viewer has no such conditions; Dark
+## spells are not free on the first day of a year (0x422c11).
 
 const Member := preload("res://member.gd")
 
@@ -33,7 +37,7 @@ func setup(g: Node) -> void:
 
 ## Spell `spell` of world.json "spells", or {}: {name, short, school (0-8), resistance,
 ## points and recovery (each at Normal, Expert, Master), object, sound}.
-func table(spell: int) -> Dictionary:
+func entry(spell: int) -> Dictionary:
 	return game.world.get("spells", {}).get(str(spell), {})
 
 
@@ -46,7 +50,7 @@ func table(spell: int) -> Dictionary:
 ## was cast.
 func member_casts(n: int, spell: int) -> bool:
 	var team: RefCounted = game.team
-	var s := table(spell)
+	var s := entry(spell)
 	if s.is_empty() or not team.is_ready(n):
 		return false
 	if not BUILT.has(spell):
@@ -92,7 +96,7 @@ func _allowed(spell: int) -> bool:
 ## `target`, or with null straight ahead: its missile flies, or its meteors fall, and its
 ## sound plays (0x43f99c).
 func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
-	var s := table(spell)
+	var s := entry(spell)
 	var combat: Node = game.combat
 	if s.is_empty() or game.level.herd == null or not combat.has_object(int(s.object)):
 		return

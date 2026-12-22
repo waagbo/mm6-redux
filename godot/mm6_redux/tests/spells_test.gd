@@ -19,7 +19,7 @@ const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
-const SPIRIT_ARROW := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
+const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
 
 var g: Node
@@ -216,8 +216,8 @@ func _place_goblin(metres: float, used: Array) -> RefCounted:
 
 
 ## A Goblin `metres` away that the party, once it stands still, aims at and has a clear
-## shot at from where its missiles start, with nobody in the way.  (Others may stand beside
-## it: the Goblins here keep together.)
+## shot at from where its missiles start, with nobody in the way and the ground well below.
+## (Others may stand beside it: the Goblins here keep together.)
 func _place_target(metres: float) -> RefCounted:
 	var low := Vector3(0.0, cb.PARTY_HEIGHT / 3.0, 0.0)
 	for gob in herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c)):
@@ -225,7 +225,8 @@ func _place_target(metres: float) -> RefCounted:
 			var away := Vector3(sin(turn * TAU / 16.0), 0.0, cos(turn * TAU / 16.0))
 			var spot: Vector3 = g.level.on_ground(gob.place + away * metres)
 			if absf(spot.y - gob.place.y) > 1.0 or not g.level.sees(spot + low, herd.middle(gob)) \
-					or herd.aimed(spot + low, herd.middle(gob)) != gob:
+					or herd.aimed(spot + low, herd.middle(gob)) != gob \
+					or not _clears_ground(spot + low, herd.middle(gob)):
 				continue
 			_stand_at(spot, gob)
 			await _frames(30)
@@ -235,6 +236,19 @@ func _place_target(metres: float) -> RefCounted:
 				return gob
 	_check("New Sorpigal has a Goblin in the clear to shoot at", false)
 	return null
+
+
+## The ground stays 0.2 m below the line a-b, looked at from above: a level ray goes
+## through a steep bank of the high-resolution ground (level.sees() does), and a missile
+## then stops inside it.
+func _clears_ground(a: Vector3, b: Vector3) -> bool:
+	var steps := ceili(a.distance_to(b) / 0.5)
+	for i in steps:
+		var p := a.lerp(b, float(i) / steps)
+		var under: Dictionary = g.level.ray(p + Vector3(0.0, 8.0, 0.0), p - Vector3(0.0, 8.0, 0.0))
+		if not under.is_empty() and under.position.y > p.y - 0.2:
+			return false
+	return true
 
 
 func _ragdoll() -> void:
@@ -387,10 +401,10 @@ func _spirit_arrow() -> void:
 		m.name, g.spellbook.school_name(), g.spellbook.shown()],
 		g.spellbook.visible and g.spellbook.school_name() == "Spirit" and g.spellbook.shown() == ["Spirit Arrow"]
 		and g._world.process_mode == Node.PROCESS_MODE_DISABLED)
-	_click_book(SPIRIT_ARROW)
+	_click_book(SPIRIT_ARROW_AT)
 	_check("a click on Spirit Arrow selects it: the book stays open and nothing is cast",
 		g.spellbook.visible and g.spellbook.selected == 45 and cb.missiles.is_empty() and int(m.sp) == 7)
-	_click_book(SPIRIT_ARROW)
+	_click_book(SPIRIT_ARROW_AT)
 	_check("a second click closes the book and casts it: 7 spell points to %d, recovery of %.0f" % [m.sp, m.recovery / POINT],
 		not g.spellbook.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT
 		and int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0))
@@ -425,8 +439,25 @@ func _spirit_arrow() -> void:
 	for i in 12:
 		await _cast_at(gob, was)
 		hurt += 500 - gob.hp
-	resist.magic = 0
 	_check("a creature immune to Magic takes nothing (%d in 12 casts)" % hurt, hurt == 0 and g.last_message == "")
+	resist.magic = 100
+	hurt = 0
+	for i in 24:
+		await _cast_at(gob, was)
+		hurt += 500 - gob.hp
+	# Each hit is halved up to four times, each time with 100 rolls in 130: 16 on average, where 49 is without.
+	_check("a resistance of 100 takes most of it away (%d in 24 casts)" % hurt, hurt > 0 and hurt < 35)
+	resist.magic = 0
+	# From afar it hits as often: the game's range classes are not for the party's spells.
+	gob = await _place_target(30.0)
+	if gob == null:
+		return
+	was = gob.place
+	var far := 0
+	for i in 16:
+		await _cast_at(gob, was)
+		far += int(gob.hp < 500)
+	_check("from 30 m it hits as often as from 8 m (%d of 16)" % far, far >= 4 and far <= 14)
 
 
 ## Roderick, ready and with his 7 points, casts Spirit Arrow from the Spellbook at `gob`,
@@ -486,8 +517,8 @@ func _cast_with(points: int) -> void:
 	g.sounds.heard.clear()
 	g.last_message = ""
 	g._unhandled_input(_key(KEY_C, false))
-	_click_book(SPIRIT_ARROW)
-	_click_book(SPIRIT_ARROW)
+	_click_book(SPIRIT_ARROW_AT)
+	_click_book(SPIRIT_ARROW_AT)
 
 
 func _indoors() -> void:

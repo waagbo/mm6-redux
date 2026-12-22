@@ -79,7 +79,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 |---|---|
 | Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
 | Shift+C | coaches and ships leave every day / on the days of their timetable (also with a stable's or dock's board open) |
-| Shift+F | fly through walls; Space goes up, X down |
+| Shift+F | fly through walls; Space goes up, X down (with Shift held for speed, X also casts the Fireball below) |
 | Shift+R | back to where you entered the map |
 | Shift+Tab | the date and hour, gold, food, each member's stats, skills and spells, what you carry, open quests |
 | Shift+H | hide the text |
@@ -499,9 +499,11 @@ Sound effects
   spell, do nothing yet, and a right click on a spell does not show its description.
   Opening it does not stop the sounds that are playing, as the game does, and the frame's
   button shows pressed for a tenth of a second, where the game shows it for a frame.
-  How far a Spirit Arrow has flown makes it harder to hit as it does an arrow's shot:
-  where the game sets this for a spell was not found in `MM6.exe`. Dark spells are not
-  free on the first day of a year.
+  Dark spells are not free on the first day of a year, and a cursed or weak caster casts
+  as well as any: there are no such conditions yet.
+- An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
+  25.6 m: in the game the distance does not count for the party (`docs/FORMATS.md`,
+  "the missile of Spirit Arrow").
 - When the whole party is down the game first plays its "losegame" video; the viewer
   does not (the week that passes, it does).
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there

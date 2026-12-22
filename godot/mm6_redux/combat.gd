@@ -4,8 +4,9 @@ extends Node
 ## the creatures that come for the party, searching the dead, and what happens when the
 ## whole party is down.  Also the missiles of the party's spells, their bursts and what they
 ## do to whoever they reach; casting them is spells.gd.  What the creatures do is
-## creatures.gd; who in the party can act, and their hit points, are party.gd.  This node lives in the world's viewport, so it
-## stands still with the world behind the menu and the panels.
+## creatures.gd; who in the party can act, and their hit points, are party.gd.  This node
+## lives in the world's viewport, so it stands still with the world behind the menu and the
+## panels.
 
 const Sounds := preload("res://sounds.gd")
 const Party := preload("res://party.gd")
@@ -154,12 +155,6 @@ func _blow(n: int, c: RefCounted) -> void:
 ## range class 2, twice as much from 3.
 func _hits(attack: int, ac: int, range_class: int, bonus := 0) -> bool:
 	return rng.randi() % (ac + 2 * attack + 30) + bonus >= (ac + 15) * ROLLS[range_class]
-
-
-## The range class of a missile of the party's that reaches creature `c`: how far it flew.
-func _range_class(mi: Dictionary, c: RefCounted) -> int:
-	var shot: float = mi.start.distance_to(c.place)
-	return 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
 
 
 ## Damage done to creature `c` by member `n`, less what its resistance takes away.
@@ -366,7 +361,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 		return true
 	if mi.has("spell"):
 		if mi.spell in Spells.ROLLED:
-			_bolt_lands(mi, end, c if hit else null)
+			_spell_lands(mi, end, c if hit else null)
 		else:
 			_burst(mi, end)
 		return true
@@ -400,7 +395,9 @@ func _arrow_lands(mi: Dictionary, c: RefCounted) -> void:
 	var m: Dictionary = game.team.members[n - 1]
 	if m.get("ranged") == null:
 		return
-	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), _range_class(mi, c)):
+	var shot: float = mi.start.distance_to(c.place)
+	var range_class := 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
+	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), range_class):
 		return
 	var dice: Array = m.ranged.dice
 	_wound(n, c, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])), "Phys")
@@ -416,43 +413,46 @@ static func _passes(a: Vector3, b: Vector3, p: Vector3, q: Vector3, r: float) ->
 
 ## A spell's missile that rolls to hit stops at `at` (0x45cd5d), on creature `c` or, with
 ## null, on the ground or a wall: it is gone without an explosion, with the spell's next
-## sound (0x45d99c).  The roll is an arrow's, with the member's attack for a shot whether it
-## has a bow or not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867).  A
-## miss does nothing.  A hit does the spell's damage less what the creature's resistance to
+## sound (0x45d99c).  The roll is with the member's attack for a shot whether it has a bow or
+## not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867); from afar it is no
+## harder (docs/FORMATS.md, "the missile of Spirit Arrow").  A miss does nothing.  A hit does the spell's damage less what the creature's resistance to
 ## it takes away, and pushes the creature along the missile's flight.
-func _bolt_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
-	var listed: Dictionary = game.spells.table(int(mi.spell))
-	if game.sounds != null:
-		game.sounds.play_at(int(listed.sound) + 1, at)
+func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
+	_play_stop(mi, at)
 	if c == null:
 		return
-	var kind: Dictionary = _herd().kind(c)
 	var attack: int = Member.shot_attack(game.team.members[int(mi.member) - 1], game.team.rules)
-	if not _hits(attack, int(kind.get("ac", 0)), _range_class(mi, c), SKILL_ROLL * int(mi.skill)):
-		return
-	var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(kind, String(listed.resistance)))
+	if _hits(attack, int(_herd().kind(c).get("ac", 0)), 1, SKILL_ROLL * int(mi.skill)):
+		_spell_hurts(mi, c, mi.velocity.normalized())
+
+
+## The sound of a spell's missile where it stops: the next one after the spell's own (0x45d99c).
+func _play_stop(mi: Dictionary, at: Vector3) -> void:
+	if game.sounds != null:
+		game.sounds.play_at(int(game.spells.entry(int(mi.spell)).sound) + 1, at)
+
+
+## The spell of missile `mi` does its damage to creature `c`, less what the creature's
+## resistance to it takes away, and pushes it the way `along` (0x431989): KNOCK x the damage
+## / its full hit points, at most KNOCK_MOST, times KNOCK_SPEED metres a second.
+func _spell_hurts(mi: Dictionary, c: RefCounted, along: Vector3) -> void:
+	var spell: Dictionary = game.spells.entry(int(mi.spell))
+	var kind: Dictionary = _herd().kind(c)
+	var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(kind, String(spell.resistance)))
 	if damage > 0:
-		_hurt(int(mi.member), c, damage, _push(kind, damage, mi.velocity.normalized()), String(listed.name))
-
-
-## How a spell that does `damage` to a creature of `kind` pushes it, the way `along`, in
-## metres a second (0x431989): KNOCK x the damage / its full hit points, at most KNOCK_MOST,
-## times KNOCK_SPEED.
-func _push(kind: Dictionary, damage: int, along: Vector3) -> Vector3:
-	return along * float(mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)) * KNOCK_SPEED
+		var knock := mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)
+		_hurt(int(mi.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
 
 
 ## A Fireball or a meteor bursts at `at` (0x45d4dd, 0x45c996): its explosion shows, with
 ## the spell's next sound, and everyone within reach is hurt at once (the attack list,
 ## 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
-## radius and that sees the place, takes the spell's damage, less its fire resistance, and
-## is pushed straight away from the place (_push).  Every member of the party who is not
+## radius and that sees the place, is hurt by the spell and pushed straight away from the
+## place (_spell_hurts).  Every member of the party who is not
 ## dead takes the damage too if the party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
 	_explode(int(mi.object), at)
-	var listed: Dictionary = game.spells.table(int(mi.spell))
-	if game.sounds != null and listed.has("sound"):
-		game.sounds.play_at(int(listed.sound) + 1, at)
+	_play_stop(mi, at)
 	var herd := _herd()
 	for c in herd.all.duplicate():
 		if not herd.hittable(c):
@@ -460,12 +460,8 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 		var mid: Vector3 = herd.middle(c)
 		if mid.distance_to(at) >= BLAST + float(c.radius) or not game.level.sees(c.place + Vector3(0.0, BLAST_SIGHT, 0.0), at):
 			continue
-		var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(herd.kind(c), "Fire"))
-		if damage <= 0:
-			continue
 		var away := mid - at
-		away = away.normalized() if away.length_squared() > 1e-6 else Vector3.UP
-		_hurt(int(mi.member), c, damage, _push(herd.kind(c), damage, away), String(listed.get("name", "")))
+		_spell_hurts(mi, c, away.normalized() if away.length_squared() > 1e-6 else Vector3.UP)
 	var team: RefCounted = game.team
 	var middle: Vector3 = game.player.global_position + Vector3(0.0, PARTY_HEIGHT * 0.5, 0.0)
 	if middle.distance_to(at) >= BLAST + BLAST_PARTY or not game.level.sees(at, middle):

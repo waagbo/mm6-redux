@@ -1508,7 +1508,7 @@ func _calendar(o: Control) -> void:
 	if s != null:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_T))
-	var spine_pressed: bool = c.spine_pressed
+	var spine_pressed: bool = c.button_pressed
 	await _drawn(3)
 	_check("T opens it in the frame, with the book's sound and the frame's spine pressed, over a world that stands still",
 		g.calendar_open() and g.framed and spine_pressed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
@@ -1573,7 +1573,7 @@ func _calendar(o: Control) -> void:
 		s.heard.clear()
 	var spine: Vector2 = o.origin + (o.SPINE.get_center() + Vector2(o.wide, 0.0)) * o.unit
 	_check("a click on the frame's Calendar spine opens it too", o.press(spine) and g.calendar_open()
-		and c.spine_pressed and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+		and c.button_pressed and (s == null or s.heard == [Sounds.BOOK_OPEN]))
 	await _drawn(2)
 	g._unhandled_input(_key(KEY_ESCAPE))
 	_check("Esc closes it, and the menu does not open", not g.calendar_open() and not g.menu_open()
@@ -1640,12 +1640,14 @@ func _spellbook(o: Control) -> void:
 		b.tabs() == [4] and b.thing_at(Vector2(441.0, 153.0)) == "tab:4" and b.thing_at(Vector2(459.0, 186.0)) == "tab:4"
 		and b.thing_at(Vector2(460.0, 170.0)) == "" and b.thing_at(Vector2(450.0, 187.0)) == "" and b.thing_at(Vector2(450.0, 30.0)) == "")
 	var said: Array = []
-	for at in [Vector2(195.0, 27.0), Vector2(450.0, 170.0), b.EXIT.get_center(), Vector2(245.0, 200.0)]:
+	# The Exit tab is 55 x 17 at 360, 332: its first and its last pixel, and the ones beside them.
+	for at in [Vector2(195.0, 27.0), Vector2(450.0, 170.0), Vector2(360.0, 332.0), Vector2(414.0, 348.0), Vector2(359.0, 332.0),
+			Vector2(415.0, 348.0), Vector2(245.0, 200.0)]:
 		b.point(b.origin + at * b.unit)
 		await _drawn(2)
 		said.append(o.status)
 	_check("the status bar names what the mouse is on, and nothing for a spell he does not know (%s)" % [said],
-		said == ["Select Spirit Arrow", "Spirit", "Exit", ""])
+		said == ["Select Spirit Arrow", "Spirit", "Exit", "Exit", "", "", ""])
 	if s != null:
 		s.heard.clear()
 	_click_page(b, Vector2(245.0, 200.0))
@@ -1679,9 +1681,13 @@ func _spellbook(o: Control) -> void:
 		and (s == null or (s.heard.size() == 2 and s.heard[1] in [204, 205])))
 	await _drawn(2)
 	await _snap("00_spellbook_water")
+	b.point(b.origin + Vector2(247.0, 61.0) * b.unit)       # the first spell of either page
+	var under := [b.hint()]
 	g._unhandled_input(_key(KEY_TAB))
 	_check("the Tab key turns to the next page, after the last to the first", b.school_name() == "Fire")
+	under.append(b.hint())
 	g._unhandled_input(_key(KEY_TAB))
+	_check("the status bar follows the page under a mouse that stands still (%s)" % [under], under == ["Select Awaken", "Select Torch Light"])
 	if s != null:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_C))
