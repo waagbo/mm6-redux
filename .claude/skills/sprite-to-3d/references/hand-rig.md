@@ -88,7 +88,7 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   next leg's claw, the legs cross at the ends of their sweeps. The remedy is two cycles of short steps in the clip.
   `PHASE` spreads the landings, so that at least four claws carry her in the walk.
 - **A roll onto the back** turns eight legs through each other. Draw the claws in on their own side first, turn, and
-  only then lay them down.
+  only then lay them down. Draw each pair in its own way (`GATHERED`): all alike, their knees meet.
 
 ## What to know about each clip
 
@@ -117,5 +117,7 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   the ground; `clip_skin.py` is the one that finds limbs passing through each other or the body.
 - `clip_skin.py`: `TEARS` must never appear. Stretch is judged against another creature's (its description has
   the Goblin's figures) and by `look.py` at the worst place it names.
+- `CROSSES` counts knees and elbows since the Spider; before that a joint's skin was left out, and creatures
+  checked then (the Goblin, the female Cannibal) show crossings now that nobody had seen.
 - `CROSSES` between cloth or feathers and the thigh under them is contact, if a close-up shows the one lying on the
   other. A calf on its own thigh in a run is flesh folding. A shin through the other leg is a fault.

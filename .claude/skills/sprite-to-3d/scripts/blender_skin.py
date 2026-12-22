@@ -5,8 +5,8 @@
 Against the rest pose it measures the seams (copies of one point that a texture seam splits must stay on one
 point), the stretch of every edge, the triangles squeezed flat, and the limbs: a limb is what hangs on one
 branch of the skeleton (an arm, a leg, a wing, the head), the trunk is every bone with a branch at or below it.
-Triangles of two limbs, or of a limb and the trunk, that pass through each other are a crossing, and so are
-two parts of one limb (shin through thigh). Crossings the rest pose has too, triangle for triangle, are how
+Triangles of two limbs, or of a limb and the trunk, that pass through each other are a crossing, knees and elbows
+included, and so are two parts of one limb (shin through thigh; there the joint's own skin is left out). Crossings the rest pose has too, triangle for triangle, are how
 the model was made and are left out. Prints lines starting SKIN.
 """
 import sys
@@ -84,20 +84,28 @@ for v in mesh.vertices:
     for g in v.groups:
         share[v.index, g.group] = g.weight
 lead = share.argmax(1)
-parts = {}
-for b in range(len(names)):                    # skin that moves with one part alone; a joint's own skin is left out
-    group = [k for k in range(len(names)) if names[k] == names[b] or (names[b] in trunk and names[k] in trunk)]
-    own = share[:, group].sum(1) > 0.97
-    ids = np.flatnonzero(own[tris].all(1))
-    if len(ids):
-        parts["trunk" if names[b] in trunk else names[b]] = ids
-pairs = [(a, b) for i, a in enumerate(parts) for b in list(parts)[i + 1:]]
+part = ["trunk" if b in trunk else b for b in names]           # the part of the body each bone moves
+whole = ["trunk" if b in trunk else limb(b) for b in names]    # and the limb that part belongs to
+
+
+def skin_of(kind, name):
+    """The triangles that move with that limb, or that part, alone."""
+    own = share[:, [k for k, other in enumerate(kind) if other == name]].sum(1) > 0.97
+    return np.flatnonzero(own[tris].all(1))
+
+
+limbs = {name: skin_of(whole, name) for name in dict.fromkeys(whole)}
+parts = {name: skin_of(part, name) for name in dict.fromkeys(part)}
+home = dict(zip(part, whole))
+groups = {("limb", k): ids for k, ids in limbs.items() if len(ids)} | {("part", k): ids for k, ids in parts.items() if len(ids)}
+pairs = [(a, b) for i, a in enumerate(groups) for b in list(groups)[i + 1:]
+         if a[0] == b[0] and (a[0] == "limb" or home[a[1]] == home[b[1]])]
 
 
 def crossings(p):
     pts = p.tolist()
-    trees = {k: BVHTree.FromPolygons(pts, tris[ids].tolist(), all_triangles=True) for k, ids in parts.items()}
-    return {(a, b): {(parts[a][i], parts[b][j]) for i, j in trees[a].overlap(trees[b])} for a, b in pairs}
+    trees = {k: BVHTree.FromPolygons(pts, tris[ids].tolist(), all_triangles=True) for k, ids in groups.items()}
+    return {(a, b): {(groups[a][i], groups[b][j]) for i, j in trees[a].overlap(trees[b])} for a, b in pairs}
 
 
 made = crossings(rest)
@@ -129,9 +137,9 @@ for k in range(moments):
     grow = max(grow, float((ratio * length - length).max()))
     collapsed = max(collapsed, int((area(p)[flat > 1e-9] < 0.25 * flat[flat > 1e-9]).sum()))
     for pair, cut in crossings(p).items():
-        new = cut - made[pair]
-        if new:
-            found.setdefault(pair, []).append((at, len(new)))
+        met = Counter((part[lead[tris[a, 0]]], part[lead[tris[b, 0]]]) for a, b in cut - made[pair])
+        for two, count in met.items():
+            found.setdefault(two, []).append((at, count))
 height = float(rest[:, 2].max() - rest[:, 2].min())
 print(f"SKIN {'TEARS' if seam > 1e-4 * height else 'clear'}   seams open by at most {seam / height * 100:.3f}% of the height")
 print(f"SKIN stretch {over} of {len(edges)} edges past 1.4x at one moment, the worst {where[0]:.1f}x at {where[1] * 100:.0f}%"
@@ -142,6 +150,6 @@ if not found:
     print(f"SKIN clear   no limb passes through another at {moments} moments")
 for (a, b), hits in sorted(found.items(), key=lambda h: -max(c for _, c in h[1])):
     worst = max(hits, key=lambda h: h[1])
-    same = " (one limb folding)" if a != "trunk" and b != "trunk" and limb(a) == limb(b) else ""
+    same = " (one limb folding)" if home[a] == home[b] else ""
     print(f"SKIN CROSSES {a} x {b}{same}: at {len(hits)} of {moments} moments, {hits[0][0] * 100:.0f}-{hits[-1][0] * 100:.0f}% "
           f"of the clip, worst at {worst[0] * 100:.0f}% ({worst[1]} triangle pairs)")
