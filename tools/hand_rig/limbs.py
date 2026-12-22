@@ -13,6 +13,7 @@ import numpy as np
 from posing import smooth, unit
 
 BANDS = 18              # steps in which a limb's centre line is followed from the trunk to the tip
+SHOULDER = 0.35         # how much of the way from a wing's root to the knot of its fingers its first bone takes
 STRAY = 0.25            # a part whose tip is farther than this from every limb's is a shred of the trunk (a spike)
 
 
@@ -59,18 +60,22 @@ class Surface:
 
 class Limb:
     """own: its vertices. far: how far along the surface each is from where the limb leaves the trunk. line: its
-    centre line from there to the tip, with `length` the way along it to each point."""
+    centre line from there to the tip, with `length` the way along it to each point.
 
-    def __init__(self, surface, own, ring):
+    axis: the way a limb points that is hollow at its end, a neck with an open mouth. The farthest point of its
+    surface lies inside the mouth, so its line is followed along that direction and not along the surface."""
+
+    def __init__(self, surface, own, ring, axis=None):
         within = np.zeros(len(surface.at), bool)
         within[own] = True
         at = surface.at
         self.own, self.ring = own, ring
         self.far = surface.distance(ring, within)[own]
-        self.tip = at[own[self.far.argmax()]]
-        line, edges = [at[ring].mean(0)], np.linspace(0, self.far.max(), BANDS + 1)
+        way = self.far if axis is None else np.maximum((at[own] - at[ring].mean(0)) @ np.asarray(axis, float), 0)
+        self.tip = at[own[way.argmax()]]
+        line, edges = [at[ring].mean(0)], np.linspace(0, way.max(), BANDS + 1)
         for a, b in zip(edges, edges[1:]):
-            band = own[(self.far >= a) & (self.far <= b)]
+            band = own[(way >= a) & (way <= b)]
             if len(band):
                 line.append(at[band].mean(0))
         line = np.array(line)
@@ -101,10 +106,19 @@ class Limb:
         off = np.linalg.norm(np.cross(self.line[knee:] - self.line[knee], down), axis=1)
         return np.array([0, self.length[knee], self.length[knee + int(off.argmax())], self.length[-1]])
 
-    def shares(self, at, cuts, blend):
-        """How much of its own skin each bone moves: all of it between two cuts, blended over `blend` to either side
-        of a cut (less where a bone is short)."""
-        along, bones = self.along(at[self.own]), len(cuts) - 1
+    def wing(self, at, knot):
+        """(Where to cut a wing into root, arm and fingers, in distances along its skin (`far`); its four joints.)
+        knot: the place where its fingers meet. All skin farther out than that hangs on the fingers and moves as one
+        sheet: cut along a line instead, the web between two fingers would be shared by bones on either side of it."""
+        root = self.line[0]
+        reach = self.far[np.linalg.norm(at[self.own] - knot, axis=1).argmin()]
+        return (np.array([0, SHOULDER * reach, reach, self.far.max()]),
+                [root, root + SHOULDER * (knot - root), np.asarray(knot, float), self.tip])
+
+    def shares(self, along, cuts, blend):
+        """How much of its own skin each bone moves, by how far along the limb each vertex is: all of it between two
+        cuts, blended over `blend` to either side of a cut (less where a bone is short)."""
+        bones = len(cuts) - 1
         past = [np.ones(len(along))]
         for k in range(1, bones):
             half = min(blend, 0.4 * (cuts[k + 1] - cuts[k]), 0.4 * (cuts[k] - cuts[k - 1]))
@@ -113,9 +127,10 @@ class Limb:
         return np.stack([past[k] - past[k + 1] for k in range(bones)], 1)
 
 
-def find(surface, trunk, tips):
+def find(surface, trunk, tips, hollow):
     """(the limbs {name: Limb}, which vertices are the trunk). trunk: [(middle, radii)] of the ellipsoids that hold
-    it; tips: {name: place}. A piece that reaches no limb's tip stays with the trunk."""
+    it; tips: {name: place}; hollow: {name: axis} of the limbs that Limb follows along an axis. A piece that reaches no
+    limb's tip stays with the trunk."""
     at = surface.at
     body = np.zeros(len(at), bool)
     for middle, radii in trunk:
@@ -123,8 +138,12 @@ def find(surface, trunk, tips):
     limbs, cut = {}, body.copy()
     for own in sorted(surface.parts(~cut), key=len, reverse=True):
         ring = np.array([v for v in own if any(cut[w] for w, _ in surface.near[v])], int)
-        limb = Limb(surface, own, ring) if len(ring) and len(own) > 20 else None
-        name = min(tips, key=lambda n: np.linalg.norm(limb.tip - tips[n])) if limb else None
+        limb = name = None
+        if len(ring) and len(own) > 20:
+            solid = Limb(surface, own, ring)
+            each = {n: Limb(surface, own, ring, hollow[n]) if n in hollow else solid for n in tips}
+            name = min(tips, key=lambda n: np.linalg.norm(each[n].tip - tips[n]))
+            limb = each[name]
         if not limb or name in limbs or np.linalg.norm(limb.tip - tips[name]) > STRAY:
             body[own] = True
         else:

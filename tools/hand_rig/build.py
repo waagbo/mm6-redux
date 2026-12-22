@@ -17,16 +17,20 @@ Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_r
   triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
-- A body never goes below the ground it stood on. A clip in the file's SETTLE is also let down onto it.
+- A body never goes below its ground: the one it stood on, or for a flyer the one it hovers over ("hover" in
+  assets/models/monsters.json). A clip in the file's SETTLE is also let down onto it.
 
 The creature's file gives JOINTS, skin(Skin), CLIPS {name: (seconds, function(pose, share))}, SETTLE (names of
 clips) and its bones: a humanoid EXTRA_BONES, beside the humanoid's own; any other body BONES, its trunk's, with
 TRUNK [(middle, radii)], LIMBS {name: (tip, bones, parent)} and BLEND, the way along the skin over which one bone
-hands over to the next. A limb of three bones is a leg: it is cut at its knee and ankle. cannibal_female.py and spider.py are the examples to
-start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
+hands over to the next. A limb is cut into bones of one length, one of three bones is a leg, cut at its knee and
+ankle, and CUTS {limb: shares of its length} says otherwise. WINGS {limb: where its fingers meet} are cut along
+their skin, and HOLLOW {limb: the way it points} are limbs with an open end, a neck with its mouth.
+cannibal_female.py, spider.py and bloodsucker.py are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
+import json
 import sys
 import time
 from pathlib import Path
@@ -69,6 +73,12 @@ class Skin:
         share = np.broadcast_to(np.asarray(share, float), (len(self.at),))[where][:, None]
         self.weights[where] *= 1 - share
         self.weights[where, self.column[bone]] += share[:, 0]
+
+    def hand_over(self, a, b, share):
+        """Give `share` (one per vertex) of what bone a moves to bone b, and leave the other bones' parts alone."""
+        moved = self.weights[:, self.column[a]] * share
+        self.weights[:, self.column[a]] -= moved
+        self.weights[:, self.column[b]] += moved
 
     def take(self, where, *bones):
         """Take those bones out of those vertices' mix; a vertex left with nothing gets the first one's parent."""
@@ -117,14 +127,22 @@ class Body:
 
     def __init__(self, creature, at, edges):
         self.surface = limbs.Surface(at, edges)
-        self.limbs, self.trunk = limbs.find(self.surface, creature.TRUNK, {n: tip for n, (tip, *_) in creature.LIMBS.items()})
+        self.limbs, self.trunk = limbs.find(self.surface, creature.TRUNK, {n: tip for n, (tip, *_) in creature.LIMBS.items()},
+                                            getattr(creature, "HOLLOW", {}))
         self.bones = {n: own for n, (_, own, _) in creature.LIMBS.items()}
         self.parent = {n: parent for n, (*_, parent) in creature.LIMBS.items()}
-        self.cuts = {n: limb.leg() if len(self.bones[n]) == 3 else limb.even(len(self.bones[n]))
-                     for n, limb in self.limbs.items()}
+        self.wings, given = getattr(creature, "WINGS", {}), getattr(creature, "CUTS", {})
+        self.cuts, ends = {}, {}
+        for n, limb in self.limbs.items():
+            if n in self.wings:
+                self.cuts[n], ends[n] = limb.wing(at, self.wings[n])
+                continue
+            self.cuts[n] = (np.array(given[n]) * limb.length[-1] if n in given else
+                            limb.leg() if len(self.bones[n]) == 3 else limb.even(len(self.bones[n])))
+            ends[n] = [limb.place(c) for c in self.cuts[n]]
         joints, bones, leaves = dict(creature.JOINTS), list(creature.BONES), []
         for n, own in self.bones.items():
-            joints |= {b: self.limbs[n].place(c) for b, c in zip((*own, n + "Tip"), self.cuts[n])}
+            joints |= dict(zip((*own, n + "Tip"), ends[n]))
             bones += [(b, b, end, up) for b, end, up in zip(own, (*own[1:], n + "Tip"), (self.parent[n], *own))]
             leaves.append((n + "Tip", own[-1]))
         self.skeleton = Skeleton(joints, bones, leaves)
@@ -139,7 +157,8 @@ class Body:
             own, columns = limb.own, [skin.column[b] for b in self.bones[n]]
             free = smooth((limb.far + blend) / (2 * blend))
             skin.weights[own] = 0
-            skin.weights[np.ix_(own, columns)] = limb.shares(skin.at, self.cuts[n], blend) * free[:, None]
+            along = limb.far if n in self.wings else limb.along(skin.at[own])
+            skin.weights[np.ix_(own, columns)] = limb.shares(along, self.cuts[n], blend) * free[:, None]
             skin.weights[own, skin.column[self.parent[n]]] += 1 - free
             beside = [w for v in limb.ring for w, _ in self.surface.near[v] if self.trunk[w]]
             far = self.surface.distance(beside, self.trunk, blend)
@@ -375,8 +394,8 @@ def cut(obj, skin, weld):
 
 
 class Clips:
-    def __init__(self, arm, sk, skin):
-        self.arm, self.sk = arm, sk
+    def __init__(self, arm, sk, skin, ground):
+        self.arm, self.sk, self.ground = arm, sk, ground
         self.rest = {b.name: np.array(b.bone.matrix_local) for b in arm.pose.bones}
         self.back = {n: np.linalg.inv(m) for n, m in self.rest.items()}
         self.at = np.concatenate([skin.at, np.ones((len(skin.at), 1))], 1)
@@ -400,8 +419,8 @@ class Clips:
             u = f / frames
             pose = Pose(self.sk)
             pose_at(pose, u)
-            low = self.lowest(pose)
-            pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += -low if settle else max(0.0, -low)
+            up = self.ground - self.lowest(pose)
+            pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += up if settle else max(0.0, up)
             for b in self.arm.pose.bones:
                 m = AXES4 @ pose.local.get(b.name, np.eye(4)) @ AXES4.T
                 b.matrix_basis = Matrix((self.back[b.name] @ m @ self.rest[b.name]).tolist())
@@ -428,6 +447,13 @@ def export(path, obj, arm, animated):
                                                                         # tools/ (steady_weapon.Clip) expect that
 
 
+def ground(name, at):
+    """The height of a creature's ground: 0, where it stands, or as far below as it hovers."""
+    listing = Path("assets/models/monsters.json")
+    hover = json.loads(listing.read_text()).get(name, {}).get("hover", 0) if listing.exists() else 0
+    return -hover * float(np.ptp(at[:, 1]))
+
+
 def main():
     started = time.time()
     name, wanted, model, out = options()
@@ -451,7 +477,7 @@ def main():
     sk.skin = {n: at[lead == j] for j, n in enumerate(sk.names) if (lead == j).any()}
     if skin.parted:
         cut(obj, skin, weld)
-    clips = Clips(arm, sk, skin)
+    clips = Clips(arm, sk, skin, ground(name, at))
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)

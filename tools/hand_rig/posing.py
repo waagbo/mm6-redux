@@ -1,5 +1,6 @@
 """Posing a hand-built skeleton: turns, limbs that reach, planted feet and clips as tables of moments, for a
-humanoid (Pose.body, leg, arm; gait) and for a body on jointed legs (JointedLeg; Pose.planted, lying, bend; crawl).
+humanoid (Pose.body, leg, arm; gait), for a body on jointed legs (JointedLeg; Pose.planted, lying, bend; crawl) and
+for one with wings, a neck and a tail (Pose.wing, curl; looped for the beat).
 
 Plain numpy, no Blender. Everything is in glTF axes and in the model's own units, with the ground at y 0:
 x the creature's left, y up, z its front. A pose is kept as each bone's turn away from the rest pose, so a
@@ -91,6 +92,19 @@ def through(u, points):
 def curve(u, *points):
     """through(), with the points written out: curve(u, (0, 0), (0.42, 5), (1, 0))."""
     return through(u, points)
+
+
+def looped(u, values):
+    """The value at share u of a cycle that repeats, where value k of n is met in the middle of its share, as a sprite
+    frame's pose is."""
+    n = len(values)
+    return through(u % 1.0, [((k + 0.5) / n, values[k % n]) for k in range(-2, n + 2)])
+
+
+def halfway(R):
+    """The turn that done twice is R."""
+    v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
+    return rot(v, angle(R) / 2) if np.linalg.norm(v) > 1e-9 else np.eye(3) if angle(R) < 90 else R
 
 
 def about(R=None, pivot=None, move=None):
@@ -279,6 +293,21 @@ class Pose:
     def bend(self, leg, angles):
         for bone, R in zip(leg.bones, leg.turns(angles)):
             self.local[bone] = about(R, self.sk.head[bone])
+
+    # ---- wings, necks and tails
+
+    def wing(self, bones, R):
+        """Turn a wing as one sheet so that its turn in the world is R. Its root and its arm each take half of what
+        that is against the body, so that the skin between body and wing is wrung at neither."""
+        half = halfway(self.R(self.sk.parent[bones[0]]).T @ R)
+        self.turn(bones[0], half)
+        self.turn(bones[1], half)
+
+    def curl(self, bones, bow=0.0, twist=0.0):
+        """Bend a chain of bones by these degrees in all, each bone by its share (turn() has the signs, for what
+        points forward: a tail goes up with a bow of +)."""
+        for b in bones:
+            self.turn(b, turn(bow / len(bones), twist / len(bones)))
 
     # ---- a humanoid's legs
 
