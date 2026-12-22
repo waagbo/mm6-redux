@@ -21,5 +21,6 @@ daylight for checks and screenshots that need to see it.
 
 The game shows neither: at night it draws the day's clouds dark, though its files hold a
 picture of the stars and one of a sunset. The viewer does the same from the start, and has them
-behind a Shift key of their own, at the game's hours. The key changes only the sky; the ground
-stays as dark as the game has it.
+behind a Shift key of their own. The stars come out and go in as the game's night does, with an
+hour of sunset between them and the day. The key changes the sky and the haze that meets it at
+the horizon, not the light on the ground.

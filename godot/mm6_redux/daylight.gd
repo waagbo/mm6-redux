@@ -1,6 +1,6 @@
 extends RefCounted
 ## What the clock does to the light outdoors, as MM6.exe has it (docs/FORMATS.md, "Light by
-## the hour").  Everything here is a function of the time alone, in the clock's game minutes.
+## the hour"); only stars_and_sunsets() is the viewer's own.  Times are the clock's game minutes.
 
 const HOUR := 60.0
 const DAY := 1440.0
@@ -53,14 +53,14 @@ static func fill(time: float) -> float:
 
 ## The share of its light a thing `metres` from the party has at night: the game's shade grows
 ## with the distance to NIGHT_SHADE at 1024 of its units, and no further (0x46b760, 0x46b8f0).
-static func near(metres: float) -> float:
+static func left_at(metres: float) -> float:
 	return left_by(NIGHT_SHADE * minf(metres / 10.24, 1.0))
 
 
 ## The viewer's own sky of the hour (Shift+N), which the game does not have: the parts it
 ## turns from and to, "stars", "sunset" or "day", and how far it has turned.  The stars come out
 ## and go in with the night's share; the hour on the day's side of it has the sunset.
-static func starry(time: float) -> Array:
+static func stars_and_sunsets(time: float) -> Array:
 	var hour := fposmod(time, DAY) / HOUR
 	for turn in [[5.0, "stars", "sunset"], [6.0, "sunset", "day"], [19.0, "day", "sunset"], [20.0, "sunset", "stars"]]:
 		if hour >= turn[0] and hour < turn[0] + 1.0:
@@ -69,6 +69,7 @@ static func starry(time: float) -> Array:
 
 
 ## The share of its light the sky still has as night falls: at night the game draws its
-## clouds at shade 27, as it does everything out of the party's sight (0x46b8f0).
+## clouds at shade 27, as it does everything out of the party's sight (0x46b8f0).  Until 21:00
+## it stops at shade 20 and then drops at once; here it goes on evenly.
 static func sky(time: float) -> float:
 	return left_by(NIGHT_SHADE * night(time))

@@ -385,7 +385,7 @@ func _bar(pic: Texture2D, foot: Vector2, tall: float) -> void:
 		Rect2(0.0, (size.y - tall) * _k, size.x * _k, tall * _k))
 
 
-## The frame itself, with the hour's arch.  At the game's own width it is one picture.  On a wide screen its
+## The frame itself, with the hour's arch.  At the game's own width the rest is one picture.  On a wide screen its
 ## parts are moved apart: the pillar on the left stays, the right-hand panel goes to the
 ## right edge, the top edge is drawn out between them, and under the opening stand a blank
 ## plate, a pillar, the plate with the portraits, a pillar and another blank plate.

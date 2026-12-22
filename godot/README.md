@@ -365,7 +365,8 @@ Light by the hour
   is from 13:00, as the game's shades are.
 - Night comes from 20:00 to 21:00 and goes from 5:00 to 6:00. There is no sun then, and the
   party's own light shows what is near; from 1024 game units (10 m) on, everything has 13 % of
-  its daylight, the haze and the sky with it. Fires and torches stay bright. Trees and
+  its daylight, the haze and the sky with it. (The game stops at 35 % while night falls and
+  drops the rest at 21:00 at once; here it gets dark evenly.) Fires and torches stay bright. Trees and
   creatures shown as sprites take no light and are given the hour's, by their distance from
   the party.
 - The arch over the small map has the hour's sky, indoors too: stars at night, a red dawn, the
@@ -659,7 +660,7 @@ Sound effects
   by expression, as the game's DPFT table does) go into `assets/ui` as well, and the creature's box (its
   parchment, frame and health bar, with the line "Hit Points") into `assets/ui/info`,
   its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
-  again in a build that is already there (a few seconds).
+  and `assets/sky` again in a build that is already there (half a minute).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
   party as the game's member records (`party`, from the Quick Start party) and the
   tables in `MM6.exe` its numbers are worked out from (`party_rules`), the game's
@@ -701,8 +702,8 @@ Sound effects
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
   the stone from the Load Game screen's list.
 
-Added by the viewer, not in the game: the sun's colours and shadows, sunsets and stars (Shift+N), ambient occlusion, haze,
-a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
+Added by the viewer, not in the game: the sun's colours and shadows, sunsets and stars
+(Shift+N), ambient occlusion, haze, a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
 (Alt).
 
 `assets/` and `.godot/` hold converted game data.
@@ -938,7 +939,8 @@ saves the same view of New Sorpigal at four hours (`00_light_dawn.png`, `00_ligh
 again on the day the map was left and on that day of another month, another roll on any
 other day, a map left by ship on the day it sails; and Shift+N (`00_light_sunset.png`,
 `00_light_stars.png`). But for these checks the test runs, the quest runner among them,
-hold daylight, so that their pictures show the world. It opens the Spellbook (`00_spellbook.png`, `00_spellbook_original.png`,
+hold daylight, so that their pictures show the world. It opens the Spellbook
+(`00_spellbook.png`, `00_spellbook_original.png`,
 `00_spellbook_selected.png`, `00_spellbook_water.png`) with C and with a click on the
 frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
 spells each knows, what the status bar says over them, selecting a spell, turning the

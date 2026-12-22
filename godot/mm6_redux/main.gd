@@ -32,7 +32,6 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
-const DAYLIGHT := 13 * 60.0  # the hour whose light Shift+L holds: the lightest
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
@@ -63,7 +62,7 @@ var npc_house := {}         # NPC number -> building, where a script has moved s
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
-var daylight := false       # Shift+L, the viewer's switch: the light of DAYLIGHT whatever the clock says
+var daylight_held := false  # Shift+L, the viewer's switch: the light of 1 pm whatever the clock says
 var starry := false         # Shift+N, the viewer's switch: sunsets and stars, which the game does not show
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
@@ -141,7 +140,7 @@ func _ready() -> void:
 	var b := args.find("--bump-shots")
 	testing = i >= 0 or k >= 0 or t >= 0 or b >= 0
 	music_on = not testing      # the self-test runs make no noise
-	daylight = testing          # and see the world by day, but for the checks of the light itself
+	daylight_held = testing          # and see the world by day, but for the checks of the light itself
 	if sounds != null:
 		sounds.silent = testing
 	set_frame(not testing)      # and show the bare world unless they ask for the frame
@@ -354,6 +353,11 @@ func hour(at := time) -> int:
 	return int(at / 60.0) % 24
 
 
+## 0 to 27, the 1st to the 28th.
+func day_of_month(at := time) -> int:
+	return day(at) % 28
+
+
 ## 0 = Monday ... 6 = Sunday: months have 28 days, so every month starts on a Monday.
 func weekday() -> int:
 	return day() % 7
@@ -381,7 +385,7 @@ func date() -> String:
 	var days: Array = c.get("days", ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"])
 	var months: Array = c.get("months", [])
 	var called: String = months[month()] if months.size() == 12 else "month %d" % (month() + 1)
-	return "%s %d %s %d, %s" % [days[weekday()], day() % 28 + 1, called, year(), time_of_day()]
+	return "%s %d %s %d, %s" % [days[weekday()], day_of_month() + 1, called, year(), time_of_day()]
 
 
 ## Time passes at once: every jump of the clock goes through here, so that what comes
@@ -410,20 +414,20 @@ func set_clock(minutes: float) -> void:
 func _count_day() -> void:
 	var was := _last_look
 	_last_look = time
-	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day() % 28 > day(was) % 28):
+	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day_of_month() > day_of_month(was)):
 		party.Food = team.day_passes(time, int(party.get("Food", 0)))
 
 
-## The time the light, the sky and the arch are shown for: the clock's, or DAYLIGHT while
-## Shift+L holds it.
+## The time the light, the sky and the arch are shown for: the clock's, or the lightest hour
+## while Shift+L holds daylight.
 func light_time() -> float:
-	return DAYLIGHT if daylight else time
+	return Daylight.NOON if daylight_held else time
 
 
 ## Shift+L, a switch of the viewer's, not of the game: the light of 1 pm is held whatever the
 ## clock says, which goes on.
 func hold_daylight(on: bool) -> void:
-	daylight = on
+	daylight_held = on
 	say("Daylight held at 1:00 pm (Shift+L)" if on else "The light follows the clock (Shift+L)", 3.0)
 
 
@@ -1081,7 +1085,7 @@ func _process(delta: float) -> void:
 	var p: Vector3 = player.global_position
 	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
-		"on" if any_day else "off", "held" if daylight else "by the clock", "on" if starry else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
+		"on" if any_day else "off", "held" if daylight_held else "by the clock", "on" if starry else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", team.rules.masteries[team.learned] if team.learned >= 0 else "off",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
@@ -1254,7 +1258,7 @@ func debug_key(key: Key) -> bool:
 		KEY_C:
 			toggle_any_day()
 		KEY_L:
-			hold_daylight(not daylight)
+			hold_daylight(not daylight_held)
 		KEY_N:
 			show_stars(not starry)
 		KEY_F:

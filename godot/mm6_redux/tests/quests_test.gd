@@ -91,7 +91,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	main.testing = true             # leaves the mouse alone
-	main.daylight = true            # its pictures show the world at every hour
+	main.daylight_held = true          # its pictures show the world at every hour
 	# The test's navigation mesh is coarse beside the map's fine geometry, and Godot warns
 	# about the edges it merges; the paths are only a guide, the walking itself is the test.
 	ProjectSettings.set_setting("navigation/3d/warnings/navmesh_edge_merge_errors", false)

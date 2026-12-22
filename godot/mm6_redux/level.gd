@@ -56,6 +56,7 @@ static var sky_dice := RandomNumberGenerator.new()      # its own, to leave the 
 var _skies := {}            # "day", "sunset", "stars" -> [its picture, its haze], once shown
 var _lit: Array = []        # the pictures outdoors that the hour's light is put on, [Sprite3D ...]
 var _next_lit := 0
+var _unlit: Array = []      # those of them that have come since and have had none yet
 var vars := {}              # this map's script variables
 var doors: Array = []
 var faces := {}             # face id -> {rec, tex, mesh, shape, area}
@@ -209,10 +210,10 @@ func _body(body_name: String, layer: int) -> StaticBody3D:
 ## all the first time, the one it had if it was left on the same day of the month, whichever
 ## month that was, else another roll.
 func _sky_today(saved: Dictionary) -> String:
-	var skies: Dictionary = game.world.skies
-	if not saved.has("sky"):
-		return skies.first
-	return saved.sky if game.day(saved.left) % 28 == game.day() % 28 else next_sky(skies)
+	var skies: Dictionary = game.world.get("skies", {})
+	if not saved.has("sky") or skies.is_empty():
+		return skies.get("first", "")
+	return saved.sky if game.day_of_month(saved.left) == game.day_of_month() else next_sky(skies)
 
 
 ## A sky off one of the game's two lists: the seldom ones `chance` times in a hundred.
@@ -274,11 +275,11 @@ func show_hour(time: float, party: Vector3, starry: bool) -> void:
 	sun.light_color = SUN_LOW.lerp(SUN_HIGH, smoothstep(0.0, SUN_WARM, to_sun.y))
 	sun.light_energy = OPEN_GROUND * (1.0 - fill) * (1.0 - night)
 	air.ambient_light_energy = OPEN_GROUND * lerpf(fill, Daylight.left_by(Daylight.NIGHT_SHADE), night)
-	_show_sky(Daylight.starry(time) if starry else ["day", "day", 0.0], 1.0 if starry else Daylight.sky(time))
+	_show_sky(Daylight.stars_and_sunsets(time) if starry else ["day", "day", 0.0], 1.0 if starry else Daylight.sky(time))
 	_light_pictures(night, fill, party)
 
 
-## The sky's picture turning into another (daylight.gd's starry()), and the haze with it.
+## The sky's picture turning into another (daylight.gd's stars_and_sunsets()), and the haze with it.
 func _show_sky(turn: Array, light: float) -> void:
 	var from := _sky_of(turn[0])
 	var to := _sky_of(turn[1])
@@ -294,7 +295,9 @@ func _show_sky(turn: Array, light: float) -> void:
 ## The picture and the haze of a part of the sky's day, loaded when it is first shown.
 func _sky_of(part: String) -> Array:
 	if not _skies.has(part):
-		var picture: Texture2D = load("res://assets/sky/%s.png" % (sky_name if part == "day" else game.world.skies[part]))
+		var name_of: String = sky_name if part == "day" else game.world.get("skies", {}).get(part, "")
+		# A build made before the skies were shared by all maps has each map's own.
+		var picture: Texture2D = load("res://assets/sky/%s.png" % name_of if name_of != "" else "res://assets/%s/sky.png" % map)
 		var mean := picture.get_image()
 		mean.resize(1, 1, Image.INTERPOLATE_LANCZOS)
 		_skies[part] = [picture, mean.get_pixel(0, 0).lerp(Color.WHITE, HAZE[part])]
@@ -303,13 +306,16 @@ func _sky_of(part: String) -> Array:
 
 ## Pictures take no light from the sun: they are given the hour's, half in the sun and half
 ## out of it, and at night the game's shade of their distance from the party, which its light
-## does not reach.
+## does not reach.  New ones get it at once, the others in turn.
 func _light_pictures(night: float, fill: float, party: Vector3) -> void:
 	var by_day := _on_picture(fill, sun.light_color) / _on_picture(SHADED, SUN_HIGH) * (1.0 - night)
+	var turn := _unlit
+	_unlit = []
 	for k in mini(LIT_A_FRAME, _lit.size()):
 		_next_lit = (_next_lit + 1) % _lit.size()
-		var s: Sprite3D = _lit[_next_lit]
-		var at_night := Daylight.near(s.global_position.distance_to(party)) * night
+		turn.append(_lit[_next_lit])
+	for s: Sprite3D in turn:
+		var at_night := Daylight.left_at(s.global_position.distance_to(party)) * night
 		var light := Color(by_day.x + at_night, by_day.y + at_night, by_day.z + at_night).linear_to_srgb() * PICTURE
 		light = Color(snappedf(light.r, 0.01), snappedf(light.g, 0.01), snappedf(light.b, 0.01))
 		if s.modulate != light:     # setting it makes the sprite draw itself anew
@@ -328,7 +334,10 @@ func light_picture(s: Sprite3D, burns: bool) -> void:
 	s.shaded = inside and not burns
 	if not inside and not burns:
 		_lit.append(s)
-		s.tree_exiting.connect(func() -> void: _lit.erase(s))
+		_unlit.append(s)
+		s.tree_exiting.connect(func() -> void:
+			_lit.erase(s)
+			_unlit.erase(s))
 
 
 func _lights() -> void:

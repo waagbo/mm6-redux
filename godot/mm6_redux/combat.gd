@@ -550,8 +550,9 @@ func treasure_gold(text: String) -> int:
 ## video; the viewer does not.)
 func party_down() -> void:
 	clear()
+	var left: float = game.time     # the map is left as the party falls, before the week (0x453d42)
 	game.pass_time(WEEK * game.DAY)
 	game.party.Gold = 0
 	game.team.revive()
-	game.go(REVIVE, Callable(), true)
+	game.go(REVIVE.merged({left = left}), Callable(), true)
 	game.say(_text("revived"), 4.0)
