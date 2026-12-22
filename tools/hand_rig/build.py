@@ -8,17 +8,20 @@ seconds and no credits, so change a number in the creature's file and run it aga
 
 - The model's vertices that lie on one point (split there by the texture's seams) are welded for the weighting,
   and every copy gets the welded vertex's weights: no seam can open.
-- The weights are Blender's bone heat. The creature's file then puts right what heat cannot know: what is
+- A humanoid's weights are Blender's bone heat. The creature's file then puts right what heat cannot know: what is
   rigid, which arm carries what, a loincloth. The texture's colour at each vertex helps it tell parts apart.
+- Any other body's limbs are found in the mesh by where their tips are (limbs.py), their bones laid along their
+  centre lines, and each limb's skin shared among its own bones only.
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
   triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
 - A body never goes below the ground it stood on. A clip in the file's SETTLE is also let down onto it.
 
-The creature's file gives JOINTS, EXTRA_BONES, skin(Skin), CLIPS {name: (seconds, function(pose, share))} and
-SETTLE (names of clips). cannibal_female.py is the example to start from; references/hand-rig.md in the
-sprite-to-3d skill is the way to make one.
+The creature's file gives JOINTS, skin(Skin), CLIPS {name: (seconds, function(pose, share))}, SETTLE (names of
+clips) and its bones: a humanoid EXTRA_BONES, beside the humanoid's own; any other body BONES, its trunk's, with
+TRUNK [(middle, radii)] and LIMBS {name: (tip, bones, parent)}. cannibal_female.py and spider.py are the examples to
+start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
@@ -33,6 +36,7 @@ from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import limbs
 from posing import Pose, Skeleton, smooth
 
 FPS = 80
@@ -51,8 +55,8 @@ class Skin:
     """The welded skin the creature's file works on: at (places), colour (0-255), saturation, and the weights
     as shares per bone."""
 
-    def __init__(self, at, edges, colour, skeleton):
-        self.at, self.edges, self.colour, self.skeleton = at, edges, colour, skeleton
+    def __init__(self, at, edges, colour, skeleton, body=None):
+        self.at, self.edges, self.colour, self.skeleton, self.body = at, edges, colour, skeleton, body
         self.saturation = (colour.max(1) - colour.min(1)) / np.maximum(colour.max(1), 1)
         self.column = {n: i for i, n in enumerate(skeleton.names)}
         self.weights = np.zeros((len(at), len(skeleton.names)))
@@ -71,6 +75,19 @@ class Skin:
         none = where & (self.weights.sum(1) < 1e-6)
         self.weights[none, self.column[self.skeleton.parent[bones[0]]]] = 1
         self.normalise()
+
+    def hang(self, limb, cuts, bones, parent, blend):
+        """Share a limb's skin among its bones along its centre line, and join it to the trunk's bone `parent` over
+        `blend` along the surface to either side of where it leaves the trunk."""
+        own, columns = limb.own, [self.column[b] for b in bones]
+        free = smooth((limb.far + blend) / (2 * blend))
+        self.weights[own] = 0
+        self.weights[np.ix_(own, columns)] = limb.shares(self.at, cuts, blend) * free[:, None]
+        self.weights[own, self.column[parent]] += 1 - free
+        surface, mine = self.body.surface, self.body.trunk
+        beside = [w for v in limb.ring for w, _ in surface.near[v] if mine[w]]
+        far = surface.distance(beside, mine, blend)
+        self.give(far < blend, bones[0], smooth((blend - np.minimum(far, blend)) / (2 * blend)))
 
     def normalise(self):
         self.weights /= np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
@@ -104,6 +121,32 @@ class Skin:
     def near(self, a, b):
         """Distance from each vertex to the line between two joints."""
         return from_line(self.at, self.skeleton.joints[a], self.skeleton.joints[b])
+
+
+class Body:
+    """A body that is no humanoid, read off its mesh: its limbs, where each is cut into bones, and its skeleton."""
+
+    def __init__(self, creature, at, edges):
+        self.surface = limbs.Surface(at, edges)
+        self.limbs, self.trunk = limbs.find(self.surface, creature.TRUNK, {n: tip for n, (tip, *_) in creature.LIMBS.items()})
+        self.bones = {n: own for n, (_, own, _) in creature.LIMBS.items()}
+        self.parent = {n: parent for n, (*_, parent) in creature.LIMBS.items()}
+        self.cuts = {n: limb.leg() if len(self.bones[n]) == 3 else limb.even(len(self.bones[n]))
+                     for n, limb in self.limbs.items()}
+        joints, bones, leaves = dict(creature.JOINTS), list(creature.BONES), []
+        for n, own in self.bones.items():
+            joints |= {b: self.limbs[n].place(c) for b, c in zip((*own, n + "Tip"), self.cuts[n])}
+            bones += [(b, b, end, up) for b, end, up in zip(own, (*own[1:], n + "Tip"), (self.parent[n], *own))]
+            leaves.append((n + "Tip", own[-1]))
+        self.skeleton = Skeleton(joints, bones, leaves)
+        print(f"RIG   {len(self.limbs)} limbs found: " + ", ".join(f"{n} {len(self.limbs[n].own)}" for n in self.bones)
+              + f"; {int(self.trunk.sum())} vertices are the trunk")
+
+    def weigh(self, skin, blend):
+        """The trunk to the root, each limb to its own bones; the creature's file shares out the trunk."""
+        skin.weights[:, skin.column[self.skeleton.root]] = 1
+        for n, limb in self.limbs.items():
+            skin.hang(limb, self.cuts[n], self.bones[n], self.parent[n], blend)
 
 
 def options():
@@ -361,7 +404,7 @@ class Clips:
             pose = Pose(self.sk)
             pose_at(pose, u)
             low = self.lowest(pose)
-            pose.local["Hips"][1, 3] += -low if settle else max(0.0, -low)
+            pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += -low if settle else max(0.0, -low)
             for b in self.arm.pose.bones:
                 m = AXES4 @ pose.local.get(b.name, np.eye(4)) @ AXES4.T
                 b.matrix_basis = Matrix((self.back[b.name] @ m @ self.rest[b.name]).tolist())
@@ -392,15 +435,23 @@ def main():
     started = time.time()
     name, wanted, model, out = options()
     creature = importlib.import_module(name)
-    extra = {b[0] for b in creature.EXTRA_BONES}
     obj = bare_model(model)
-    sk = Skeleton(creature.JOINTS, creature.EXTRA_BONES)
     at, weld, edges = welded(obj.data)
-    skin = Skin(at, edges, colours(obj.data, weld), sk)
-    arm = armature(sk, extra)
-    bone_heat(obj, arm, skin)
+    if hasattr(creature, "LIMBS"):
+        body = Body(creature, at, edges)
+        sk = body.skeleton
+        skin = Skin(at, edges, colours(obj.data, weld), sk, body)
+        arm = armature(sk, ())
+        body.weigh(skin, creature.BLEND)
+    else:
+        sk = Skeleton.humanoid(creature.JOINTS, creature.EXTRA_BONES)
+        skin = Skin(at, edges, colours(obj.data, weld), sk)
+        arm = armature(sk, {b[0] for b in creature.EXTRA_BONES})
+        bone_heat(obj, arm, skin)
     creature.skin(skin)
     bind(obj, arm, skin, weld)
+    lead = skin.weights.argmax(1)
+    sk.skin = {n: at[lead == j] for j, n in enumerate(sk.names) if (lead == j).any()}
     if skin.parted:
         cut(obj, skin, weld)
     clips = Clips(arm, sk, skin)

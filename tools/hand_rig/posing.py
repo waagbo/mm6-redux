@@ -1,4 +1,5 @@
-"""Posing a hand-built skeleton: turns, limbs that reach, planted feet and clips as tables of moments.
+"""Posing a hand-built skeleton: turns, limbs that reach, planted feet and clips as tables of moments, for a
+humanoid (Pose.body, leg, arm; gait) and for a body on jointed legs (JointedLeg; Pose.planted, lying, bend; crawl).
 
 Plain numpy, no Blender. Everything is in glTF axes and in the model's own units, with the ground at y 0:
 x the creature's left, y up, z its front. A pose is kept as each bone's turn away from the rest pose, so a
@@ -100,11 +101,24 @@ def about(R=None, pivot=None, move=None):
 
 
 class Skeleton:
-    """Bones as (name, head joint, tail joint, parent) over a table of joints. Bone names are the rigging
-    service's, without its "mixamorig:", because the checks (clip_hits, keep_ground) look for them."""
+    """Bones as (name, head joint, tail joint, parent) over a table of joints, a parent before its children; the
+    first is the root, which carries the whole body. leaves: (name, bone) for a tip past a bone's end, which moves
+    no skin: the checks and the viewer's ragdoll look for one."""
 
-    def __init__(self, joints, extra=()):
+    def __init__(self, joints, bones, leaves=()):
         self.joints = {k: np.array(v, float) for k, v in joints.items()}
+        self.leaves = list(leaves)
+        self.names = [b[0] for b in bones]
+        self.root = self.names[0]
+        self.parent = {b[0]: b[3] for b in bones} | dict(self.leaves)
+        self.head = {b[0]: self.joints[b[1]] for b in bones}
+        self.tail = {b[0]: self.joints[b[2]] for b in bones}
+        self.skin = {}                              # bone -> places of skin that it leads (build.py fills it in)
+
+    @classmethod
+    def humanoid(cls, joints, extra=()):
+        """The rigging service's bones and names, without its "mixamorig:", because the checks (clip_hits,
+        keep_ground) look for them."""
         bones = [("Hips", "Hips", "Spine", None), ("Spine", "Spine", "Spine1", "Hips"),
                  ("Spine1", "Spine1", "Spine2", "Spine"), ("Spine2", "Spine2", "Neck", "Spine1"),
                  ("Neck", "Neck", "Head", "Spine2"), ("Head", "Head", "HeadTop", "Neck")]
@@ -115,12 +129,63 @@ class Skeleton:
                                       ("Foot", "ToeBase", s + "Leg"), ("ToeBase", "ToeEnd", s + "Foot")):
                 bones.append((s + part, s + part, s + end, parent))
         bones += list(extra)
-        self.leaves = [("HeadTop_End", "Head")] + [(s + n, s + p) for s in SIDES
-                                                  for n, p in (("HandMiddle4", "Hand"), ("Toe_End", "ToeBase"))]
-        self.names = [b[0] for b in bones]
-        self.parent = {b[0]: b[3] for b in bones} | dict(self.leaves)
-        self.head = {b[0]: self.joints[b[1]] for b in bones}
-        self.tail = {b[0]: self.joints[b[2]] for b in bones}
+        return cls(joints, bones, [("HeadTop_End", "Head")] + [
+            (s + n, s + p) for s in SIDES for n, p in (("HandMiddle4", "Hand"), ("Toe_End", "ToeBase"))])
+
+
+class JointedLeg:
+    """A leg of femur, tibia and tarsus, as an insect or a spider has: it swings about the body's up at its root
+    and bends in its own plane at the root, the knee and the ankle.
+
+    A pose of it is five angles away from the rest pose, in degrees: yaw (+ turns it to the creature's left), lift
+    (+ raises it), knee and ankle (+ opens the joint, - folds the claw in under the body), and roll, which tips the
+    plane it bends in out of the upright (+ sends the claw towards the tail, on either side)."""
+
+    STIFF = np.array([1.0, 1.0, 1.0, 2.0, 6.0])     # how much each angle minds being changed: the roll most
+
+    REST = (0, 0, 0, 0, 0)
+
+    def __init__(self, skeleton, bones):
+        self.bones, self.parent = bones, skeleton.parent[bones[0]]
+        self.joints = [skeleton.head[b] for b in bones]
+        self.skin = [skeleton.skin[b] for b in bones]
+        self.claw = self.skin[-1][self.skin[-1][:, 1].argmin()]     # the point it stands on
+        out = (self.claw - self.joints[0]) * [1, 0, 1]
+        self.out = unit(out) * (1 if out[0] > 0 else -1)    # the axis it rolls about
+        self.across = unit(np.cross(out, Y))        # the axis its three joints bend about
+
+    def turns(self, angles):
+        """The turn of each part in its parent's frame."""
+        yaw, lift, knee, ankle, roll = angles
+        return [rot(Y, yaw) @ rot(self.out, roll) @ rot(self.across, lift), rot(self.across, knee), rot(self.across, ankle)]
+
+    def posed(self, angles, points=None):
+        """Its three joints, its claw and (points: a list for each part) other places on it, in the body's frame."""
+        R, at, joints, moved = np.eye(3), self.joints[0], [], []
+        ends = self.joints[1:] + [self.claw]
+        for k, turned in enumerate(self.turns(angles)):
+            R = R @ turned
+            joints.append(at)
+            if points is not None:
+                moved.append(at + (points[k] - self.joints[k]) @ R.T)
+            at = at + R @ (ends[k] - self.joints[k])
+        return (joints, at) if points is None else (joints, at, np.concatenate(moved))
+
+    def reach(self, place, prefer=REST):
+        """The angles that bring the claw to a place in the body's frame, or towards it, and stay as near to the
+        preferred ones as that allows. Five angles for three measures: there are always some to spare."""
+        prefer = np.asarray(prefer, float)
+        angles, give = prefer.copy(), np.diag(1 / self.STIFF)
+        for _ in range(12):
+            joints, claw = self.posed(angles)
+            out = rot(Y, angles[0]) @ self.out
+            across = rot(out, angles[4]) @ rot(Y, angles[0]) @ self.across
+            J = np.radians(np.stack([np.cross(Y, claw - joints[0]), *(np.cross(across, claw - j) for j in joints),
+                                     np.cross(out, claw - joints[0])], 1))
+            miss = place - claw + J @ (angles - prefer)
+            step = prefer + give @ J.T @ np.linalg.solve(J @ give @ J.T + 1e-7 * np.eye(3), miss) - angles
+            angles = angles + step * min(1.0, 25 / max(np.abs(step).max(), 1e-9))
+        return angles
 
 
 class Pose:
@@ -160,6 +225,10 @@ class Pose:
         parent = self.R(self.sk.parent[bone])
         self.hold(bone, between(parent @ (self.sk.head[child] - self.sk.head[bone]), direction) @ parent)
 
+    def low(self, *bones):
+        """The height of the lowest skin that those bones lead."""
+        return min(float((self.world(b)[1, :3] @ self.sk.skin[b].T).min() + self.world(b)[1, 3]) for b in bones)
+
     # ---- the body
 
     def body(self, shift=(0, 0, 0), bow=0.0, twist=0.0, tilt=0.0, spine=(0, 0, 0), neck=(0, 0, 0), hips=None):
@@ -171,7 +240,42 @@ class Pose:
         for b in ("Neck", "Head"):
             self.turn(b, turn(*(np.asarray(neck, float) / 2)))
 
-    # ---- legs
+    # ---- jointed legs
+
+    def lowest_of(self, leg, angles):
+        """The height of a leg's lowest skin at those angles."""
+        m = self.world(leg.parent)
+        return float((leg.posed(angles, leg.skin)[2] @ m[1, :3]).min() + m[1, 3])
+
+    def planted(self, leg, claw, prefer=JointedLeg.REST):
+        """The angles that put a claw at a place in the world, with no skin of the leg below it: as the leg tilts,
+        another point of its tip becomes the lowest."""
+        back = np.linalg.inv(self.world(leg.parent))
+        want, aim = float(claw[1]), np.asarray(claw, float).copy()
+        for _ in range(4):
+            angles = leg.reach((back @ np.append(aim, 1))[:3], prefer)
+            off = want - self.lowest_of(leg, angles)
+            aim[1] = np.clip(aim[1] + off, want - 0.1, want + 0.1)      # a place out of reach is not chased
+        return angles
+
+    def lying(self, leg, angles):
+        """Those angles with the lift changed so far that the leg's lowest point lies on the ground."""
+        angles = np.asarray(angles, float)
+        by = lambda d: self.lowest_of(leg, angles + [0, d, 0, 0, 0])
+        spread = np.arange(-60, 61, 2.0)
+        heights = np.array([by(d) for d in spread])
+        cross = np.flatnonzero(heights[:-1] * heights[1:] <= 0)
+        if not len(cross):
+            return angles + [0, spread[np.abs(heights).argmin()], 0, 0, 0]
+        k = cross[np.abs(spread[cross]).argmin()]
+        a, b = heights[k], heights[k + 1]
+        return angles + [0, spread[k] + 2.0 * a / (a - b), 0, 0, 0]
+
+    def bend(self, leg, angles):
+        for bone, R in zip(leg.bones, leg.turns(angles)):
+            self.local[bone] = about(R, self.sk.head[bone])
+
+    # ---- a humanoid's legs
 
     def leg(self, side, ankle, pitch=0.0, yaw=0.0, toes=None):
         """Put an ankle at a place, or as near as the leg reaches, the knee bent forward and the sole turned:
@@ -222,6 +326,24 @@ class Pose:
         self.hold(low, R)
 
 
+def swung(k, front, back, speed):
+    """Where a foot in the air is, k of the way from `back` to `front`: a cubic that leaves and meets the ground at
+    the slide's own `speed` (per unit of k), so the foot neither stops nor skids."""
+    return ((1 + 2 * k) * (1 - k) ** 2 * back + k * (1 - k) ** 2 * speed
+            + k * k * (3 - 2 * k) * front + k * k * (k - 1) * speed)
+
+
+def crawl(u, *, stride, duty, lift):
+    """(how far ahead of its rest place, how high) a claw is, at share u of its own cycle, which starts as it lands.
+    stride and duty as in gait(). Keep stride x duty, the ground a claw sweeps, shorter than the gap between the tips
+    of neighbouring legs, or the legs cross at the ends of their sweeps."""
+    u, reach = u % 1.0, stride * duty / 2
+    if u < duty:
+        return reach - stride * u, 0.0
+    k = (u - duty) / (1 - duty)
+    return swung(k, reach, -reach, -stride * (1 - duty)), lift * math.sin(math.pi * k)
+
+
 def gait(pose, u, *, stride, duty, lift, ahead=0.5, drop=0.0, bob=0.0, sway=0.0, lean=0.0, twist=0.0, tilt=0.0,
          spine_twist=0.0, spine_bow=0.0, heel=30.0, narrow=0.0, run=False):
     """One cycle of walking or running in place, both feet and the body; the left foot lands at u 0.
@@ -247,10 +369,7 @@ def gait(pose, u, *, stride, duty, lift, ahead=0.5, drop=0.0, bob=0.0, sway=0.0,
             pitch = heel * max(0.0, (k - 0.55) / 0.45) ** 1.5
         else:
             k = (f - duty) / (1 - duty)
-            speed = -stride * (1 - duty)                   # the slide's own speed, per unit of k
-            # a cubic that leaves and meets the ground at the slide's speed, so the foot neither stops nor skids
-            z = ((1 + 2 * k) * (1 - k) ** 2 * back + k * (1 - k) ** 2 * speed
-                 + k * k * (3 - 2 * k) * front + k * k * (k - 1) * speed)
+            z = swung(k, front, back, -stride * (1 - duty))
             if run:
                 y = lift * float(through(k, [(0, 0), (0.35, 1.0), (0.65, 0.72), (1, 0)]))
                 pitch = float(through(k, [(0, heel), (0.32, heel + 30), (0.72, 8), (1, 0)]))
