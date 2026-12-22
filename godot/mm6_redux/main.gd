@@ -1237,10 +1237,10 @@ func debug_key(key: Key) -> bool:
 			say("Relief: %s" % ("on" if Level.bump else "off"), 2.0)
 		KEY_P:
 			set_music(not music_on)
-		KEY_X:
-			spells.viewer_casts(Spells.FIREBALL)
-		KEY_Z:
-			spells.viewer_casts(Spells.METEOR_SHOWER)
+		KEY_L:
+			team.learn_next()
+			say("Everyone knows every spell of their schools, at %s %d" % [team.rules.masteries[team.learned], team.LEARNED_SKILL]
+				if team.learned >= 0 else "Everyone knows their own spells again", 2.0)
 		_:
 			return false
 	return true

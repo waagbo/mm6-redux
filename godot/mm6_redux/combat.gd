@@ -40,6 +40,7 @@ const BLAST_SIGHT := 0.5    # a creature must see the explosion from this high t
 const KNOCK := 20           # a spell pushes a creature it hurts at KNOCK x the damage / its full hit points (0x431989),
 const KNOCK_MOST := 10      # at most this,
 const KNOCK_SPEED := 0.5    # times this many metres a second (50 units, 0x431a3e)
+const STRUCK_HIGH := 0.8    # a creature a spell strikes at once shows its explosion this share of its height up (-0.8, 0x4b9408)
 const SKILL_ROLL := 5       # each point of skill adds this to a spell's roll to hit (0x431867)
 
 var game: Node
@@ -118,26 +119,39 @@ func _reach(c: RefCounted, party: Vector3) -> float:
 	return maxf(c.place.distance_to(party) - c.radius, 0.0)
 
 
-## The nearest creature in view that is not dying or dead, within PICK in front of the
-## eye, as the game picks one from what it has drawn (0x42a430).  Peaceful ones too.
+## The nearest creature in view within PICK, as the game picks one from what it has drawn
+## (0x42a430), or null.
 func nearest_in_view() -> RefCounted:
+	var seen := in_view(PICK)
+	return null if seen.is_empty() else seen[0]
+
+
+## The creatures in view that are not dying or dead, within `reach` metres in front of the
+## eye, the nearest first; peaceful ones too.  (The game takes those with a pixel in the
+## picture it has drawn, 0x45be00 and 0x45bf20; here a creature's middle must be seen.)
+func in_view(reach: float) -> Array:
 	var cam: Camera3D = game.player.camera
 	var eye := cam.global_position
 	var herd := _herd()
-	var best: RefCounted = null
-	var nearest := PICK
+	var seen: Array = []
 	for c in herd.all:
 		if not herd.hittable(c):
 			continue
 		var mid: Vector3 = herd.middle(c)
 		var depth := -(cam.global_transform.affine_inverse() * mid).z
-		if depth <= 0.0 or depth >= nearest or not cam.is_position_in_frustum(mid):
-			continue
-		if not game.level.sees(eye, mid):
-			continue
-		nearest = depth
-		best = c
-	return best
+		if depth > 0.0 and depth < reach and cam.is_position_in_frustum(mid) and game.level.sees(eye, mid):
+			seen.append([depth, c])
+	seen.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return seen.map(func(s: Array) -> RefCounted: return s[1])
+
+
+## The creatures within `reach` game units of the party that are not dying or dead, seen or
+## not, by the game's quick measure from its feet to theirs (0x45c0d0).
+func around(reach: float) -> Array:
+	var herd := _herd()
+	var party: Vector3 = game.player.global_position
+	return herd.all.filter(func(c: RefCounted) -> bool:
+		return herd.hittable(c) and Party.distance((c.place - party) * 100.0) <= reach)
 
 
 ## Member `n` strikes creature `c` (0x430e50): the roll to hit, then the weapon's dice with
@@ -367,10 +381,10 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.start.distance_to(end) >= RANGE:
 		return true
 	if mi.has("spell"):
-		if mi.spell in Spells.ROLLED:
-			_spell_lands(mi, end, c if hit else null)
-		else:
+		if mi.spell in Spells.BURST:
 			_burst(mi, end)
+		else:
+			_spell_lands(mi, end, c if hit else null)
 		return true
 	_explode(int(mi.object), end)
 	if hit:
@@ -418,19 +432,32 @@ static func _passes(a: Vector3, b: Vector3, p: Vector3, q: Vector3, r: float) ->
 
 # ---- spells ---------------------------------------------------------------------------------
 
-## A spell's missile that rolls to hit stops at `at` (0x45cd5d), on creature `c` or, with
-## null, on the ground or a wall: it is gone without an explosion, with the spell's next
-## sound (0x45d99c).  The roll is with the member's attack for a shot whether it has a bow or
-## not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867); from afar it is no
-## harder (docs/FORMATS.md, "the missile of Spirit Arrow").  A miss does nothing.  A hit does the spell's damage less what the creature's resistance to
-## it takes away, and pushes the creature along the missile's flight.
+## A spell's missile that is for one creature stops at `at`, on creature `c` or, with null,
+## on the ground or a wall: it turns into its explosion if it has one, with the spell's next
+## sound (0x45d91b, 0x45cd5d).  A hit does the spell's damage less what the creature's
+## resistance to it takes away, and pushes the creature along the missile's flight.  Those
+## of Spells.ROLLED must roll to hit, with the member's attack for a shot whether it has a
+## bow or not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867); from afar
+## it is no harder (docs/FORMATS.md, "the missile of Spirit Arrow").  A miss does nothing.
 func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
+	_explode(int(mi.object), at)
 	_play_stop(mi, at)
 	if c == null:
 		return
-	var attack: int = Member.shot_attack(game.team.members[int(mi.member) - 1], game.team.rules)
-	if _hits(attack, int(_herd().kind(c).get("ac", 0)), 1, SKILL_ROLL * int(mi.skill)):
-		_spell_hurts(mi, c, mi.velocity.normalized())
+	if mi.spell in Spells.ROLLED:
+		var attack: int = Member.shot_attack(game.team.members[int(mi.member) - 1], game.team.rules)
+		if not _hits(attack, int(_herd().kind(c).get("ac", 0)), 1, SKILL_ROLL * int(mi.skill)):
+			return
+	_spell_hurts(mi, c, mi.velocity.normalized())
+
+
+## A spell strikes `creatures` at once, without a missile (0x423aa7, 0x42424e): the explosion
+## of its `object` shows at each, STRUCK_HIGH of its height up, and the spell does it its
+## damage, but does not push it.  `what` is the caster and the spell, as for launch().
+func strike(creatures: Array, object: int, what: Dictionary) -> void:
+	for c in creatures:
+		_explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
+		_spell_hurts(what, c, Vector3.ZERO)
 
 
 ## The sound of a spell's missile where it stops: the next one after the spell's own (0x45d99c).
@@ -439,7 +466,7 @@ func _play_stop(mi: Dictionary, at: Vector3) -> void:
 		game.sounds.play_at(int(game.spells.entry(int(mi.spell)).sound) + 1, at)
 
 
-## The spell of missile `mi` does its damage to creature `c`, half if the caster is Weak
+## The spell of missile (or caster) `mi` does its damage to creature `c`, half if the caster is Weak
 ## (0x4318d4), less what the creature's resistance to it takes away, and pushes it the way
 ## `along` (0x431989): KNOCK x the damage / its full hit points, at most KNOCK_MOST, times
 ## KNOCK_SPEED metres a second.

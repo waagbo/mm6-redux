@@ -19,6 +19,7 @@ const CLICK := 75           # a button of the screen frame, and of the Rest scre
 const GOLD := 200           # the party finds gold
 const PAGE_TURNS := [204, 205]      # a page of the Spellbook turns, one of the two
 const CHEST := 208          # a chest opens
+const SPELL_FAILS := 209    # a spell the game does not let be cast here
 const HARP := 217           # sample for the music volume
 const CHURCH := 218         # sample for the sound volume
 const ENCOUNTER := 227      # an encounter breaks a rest

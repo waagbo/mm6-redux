@@ -2,31 +2,41 @@ extends RefCounted
 ## What the spells do (docs/FORMATS.md, "Spells"), behind one call: cast() has a caster cast
 ## a spell at a target.  What a member's own cast takes, its spell points and its recovery,
 ## and what refuses it, is settled before that, in member_casts(), which is what the
-## Spellbook (spellbook.gd) asks for.  The viewer's keys Shift+X and Shift+Z go through
-## cast() too, as a caster of their own.  Missiles in flight, and what they do where they
+## Spellbook (spellbook.gd) asks for.  Missiles in flight, and what they do where they
 ## stop, are the fighting's (combat.gd); it asks here for a spell's damage.  The spells'
 ## names, costs, recovery, missiles and sounds are the game's (world.json "spells").
 ##
-## Three spells are built: Fireball, Meteor Shower and Spirit Arrow.  A member who chooses
-## another is told so, and keeps its spell points.
+## Built are Fire's eight attack spells and Spirit Arrow.  A member who chooses another is
+## told so, and keeps its spell points.
 ##
-## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56) and
-## a weak one's spells do full damage (0x4318cc), as the viewer has no such conditions; Dark
-## spells are not free on the first day of a year (0x422c11).
+## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56),
+## and Dark spells are not free on the first day of a year (0x422c11).
 
 const Member := preload("res://member.gd")
 
-const FIREBALL := 6         # the spells, by the game's numbers
+const Sounds := preload("res://sounds.gd")
+
+const FLAME_ARROW := 2      # the spells, by the game's numbers
+const FIRE_BOLT := 4
+const FIREBALL := 6
+const RING_OF_FIRE := 7
+const FIRE_BLAST := 8
 const METEOR_SHOWER := 9
+const INFERNO := 10
+const INCINERATE := 11
 const SPIRIT_ARROW := 45
-const BUILT := [FIREBALL, METEOR_SHOWER, SPIRIT_ARROW]
-const ROLLED := [SPIRIT_ARROW]      # its missile must roll to hit, as an arrow (0x431867)
+const BUILT := [FLAME_ARROW, FIRE_BOLT, FIREBALL, RING_OF_FIRE, FIRE_BLAST, METEOR_SHOWER, INFERNO, INCINERATE, SPIRIT_ARROW]
+const ROLLED := [FLAME_ARROW, SPIRIT_ARROW]     # their missiles must roll to hit, as an arrow (0x431867)
+const BURST := [FIREBALL, METEOR_SHOWER]        # their missiles hurt everyone near where they stop (0x45d584, 0x45ca3d)
+const RING_REACH := [512.0, 1024.0, 1024.0]     # units from the party Ring of Fire reaches, by mastery (0x42398e)
+const INFERNO_REACH := 40.96        # metres (4096 units, 0x42416f) Inferno reaches
+const BLASTS := [3, 5, 7]           # Fire Blast's missiles by mastery (0x423b4f),
+const BLAST_FAN := 2048 * 60 / 360  # spread over 60 degrees, in the game's 2048ths of a turn (0x423b8f)
 const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, Expert, Master (0x43edc6)
 const METEOR_HIGH := 25.0   # metres above the target the meteors start (2500 units, 0x43ee0d), and
 const METEOR_HIGHER := 10.0 # up to this much higher (rand % 1000, 0x43eec6)
 const METEOR_SPREAD := 512  # units: each meteor after the first falls at a spot up to this far beside the target (0x43ef8f)
-const VIEWER_SKILL := 10    # the caster of the viewer's keys: Fire Magic at 10, Master (the viewer's
-const VIEWER_MASTERY := Member.Mastery.MASTER       # own; the game's Zoltan starts at 1, Normal)
+const METEORS_AHEAD := 20.48        # metres (2048 units) before the party they fall with no target (0x423e1a)
 
 var game: Node
 
@@ -70,31 +80,26 @@ func member_casts(n: int, spell: int) -> bool:
 	return true
 
 
-## The viewer's own keys Shift+X and Shift+Z: the selected member (or else the first who can
-## act) casts Fireball or Meteor Shower as a Master of Fire Magic at skill VIEWER_SKILL,
-## whatever its own skills, spell points and recovery.
-func viewer_casts(spell: int) -> void:
-	var team: RefCounted = game.team
-	var n: int = team.selected
-	for k in team.members.size():
-		if n == 0 and team.able(k + 1):
-			n = k + 1
-	if n > 0 and _allowed(spell):
-		cast({member = n, skill = VIEWER_SKILL, mastery = VIEWER_MASTERY}, spell, game.combat.picked())
-
-
-## False where the game does not let `spell` be cast, after its line about it: Meteor
-## Shower indoors (0x43ede4).
+## False where the game does not let `spell` be cast, after its line about it and the sound
+## of a spell that fails (0x4297cc): Meteor Shower indoors (0x423d60), Inferno outdoors
+## (0x424142).
 func _allowed(spell: int) -> bool:
+	var line := ""
 	if spell == METEOR_SHOWER and game.level.inside:
-		game.say(_text("no_meteors"), game.combat.SAID)
-		return false
-	return true
+		line = "no_meteors"
+	elif spell == INFERNO and not game.level.inside:
+		line = "no_inferno"
+	if line == "":
+		return true
+	game.say(_text(line), game.combat.SAID)
+	game.sound(Sounds.SPELL_FAILS)
+	return false
 
 
 ## `caster`, {member (1-4), skill, mastery (Member.Mastery)}, casts `spell` at creature
-## `target`, or with null straight ahead: its missile flies, or its meteors fall, and its
-## sound plays (0x43f99c).
+## `target`, or with null straight ahead: its missile flies, its meteors fall, or it strikes
+## everyone it reaches at once, and its sound plays (0x43f99c), whether or not anyone is
+## there to be hurt.
 func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 	var s := entry(spell)
 	var combat: Node = game.combat
@@ -102,21 +107,36 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		return
 	var what := caster.duplicate()
 	what.spell = spell
-	if spell == METEOR_SHOWER:
-		_meteors(int(s.object), target.place if target != null else _aimed_at(), what)
-	else:
-		combat.launch(int(s.object), combat.party_shoots_from(),
-			game.level.herd.middle(target) if target != null else combat.straight_ahead(), what)
+	match spell:
+		METEOR_SHOWER:
+			_meteors(int(s.object), target.place if target != null else _ahead(), what)
+		FIRE_BLAST:
+			_fan(int(s.object), what)
+		RING_OF_FIRE:
+			combat.strike(combat.around(RING_REACH[int(what.mastery)]), int(s.object), what)
+		INFERNO:
+			combat.strike(combat.in_view(INFERNO_REACH), int(s.object), what)
+		_:
+			combat.launch(int(s.object), combat.party_shoots_from(),
+				game.level.herd.middle(target) if target != null else combat.straight_ahead(), what)
 	game.sound(int(s.sound))
 
 
-## Where the crosshair (or the free pointer) meets the world, within PICK; or that far ahead.
-func _aimed_at() -> Vector3:
-	var ray: Array = game.aim(null, game.combat.PICK)
-	if ray.is_empty():
-		ray = [game.player.camera.global_position, game.combat.straight_ahead()]
-	var hit: Dictionary = game.level.ray(ray[0], ray[1])
-	return ray[1] if hit.is_empty() else hit.position
+## Where a Meteor Shower at nobody falls (0x423ddd): METEORS_AHEAD before the party, whichever
+## way it looks up or down, at the height of its feet.
+func _ahead() -> Vector3:
+	return game.player.global_position - Basis(Vector3.UP, game.player.global_rotation.y).z * METEORS_AHEAD
+
+
+## Fire Blast (0x423b4f): by the caster's mastery 3, 5 or 7 missiles, at nobody in
+## particular: they spread evenly over 60 degrees about the way the party looks, and as
+## far up or down as it looks.
+func _fan(object: int, what: Dictionary) -> void:
+	var from: Vector3 = game.combat.party_shoots_from()
+	var ahead: Vector3 = -game.player.camera.global_transform.basis.z
+	var gap: int = BLAST_FAN / (int(BLASTS[int(what.mastery)]) - 1)
+	for turn in range(-(BLAST_FAN / 2), BLAST_FAN / 2 + 1, gap):
+		game.combat.launch(object, from, from + ahead.rotated(Vector3.UP, turn * TAU / 2048.0), what.duplicate())
 
 
 ## Meteor Shower (0x43edc6): by the caster's mastery 8, 12 or 16 meteors, all from 25 to
@@ -135,15 +155,26 @@ func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
 
 # ---- what a spell does ----------------------------------------------------------------------
 
-## A spell's damage (0x47f0a0): Fireball 1-6 for each point of skill (0x47f10a), a meteor 8
-## plus the skill (0x47f165), Spirit Arrow 1-6 whatever the skill (0x47f3a4).
+## A spell's damage (0x47f0a0) by its caster's skill, for each creature or missile anew.
 func damage(spell: int, skill: int) -> int:
 	match spell:
-		FIREBALL:
+		FLAME_ARROW:        # 1-8 whatever the skill (0x47f0c3)
+			return game.combat.roll(1, 8)
+		FIRE_BOLT:          # 1-4 for each point of skill (0x47f0df)
+			return game.combat.roll(skill, 4)
+		FIREBALL:           # 1-6 for each point (0x47f10a)
 			return game.combat.roll(skill, 6)
-		METEOR_SHOWER:
+		RING_OF_FIRE:       # (0x47f131)
+			return 6 + skill
+		FIRE_BLAST:         # 4, and 1-3 for each point (0x47f13f)
+			return 4 + game.combat.roll(skill, 3)
+		METEOR_SHOWER:      # (0x47f165)
 			return 8 + skill
-		SPIRIT_ARROW:
+		INFERNO:            # (0x47f173)
+			return 12 + skill
+		INCINERATE:         # 15, and 1-15 for each point (0x47f181)
+			return 15 + game.combat.roll(skill, 15)
+		SPIRIT_ARROW:       # 1-6 whatever the skill (0x47f3a4)
 			return game.combat.roll(1, 6)
 	return 0
 

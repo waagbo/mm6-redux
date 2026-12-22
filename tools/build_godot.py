@@ -63,7 +63,9 @@ QUICK_START = (((17, 5, 15, 15, 15, 13, 6), ("Sword", "Shield", "Chain", "Spirit
                ((11, 17, 7, 15, 13, 13, 9), ("Dagger", "Fire", "Water", "Meditation")))
 SKILL_ITEM = dict(Staff=61, Sword=1, Dagger=15, Axe=23, Spear=31, Bow=47, Mace=50, Shield=84, Leather=66, Chain=71, Plate=76)
 BORN = 1144                            # a new member's birth year, less rand() % 6 (0x483e4d)
-CLASS_SKILLS = 0x4C2694                # 31 bytes by class / 3: 1 for a skill the class starts with (0x483ead)
+# 31 bytes by class / 3: 1 for a skill the class starts with (0x483ead), 2 for one it can choose when it is made
+# (0x4841de), 3 for one it can only learn later; 0 for one no teacher offers it (0x49c86b, 0x49ca88)
+CLASS_SKILLS = 0x4C2694
 SCHOOL_SPELLS = 11                     # spells a school: the first of school k (skill 12 + k) is 11k + 1
 MAGIC_SKILLS = range(12, 21)           # Fire, Air, Water, Earth, Spirit, Mind, Body, Light, Dark
 # items.txt's Equip Stat, as the parser (0x449090) numbers it, and the body slot each kind
@@ -96,7 +98,7 @@ STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chai
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
 COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
-                    spell_hit=134, no_meteors=491, too_few=586)
+                    spell_hit=134, no_meteors=491, no_inferno=492, too_few=586)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
@@ -347,9 +349,9 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door close,
-#                   error, click, gold, a page turns (two), chest, harp, church bell, an encounter breaks a rest, a book
-#                   opens, it closes, teleport, a voice (the volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door close,
+#                   error, click, gold, a page turns (two), chest, a spell fails, harp, church bell, an encounter breaks a
+#                   rest, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -1226,8 +1228,9 @@ class Build:
     def party_rules(self, members):
         """What MM6.exe works the members' numbers out from (docs/FORMATS.md, "The member
         record"), for party.gd and member.gd: the stats' bonuses; hit points and spell
-        points by class; the shares of a stat by age and by condition; the recovery and the
-        sound of each skill group; the items the members wear; and the names of the stats,
+        points by class; the schools of magic (0 Fire ... 8 Dark) each class can learn, by class
+        / 3; the shares of a stat by age and by condition; the recovery and the sound of each
+        skill group; the items the members wear; and the names of the stats,
         resistances, skills, masteries and spells.  Items: their kind (EQUIP_TYPES), skill
         group (GROUPS), Mod1 as [count, sides] (the dice of a weapon, the armour of the rest)
         and Mod2."""
@@ -1248,6 +1251,7 @@ class Build:
             hp_per_level=list(at(HP_PER_LEVEL, 18)), hp_base=list(at(HP_BASE, 6)),
             sp_per_level=list(at(SP_PER_LEVEL, 18)), sp_base=list(at(SP_BASE, 6)),
             sp_stats=[[], [], []] + [SP_STATS[c] for c in at(SP_CASES, 15)],
+            schools=[[k - MAGIC_SKILLS[0] for k in MAGIC_SKILLS if at(CLASS_SKILLS + 31 * c, 31)[k]] for c in range(6)],
             age_steps=list(struct.unpack("<4i", at(AGE_STEPS, 16))),
             age_shares=[list(at(AGE_SHARES + 4 * k, 4)) for k in range(7)],
             condition_shares=[list(at(CONDITION_SHARES + 18 * k, 18)) for k in range(7)],
