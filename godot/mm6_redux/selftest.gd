@@ -1262,7 +1262,7 @@ func _on_foot() -> void:
 	var home_y := -keep.z * 100.0
 	# North: asked about the Misty Islands; no.
 	_stand_at(home_x, 22600.0)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var asked: bool = h.visible and h.asking() and h.way.get("map", "") == "oute2"
 	var question: String = h._question() if asked else ""
 	var at_border: float = -g.player.global_position.z * 100.0
@@ -1276,14 +1276,14 @@ func _on_foot() -> void:
 		not h.visible and g.level.map == "oute3" and absf(-g.player.global_position.z * 100.0 - 22528.0) < 2.0)
 	# East: no map there, the party only stops.
 	_stand_at(22600.0, home_y)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var east: float = g.player.global_position.x * 100.0
 	_check("east of New Sorpigal is the edge of the world: nothing is asked, the party stops at the border (%.0f)" % east,
 		not h.visible and g.level.map == "oute3" and absf(east - 22528.0) < 2.0)
 	# West: yes, to Castle Ironfist.
 	_stand_at(-22600.0, home_y)
 	g.player.rotation = Vector3(0.0, PI / 2.0, 0.0)       # facing west
-	await _frames(3)
+	await _drawn(3)
 	var west: bool = h.visible and h.asking() and h.way.get("map", "") == "outd3"
 	await _snap("00_on_foot")
 	var day: int = g.day()
@@ -1318,7 +1318,7 @@ func _on_foot() -> void:
 	t.set_since(2, t.WEAK, g.time - 60.0)
 	t.members[0].hp = 3
 	_stand_at(22600.0, home_y)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var east_again: bool = h.visible and h.asking() and h.way.get("map", "") == "oute3"
 	day = g.day()
 	g._unhandled_input(_key(KEY_Y))
