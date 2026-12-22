@@ -42,6 +42,7 @@ enum Kind {WEAPON, WEAPON2, MISSILE, ARMOUR, SHIELD, HELM, BELT, CLOAK, GAUNTLET
 enum Group {CLUB, STAFF, SWORD, DAGGER, AXE, SPEAR, BOW, MACE, BLASTER, SHIELD, LEATHER, CHAIN, PLATE}
 const BLASTERS := [64, 65]  # items: with one in the hand, a shot is worked out as a blow (0x47e82c)
 # Skills, by their place in the record.
+const FIRE := 12            # the first of the nine schools of magic, Fire ... Dark
 const BODYBUILDING := 24
 const MEDITATION := 25
 const BORN_ROLL := 6        # the birth year is the build's less rand() % this (0x483e4d)

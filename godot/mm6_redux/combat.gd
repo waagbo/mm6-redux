@@ -2,14 +2,15 @@ extends Node
 ## Fighting, by MM6.exe's rules (docs/FORMATS.md, "Fighting"): the selected member's
 ## attack (Q, the game's A; or a click on a hostile creature), the blows and missiles of
 ## the creatures that come for the party, searching the dead, and what happens when the
-## whole party is down.  Also the two spells the viewer lets the party cast with its own
-## keys (Shift+X Fireball, Shift+Z Meteor Shower): their missiles, explosions and pushes
-## are the game's.  What the creatures do is creatures.gd; who in the party can act,
-## and their hit points, are party.gd.  This node lives in the world's viewport, so it
+## whole party is down.  Also the missiles of the party's spells, their bursts and what they
+## do to whoever they reach; casting them is spells.gd.  What the creatures do is
+## creatures.gd; who in the party can act, and their hit points, are party.gd.  This node lives in the world's viewport, so it
 ## stands still with the world behind the menu and the panels.
 
 const Sounds := preload("res://sounds.gd")
 const Party := preload("res://party.gd")
+const Member := preload("res://member.gd")
+const Spells := preload("res://spells.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
@@ -31,21 +32,14 @@ const IMMUNE := 200         # a resistance this high takes all damage away (0x42
 const REVIVE := {map = "oute3", x = -9728, y = -11319, z = 160, yaw = 512}
 const WEEK := 7              # days that pass while the party is down
 const SAID := 2.0           # seconds a line about a hit stays in the status bar
-const FIREBALL := 6         # the spells, by the game's numbers
-const METEOR_SHOWER := 9
 const GRAVITY := 6.4        # metres a second, every second, that a missile falls if the object list lets it (5 units a second every tick, 0x4625b2)
 const BLAST := 5.12         # metres (512 units): how far a Fireball's or a meteor's explosion reaches (0x45d584, 0x45ca3d)
 const BLAST_PARTY := 0.32   # the party is hit this much further off (+32, 0x430bbe); a creature its radius further
 const BLAST_SIGHT := 0.5    # a creature must see the explosion from this high to be hurt (z + 50, 0x430dc2)
-const KNOCK := 20           # an explosion pushes a creature it hurts at KNOCK x the damage / its full hit points (0x431989),
+const KNOCK := 20           # a spell pushes a creature it hurts at KNOCK x the damage / its full hit points (0x431989),
 const KNOCK_MOST := 10      # at most this,
 const KNOCK_SPEED := 0.5    # times this many metres a second (50 units, 0x431a3e)
-const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, Expert, Master (0x43edc6)
-const METEOR_HIGH := 25.0   # metres above the target the meteors start (2500 units, 0x43ee0d), and
-const METEOR_HIGHER := 10.0 # up to this much higher (rand % 1000, 0x43eec6)
-const METEOR_SPREAD := 512  # units: each meteor after the first falls at a spot up to this far beside the target (0x43ef8f)
-const CASTER_SKILL := 10    # the viewer's caster: Fire Magic at 10, Master (the viewer's own;
-const CASTER_MASTERY := 3   # the game's Zoltan starts at 1, Normal)
+const SKILL_ROLL := 5       # each point of skill adds this to a spell's roll to hit (0x431867)
 
 var game: Node
 var rng := RandomNumberGenerator.new()
@@ -84,24 +78,38 @@ func attack(at = null) -> void:
 	if n == 0 or not team.is_ready(n) or herd == null:
 		return
 	var m: Dictionary = team.members[n - 1]
-	var c = game.creature(at, PICK)
-	if c == null or not herd.hittable(c):
-		c = nearest_in_view()
+	var c := picked(at)
 	var party: Vector3 = game.player.global_position
 	if c != null and _reach(c, party) <= MELEE:
 		_blow(n, c)
 		team.recover(n, float(m.melee.delay))
 		game.sound(int(m.melee.sound))
 	elif m.get("ranged") != null:
-		var cam: Camera3D = game.player.camera
-		var to: Vector3 = herd.middle(c) if c != null else cam.global_position - cam.global_transform.basis.z * PICK
-		shoot(n, to)
+		shoot(n, herd.middle(c) if c != null else straight_ahead())
 		team.recover(n, float(m.ranged.delay))
 		game.sound(int(m.ranged.sound))
 	else:
 		# Too far, and nothing to shoot with: the member dodges and passes (0x42a1b4).
 		team.recover(n, float(m.melee.delay))
 		game.sound(int(m.melee.sound))
+
+
+## The creature an attack or a spell is for: the one aimed at (`at` as for use()) if it can be
+## hit, or else the nearest one in view; null if there is none.
+func picked(at = null) -> RefCounted:
+	var c = game.creature(at, PICK)
+	return c if c != null and _herd().hittable(c) else nearest_in_view()
+
+
+## Where a shot goes with nobody to shoot at: PICK away, the way the party looks.
+func straight_ahead() -> Vector3:
+	var cam: Camera3D = game.player.camera
+	return cam.global_position - cam.global_transform.basis.z * PICK
+
+
+## Where the party's arrows and spells start: a third of its height above its feet (0x422c9a).
+func party_shoots_from() -> Vector3:
+	return game.player.global_position + Vector3(0.0, PARTY_HEIGHT / 3.0, 0.0)
 
 
 ## How far creature `c`'s rim is from the party: straight, less its radius (0x42a19d).
@@ -142,10 +150,16 @@ func _blow(n: int, c: RefCounted) -> void:
 
 
 ## A member's roll to hit armour class `ac` with `attack` (0x421cb0): a random number
-## below AC + 2 x attack + 30 must reach AC + 15, half as much again from range class 2,
-## twice as much from 3.
-func _hits(attack: int, ac: int, range_class: int) -> bool:
-	return rng.randi() % (ac + 2 * attack + 30) >= (ac + 15) * ROLLS[range_class]
+## below AC + 2 x attack + 30, plus `bonus`, must reach AC + 15, half as much again from
+## range class 2, twice as much from 3.
+func _hits(attack: int, ac: int, range_class: int, bonus := 0) -> bool:
+	return rng.randi() % (ac + 2 * attack + 30) + bonus >= (ac + 15) * ROLLS[range_class]
+
+
+## The range class of a missile of the party's that reaches creature `c`: how far it flew.
+func _range_class(mi: Dictionary, c: RefCounted) -> int:
+	var shot: float = mi.start.distance_to(c.place)
+	return 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
 
 
 ## Damage done to creature `c` by member `n`, less what its resistance takes away.
@@ -256,16 +270,22 @@ func creature_shot(c: RefCounted, index: int) -> void:
 	var a: Dictionary = herd.kind(c).get("attacks", [])[index]
 	var from: Vector3 = c.place + Vector3(0.0, float(c.rec.height) * MISSILE_START, 0.0)
 	var to: Vector3 = game.player.global_position + Vector3(0.0, PARTY_HEIGHT * 0.5, 0.0)
-	_launch(int(a.object), from, to, {creature = c, index = index})
+	launch(int(a.object), from, to, {creature = c, index = index})
 
 
 ## Member `n`'s bow sends an arrow towards `to`, from a third of the party's height.
 func shoot(n: int, to: Vector3) -> void:
-	var from: Vector3 = game.player.global_position + Vector3(0.0, PARTY_HEIGHT / 3.0, 0.0)
-	_launch(ARROW, from, to, {member = n})
+	launch(ARROW, party_shoots_from(), to, {member = n})
 
 
-func _launch(object: int, from: Vector3, to: Vector3, what: Dictionary) -> void:
+## The game's object list has `object`, so that it can fly.
+func has_object(object: int) -> bool:
+	return not _object(object).is_empty()
+
+
+## Object `object` flies from `from` towards `to`.  `what` it is: {member}, or {member, spell,
+## skill, mastery} for a spell, or {creature, index} for a creature's attack.
+func launch(object: int, from: Vector3, to: Vector3, what: Dictionary) -> void:
 	var listed := _object(object)
 	var node: Node3D = _herd().missile(listed)
 	node.position = from
@@ -332,7 +352,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	var hit := false
 	var c = null
 	if mi.has("member"):
-		if mi.get("spell", 0) != METEOR_SHOWER:
+		if mi.get("spell", 0) != Spells.METEOR_SHOWER:
 			c = _herd().aimed(a, end)
 			hit = c != null and _herd().hittable(c)
 	else:
@@ -345,7 +365,10 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.start.distance_to(end) >= RANGE:
 		return true
 	if mi.has("spell"):
-		_burst(mi, end)
+		if mi.spell in Spells.ROLLED:
+			_bolt_lands(mi, end, c if hit else null)
+		else:
+			_burst(mi, end)
 		return true
 	_explode(int(mi.object), end)
 	if hit:
@@ -377,9 +400,7 @@ func _arrow_lands(mi: Dictionary, c: RefCounted) -> void:
 	var m: Dictionary = game.team.members[n - 1]
 	if m.get("ranged") == null:
 		return
-	var shot: float = mi.start.distance_to(c.place)
-	var range_class := 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
-	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), range_class):
+	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), _range_class(mi, c)):
 		return
 	var dice: Array = m.ranged.dice
 	_wound(n, c, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])), "Phys")
@@ -393,82 +414,43 @@ static func _passes(a: Vector3, b: Vector3, p: Vector3, q: Vector3, r: float) ->
 
 # ---- spells ---------------------------------------------------------------------------------
 
-## The viewer's own keys Shift+X and Shift+Z: the selected member (or else the first who can
-## act) casts `spell`, Fireball or Meteor Shower, as a Master of Fire Magic at skill
-## CASTER_SKILL, whatever its own skills, spell points and recovery.  The target is the
-## creature aimed at, or else the nearest one in view, as for an attack.  Everything after
-## the cast is the game's: the missile, its burst, and what the burst does (_burst).
-func cast(spell: int) -> void:
-	var team: RefCounted = game.team
-	var herd := _herd()
-	var n: int = team.selected
-	for k in team.members.size():
-		if n == 0 and team.able(k + 1):
-			n = k + 1
-	var listed: Dictionary = game.world.get("spells", {}).get(str(spell), {})
-	if n == 0 or herd == null or listed.is_empty() or _object(int(listed.object)).is_empty():
+## A spell's missile that rolls to hit stops at `at` (0x45cd5d), on creature `c` or, with
+## null, on the ground or a wall: it is gone without an explosion, with the spell's next
+## sound (0x45d99c).  The roll is an arrow's, with the member's attack for a shot whether it
+## has a bow or not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867).  A
+## miss does nothing.  A hit does the spell's damage less what the creature's resistance to
+## it takes away, and pushes the creature along the missile's flight.
+func _bolt_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
+	var listed: Dictionary = game.spells.table(int(mi.spell))
+	if game.sounds != null:
+		game.sounds.play_at(int(listed.sound) + 1, at)
+	if c == null:
 		return
-	if spell == METEOR_SHOWER and game.level.inside:
-		game.say(_text("no_meteors"), SAID)     # the game's line; it does not cast (0x43ede4)
+	var kind: Dictionary = _herd().kind(c)
+	var attack: int = Member.shot_attack(game.team.members[int(mi.member) - 1], game.team.rules)
+	if not _hits(attack, int(kind.get("ac", 0)), _range_class(mi, c), SKILL_ROLL * int(mi.skill)):
 		return
-	var c = game.creature(null, PICK)
-	if c == null or not herd.hittable(c):
-		c = nearest_in_view()
-	var what := {member = n, spell = spell, skill = CASTER_SKILL, mastery = CASTER_MASTERY}
-	if spell == METEOR_SHOWER:
-		_meteors(int(listed.object), c.place if c != null else _aimed_at(), what)
-	else:
-		var cam: Camera3D = game.player.camera
-		var to: Vector3 = herd.middle(c) if c != null else cam.global_position - cam.global_transform.basis.z * PICK
-		_launch(int(listed.object), game.player.global_position + Vector3(0.0, PARTY_HEIGHT / 3.0, 0.0), to, what)
-	game.sound(int(listed.sound))
+	var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(kind, String(listed.resistance)))
+	if damage > 0:
+		_hurt(int(mi.member), c, damage, _push(kind, damage, mi.velocity.normalized()), String(listed.name))
 
 
-## Where the crosshair (or the free pointer) meets the world, within PICK; or that far ahead.
-func _aimed_at() -> Vector3:
-	var ray: Array = game.aim(null, PICK)
-	if ray.is_empty():
-		var cam: Camera3D = game.player.camera
-		ray = [cam.global_position, cam.global_position - cam.global_transform.basis.z * PICK]
-	var hit: Dictionary = game.level.ray(ray[0], ray[1])
-	return ray[1] if hit.is_empty() else hit.position
-
-
-## Meteor Shower (0x43edc6): by the caster's mastery 8, 12 or 16 meteors, all from 25 to
-## 35 m straight above the target, the first falling at the target and each of the others
-## at a spot up to 5.12 m beside it.  The meteors fall on their way (they have no
-## no-gravity flag) and burst where they land.
-func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
-	var count: int = METEORS[clampi(int(what.mastery), 1, METEORS.size()) - 1]
-	var beside := Vector3.ZERO
-	for k in count:
-		var from := target + Vector3(0.0, METEOR_HIGH + float(rng.randi() % 1000) / 100.0, 0.0)
-		_launch(object, from, target + beside, what.duplicate())
-		beside = Vector3(float(rng.randi() % (2 * METEOR_SPREAD) - METEOR_SPREAD), 0.0,
-			float(rng.randi() % (2 * METEOR_SPREAD) - METEOR_SPREAD)) / 100.0
-
-
-## A spell's damage (0x47f0a0): Fireball 1-6 for each point of skill (0x47f10a), a meteor 8
-## plus the skill (0x47f165).
-func spell_damage(spell: int, skill: int) -> int:
-	match spell:
-		FIREBALL:
-			return roll(skill, 6)
-		METEOR_SHOWER:
-			return 8 + skill
-	return 0
+## How a spell that does `damage` to a creature of `kind` pushes it, the way `along`, in
+## metres a second (0x431989): KNOCK x the damage / its full hit points, at most KNOCK_MOST,
+## times KNOCK_SPEED.
+func _push(kind: Dictionary, damage: int, along: Vector3) -> Vector3:
+	return along * float(mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)) * KNOCK_SPEED
 
 
 ## A Fireball or a meteor bursts at `at` (0x45d4dd, 0x45c996): its explosion shows, with
 ## the spell's next sound, and everyone within reach is hurt at once (the attack list,
 ## 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
 ## radius and that sees the place, takes the spell's damage, less its fire resistance, and
-## is pushed straight away from the place (0x431989): KNOCK x the damage / its full hit
-## points, at most KNOCK_MOST, times KNOCK_SPEED metres a second.  Every member of the party
-## who is not dead takes the damage too if the party is within BLAST + BLAST_PARTY and sees it.
+## is pushed straight away from the place (_push).  Every member of the party who is not
+## dead takes the damage too if the party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
 	_explode(int(mi.object), at)
-	var listed: Dictionary = game.world.get("spells", {}).get(str(mi.spell), {})
+	var listed: Dictionary = game.spells.table(int(mi.spell))
 	if game.sounds != null and listed.has("sound"):
 		game.sounds.play_at(int(listed.sound) + 1, at)
 	var herd := _herd()
@@ -478,13 +460,12 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 		var mid: Vector3 = herd.middle(c)
 		if mid.distance_to(at) >= BLAST + float(c.radius) or not game.level.sees(c.place + Vector3(0.0, BLAST_SIGHT, 0.0), at):
 			continue
-		var damage := resisted(spell_damage(int(mi.spell), int(mi.skill)), resistance(herd.kind(c), "Fire"))
+		var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(herd.kind(c), "Fire"))
 		if damage <= 0:
 			continue
 		var away := mid - at
 		away = away.normalized() if away.length_squared() > 1e-6 else Vector3.UP
-		var knock := mini(KNOCK * damage / maxi(int(herd.kind(c).get("hp", 1)), 1), KNOCK_MOST)
-		_hurt(int(mi.member), c, damage, away * float(knock) * KNOCK_SPEED, String(listed.get("name", "")))
+		_hurt(int(mi.member), c, damage, _push(herd.kind(c), damage, away), String(listed.get("name", "")))
 	var team: RefCounted = game.team
 	var middle: Vector3 = game.player.global_position + Vector3(0.0, PARTY_HEIGHT * 0.5, 0.0)
 	if middle.distance_to(at) >= BLAST + BLAST_PARTY or not game.level.sees(at, middle):
@@ -494,7 +475,7 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 		var m: Dictionary = team.members[n - 1]
 		if m.down == Party.DEAD:
 			continue
-		team.hurt(n, spell_damage(int(mi.spell), int(mi.skill)))
+		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)))
 		if not struck:
 			struck = true
 			var sounds: Array = m.get("struck", [108])

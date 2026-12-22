@@ -93,17 +93,18 @@ STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chai
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
 COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
-                    spell_hit=134, no_meteors=491)
+                    spell_hit=134, no_meteors=491, too_few=586)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
 MISSILES_2 = dict(arrow=500, firear=510, fire=520, elec=530, cold=540, poison=550, ener=560, magic=570, rock=580)
 LASER_KINDS, LASER = (148, 149, 150), 590      # whose energy shot is the laser bolt (0x404f84)
-# The spells the viewer casts (Shift+X, Shift+Z): Fireball and Meteor Shower.  The object a
-# spell's missile is comes from MM6.exe's table of int32 by spell number (read at 0x43ec3d),
-# its sound from the table of int16 (0x43f99c plays it when the spell is cast, 0x45d99c the
-# next one when its missile bursts).
-CAST, SPELL_OBJECTS, SPELL_SOUNDS = (6, 9), 0x4BDBD4, 0x4C28E0
+# The spells (docs/FORMATS.md, "Spells"), 1-99, eleven for each school of magic.  From
+# MM6.exe: the object a spell's missile is (int32 by spell number, read at 0x43ec3d); its
+# sound (int16; 0x43f99c plays it when the spell is cast, 0x45d99c the next one when its
+# missile stops); and what it costs, seven int16 of which the first is not used: the spell
+# points and then the recovery at Normal, Expert and Master (read at 0x422be5, 0x422bec).
+SPELLS, SPELL_OBJECTS, SPELL_SOUNDS, SPELL_COSTS = range(1, 100), 0x4BDBD4, 0x4C28E0, 0x4BDD6E
 NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
@@ -186,6 +187,20 @@ CALENDAR_PHASES = (150, 171, 102, 169, 92)
 CALENDAR_PARTS = (567, 55, 566, 56)
 CALENDAR_MOON_DAYS = 0x4BC1DC
 CALENDAR_HOURS = 0x40F04C
+# The Spellbook (docs/FORMATS.md, "The Spellbook"): opened by message 0x69 (0x42cd0c), its
+# pictures loaded at 0x40cfe0, its buttons made at 0x40ce30, drawn at 0x40ddc0 over the
+# book's `book` and `tabexit` (BOOK_PICS).  Its page (pagemask), the Set Quick Spell tab
+# (tabspell), the frame's Cast Spell button as it shows pressed (buttcast; 0x418c78), a tab
+# for each school, open (tab1b) and not (tab1a), and for each school its emblem and its
+# eleven spells (fire000, fire001 ... fire011).  MM6.exe keeps the first part of those names
+# in nine pointers, and where everything goes in four tables of int32 of twelve entries a
+# school, the emblem's and then the eleven spells': the names' x and y, the pictures' x and
+# y.  The words are lines of global.txt; the names on the page are in spell.fnt.
+SPELLBOOK_PICS = ("pagemask", "tabspell", "buttcast")
+SPELLBOOK_SCHOOLS = 0x4BC3D8
+SPELLBOOK_PLACES = (0x4BC3FC, 0x4BC5AC, 0x4BC75C, 0x4BC90C)
+SPELLBOOK_FONT = "spell"
+SPELLBOOK_TEXTS = dict(exit=79, select=486, cast=485)
 # The box a right click on a creature shows (docs/FORMATS.md, "the creature's box"): the
 # parchment and the pieces of its frame (loaded at 0x418227), the health bar's pieces,
 # the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
@@ -329,8 +344,9 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, error, click, gold,
-#                   chest, harp, church bell, a book opens, it closes, teleport, a voice (the volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, error, click,
+#                   gold, a page turns (two), chest, harp, church bell, a book opens, it closes, teleport, a voice (the
+#                   volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -452,7 +468,7 @@ def sounds(ex, out):
         want |= {int(s) for c in kinds for s in c.get("sounds", []) if s}
         scripts.append(info["events"])
     scripts.append(world.get("dialogue", {}))
-    want |= {int(sp["sound"]) + k for sp in world.get("spells", {}).values() for k in (0, 1)}   # cast, burst
+    want |= {int(sp["sound"]) + k for sp in world.get("spells", {}).values() for k in (0, 1)} & set(table)   # cast, burst
     for events in scripts:
         want |= {int(o["sound"]) for ev in events.values() for o in ev["ops"] if o["op"] == "PlaySound"}
     d = out / "sounds"
@@ -969,7 +985,7 @@ class Build:
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
-                    creatures=self.creatures(), missiles=self.missiles(), spells=self.cast(),
+                    creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(),
                     combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
 
     def transport(self, lines):
@@ -1028,13 +1044,13 @@ class Build:
         return out
 
     def missiles(self):
-        """What creatures, bows and the viewer's spells shoot (the game's object list): how
+        """What creatures, bows and spells shoot (the game's object list): how
         fast it flies in units a second, how many ticks it lasts, whether it falls, the
         colour of its light, the object it bursts into, and its pictures from every side.
         Where a missile stops the game turns it into the next object, its number plus one
         (0x45c88a, 0x45c996), when that is an explosion; the explosions are listed too."""
         at = exe_reader(self.games_dir / "MM6.exe")
-        cast = {struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0] for s in CAST}
+        cast = {struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0] for s in SPELLS}
         by_id = {o["id"]: o for o in self.obj}
         flying = {i for i in set(MISSILES_1.values()) | {LASER} | cast if i in by_id and by_id[i]["speed"] > 0}
         bursts = {i: i + 1 for i in flying if by_id.get(i + 1, {}).get("name", "").lower() == "explosion"}
@@ -1047,13 +1063,22 @@ class Build:
                                **({"light": [o["r"], o["g"], o["b"]]} if o["r"] or o["g"] or o["b"] else {}))
         return out
 
-    def cast(self):
-        """The spells the viewer casts: the game's name (spells.txt), the object its missile
-        is and its sound (the next sound is that of the missile bursting)."""
+    def spell_table(self):
+        """The game's 99 spells by number: the name and the short name, the school (0 Fire ...
+        8 Dark) and what resists it (spells.txt); the spell points it costs and the points of
+        delay its caster recovers for, each at Normal, Expert and Master; the object its
+        missile is, if one flies (missiles()); and its sound, the next number being the sound
+        of the missile where it stops."""
         at = exe_reader(self.games_dir / "MM6.exe")
-        names = {int(r[0]): r[2].strip() for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 2 and r[0].strip().isdigit()}
-        return {str(s): dict(name=names.get(s, ""), object=struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0],
-                             sound=struct.unpack("<h", at(SPELL_SOUNDS + 2 * s, 2))[0]) for s in CAST}
+        listed = {int(r[0]): r for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 4}
+        out = {}
+        for s in SPELLS:
+            _, *costs = struct.unpack("<7h", at(SPELL_COSTS + 14 * s, 14))
+            out[str(s)] = dict(name=listed[s][2].strip(), short=listed[s][4].strip(), school=(s - 1) // SCHOOL_SPELLS,
+                               resistance=listed[s][3].strip(), points=costs[:3], recovery=costs[3:],
+                               object=struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0],
+                               sound=struct.unpack("<h", at(SPELL_SOUNDS + 2 * s, 2))[0])
+        return out
 
     def entered(self, stems):
         """Numbers of the buildings the built maps let the party into: by walking in, or as
@@ -1249,7 +1274,29 @@ class Build:
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
         (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
         return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
-            + self.calendar(d, lines)
+            + self.calendar(d, lines) + self.spellbook(d, lines)
+
+    def spellbook(self, d, lines):
+        """The Spellbook in ui/spellbook: its pictures, the font of the names, and in
+        spellbook.json its words and for each school the first part of its pictures' names,
+        its own name and the places of its emblem and its eleven spells, each [name x, name y,
+        picture x, picture y], as MM6.exe has them.  The book is the Town Portal's (ui/book)."""
+        icons = self.ex / "images" / "icons"
+        at = exe_reader(self.games_dir / "MM6.exe")
+        tables = [struct.unpack("<108i", at(a, 432)) for a in SPELLBOOK_PLACES]
+        names = self.skill_names()
+        schools, pics = [], list(SPELLBOOK_PICS)
+        for k, skill in enumerate(MAGIC_SKILLS):
+            pic = at(struct.unpack("<I", at(SPELLBOOK_SCHOOLS + 4 * k, 4))[0], 8).split(b"\0")[0].decode().lower()
+            each = SCHOOL_SPELLS + 1
+            schools.append(dict(name=names[skill], pic=pic, places=[[t[each * k + n] for t in tables] for n in range(each)]))
+            pics += [f"{pic}{n:03d}" for n in range(each)] + [f"tab{k + 1}a", f"tab{k + 1}b"]
+        for name in pics:
+            upscale(icons / f"{name}.png", d / "spellbook" / f"{name}.png", self.factor, False)
+        self.font(SPELLBOOK_FONT, d)
+        (d / "spellbook" / "spellbook.json").write_text(json.dumps(
+            dict(texts={k: lines.get(n, "") for k, n in SPELLBOOK_TEXTS.items()}, schools=schools), indent=1))
+        return len(pics)
 
     def calendar(self, d, lines):
         """The Calendar in ui/calendar: its pictures, the font of its lines, and in

@@ -7,13 +7,19 @@ extends SceneTree
 ## through creatures and burst on the ground, and indoors only says the game's line; a
 ## creature's fire bolt that hits the ground turns into its explosion.
 ##
-##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>]
+##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
+## `--only` runs some of its parts, by the names in PARTS with commas between, for a first
+## look or to run the parts side by side; each starts from the same random seed.
 ## With a window instead of --headless and `--pictures <dir>` it also saves pictures of the
 ## fireball, the explosion, the ragdoll and the meteors.  Exits non-zero if a check fails.
 
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
+const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "indoors"]
+const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
+const SPIRIT_ARROW := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
+const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
 
 var g: Node
 var herd: Node
@@ -21,6 +27,7 @@ var cb: Node
 var failed := 0
 var passed := 0
 var shots := ""
+var parts: Array = PARTS
 
 
 func _initialize() -> void:
@@ -30,6 +37,9 @@ func _initialize() -> void:
 	if k >= 0 and k + 1 < args.size():
 		shots = args[k + 1]
 		DirAccess.make_dir_recursive_absolute(shots)
+	k = args.find("--only")
+	if k >= 0 and k + 1 < args.size():
+		parts = Array(args[k + 1].split(","))
 	seed(11)
 	g = load("res://main.tscn").instantiate()
 	root.add_child(g)
@@ -51,13 +61,11 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	cb.rng.seed = 5
-	await _fireball()
-	await _ragdoll()
-	await _party_in_blast()
-	await _meteors()
-	await _creature_missile()
-	await _indoors()
+	var does := {fireball = _fireball, ragdoll = _ragdoll, blast = _party_in_blast, meteors = _meteors,
+		bolt = _creature_missile, spirit_arrow = _spirit_arrow, indoors = _indoors}
+	for part in parts:
+		cb.rng.seed = 5
+		await does[part].call()
 	print("SPELLS %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
@@ -84,12 +92,21 @@ func _snap(name: String) -> void:
 	g.get_viewport().get_texture().get_image().save_png(shots.path_join(name + ".png"))
 
 
-func _key(code: Key) -> InputEventKey:
+func _key(code: Key, shift := true) -> InputEventKey:
 	var e := InputEventKey.new()
 	e.physical_keycode = code
-	e.shift_pressed = true
+	e.shift_pressed = shift
 	e.pressed = true
 	return e
+
+
+## Click the Spellbook at a point of the game's screen, as the window hands the click over.
+func _click_book(at: Vector2) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = g.spellbook.origin + at * g.spellbook.unit
+	g.spellbook._gui_input(click)
 
 
 ## A living creature of the game's kind `kind` shown as a model with a skeleton, with a
@@ -324,10 +341,40 @@ func _creature_missile() -> void:
 	var ahead: Vector3 = -g.player.global_transform.basis.z
 	var high: Vector3 = g.player.global_position + Vector3(ahead.x, 0.0, ahead.z).normalized() * 4.0 + Vector3(0.0, 2.0, 0.0)
 	var wall: Dictionary = g.level.ray(high, high + Vector3(0.0, -10.0, 0.0))
-	cb._launch(520, high, wall.get("position", high - Vector3(0.0, 10.0, 0.0)), {creature = gob, index = 0})
+	cb.launch(520, high, wall.get("position", high - Vector3(0.0, 10.0, 0.0)), {creature = gob, index = 0})
 	var booms := await _until_quiet(120)
 	_check("a creature's fire bolt (520) that hits the ground turns into its explosion (521) there (%s)" % [booms],
 		booms.size() == 1 and booms[0].distance_to(wall.get("position", Vector3.INF)) < 0.5)
+
+
+## Roderick, who starts with Spirit Arrow alone, casts it as a player does: C opens the
+## Spellbook at the Spirit page, a click selects the spell, the next one casts it.
+func _spirit_arrow() -> void:
+	_ready_party()
+	var gob = await _place_goblin(8.0, [])
+	if gob == null or not _check("the build has the Spellbook", g.get("spellbook") != null):
+		return
+	gob.hp = 500
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	m.sp = 7
+	g.team.choose(RODERICK)
+	g.sounds.heard.clear()
+	g._unhandled_input(_key(KEY_C, false))
+	_check("C opens the Spellbook at %s's %s page, which shows %s; the world stands still" % [
+		m.name, g.spellbook.school_name(), g.spellbook.shown()],
+		g.spellbook.visible and g.spellbook.school_name() == "Spirit" and g.spellbook.shown() == ["Spirit Arrow"]
+		and g._world.process_mode == Node.PROCESS_MODE_DISABLED)
+	_click_book(SPIRIT_ARROW)
+	_check("a click on Spirit Arrow selects it: the book stays open and nothing is cast",
+		g.spellbook.visible and g.spellbook.selected == 45 and cb.missiles.is_empty() and int(m.sp) == 7)
+	_click_book(SPIRIT_ARROW)
+	_check("a second click closes the book and casts it: 7 spell points to %d, recovery of %.0f" % [m.sp, m.recovery / POINT],
+		not g.spellbook.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0))
+	_check("object 5000 flies, at 40 m/s, with the spell's sound 14000 (%s)" % [g.sounds.heard],
+		cb.missiles.size() == 1 and int(cb.missiles[0].object) == 5000
+		and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01 and g.sounds.heard.has(14000))
+	await _until_quiet(120)
 
 
 func _indoors() -> void:
