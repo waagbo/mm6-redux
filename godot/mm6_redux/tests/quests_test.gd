@@ -59,6 +59,8 @@ var blocked: Array = []
 var _outcome := {}      # quest -> [result, why, record] of those played in this process
 var _maps := {}         # where the quest being played has been, for its QUEST_RECORD
 var _houses := {}
+var dice := 0                   # the seed of the run
+var _unrested := 0              # the most days without a rest the party came to, in the quest being played
 var _rest_closed: Array = []    # the date the Rest screen showed as it closed, each time, in the quest being played
 
 
@@ -74,7 +76,7 @@ func _initialize() -> void:
 	Level.Creatures.calm = true
 	# Which creatures a map rolls is chance; one seed for the whole run, printed, so a
 	# failure can be played again exactly: `-- seed=<n>`.
-	var dice := randi() % 1000000 + 1
+	dice = randi() % 1000000 + 1
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("seed=") and a.trim_prefix("seed=").is_valid_int():
 			dice = int(a.trim_prefix("seed="))
@@ -121,15 +123,21 @@ func _run() -> void:
 		# Set-up, not a tactic: the party sets out with food enough that a rest never runs
 		# short (a wait eats none), rather than buying it on the way.
 		main.party.Food = FOOD
+		# The dice of an encounter and of the days without a rest, thrown again by the same seed.
+		main.team.rng.seed = hash([dice, q[0]])
+		if main.rest != null:
+			main.rest.rng.seed = hash([dice, q[0]])
 		await bot.frames(30)
 		bot.begin()
 		_maps.clear()
 		_houses.clear()
 		_rest_closed.clear()
+		_unrested = 0
 		var started := Time.get_ticks_msec()
 		var before := failed_checks
 		var done: bool = await q[2].call()
 		_waited_on_rest_screen()
+		_check("the party never went two days without a rest (%d)" % _unrested, _unrested < 2)
 		var why: String = bot.failure
 		var result := ""
 		if done and failed_checks == before:
@@ -200,6 +208,7 @@ func _table() -> Array:
 func _note_where() -> void:
 	if main.level != null:
 		_maps[main.level.map] = true
+	_unrested = maxi(_unrested, main.team.days_without_rest)
 	if main.house.visible and main.house.house_id > 0:
 		_houses[main.house.house_id] = true
 
