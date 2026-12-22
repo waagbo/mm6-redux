@@ -37,6 +37,17 @@ const CAST := Rect2(491.0, 399.0, 30.0, 61.0)       # the Cast Spell button (BUT
 const SPINE := Rect2(588.0, 263.0, 30.0, 87.0)      # the Calendar book's spine (BUTTBK4; 0x418a0d)
 const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
 const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
+const Party := preload("res://party.gd")
+const AT_EASE := 1          # the expression of a face without a condition (0x4849da, not traced)
+const DEAD_FACE := 98       # the gravestone's
+# A condition's expression (the jump table at 0x484cf0): Cursed 2, Weak 3, Asleep 4, Afraid
+# 5, Drunk 6, Insane 7, a poison 8, a disease 9, Paralyzed 10, Unconscious 11, Dead 98,
+# Stoned 12, Eradicated 99.  The build has the pictures of AT_EASE, Weak, Asleep and
+# Unconscious; the others show the face at ease.
+const EXPRESSIONS := {Party.CURSED: 2, Party.WEAK: 3, Party.ASLEEP: 4, Party.AFRAID: 5, Party.DRUNK: 6,
+	Party.INSANE: 7, Party.POISONED_LIGHT: 8, Party.DISEASED_LIGHT: 9, Party.POISONED_MEDIUM: 8,
+	Party.DISEASED_MEDIUM: 9, Party.POISONED_SEVERE: 8, Party.DISEASED_SEVERE: 9, Party.PARALYZED: 10,
+	Party.UNCONSCIOUS: 11, Party.DEAD: DEAD_FACE, Party.STONED: 12, Party.ERADICATED: 99}
 
 var game: Node
 var status := ""            # the line in the status bar
@@ -48,8 +59,7 @@ var zoom := {false: 512, true: 1024}    # of the small map: outdoors, indoors
 
 var _pic := {}
 var _fonts := {}
-var _faces: Array = []
-var _out: Array = []        # the faces of the members while they are unconscious
+var _faces: Array = []      # each member's faces: expression -> picture (the build's "faces")
 var _k := 4.0               # how much the build enlarged the pictures
 var _chart: Texture2D       # the outdoor map's picture
 var _wall_a := PackedVector2Array()     # the indoor map's wall lines, in game units
@@ -83,9 +93,11 @@ func setup(g: Node) -> void:
 		_pic[n] = load("res://assets/ui/%s.png" % n)
 	_k = _pic.frame.get_width() / SCREEN.x
 	for p in game.world.get("party", []):
-		_faces.append(load("res://assets/" + p.portrait))
-		var out := "res://assets/" + String(p.get("unconscious", ""))
-		_out.append(load(out) if p.has("unconscious") and ResourceLoader.exists(out) else null)
+		var faces := {AT_EASE: load("res://assets/" + p.portrait)}
+		for e in p.get("faces", {}):
+			if ResourceLoader.exists("res://assets/" + p.faces[e]):
+				faces[int(e)] = load("res://assets/" + p.faces[e])
+		_faces.append(faces)
 	for n in ["lucida", "smallnum"]:
 		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
 		var glyphs := {}
@@ -273,7 +285,8 @@ func _process(_delta: float) -> void:
 		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
 		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n)),
-		game.team.members.map(func(m): return [int(m.hp), int(m.sp), m.down])]
+		game.team.members.map(func(m): return [int(m.hp), int(m.sp)]),
+		range(1, _faces.size() + 1).map(func(n): return game.team.worst(n))]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -294,15 +307,10 @@ func _draw() -> void:
 	for k in mini(_faces.size(), PORTRAITS.size()):
 		var at: Vector2 = PORTRAITS[k] + mid
 		var m: Dictionary = game.team.members[k] if k < game.team.members.size() else {}
-		var face: Texture2D = _faces[k]
-		if m.get("down", "") == game.team.DEAD and _pic.has("dead"):
-			face = _pic.dead
-		elif m.get("down", "") == game.team.OUT and _out[k] != null:
-			face = _out[k]
-		_put(face, at)
+		_put(face(k + 1), at)
 		_bars(m, at)
 		# A member who is ready has a gem, its colour the danger nearby (green, yellow, red);
-		# one who is recovering or down has none.
+		# one who is recovering or cannot act has none.
 		var gem: String = game.team.gem(k + 1)
 		if gem != "":
 			_put(_pic.get(gem, _pic.gem), at + GEM)
@@ -312,6 +320,23 @@ func _draw() -> void:
 	_centred(_fonts.smallnum, str(int(game.party.get("Gold", 0))), Rect2(GOLD.position + east, GOLD.size))
 	if status != "":
 		_centred(_fonts.lucida, status, Rect2(STATUS.position + mid, STATUS.size))
+
+
+## The expression of member `n`'s face (0x484980, the jump table at 0x484cf0): its worst
+## condition's, or AT_EASE without one.  (The game also plays faces of the moment over the
+## one at ease; the viewer shows that face still.)
+func expression(n: int) -> int:
+	var worst: int = game.team.worst(n) if n <= game.team.members.size() else game.team.GOOD
+	return EXPRESSIONS.get(worst, AT_EASE)
+
+
+## The picture of member `n`'s face: of its expression, the gravestone when it is dead
+## (0x486930), or the face at ease if the build has no picture for it.
+func face(n: int) -> Texture2D:
+	var e := expression(n)
+	if e == DEAD_FACE and _pic.has("dead"):
+		return _pic.dead
+	return _faces[n - 1].get(e, _faces[n - 1][AT_EASE])
 
 
 ## A member's health and spell point bars, as tall as what is left of them (0x417c10): the

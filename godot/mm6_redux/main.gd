@@ -31,6 +31,7 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
 ## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
@@ -59,6 +60,7 @@ var awards := {}            # award number -> text
 var npc_house := {}         # NPC number -> building, where a script has moved someone
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
+var _last_look := START_TIME    # the clock when _count_day() last looked at it
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
@@ -336,12 +338,12 @@ func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 # ---- the clock and travel -------------------------------------------------------
 
 ## Days since the game began (day 0, a Monday), and the hour of the day.
-func day() -> int:
-	return int(time / DAY)
+func day(at := time) -> int:
+	return int(at / DAY)
 
 
-func hour() -> int:
-	return int(time / 60.0) % 24
+func hour(at := time) -> int:
+	return int(at / 60.0) % 24
 
 
 ## 0 = Monday ... 6 = Sunday: months have 28 days, so every month starts on a Monday.
@@ -381,10 +383,27 @@ func date() -> String:
 ## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
 ## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
 ## (0x453d87).  What only some of them do besides moving the clock is left to those
-## callers: 0x496180 also heals the party as a rest does (0x484d40) and ends every
-## member's recovery, which ride() and walk_on() do after it.
+## callers (a trip, _trip()).
 func pass_time(minutes: float) -> void:
 	time += minutes
+
+
+## The clock is set to `minutes` (New Game, a check that needs a date): no time passes.
+func set_clock(minutes: float) -> void:
+	time = minutes
+	_last_look = minutes
+
+
+## Once a frame, whether the clock runs in the world or a panel passed the time: a day
+## without a rest counts as the clock comes past 3:00 (0x4881c4-0x4881de).  The game looks
+## only at the hour and the day of the month now and at its last look, so one day counts
+## however much time has passed at once, and none on from the 28th to the 1st of a month
+## unless it was before 3:00.
+func _count_day() -> void:
+	var was := _last_look
+	_last_look = time
+	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day() % 28 > day(was) % 28):
+		party.Food = team.day_passes(time, int(party.get("Food", 0)))
 
 
 ## A coach's or ship's route leaves today: on the days of the game's timetable (any day
@@ -397,14 +416,22 @@ func runs_today(r: Dictionary) -> bool:
 	return any_day or week.size() != 7 or int(week[weekday()]) != 0
 
 
+## A trip of `days` days (0x496180): they pass, the party is healed as by a rest (0x484d40),
+## which starts the days without rest again, and nobody is still recovering.  The date is
+## worked out on the spot, so none of the days counts as one without a rest.
+func _trip(days: int) -> void:
+	pass_time(days * DAY)
+	_last_look = time
+	team.rest_and_heal()
+	team.end_recovery()
+
+
 ## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party is healed
 ## as by a rest and nobody is still recovering (0x496180), the hour stays, and the
 ## party arrives where the game puts it, facing its way; on the map it is in, it is only
 ## moved there.  The hired people who shorten a trip in the game are not kept here.
 func ride(r: Dictionary) -> void:
-	pass_time(DAY * maxi(int(r.get("days", 1)), 1))
-	team.rest_and_heal()
-	team.end_recovery()
+	_trip(maxi(int(r.get("days", 1)), 1))
 	go({map = r.map, name = r.get("name", ""), x = r.get("x", 0), y = r.get("y", 0), z = r.get("z", 0),
 		yaw = r.get("yaw", 0)}, Callable(), true)
 
@@ -887,7 +914,7 @@ func new_game() -> void:
 	for kept in [qbits, items, awards, npc_house, npc_topics, saved]:
 		kept.clear()
 	party = NEW_PARTY.duplicate()
-	time = START_TIME
+	set_clock(START_TIME)
 	_start_party()
 	clear_message()
 	_world.remove_child(level)      # dropped as it is: nothing of it is kept for a return
@@ -909,10 +936,14 @@ func show_world(on: bool) -> void:
 
 ## What a new party has besides gold and food: the letter it carries and the quest to
 ## show it (world.json, from the game's item and quest tables).
+## The party of a new game, with one day without a rest counted: the game clears the hour it
+## last saw with everything else, sets 9:00 and works out the date (0x48632f), so the clock
+## seems to have come past 3:00.
 func _start_party() -> void:
 	team.rules = world.get("party_rules", {})
 	team.year = year()
 	team.setup(world.get("party", []))
+	team.days_without_rest = 1
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
 	for q in world.get("start_quests", []):
@@ -982,6 +1013,7 @@ func _process(delta: float) -> void:
 		return
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
+	_count_day()
 	team.age_to(year())
 	if _message_time > 0.0:
 		_message_time -= delta
@@ -1069,14 +1101,15 @@ static func beside(map: String, x: float, y: float) -> String:
 
 ## Walk on to the map beside (0x42c0d1): the days go by, the party is healed as by a rest
 ## and nobody is still recovering (0x496180), a food is eaten each day, and the party
-## arrives on the ground there, facing as it did.  (Short of food the game makes everyone
-## Weak; the viewer has no such conditions.)
+## arrives on the ground there, facing as it did.  Short of food for the days, everyone is
+## Weak as it arrives (0x42c17b, 0x42c1c4).
 func walk_on(o: Dictionary) -> void:
 	var days := int(o.get("travel", WALK_DAYS))
-	pass_time(days * DAY)
-	team.rest_and_heal()
-	team.end_recovery()
-	party.Food = maxi(int(party.get("Food", 0)) - days, 0)
+	_trip(days)
+	var food := int(party.get("Food", 0))
+	if food < days:
+		team.go_short(time)
+	party.Food = maxi(food - days, 0)
 	go(o)
 
 

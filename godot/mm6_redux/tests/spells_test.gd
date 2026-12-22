@@ -17,7 +17,7 @@ extends SceneTree
 
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
-const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
+const PARTS := ["fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
@@ -62,8 +62,8 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	var does := {fireball = _fireball, ragdoll = _ragdoll, blast = _party_in_blast, meteors = _meteors,
-		bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals, indoors = _indoors}
+	var does := {fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
+		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -151,7 +151,7 @@ func _stand_at(spot: Vector3, c) -> void:
 func _ready_party() -> void:
 	for m in g.team.members:
 		m.hp = m.full_hp
-		m.down = ""
+		m.conditions.fill(0.0)
 		m.recovery = 0.0
 	g.team.choose(4)
 
@@ -203,6 +203,34 @@ func _fireball() -> void:
 		moved.dot(away) > 0.3 and moved.dot(away) < 2.0 and gob.push.length() < 0.1)
 	_check("it stands on the ground again (%.2f m above it)" % (gob.place.y - g.level.on_ground(gob.place).y),
 		absf(gob.place.y - g.level.on_ground(gob.place).y) < 0.15)
+
+
+## A Weak caster's Fireball does a creature half the damage of the same roll (0x4318d4).
+func _weak_caster() -> void:
+	_ready_party()
+	var gob = await _place_goblin(12.0, [])
+	if gob == null:
+		return
+	var spot: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var look: Vector3 = g.player.camera.rotation
+	var done: Array = []
+	for weak in [false, true]:
+		if weak:
+			g.team.begin(4, g.team.WEAK, g.time)
+		gob.hp = 500
+		g.player.global_position = spot
+		g.player.rotation = turn
+		g.player.camera.rotation = look
+		g.player.reset_physics_interpolation()
+		await _frames(3)
+		cb.rng.seed = 21
+		g._unhandled_input(_key(KEY_X))
+		await _until_quiet(240)
+		done.append(500 - int(gob.hp))
+	_check("Weak, Zoltan's Fireball does the %s half the damage of the same roll (%d, then %d)" % [gob.title, done[0], done[1]],
+		done[0] >= 10 and done[1] == done[0] / 2)
+	_ready_party()
 
 
 func _place_goblin(metres: float, used: Array) -> RefCounted:
@@ -332,13 +360,20 @@ func _party_in_blast() -> void:
 	if gob == null:
 		return
 	gob.hp = 500
-	for m in g.team.members:
+	var t: RefCounted = g.team
+	for m in t.members:
 		m.hp = 200      # they live through it, so what it takes shows
+	t.members[3].hp = 1     # but the fourth falls
+	var cast: float = g.time
 	g._unhandled_input(_key(KEY_X))
 	await _until_quiet(120)
-	var hurt: Array = g.team.members.map(func(m: Dictionary) -> int: return 200 - int(m.hp))
+	var hurt: Array = t.members.slice(0, 3).map(func(m: Dictionary) -> int: return 200 - int(m.hp))
 	_check("a Fireball that bursts 2 m from the party hurts every member too (%s)" % [hurt],
 		hurt.all(func(h: int) -> bool: return h >= 10 and h <= 60))
+	var fell: int = t.worst(4)
+	var when: float = t.since(4, fell) if fell != t.GOOD else 0.0
+	_check("the member it takes below 1 hit point falls Unconscious or Dead at the clock's time of the burst (%s at %.2f; cast at %.2f, now %.2f)" % [
+		t.word(fell), when, cast, g.time], fell in [t.UNCONSCIOUS, t.DEAD] and when >= cast and when <= g.time)
 	_ready_party()
 
 
@@ -488,9 +523,11 @@ func _refusals() -> void:
 		not g.spellbook.visible and cb.missiles.is_empty() and int(m.sp) == 0 and m.recovery == 0.0
 		and g.team.selected == RODERICK and g.last_message == "Not enough spell points" and not g.sounds.heard.has(14000))
 	m.sp = 7
-	var not_ready: Array = [["recovering", "", 1.0], ["unconscious", "unconscious", 0.0], ["dead", "dead", 0.0]]
-	for who in not_ready:
-		m.down = who[1]
+	for who in [["recovering", -1, 1.0], ["asleep", g.team.ASLEEP, 0.0], ["unconscious", g.team.UNCONSCIOUS, 0.0],
+			["dead", g.team.DEAD, 0.0]]:
+		g.team.cure(RODERICK)
+		if who[1] >= 0:
+			g.team.begin(RODERICK, who[1], g.time)
 		m.recovery = who[2]
 		g.team.selected = RODERICK
 		g._unhandled_input(_key(KEY_C, false))

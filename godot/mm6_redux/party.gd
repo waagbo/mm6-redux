@@ -1,10 +1,10 @@
 extends RefCounted
 ## The four members of the party in play, as MM6.exe keeps them: each one's member
 ## record and the numbers worked out from it (member.gd), their hit points and spell
-## points, which one is selected (the gold frame round a face, 0x4353f0), which are ready
-## to act (their recovery has run out), who is down, and the danger the gem beside each
+## points, their conditions, which one is selected (the gold frame round a face, 0x4353f0),
+## which are ready to act (their recovery has run out), and the danger the gem beside each
 ## ready face shows (0x401290, drawn at 0x486c06).  See docs/FORMATS.md, "The party in
-## play", "The member record" and "Fighting".
+## play", "The member record", "Fighting" and "Conditions".
 
 const Member := preload("res://member.gd")
 
@@ -16,10 +16,26 @@ const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
-const UP := ""              # what a member is: able to act,
-const OUT := "unconscious"  # down with hit points below 1,
-const DEAD := "dead"        # or dead: hit points and Endurance together below 1 (0x47fee0)
 const START_YEAR := 1165    # the clock's year at day 0
+# The game's conditions of a member, by their number: each is kept with the clock's time
+# when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
+# names them in this order from global.txt.  Weak, Asleep, Unconscious and Dead have their
+# effects.  Of the others Afraid, Drunk, Insane, poison and disease change the member's
+# statistics (member.gd) and nothing else, and the rest change nothing; the game's tests of
+# them are in comments and in docs/FORMATS.md, "Conditions".
+enum { CURSED, WEAK, ASLEEP, AFRAID, DRUNK, INSANE, POISONED_LIGHT, DISEASED_LIGHT,
+	POISONED_MEDIUM, DISEASED_MEDIUM, POISONED_SEVERE, DISEASED_SEVERE, PARALYZED,
+	UNCONSCIOUS, DEAD, STONED, ERADICATED }
+const CONDITIONS := 17
+const WORDS := ["cursed", "weak", "asleep", "afraid", "drunk", "insane", "poisoned", "diseased",
+	"poisoned", "diseased", "poisoned", "diseased", "paralyzed", "unconscious", "dead", "stoned",
+	"eradicated"]           # for logs and checks
+const GOOD := Member.GOOD   # what worst() gives for a member without any (the game's "Good", 17)
+# The worst first, as 0x484980 looks for the condition a face shows (the table at 0x4c276c).
+const WORST_FIRST := [ERADICATED, STONED, DEAD, UNCONSCIOUS, ASLEEP, PARALYZED, DISEASED_SEVERE,
+	POISONED_SEVERE, DISEASED_MEDIUM, POISONED_MEDIUM, DISEASED_LIGHT, POISONED_LIGHT, INSANE,
+	DRUNK, AFRAID, WEAK, CURSED]
+const ENDED_BY_REST := [UNCONSCIOUS, DRUNK, ASLEEP, AFRAID, WEAK]          # 0x484d40
 # The letters of a creature's Pref column: the class it goes for first (0x4219b0), looked
 # for in the order of their bits.  M and F (male, female) find Knights and Cavaliers: the
 # game compares the wrong byte for them (0x421a69).  The starting party has neither.
@@ -27,10 +43,11 @@ const PREFER_ORDER := ["K", "P", "A", "D", "C", "S", "M", "F"]
 const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "Cleric", S = "Sorcerer",
 	M = "Knight", F = "Cavalier"}
 
-## {name, cls, portrait, unconscious (picture), and the record: cls_number, stats, bonus,
+## {name, cls, portrait, faces (picture by expression), and the record: cls_number, stats, bonus,
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
 ## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp,
-## recovery (seconds, 0 = ready), down (UP, OUT, DEAD)}
+## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
+## not held)}
 var members: Array = []
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
 var rules: Dictionary = {}
@@ -38,17 +55,21 @@ var year := START_YEAR      # the clock's year, which the members' ages are coun
 var _birth_roll := RandomNumberGenerator.new()  # its own, to leave the seeded global one alone
 var selected := 0           # 1-4, or 0 while nobody is ready
 var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE (red)
+var days_without_rest := 0  # the days counted since the party last rested or travelled (the byte 0x908d6c)
+var rng := RandomNumberGenerator.new()      # the dice of day_passes(); a check may seed them
 var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
 
 
 func setup(party: Array) -> void:
 	members.clear()
+	days_without_rest = 0
+	rng.randomize()
 	_birth_roll.randomize()
 	for p in party:
 		var m: Dictionary = p.duplicate(true)
 		m.born = int(p.born) - _birth_roll.randi() % Member.BORN_ROLL     # the game rolls it (0x483e4d)
 		m.recovery = 0.0
-		m.down = UP
+		m.conditions = _no_conditions()
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		members.append(m)
 		refresh(members.size())
@@ -73,24 +94,61 @@ func age_to(y: int) -> void:
 		refresh(n)
 
 
-## Member `n`'s worst condition by the game's number (Member.GOOD for none).
-func worst(n: int) -> int:
-	match String(members[n - 1].down):
-		DEAD:
-			return Member.DEAD
-		OUT:
-			return Member.UNCONSCIOUS
-	return Member.GOOD
-
-
 ## Member `n`'s record for the party's list (Shift+Tab), in lines.
 func describe(n: int) -> Array:
 	return Member.describe(members[n - 1], rules)
 
 
-## Member `n` (1-4) can act at all: not unconscious or dead (0x4876e0).
+## The time member `n` came into condition `c` (the clock's minutes), 0 if it is not in it.
+func since(n: int, c: int) -> float:
+	return float(members[n - 1].conditions[c])
+
+
+## Member `n` is in condition `c`.
+func has(n: int, c: int) -> bool:
+	return since(n, c) != 0.0
+
+
+## Condition `c` begins for member `n` at the clock's time `now`, unless the member has it
+## already: the game sets a condition only while its time is 0 (0x47ff5e, 0x4887ad).
+func begin(n: int, c: int, now: float) -> void:
+	if not has(n, c):
+		set_since(n, c, now)
+
+
+## Condition `c` of member `n` begins at `now` whether or not it had it: a script's Set and
+## Add write the clock over its time (0x440fc4, 0x441dc3).  The member's numbers follow its
+## worst condition (member.gd, stat()).
+func set_since(n: int, c: int, now: float) -> void:
+	members[n - 1].conditions[c] = now
+	refresh(n)
+
+
+## Member `n` no longer has condition `c` (a script's Subtract, 0x442965).
+func end(n: int, c: int) -> void:
+	set_since(n, c, 0.0)
+
+
+## Every condition of member `n` is gone (a script's Set or Add of MainCondition, 0x441025:
+## the 0x24 dwords from member + 0x1380).
+func cure(n: int) -> void:
+	members[n - 1].conditions = _no_conditions()
+	refresh(n)
+
+
+## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
+## table at 0x4c276c); GOOD if it has none.
+func worst(n: int) -> int:
+	for c in WORST_FIRST:
+		if has(n, c):
+			return c
+	return GOOD
+
+
+## Member `n` (1-4) can act at all: not Asleep, Unconscious or Dead.  (0x4876e0 also stops
+## one who is Paralyzed, Stoned or Eradicated.)
 func able(n: int) -> bool:
-	return n >= 1 and n <= members.size() and members[n - 1].down == UP
+	return n >= 1 and n <= members.size() and not has(n, ASLEEP) and not has(n, UNCONSCIOUS) and not has(n, DEAD)
 
 
 ## Member `n` can act now: able, and its recovery has run out.
@@ -98,8 +156,10 @@ func is_ready(n: int) -> bool:
 	return able(n) and float(members[n - 1].recovery) <= 0.0
 
 
-## Choose member `n` (the keys 1-4, a click on a face): only one that is ready, as the
-## game has it (0x42021e).  True if `n` is now the selected one.
+## Choose member `n` (the keys 1-4, a click on a face): only one that is ready.  The game's
+## choice (0x42021e) tests only the recovery, and a member who cannot act (asleep,
+## unconscious, dead) loses the selection at the next frame (0x488b42, tick()); the viewer
+## refuses that member at once.  True if `n` is now the selected one.
 func choose(n: int) -> bool:
 	if is_ready(n):
 		selected = n
@@ -116,11 +176,18 @@ func cycle() -> void:
 			return
 
 
-## Time passes: recovery runs down (0x482bb0), and when nobody is selected the next
-## ready member is.
+## Time passes in the world (0x4880a0, each frame but on the Rest screen): recovery runs
+## down (0x482bb0); when nobody can act, the first member who is Asleep wakes, the dead
+## too (0x488ad9), one a frame; and when nobody is selected, or the selected one cannot
+## act, the next ready member is (0x488b42).
 func tick(delta: float) -> void:
 	for m in members:
 		m.recovery = maxf(float(m.recovery) - delta, 0.0)
+	if all_down():
+		for n in range(1, members.size() + 1):
+			if has(n, ASLEEP):
+				end(n, ASLEEP)
+				break
 	if selected == 0 or not able(selected):
 		selected = next_up()
 
@@ -157,19 +224,21 @@ func next_up() -> int:
 	return pick
 
 
-## Damage to member `n` (DoDamage 0x47fee0).  Hit points below 1 knock it out; below 1
-## with its Endurance added, it is dead.  Hit points are not stopped at 0.
-func hurt(n: int, damage: int) -> void:
+## Damage to member `n`, a blow at the clock's time `now` (DoDamage 0x47fee0).  It wakes
+## the member (Asleep ends).  Hit points below 1 make it Unconscious; below 1 with its
+## Endurance added, Dead, and an Unconscious it had stays.  A condition it has already
+## keeps the time it began.  Hit points are not stopped at 0.
+func hurt(n: int, damage: int, now: float) -> void:
 	var m: Dictionary = members[n - 1]
-	if m.down == DEAD:
+	if has(n, DEAD):
 		return
+	end(n, ASLEEP)
 	m.hp = int(m.hp) - damage
 	if int(m.hp) < 1:
 		# Dead also once the hit points are down to minus their full number (0x488793).
 		var gone := int(m.hp) + int(m.endurance) < 1 or int(m.hp) <= -int(m.full_hp)
-		m.down = DEAD if gone else OUT
+		begin(n, DEAD if gone else UNCONSCIOUS, now)
 		m.recovery = 0.0
-		refresh(n)
 		if selected == n:
 			selected = next_up()
 
@@ -180,12 +249,13 @@ func stun(n: int) -> void:
 	m.recovery = maxf(float(m.recovery), float(m.stun) * REAL_TIME * TICK)
 
 
-## Which member a creature hits (0x4219b0): one that can be hit (not unconscious or dead;
-## a sleeper can) of the class its Pref column names first, else any.  0: nobody.
+## Which member a creature hits (0x4219b0): one that can be hit, not Unconscious or Dead
+## (the game also passes over the Paralyzed, Stoned and Eradicated, but not a sleeper), of
+## the class its Pref column names first, else any.  0: nobody.
 func target(prefers: String, rng: RandomNumberGenerator) -> int:
 	var open: Array = []
 	for k in members.size():
-		if able(k + 1):
+		if not has(k + 1, UNCONSCIOUS) and not has(k + 1, DEAD):
 			open.append(k + 1)
 	if open.is_empty():
 		return 0
@@ -201,41 +271,103 @@ func target(prefers: String, rng: RandomNumberGenerator) -> int:
 
 
 ## A kill's experience (0x421520): shared equally among the members who are not
-## unconscious or dead.
+## Unconscious or Dead (the game also leaves out the Stoned and Eradicated).
 func gain(exp: int) -> void:
-	var sharing: Array = members.filter(func(m: Dictionary) -> bool: return m.down == UP)
+	var sharing: Array = []
+	for n in range(1, members.size() + 1):
+		if not has(n, UNCONSCIOUS) and not has(n, DEAD):
+			sharing.append(members[n - 1])
 	if sharing.is_empty():
 		return
 	for m in sharing:
 		m.exp = int(m.exp) + exp / sharing.size()
 
 
-## After the whole party was down (0x453e3d): every condition gone, 1 hit point each,
-## spell points as they were, the first member selected.
+## After every member was Unconscious or Dead (0x453e3d): every condition gone, 1 hit
+## point each, spell points as they were, the first member selected, no days without a rest
+## (0x453d8d).
 func revive() -> void:
+	days_without_rest = 0
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		m.hp = 1
-		m.down = UP
+		cure(n)
 		m.recovery = 0.0
-		refresh(n)
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
 
 
+## Member n is Dead, Stoned or Eradicated: no rest heals it (0x484d40), and the days without
+## one do it no more harm (0x48830c).
+func beyond_rest(n: int) -> bool:
+	return has(n, DEAD) or has(n, STONED) or has(n, ERADICATED)
+
+
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
-## member who is not dead wakes, and has its full hit points and spell points.  (The game
-## also ends Weak, Asleep, Drunk and Afraid, and keeps back part of the points of a member
-## who is poisoned, diseased or insane; the viewer keeps no such conditions yet.)
+## member who is not Dead, Stoned or Eradicated loses Unconscious, Drunk, Asleep, Afraid
+## and Weak, and has its full hit points and spell points.  (The game then keeps back part
+## of the points of a member who is poisoned, diseased or insane; here it gets them all.)
+## The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
+	days_without_rest = 0
 	for n in range(1, members.size() + 1):
-		var m: Dictionary = members[n - 1]
-		if m.down == DEAD:
+		if beyond_rest(n):
 			continue
-		m.down = UP
-		refresh(n)
+		var m: Dictionary = members[n - 1]
+		for c in ENDED_BY_REST:
+			end(n, c)
 		m.hp = int(m.full_hp)
 		m.sp = int(m.full_sp)
+
+
+## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when).  The
+## first since the party rested or travelled changes nothing.  From the second on everyone
+## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
+## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on each
+## living member may die, 5 times in 100 for each day, without hit points or spell points,
+## or else go Insane, 10 times in 100 for each (0x48830c).  Returns the food left.
+func day_passes(now: float, food: int) -> int:
+	days_without_rest += 1
+	if days_without_rest < 2:
+		return food
+	for n in range(1, members.size() + 1):
+		begin(n, WEAK, now)
+	if food <= 0:
+		for m in members:
+			m.hp = int(m.hp) / (days_without_rest + 1) + 1
+	if days_without_rest > 3:
+		for n in range(1, members.size() + 1):
+			if beyond_rest(n):
+				continue
+			if rng.randi() % 100 < 5 * days_without_rest:
+				begin(n, DEAD, now)
+				members[n - 1].hp = 0
+				members[n - 1].sp = 0
+			elif rng.randi() % 100 < 10 * days_without_rest:
+				begin(n, INSANE, now)
+	return maxi(food - 1, 0)
+
+
+## The party has walked on without the food for it (0x42c180-0x42c1b5): every member, the
+## dead too, is Weak from `now`, whether or not it was, and a day without a rest counts.
+func go_short(now: float) -> void:
+	for n in range(1, members.size() + 1):
+		set_since(n, WEAK, now)
+	days_without_rest += 1
+
+
+## Every member falls Asleep at the clock's time `now`, the dead too, whether or not it was
+## asleep: as a rest starts (0x42c6b6) and again after its heal (0x42c87b).
+func fall_asleep(now: float) -> void:
+	for n in range(1, members.size() + 1):
+		set_since(n, ASLEEP, now)
+
+
+## Every member wakes (Asleep ends): a rest or a wait on the Rest screen is over (0x41d3d1),
+## or Exit or Esc ends one (0x42bb97).
+func wake() -> void:
+	for n in range(1, members.size() + 1):
+		end(n, ASLEEP)
 
 
 ## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at
@@ -261,6 +393,7 @@ func enemy_near(herd: Node, at: Vector3, reach: float):
 	return nearest
 
 
+## Nobody can act.
 func all_down() -> bool:
 	for k in members.size():
 		if able(k + 1):
@@ -268,7 +401,19 @@ func all_down() -> bool:
 	return true
 
 
-## The gem beside member `n`'s face: "" while it recovers or is down (the game draws
+## The party is lost (0x4880a0, then 0x488b1b): nobody can act, and nobody is asleep to be
+## woken.
+func lost() -> bool:
+	return all_down() and range(1, members.size() + 1).all(func(n: int) -> bool: return not has(n, ASLEEP))
+
+
+## The damage member `n` does: half while it is Weak (a blow 0x430f24, an arrow or other
+## missile 0x4315ba, a spell 0x4318d4).
+func weakened(n: int, damage: int) -> int:
+	return damage >> 1 if has(n, WEAK) else damage
+
+
+## The gem beside member `n`'s face: "" while it recovers or cannot act (the game draws
 ## none), else "gem" (green), "gem_yel" or "gem_red" for the danger.
 func gem(n: int) -> String:
 	if not is_ready(n):
@@ -301,3 +446,16 @@ func look(herd: Node, at: Vector3) -> void:
 			return
 		if d < YELLOW:
 			danger = NEAR
+
+
+## A condition's word for logs and checks ("good" for GOOD).
+static func word(c: int) -> String:
+	return WORDS[c] if c != GOOD else "good"
+
+
+## A member's conditions while it has none: every time 0.
+static func _no_conditions() -> Array:
+	var out: Array = []
+	out.resize(CONDITIONS)
+	out.fill(0.0)
+	return out

@@ -103,6 +103,7 @@ func run(game: Node, out_dir: String) -> void:
 		g.models.is_empty() or g.level.creatures.size() > 0)
 	_population("d01")
 	await _crowd("02_d01_crowd")
+	await _encounter_inside()
 
 	# ---- first door: point, use, wait, walk through
 	var key := _face_with_event(1, g.player.global_position)
@@ -211,6 +212,11 @@ func run(game: Node, out_dir: String) -> void:
 	_check("the ship opens as a building with a route", g.house.visible and g.house.house_id == 57
 		and g.world.houses["57"].routes.size() == 1)
 	await _timetable()
+	g.team.rest_and_heal()
+	for k in 2:         # two days without a rest since: Weak
+		g.party.Food = g.team.day_passes(g.time, int(g.party.Food))
+	var worn: bool = g.team.has(1, g.team.WEAK) and g.team.days_without_rest == 2
+	var stores := int(g.party.Food)
 	var left: float = g.time
 	if g.house.available():
 		var crew: Array = g.house.people()
@@ -227,6 +233,9 @@ func run(game: Node, out_dir: String) -> void:
 	_check("stands on the ground on the Misty Islands", g.player.is_on_floor())
 	_check("three days later at the same hour (%s), where the game lands the party and facing its way" % g.date(),
 		g.weekday() == 4 and g.time >= left + 3.0 * g.DAY and g.time < left + 3.0 * g.DAY + 30.0 and _arrived(-4225, -14604, 0))
+	_check("the voyage heals a party Weak from two days without a rest: no such day is counted on the way, no food eaten (%d days, food %d to %d)" % [
+		g.team.days_without_rest, stores, int(g.party.Food)], worn and g.team.days_without_rest == 0 and int(g.party.Food) == stores
+		and _worst_of_each().all(func(c: int) -> bool: return c == g.team.GOOD))
 	_population("oute2")
 	await _snap("07_oute2_start")
 	_aim(g.player.global_position + Vector3(0, 60, 0), g.player.global_position + Vector3(30, 0, -60))
@@ -932,6 +941,9 @@ func _screen_frame() -> void:
 	await _creature_info(o)
 	await _on_foot()
 	await _rest(o)
+	await _encounters(o)
+	await _weak_and_asleep(o)
+	await _days_without_rest(o)
 	await _calendar(o)
 	await _spellbook(o)
 	g.set_interface_visible(false)
@@ -1004,8 +1016,9 @@ func _party_focus(o: Control) -> void:
 ## are the game's; Q makes the selected member strike the creature in front, after which
 ## it recovers and the frame moves on; a creature at 0 hit points dies and its body is
 ## searched for its gold; the archer shoots from afar; a hostile creature next to the party
-## strikes it; members fall unconscious or dead; and a party that is all down wakes in New
-## Sorpigal.  The New Game of the menu checks afterwards puts everything back.
+## strikes it; members fall Unconscious or Dead, each kept with the time of its blow; and a
+## party in which nobody can act wakes in New Sorpigal without any condition.  The New Game
+## of the menu checks afterwards puts everything back.
 func _combat(o: Control) -> void:
 	var t: RefCounted = g.team
 	var herd: Node = g.level.herd
@@ -1109,29 +1122,38 @@ func _combat(o: Control) -> void:
 	# Falling, and the whole party down (from full health: the Goblin may have struck anyone).
 	for m in t.members:
 		m.hp = m.full_hp
-	t.hurt(3, 30)
-	t.hurt(4, 50)
+	var blow: float = g.time
+	t.hurt(3, 30, blow)
+	t.hurt(4, 50, blow)
 	await _drawn(2)
 	await _snap("00_combat_down")
 	_check("below 1 hit point a member is unconscious, below minus its Endurance dead; neither can be chosen or has a gem (%s)" % [
-		", ".join(t.members.map(func(m: Dictionary) -> String: return "%s %d/%d %s" % [m.name, m.hp, m.endurance, m.down]))],
-		t.members[2].down == t.OUT and t.members[3].down == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
-	t.hurt(1, 100)
-	t.hurt(2, 100)
+		", ".join(range(1, 5).map(func(n: int) -> String: return "%s %d/%d %s" % [
+			t.members[n - 1].name, t.members[n - 1].hp, t.members[n - 1].endurance, t.word(t.worst(n))]))],
+		t.worst(3) == t.UNCONSCIOUS and t.worst(4) == t.DEAD and not t.choose(3) and not t.choose(4) and t.gem(3) == "" and t.gem(4) == "")
+	_check("the blow's time is kept: Unconscious for the one knocked out, Dead alone for the one killed at once (%.2f: %.2f, %.2f)" % [
+		blow, t.since(3, t.UNCONSCIOUS), t.since(4, t.DEAD)],
+		t.since(3, t.UNCONSCIOUS) == blow and not t.has(3, t.DEAD) and t.since(4, t.DEAD) == blow and not t.has(4, t.UNCONSCIOUS))
+	t.hurt(3, 100, blow + 60.0)
+	_check("a later blow kills the Unconscious one: Dead at its own time, Unconscious kept from the first, the face the worse (%s)" % [
+		t.word(t.worst(3))], t.since(3, t.DEAD) == blow + 60.0 and t.since(3, t.UNCONSCIOUS) == blow and t.worst(3) == t.DEAD)
+	t.hurt(1, 100, blow)
+	t.hurt(2, 100, blow)
+	t.begin(1, t.WEAK, blow)
 	var all_down: bool = t.all_down() and t.selected == 0
 	g.party.Gold = 500
 	var before: int = g.day()
 	cb.party_down()
 	await _frames(30)
 	var p: Vector3 = g.player.global_position
-	_check("a party that is all down wakes a week later in New Sorpigal where the game puts it, 1 hit point each, its gold gone (%s; %d %d; day %d to %d)" % [
+	_check("a party in which nobody can act wakes a week later in New Sorpigal where the game puts it, 1 hit point each and every condition gone, its gold gone (%s; %d %d; day %d to %d)" % [
 		g.last_message, p.x * 100.0, -p.z * 100.0, before, g.day()], all_down and g.level.map == "oute3" and g.day() == before + 7
 		and absf(p.x * 100.0 + 9728.0) < 5.0 and absf(-p.z * 100.0 + 11319.0) < 5.0 and int(g.party.Gold) == 0
-		and t.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 1 and m.down == t.UP) and t.selected == 1
+		and range(1, 5).all(func(n: int) -> bool: return int(t.members[n - 1].hp) == 1 and t.worst(n) == t.GOOD) and t.selected == 1
 		and g.last_message.contains("cheated death"))
 	t.setup(g.world.get("party", []))
 	g.party.Gold = gold
-	g.time = clock
+	g.set_clock(clock)
 	g.clear_message()
 	g.player.global_position = keep
 	g.player.rotation = turn
@@ -1295,18 +1317,34 @@ func _on_foot() -> void:
 		west and g.level.map == "outd3" and g.day() == day + 5 and int(g.party.Food) == maxi(food - 5, 0)
 		and absf(p.x * 100.0 - (-22600.0 + 45056.0)) < 2.0 and absf(-p.z * 100.0 - home_y) < 2.0
 		and absf(angle_difference(g.player.rotation.y, yaw)) < 0.01 and absf(p.y - under.y) < 0.3)
+	var fresh := func(n: int) -> bool:
+		var m: Dictionary = t.members[n - 1]
+		return int(m.hp) == int(m.full_hp) and t.worst(n) == t.GOOD and float(m.recovery) == 0.0
 	_check("the walk heals the party as a rest does and ends every member's recovery, as the game's trips do (hit points %s, recovery %s)" % [
 		t.members.map(func(m): return int(m.hp)), t.members.map(func(m): return snappedf(m.recovery, 0.01))],
-		t.members.all(func(m): return int(m.hp) == int(m.full_hp) and m.down == t.UP and float(m.recovery) == 0.0))
+		range(1, 5).all(fresh))
 	await _snap("00_on_foot_arrived")
-	# Home again, as it was.
-	g.go({map = "oute3", x = home_x, y = home_y, z = keep.y * 100.0, yaw = 0})
+	# East again, home to New Sorpigal, with food for three of the five days.
+	g.party.Food = 3
+	t.set_since(2, t.WEAK, g.time - 60.0)
+	t.members[0].hp = 3
+	_stand_at(22600.0, home_y)
+	await _frames(3)
+	var east_again: bool = h.visible and h.asking() and h.way.get("map", "") == "oute3"
+	day = g.day()
+	g._unhandled_input(_key(KEY_Y))
+	var arrived: float = g.time
 	waited = 0
 	while g.level.map != "oute3" and waited < 300:
 		await _frames(1)
 		waited += 1
 	await _frames(5)
-	g.time = clock
+	_check("short of food for the days, everyone is Weak from the end of the walk, Alexis from then too (%s), healed, the food gone (%d), and a day without rest counts (%d)" % [
+		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n)))), int(g.party.Food), t.days_without_rest],
+		east_again and g.level.map == "oute3" and g.day() == day + 5 and int(g.party.Food) == 0 and t.days_without_rest == 1
+		and range(1, 5).all(func(n: int) -> bool: return t.since(n, t.WEAK) == arrived and int(t.members[n - 1].hp) == int(t.members[n - 1].full_hp)))
+	t.setup(g.world.get("party", []))
+	g.set_clock(clock)
 	g.party.Food = food
 	g.player.global_position = keep
 	g.player.rotation = turn
@@ -1322,9 +1360,12 @@ func _on_foot() -> void:
 ## world and a clock that stand still, as wide as the opening or in the game's 4:3.  Its
 ## buttons are clicked where the game has them: the waits move the clock by the game's
 ## minutes, six a drawn frame, without healing; the rest eats the food, heals the living,
-## wakes the unconscious and closes the screen eight hours later; a rest or a wait going on
-## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait at once.
-## After every button the food and every member's hit points and spell points are checked.
+## ends the conditions the game's rest ends (Unconscious among them) but not the dead's, puts
+## everyone to sleep (the dead too: the game's faces, no gem, nobody to be chosen) and
+## closes the screen eight hours later with everyone awake; a rest or a wait going on
+## refuses a rest.  Exit and Esc close it, Exit passing what is left of a wait or a rest at
+## once and waking everyone.  No encounter comes here (see _encounters).  After every button
+## the food and every member's hit points, spell points and conditions are checked.
 ## Starts with a new party; ends where it began, with the clock and the food as they were.
 func _rest(o: Control) -> void:
 	var r: Control = g.rest
@@ -1360,7 +1401,7 @@ func _rest(o: Control) -> void:
 	g.player.reset_physics_interpolation()
 	await _frames(10)
 	var near: Array = hostile.filter(func(c) -> bool: return g.team.distance((c.place - keep) * 100.0) < 5120.0)
-	g.time = 4 * g.DAY + 9 * 60.0 + 55.0        # Friday 5 January 1165, 9:55 am
+	g.set_clock(4 * g.DAY + 9 * 60.0 + 55.0)        # Friday 5 January 1165, 9:55 am
 	g.clear_message()
 	if s != null:
 		s.heard.clear()
@@ -1392,7 +1433,7 @@ func _rest(o: Control) -> void:
 	g.set_original_shape(false)
 	await _drawn(2)
 	# The waits, clicked where the game has their buttons.
-	t.hurt(1, 5)
+	t.hurt(1, 5, g.time)
 	t.members[3].sp = int(t.members[3].full_sp) / 2
 	var kept := _party_numbers()
 	var before: float = g.time
@@ -1441,19 +1482,40 @@ func _rest(o: Control) -> void:
 		g.last_message == "You don't have enough food to rest" and g.time == before and r.state == r.NONE
 		and _party_numbers() == kept and (s == null or s.heard == [Sounds.ERROR]))
 	g.party.Food = 10
-	t.hurt(2, int(t.members[1].hp) + 1)       # below 1 hit point, not below minus its Endurance: unconscious
-	t.hurt(3, 1000)
+	var blow: float = g.time - 60.0     # an hour before the rest, to tell the rest's own Asleep by its time
+	t.hurt(2, int(t.members[1].hp) + 1, blow)       # below 1 hit point, not below minus its Endurance: unconscious
+	t.hurt(3, 1000, blow)
+	t.begin(3, t.WEAK, blow)
 	t.members[3].sp = 0
-	var conditions: Array = t.members.map(func(m: Dictionary) -> String: return m.down)
+	for c in [t.WEAK, t.ASLEEP, t.AFRAID, t.DRUNK, t.CURSED]:
+		t.begin(4, c, blow)
+	var conditions := _worst_of_each()
 	var dead_hp := int(t.members[2].hp)
+	var start: float = g.time
+	_seed_rest(r, false)
 	_click_rest(r, "rest")
 	await _drawn(2)
 	var healed: bool = int(t.members[0].hp) == int(t.members[0].full_hp) and int(t.members[1].hp) == int(t.members[1].full_hp) \
-		and t.members[1].down == t.UP and t.members[2].down == t.DEAD and int(t.members[2].hp) == dead_hp \
-		and int(t.members[3].sp) == int(t.members[3].full_sp)
+		and not t.has(2, t.UNCONSCIOUS) and int(t.members[2].hp) == dead_hp and int(t.members[3].sp) == int(t.members[3].full_sp)
 	_check("Rest eats the food the ground takes (10 to %d) and heals the living at once: the hurt and the unconscious (%s) to full, spell points full, the dead still dead" % [
-		int(g.party.Food), ", ".join(conditions.map(func(d: String) -> String: return d if d != "" else "up"))],
-		int(g.party.Food) == 9 and healed and r.state == r.RESTING and conditions == [t.UP, t.OUT, t.DEAD, t.UP])
+		int(g.party.Food), ", ".join(conditions.map(func(c: int) -> String: return t.word(c)))],
+		int(g.party.Food) == 9 and healed and r.state == r.RESTING
+		and conditions == [t.GOOD, t.UNCONSCIOUS, t.DEAD, t.ASLEEP])
+	_check("Rest ends Unconscious, Weak, Asleep, Afraid and Drunk, not Cursed; the dead keep every condition with its time",
+		t.since(3, t.DEAD) == blow and t.since(3, t.WEAK) == blow and t.since(4, t.CURSED) == blow
+		and [t.WEAK, t.AFRAID, t.DRUNK].all(func(c: int) -> bool: return not t.has(4, c)) and t.since(4, t.ASLEEP) != blow)
+	var left := _worst_of_each()
+	var faces: Array = range(1, 5).map(func(n: int) -> String: return o.face(n).resource_path.get_file())
+	var sleeping: Array = range(1, 5).map(func(n: int) -> String:
+		return String(g.world.party[n - 1].portrait).get_file().replace("01.png", "04.png"))
+	var chosen: int = t.selected
+	var choosable: Array = range(1, 5).filter(func(n: int) -> bool: return n != chosen and t.choose(n))
+	_check("then every member, the dead too, is Asleep from the rest's start (%s), and the living show it: the faces of expression 4 (%s), no gem, and nobody else can be chosen" % [
+		", ".join(left.map(func(c: int) -> String: return t.word(c))), ", ".join(faces)],
+		range(1, 5).all(func(n: int) -> bool: return t.since(n, t.ASLEEP) == start and not t.is_ready(n) and t.gem(n) == "")
+		and left == [t.ASLEEP, t.ASLEEP, t.DEAD, t.ASLEEP] and choosable.is_empty() and t.selected == chosen
+		and faces == [sleeping[0], sleeping[1], "dead.png", sleeping[3]])
+	await _snap("00_rest_asleep")
 	kept = _party_numbers()
 	if s != null:
 		s.heard.clear()
@@ -1461,9 +1523,25 @@ func _rest(o: Control) -> void:
 	_check("while it rests, a wait is refused: \"%s\"" % g.last_message,
 		g.last_message == "You are already resting!" and r.state == r.RESTING and (s == null or s.heard == [Sounds.ERROR]))
 	await _rest_screen_idle(r)
-	_check("eight hours later (%s, %.0f minutes) the screen closes by itself and the world goes on; no more food is eaten" % [
-		g.date(), g.time - before], not g.rest_open() and is_equal_approx(g.time - before, 480.0)
-		and g._world.process_mode == Node.PROCESS_MODE_INHERIT and _party_numbers() == kept)
+	var woke := _worst_of_each()
+	_check("eight hours later (%s, %.0f minutes) the screen closes by itself, everyone wakes (%s) and the world goes on; no more food is eaten" % [
+		g.date(), g.time - before, ", ".join(woke.map(func(c: int) -> String: return t.word(c)))],
+		not g.rest_open() and is_equal_approx(g.time - before, 480.0) and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and range(1, 5).all(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) and woke == [t.GOOD, t.GOOD, t.DEAD, t.CURSED]
+		and _party_numbers() == _awake(kept))
+	# Exit during a rest.
+	g._unhandled_input(_key(KEY_R))
+	before = g.time
+	_seed_rest(r, false)
+	_click_rest(r, "rest")
+	await _drawn(3)
+	var asleep: bool = range(1, 5).all(func(n: int) -> bool: return t.has(n, t.ASLEEP))
+	kept = _party_numbers()
+	_click_rest(r, "exit")
+	_check("Exit during a rest passes what is left of it at once (%.0f minutes), closes the screen and wakes everyone" % (g.time - before),
+		asleep and not g.rest_open() and is_equal_approx(g.time - before, 480.0) and int(g.party.Food) == 8
+		and range(1, 5).all(func(n: int) -> bool: return not t.has(n, t.ASLEEP)) and _party_numbers() == _awake(kept))
+	kept = _party_numbers()
 	# The tent, the game's keys on the screen, Esc.
 	if s != null:
 		s.heard.clear()
@@ -1479,11 +1557,381 @@ func _rest(o: Control) -> void:
 	g._unhandled_input(_key(KEY_ESCAPE))
 	_check("Esc closes it, and the menu does not open", not g.rest_open() and not g.menu_open() and g.time == before
 		and _party_numbers() == kept)
-	g.time = clock
+	g.set_clock(clock)
 	g.party.Food = food
 	t.setup(g.world.get("party", []))
 	g.clear_message()
 	await _frames(5)
+
+
+## An encounter breaks a rest (docs/FORMATS.md, "Resting and waiting"), with the frame on, at
+## New Sorpigal's start marker, where MapStats has it 10 times in 100: goblins half of the
+## time, apprentice mages the other half, three to five of them, 512 to 1535 game units from
+## the party.  One member wakes and the others sleep on, an hour and up to five minutes have
+## passed, no food is eaten, nobody is healed, and the screen is closed.  No encounter comes
+## where only peasants are left on the map, nor in open country, away from everything built
+## (0x454bd0).  Starts with a new party; ends where it began, with the clock, the food and
+## the creatures as they were.
+func _encounters(o: Control) -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var s: Node = g.sounds
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	_check("New Sorpigal has the game's chances of an encounter (%s)" % g.level.info.get("rest_encounter"),
+		g.level.info.get("rest_encounter") == {chance = 10.0, slots = [50.0, 50.0]})
+	g.party.Food = 10
+	t.setup(g.world.get("party", []))
+	t.hurt(1, 5, g.time)
+	t.members[3].sp = int(t.members[3].full_sp) / 2
+	var kept := _party_numbers()
+	var before: float = g.time
+	g._unhandled_input(_key(KEY_R))
+	if s != null:
+		s.heard.clear()
+	var lucky := _seed_rest(r, true)
+	var came := _broken_rest(r)
+	var minutes: float = g.time - before
+	var awake := _who_is_awake()
+	_check("an encounter breaks a rest: the screen closes and the world goes on, \"%s\" with the game's sound" % g.last_message,
+		not g.rest_open() and r.state == r.NONE and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and g.last_message == "Encounter!" and (s == null or (s.heard == [227] and s.has(227))))
+	_check("an hour and up to five minutes have passed (%.0f), no food is eaten and nobody is healed" % minutes,
+		minutes >= 60.0 and minutes <= 65.0 and _awake(_party_numbers()) == kept)
+	_check("one member is awake (%s), the others asleep since they lay down" % ", ".join(awake.map(str)),
+		awake.size() == 1 and range(1, 5).all(func(n: int) -> bool: return n in awake or t.since(n, t.ASLEEP) == before))
+	var off := 0.0
+	var apart := 0.0
+	if not came.is_empty():
+		off = Vector2(came[0].place.x - keep.x, came[0].place.z - keep.z).length()
+		for c in came:
+			apart = maxf(apart, Vector2(c.place.x - came[0].place.x, c.place.z - came[0].place.z).length())
+	_check("a group of the map's goblins or mages is there (%s), %.1f m from the party, %.1f m across" % [
+		", ".join(came.map(func(c) -> String: return c.rec.monster)), off, apart],
+		came.size() >= 3 and came.size() <= 5 and _slot_of(came) != 0 and off > 4.5 and off < 16.0 and apart < 4.0)
+	var put: Array = came.map(func(c) -> Vector3: return c.place)
+	await _frames(40)
+	var over: Array = put.map(func(p: Vector3) -> float: return snappedf(p.y - g.level.floor_at(p.x, p.z).y, 0.01))
+	_check("it was put on the ground there, not under it (%s m above it)" % ", ".join(over.map(str)),
+		not over.is_empty() and over.min() > -0.05)
+	_check("the sleepers sleep on, and the one awake is selected",
+		_who_is_awake() == awake and [t.selected] == awake)
+	await _snap("00_encounter")
+	_send_away(came)
+	# A dozen more: any member may wake, for any of the minutes, and both of the map's groups come.
+	var woke := {}
+	var lasted := {}
+	var slots := {}
+	var each := true
+	var from := lucky + 1
+	for k in 12:
+		t.setup(g.world.get("party", []))
+		before = g.time
+		g._unhandled_input(_key(KEY_R))
+		from = _seed_rest(r, true, from) + 1
+		came = _broken_rest(r)
+		awake = _who_is_awake()
+		each = each and not g.rest_open() and awake.size() == 1 and came.size() >= 3 and came.size() <= 5
+		woke[awake.front()] = true
+		lasted[roundi(g.time - before)] = true
+		slots[_slot_of(came)] = true
+		_send_away(came)
+	_check("so are a dozen more: members %s wake, after %s minutes, for groups %s" % [woke.keys(), lasted.keys(), slots.keys()],
+		each and woke.size() >= 3 and lasted.size() >= 3 and lasted.keys().all(func(m: int) -> bool: return m >= 60 and m <= 65)
+		and slots.size() == 2 and not slots.has(0))
+	# Where the game brings nothing in, the same roll leaves the party to its rest.
+	var everyone: Array = herd.all
+	herd.all = everyone.filter(func(c) -> bool:
+		return String(c.rec.monster).left(9) in ["PeasantF1", "PeasantF2", "PeasantM1"])
+	var peasants: int = herd.all.size()
+	_check("with only peasants left on the map (%d of its %d creatures) the same roll brings nothing: the party rests" % [
+		peasants, everyone.size()], peasants > 0 and _undisturbed(r, lucky))
+	herd.all = everyone
+	_stand_at(3000.0, 17500.0)
+	await _frames(10)
+	_check("nor does it in open country, 75 m from anything built", _undisturbed(r, lucky))
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	g.set_clock(clock)
+	g.party.Food = food
+	t.setup(g.world.get("party", []))
+	g.clear_message()
+	await _frames(5)
+
+
+## The same in a dungeon, Goblinwatch, just inside its door: the group stands on a floor the
+## party can see, 256 to 767 game units away.  The creatures that keep the party from
+## resting at the door are out of the way meanwhile, as if it had killed them.
+func _encounter_inside() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	var at: Vector3 = g.player.global_position
+	var herd: Node = g.level.herd
+	var everyone: Array = herd.all
+	herd.all = everyone.filter(func(c) -> bool: return g.team.distance((c.place - at) * 100.0) > 3000.0)
+	g.party.Food = 10
+	g._unhandled_input(_key(KEY_R))
+	var opened: bool = g.rest_open()
+	_seed_rest(r, true)
+	var came := _broken_rest(r)
+	var off: float = 0.0 if came.is_empty() else Vector2(came[0].place.x - at.x, came[0].place.z - at.z).length()
+	_check("in Goblinwatch an encounter breaks a rest too: %s, %.1f m from the party" % [
+		", ".join(came.map(func(c) -> String: return c.rec.monster)), off],
+		opened and not g.rest_open() and g.last_message == "Encounter!" and _slot_of(came) != 0
+		and off > 2.0 and off < 8.2 and absf(came[0].place.y - at.y) <= 10.24)
+	_send_away(came)
+	herd.all = everyone
+	g.set_clock(clock)
+	g.party.Food = food
+	g.team.setup(g.world.get("party", []))
+	g.clear_message()
+	await _frames(2)
+
+
+## Weak and Asleep (party.gd, events.gd, combat.gd), with the frame on, at New Sorpigal's
+## start marker.  A search that fails (the game's own Global.evt 439) makes the selected
+## member Weak at the clock's time, and its face shows it.  A script's ForPlayer chooses
+## the members its condition ops act on (0x43cf82): Set and Add give a condition at the
+## clock's time, whether or not it was there; Subtract ends it; Compare asks whether one of
+## them has it; MainCondition is all of them at once (docs/FORMATS.md, "Conditions").  A
+## Weak member's blows and arrows do half their damage (its Fireball: tests/spells_test.gd).
+## A blow wakes a sleeper, and when
+## nobody else can act the first sleeper wakes rather than the party being lost.  Starts
+## with a new party; ends where it began, with the clock as it was.
+func _weak_and_asleep(o: Control) -> void:
+	var t: RefCounted = g.team
+	var herd: Node = g.level.herd
+	var cb: Node = g.combat
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var clock: float = g.time
+	t.setup(g.world.get("party", []))
+	var names := func(c: int) -> String:
+		return ", ".join(range(1, 5).filter(func(n: int) -> bool: return t.has(n, c)).map(
+			func(n: int) -> String: return t.members[n - 1].name))
+	# The game's script of a search that fails, Perception being below 5: the selected one is Weak.
+	g.set_clock(clock + 17.0)
+	t.choose(2)
+	var searched: float = g.time
+	g.events.run_dialogue(439)
+	await _drawn(2)
+	_check("a search that fails (Global.evt 439) makes the selected member Weak at the clock's time, nobody else (%s), with the game's line (%s)" % [
+		names.call(t.WEAK), g.last_message], t.since(2, t.WEAK) == searched and names.call(t.WEAK) == "Alexis"
+		and g.last_message == "Search Failed!")
+	_check("its face is the game's of expression 3 (%s); Weak can still act: Alexis has a gem and can be chosen" % [
+		o.face(2).resource_path.get_file()], o.face(2).resource_path.get_file() == "girld03.png"
+		and t.is_ready(2) and t.gem(2) != "" and t.choose(2))
+	await _snap("00_weak")
+	# ForPlayer and the condition ops.
+	var at: float = g.time
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition4", "value": 0}])
+	_check("ForPlayer Player3, then Set Condition4: Serena alone is Drunk, at the clock's time (%s)" % names.call(t.DRUNK),
+		names.call(t.DRUNK) == "Serena" and t.since(3, t.DRUNK) == at)
+	g.pass_time(30.0)
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "Condition0", "value": 1},
+		{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition4", "value": 7}])
+	_check("ForPlayer All, then Add Condition0: everyone is Cursed (%s); Set again gives Serena's Drunk the new time, whatever the value" % names.call(t.CURSED),
+		range(1, 5).all(func(n: int) -> bool: return t.since(n, t.CURSED) == g.time) and t.since(3, t.DRUNK) == g.time)
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "Condition0", "value": 10}])
+	_check("ForPlayer Player1, then Subtract Condition0: Roderick alone is no longer Cursed (%s)" % names.call(t.CURSED),
+		names.call(t.CURSED) == "Alexis, Serena, Zoltan")
+	# The game's table 0x4c27b4 for Insane, by hand: Might 200 in 100, Intellect 10, Endurance 150, Speed 120.
+	var sane: String = t.describe(1)[1]
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "Condition5", "value": 0}])
+	var insane: String = t.describe(1)[1]
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "Condition5", "value": 0}])
+	_check("Insane changes Roderick's statistics at once, and its end gives them back (%s, then %s)" % [sane, insane],
+		sane.begins_with("Might 17, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13")
+		and insane.begins_with("Might 34, Intellect 0, Personality 1, Endurance 22, Accuracy 15, Speed 15")
+		and t.describe(1)[1] == sane)
+	var asks := func(who: int, condition: String, value: int) -> bool:
+		g.level.vars.erase("MapVar99")
+		_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": condition, "value": value, "jump": 4},
+			{"op": "Set", "var": "MapVar99", "value": 1}, {"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 2}])
+		return int(g.level.vars.get("MapVar99", 0)) == 2
+	t.choose(1)
+	_check("Compare Condition4 asks whether one of the chosen has it, whatever the value: ForPlayer All yes, Player4 no, the selected Roderick no",
+		asks.call(5, "Condition4", 0) and asks.call(5, "Condition4", 9) and not asks.call(3, "Condition4", 1)
+		and not asks.call(4, "Condition4", 1))
+	_check("Compare MainCondition: true without a condition, else when the worst's number is at least the value (Alexis Cursed and Weak: Weak, 1; Roderick none)",
+		asks.call(1, "MainCondition", 1) and not asks.call(1, "MainCondition", 2) and asks.call(0, "MainCondition", 16))
+	_script([{"op": "ForPlayer", "who": 6}, {"op": "Set", "var": "Condition12", "value": 0}])
+	_check("ForPlayer Random: one member, any, is Paralyzed (%s)" % names.call(t.PARALYZED),
+		range(1, 5).filter(func(n: int) -> bool: return t.has(n, t.PARALYZED)).size() == 1)
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "MainCondition", "value": 0},
+		{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "Condition1", "value": 0}])
+	_check("ForPlayer All, then Set MainCondition: every condition of everyone is gone; Alexis is made Weak again (%s)" % [
+		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n))))],
+		_worst_of_each() == [t.GOOD, t.WEAK, t.GOOD, t.GOOD])
+	# Weak's blows and arrows do half (0x430f24, 0x4315ba).
+	var goblins: Array = herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c))
+	goblins.sort_custom(func(a, b) -> bool: return a.place.distance_to(keep) < b.place.distance_to(keep))
+	if goblins.size() < 2:
+		_check("New Sorpigal has goblins to fight", false)
+		return
+	# Whichever creature the attack picks, the same one both times: they stand still meanwhile.
+	Creatures.calm = true
+	var strike := func(n: int, gob, rolls: int, metres: float) -> int:
+		_face(gob, metres)
+		await _frames(3)
+		var was := {}
+		for c in herd.all:
+			if herd.alive(c):
+				was[c] = c.hp
+				c.hp = 1000
+		cb.rng.seed = rolls
+		t.members[n - 1].recovery = 0.0
+		t.choose(n)
+		cb.attack()
+		for k in 200:
+			if cb.missiles.is_empty():
+				break
+			await _frames(1)
+		var done := 0
+		for c in was:
+			done += 1000 - int(c.hp)
+			c.hp = was[c]
+		return done
+	for who in [[1, goblins[0], 2.0, "Roderick's blow"], [2, goblins[1], 12.0, "Alexis's arrow"]]:
+		var n: int = who[0]
+		var well := 0
+		var weak := 0
+		var rolls := 0
+		t.end(n, t.WEAK)
+		for k in 60:
+			well = await strike.call(n, who[1], k, who[2])
+			rolls = k
+			if well >= 2:
+				break
+		t.begin(n, t.WEAK, g.time)
+		weak = await strike.call(n, who[1], rolls, who[2])
+		_check("Weak, %s does half the damage of the same roll (%d, then %d)" % [who[3], well, weak], well >= 2 and weak == well / 2)
+	Creatures.calm = false
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	await _frames(3)
+	# A blow wakes a sleeper; with nobody else able to act, the first sleeper wakes (0x4880a0).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "Condition2", "value": 0}])
+	var slept: bool = t.has(3, t.ASLEEP) and not t.is_ready(3) and t.gem(3) == "" and o.face(3).resource_path.get_file() == "girlb04.png"
+	t.hurt(3, 1, g.time)
+	_check("asleep, Serena cannot act and shows the face of expression 4; a blow wakes her", slept and not t.has(3, t.ASLEEP) and t.is_ready(3))
+	var day: int = g.day()
+	t.hurt(1, 1000, g.time)
+	t.hurt(2, 1000, g.time)
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Condition2", "value": 0}])
+	await _drawn(10)        # the dead sleep too, and wake first: one sleeper a drawn frame
+	_check("with Roderick and Alexis dead and the others asleep, the first sleeper wakes and is selected; the party is not lost (%s, member %d)" % [
+		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n)))), t.selected],
+		_worst_of_each() == [t.DEAD, t.DEAD, t.GOOD, t.ASLEEP] and t.selected == 3 and g.day() == day and g.level.map == "oute3")
+	t.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.clear_message()
+	await _frames(5)
+
+
+## Days without a rest (party.gd, main.gd; docs/FORMATS.md, "Days without rest"), waited on
+## the Rest screen at New Sorpigal's start marker, with the frame on.  The numbers are worked
+## out by hand from the game's rules.  A day counts as the clock passes 3:00.  Starts with a
+## new party; ends where it began, with the clock and the food as they were.
+func _days_without_rest(o: Control) -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	var t: RefCounted = g.team
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	t.setup(g.world.get("party", []))
+	g.party.Food = 2
+	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)       # Thursday 4 January 1165, 9:00 am
+	g._unhandled_input(_key(KEY_R))
+	var fresh := _party_numbers()
+	await _wait_until_dawn(r)
+	_check("the first 3:00 without a rest changes nothing (%s)" % g.date(), g.day() == 4 and _party_numbers() == fresh)
+	await _wait_until_dawn(r)
+	var three: float = 5.0 * g.DAY + 3.0 * 60.0
+	var faces: Array = range(1, 5).map(func(n: int) -> String: return o.face(n).resource_path.get_file())
+	_check("the second makes everyone Weak at 3:00 (%s) and eats one food (2 to %d); nobody loses hit points (%s)" % [
+		", ".join(faces), int(g.party.Food), _hit_points()],
+		range(1, 5).all(func(n: int) -> bool: return t.since(n, t.WEAK) == three) and int(g.party.Food) == 1
+		and _hit_points() == [31, 31, 24, 24] and faces == ["malea03.png", "girld03.png", "girlb03.png", "maleh03.png"])
+	await _snap("00_rest_weak")
+	# A rest starts the count again: the next 3:00 is a first one.
+	_seed_rest(r, false)
+	_click_rest(r, "rest")
+	await _rest_screen_idle(r)
+	var rested := _worst_of_each()
+	g._unhandled_input(_key(KEY_R))
+	await _wait_until_dawn(r)
+	_check("a rest ends it and starts the count again: the next 3:00 changes nothing (%s)" % g.date(),
+		rested == [t.GOOD, t.GOOD, t.GOOD, t.GOOD] and g.day() == 6 and _worst_of_each() == rested
+		and _hit_points() == [31, 31, 24, 24])
+	# Without food: 31 / 3 + 1 and 24 / 3 + 1 on the second day, then a quarter of that and 1.
+	g.party.Food = 0
+	await _wait_until_dawn(r)
+	var second := _hit_points()
+	await _wait_until_dawn(r)
+	_check("without food the hit points fall as the game has it: %s on the second day, %s on the third" % [second, _hit_points()],
+		second == [11, 11, 9, 9] and _hit_points() == [3, 3, 3, 3] and int(g.party.Food) == 0
+		and _worst_of_each() == [t.WEAK, t.WEAK, t.WEAK, t.WEAK])
+	# The fourth day: each in turn dies 20 times in 100, or else goes Insane 40 in 100 (these dice: 4).
+	t.rng.seed = 4
+	await _wait_until_dawn(r)
+	var fourth: float = g.day() * g.DAY + 3.0 * 60.0
+	var serena: Dictionary = t.members[2]
+	_check("on the fourth, by these dice, Serena dies at 3:00, without hit points or spell points, and Alexis goes Insane (%s)" % [
+		", ".join(_worst_of_each().map(func(c: int) -> String: return t.word(c)))],
+		_worst_of_each() == [t.WEAK, t.INSANE, t.DEAD, t.WEAK] and t.since(3, t.DEAD) == fourth and t.since(2, t.INSANE) == fourth
+		and int(serena.hp) == 0 and int(serena.sp) == 0 and _hit_points() == [1, 1, 0, 1])
+	r.close()
+	# Exit passes a wait at once: a day counts from the 5th to the 6th, none from the 28th to
+	# the 1st, where the day of the month is not higher (0x4881da).
+	var counted: Array = []
+	for day in [4, 27]:
+		t.setup(g.world.get("party", []))
+		g.set_clock(day * g.DAY + 9.0 * 60.0)
+		g._unhandled_input(_key(KEY_R))
+		_click_rest(r, "dawn")
+		_click_rest(r, "exit")
+		await _drawn(2)
+		counted.append([g.day(), g.hour(), t.days_without_rest])
+	_check("Exit from a wait passes 3:00 at once: it counts from the 5th to the 6th, and as in the game not from the 28th to the 1st (day, hour, count: %s)" % [counted],
+		counted == [[5, 5, 1], [28, 5, 0]])
+	t.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.party.Food = food
+	g.clear_message()
+	await _frames(5)
+
+
+## Wait until Dawn on the open Rest screen, to its end, and a drawn frame for what it changed.
+func _wait_until_dawn(r: Control) -> void:
+	_click_rest(r, "dawn")
+	await _rest_screen_idle(r)
+	await _drawn(1)
+
+
+## Every member's hit points.
+func _hit_points() -> Array:
+	return g.team.members.map(func(m: Dictionary) -> int: return int(m.hp))
+
+
+## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.
+func _script(ops: Array) -> void:
+	var steps: Array = []
+	for k in ops.size():
+		steps.append(ops[k].merged({"step": k}))
+	g.events._run(steps, false, 0)
 
 
 ## The game's Calendar (calendar.gd), with the frame on, at New Sorpigal's start marker.
@@ -1503,7 +1951,7 @@ func _calendar(o: Control) -> void:
 		return
 	var s: Node = g.sounds
 	var clock: float = g.time
-	g.time = 9 * 60.0           # Monday 1 January 1165, 9:00 am
+	g.set_clock(9 * 60.0)           # Monday 1 January 1165, 9:00 am
 	g.clear_message()
 	if s != null:
 		s.heard.clear()
@@ -1533,7 +1981,7 @@ func _calendar(o: Control) -> void:
 	g.set_original_shape(false)
 	await _drawn(2)
 	stood = (4 * 28 + 15) * g.DAY + 12 * 60.0 + 5.0       # Tuesday 16 May 1165, 12:05 pm
-	g.time = stood
+	g.set_clock(stood)
 	await _drawn(5)
 	shown = c.shown()
 	_check("on Tuesday 16 May 1165 at 12:05 pm: %s; %s; %s; %s; %s moon, %s; %s; the clock stands" % [
@@ -1542,7 +1990,7 @@ func _calendar(o: Control) -> void:
 		and shown.year == "1165" and shown.moon == "Full" and shown.picture == "moon_ful"
 		and shown.location == "New Sorpigal" and g.time == stood)
 	stood = (336 + 9 * 28 + 11) * g.DAY + 20 * 60.0 + 15.0     # Friday 12 October 1166, 8:15 pm
-	g.time = stood
+	g.set_clock(stood)
 	await _drawn(5)
 	shown = c.shown()
 	_check("on Friday 12 October 1166 at 8:15 pm: %s; %s; %s; %s; %s moon, %s; %s; the clock stands" % [
@@ -1578,7 +2026,7 @@ func _calendar(o: Control) -> void:
 	g._unhandled_input(_key(KEY_ESCAPE))
 	_check("Esc closes it, and the menu does not open", not g.calendar_open() and not g.menu_open()
 		and (s == null or s.heard == [Sounds.BOOK_OPEN, Sounds.BOOK_CLOSE]))
-	g.time = clock
+	g.set_clock(clock)
 	g.clear_message()
 	await _frames(5)
 
@@ -1718,9 +2166,84 @@ func _click_rest(r: Control, name: String) -> void:
 	r._gui_input(click)
 
 
-## The food, and every member's hit points and spell points: what a rest changes and a wait does not.
+## Give the Rest screen's dice the first seed from `from` on that breaks the next rest
+## (`broken`), or does not: the first number they throw, 1-100, is at most the map's chance
+## of an encounter.  Returns the seed.
+func _seed_rest(r: Control, broken: bool, from := 1) -> int:
+	var chance := int(g.level.info.rest_encounter.chance)
+	var dice := RandomNumberGenerator.new()
+	var n := from
+	while true:
+		dice.seed = n
+		if (dice.randi() % 100 + 1 <= chance) == broken:
+			break
+		n += 1
+	r.rng.seed = n
+	return n
+
+
+## The members who are not Asleep, 1-4.
+func _who_is_awake() -> Array:
+	return range(1, 5).filter(func(n: int) -> bool: return not g.team.has(n, g.team.ASLEEP))
+
+
+## Click Rest & Heal on the open Rest screen; returns the creatures it brings.
+func _broken_rest(r: Control) -> Array:
+	var there: Array = g.level.herd.all.duplicate()
+	_click_rest(r, "rest")
+	return g.level.herd.all.filter(func(c) -> bool: return not there.has(c))
+
+
+## Rest where the party stands, the dice thrown from `lucky`, and leave the screen again.
+## True if the rest went on: food eaten, everyone healed, no creature come.
+func _undisturbed(r: Control, lucky: int) -> bool:
+	g.team.setup(g.world.get("party", []))
+	g.team.hurt(1, 5, g.time)
+	g.party.Food = 10
+	g._unhandled_input(_key(KEY_R))
+	var opened: bool = g.rest_open()
+	r.rng.seed = lucky
+	var came := _broken_rest(r)
+	var rested: bool = r.state == r.RESTING and int(g.party.Food) == 10 - r.food \
+		and int(g.team.members[0].hp) == int(g.team.members[0].full_hp)
+	r.close()
+	_send_away(came)
+	return opened and rested and came.is_empty()
+
+
+## Which of the map's three encounter groups (MapStats) all of `came` belong to, 0 for none.
+func _slot_of(came: Array) -> int:
+	for slot in g.level.info.encounters:
+		var tiers: Array = g.level.info.encounters[slot].tiers
+		if not came.is_empty() and came.all(func(c) -> bool: return tiers.has(c.rec)):
+			return int(slot)
+	return 0
+
+
+## Take creatures off the map again.
+func _send_away(came: Array) -> void:
+	for c in came:
+		g.level.herd.remove(c)
+
+
+## The food, and every member's hit points, spell points and conditions: what a rest changes
+## and a wait does not.
 func _party_numbers() -> Array:
-	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array: return [int(m.hp), int(m.sp)])
+	return [int(g.party.get("Food", 0))] + g.team.members.map(func(m: Dictionary) -> Array:
+		return [int(m.hp), int(m.sp), m.conditions.duplicate()])
+
+
+## `numbers` of _party_numbers() as they are once everyone has woken: no member Asleep.
+func _awake(numbers: Array) -> Array:
+	var out: Array = numbers.duplicate(true)
+	for k in range(1, out.size()):
+		out[k][2][g.team.ASLEEP] = 0.0
+	return out
+
+
+## Every member's worst condition (party.gd's numbers; GOOD for none).
+func _worst_of_each() -> Array:
+	return range(1, g.team.members.size() + 1).map(func(n: int) -> int: return g.team.worst(n))
 
 
 ## Drawn frames until the Rest screen has nothing going on: a rest or a wait is over.
@@ -1872,6 +2395,8 @@ func _menus() -> void:
 		and g.saved.is_empty() and not g.items.has(489))
 	_check("and the clock is back at 9 in the morning of the first Monday (%s)" % g.date(), g.day() == 0 and g.hour() == 9
 		and g.date().begins_with("Monday 1 January 1165, 9:"))
+	_check("as in the game a day without a rest is counted already, so the first 3:00 makes a new party Weak (%d)" %
+		g.team.days_without_rest, g.team.days_without_rest == 1)
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()
 		and g.player.global_position.distance_to(before) < 0.5)
@@ -2144,7 +2669,7 @@ func _timetable() -> void:
 	_check("Shift+C again: the timetable again", not g.any_day and h.lines.size() == 1 and not h.lines[0].act.is_valid())
 	await _frames(30)
 	_check("the clock stands while the board is open", g.time == start)
-	g.time = 3.0 * g.DAY + 13.0 * 60.0 + 5.0
+	g.set_clock(3.0 * g.DAY + 13.0 * 60.0 + 5.0)
 	var ev: RefCounted = g.events
 	_check("the calendar (%s): scripts compare its hour, day of the year, weekday and month for equality" % g.date(),
 		g.date() == "Thursday 4 January 1165, 1:05 pm" and ev._test({"var": "Hour", "value": 13})
@@ -2152,7 +2677,7 @@ func _timetable() -> void:
 		and not ev._test({"var": "DayOfYear", "value": 3}) and ev._test({"var": "DayOfWeek", "value": 3})
 		and not ev._test({"var": "DayOfWeek", "value": 4}) and ev._test({"var": "Month", "value": 0})
 		and not ev._test({"var": "Month", "value": 6}))
-	g.time = start                  # the clock as it stood, and the party waits a day
+	g.set_clock(start)                  # the clock as it stood, and the party waits a day
 	g.pass_time(g.DAY)
 	h.refresh()
 	_check("on Tuesday it sails (%s)" % [_lines()], g.weekday() == 1 and h.lines.size() == 1 and h.lines[0].act.is_valid())

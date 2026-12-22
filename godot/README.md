@@ -113,10 +113,12 @@ The screen frame
   within 5120 game units (about 51 m), yellow when one is, red when one is within 307.2
   (3 m, a creature's reach), measured as the game does (`docs/FORMATS.md`). Which kinds
   are hostile comes from the game's creature table (Hst), written by the build into
-  `world.json` as `creatures`. A member who is recovering, unconscious or dead has no gem.
+  `world.json` as `creatures`. A member who is recovering, asleep, unconscious or dead has
+  no gem.
 - The health and spell bars beside each face are as tall as what is left, green, yellow
-  or red as the game draws them; an unconscious member shows the game's face with closed
-  eyes, a dead one the gravestone.
+  or red as the game draws them. A face shows the member's worst condition as the
+  game's does: weary when Weak, eyes closed when Asleep or Unconscious, the gravestone
+  when dead.
 
 Fighting
 - In real time, by the game's rules, read out of `MM6.exe` (`docs/FORMATS.md`,
@@ -141,9 +143,10 @@ Fighting
   on hit points the timid ones run. At none it dies and its body stays; click it (within
   5 m) to search it for the gold of the game's treasure dice.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
-  unconscious, and dead once below minus their Endurance. If all four are down the party
-  wakes a week later in New Sorpigal where the game puts it, with 1 hit point each and
-  its gold gone.
+  Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
+  17 conditions with the time each began; an Unconscious or Dead member shows the face
+  for it. If none can act the party wakes a week later in New Sorpigal where the game
+  puts it, with 1 hit point each, no condition and its gold gone.
 - Models play their running, attack, flinch and death clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
@@ -292,13 +295,30 @@ The Rest screen
   near!").
 - A rest takes the food the game takes: indoors 2; outdoors by the ground under the
   party (grass 1, snow 3, desert 5, cooled lava and badlands 4, swamp 3, anything else
-  and anything built 2). Rest & Heal 8 Hours eats it, and every member who is not dead
-  wakes with full hit points and spell points; eight hours later the screen closes by
-  itself. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
+  and anything built 2). Rest & Heal 8 Hours eats it, every member who is not dead gets
+  full hit points and spell points, and everyone falls asleep, the dead too: their faces
+  close their eyes, nobody has a gem, and the gold frame stays where it was. Eight hours
+  later everyone wakes and the screen closes by itself; Exit Rest and Esc wake them
+  too. Wait until Dawn (to 5:00), Wait 1 Hour and Wait 5 Minutes move the clock on
   without healing, and the screen stays open. The time runs on the screen, six minutes
   a drawn frame, as in the game. A rest refuses a wait, and a rest or a wait a rest
   ("You are already resting!"), with the game's sound; so does a rest without the food.
   Exit Rest and Esc close the screen, passing what is left of a rest or a wait at once.
+- An encounter can break a rest as it starts, as often as the map's "Enc" in MapStats says
+  (10 times in 100 in New Sorpigal): the screen closes with "Encounter!" and the game's
+  sound, a group of one of the map's three kinds stands near the party, 5 to 15 m away
+  outdoors and 2.5 to 7.7 m indoors, and an hour and up to five minutes have passed. One
+  member is awake; the others sleep on until a blow wakes them or nobody else can act.
+  No food is eaten and nobody is healed. As in the game none comes where the map has no
+  living creature but peasants, nor outdoors away from everything built.
+- Days without a rest wear the party down, as in the game (`docs/FORMATS.md`, "Days
+  without rest"). A day counts as the clock passes 3:00, in the world, during a wait or
+  during a rest. The first changes nothing. From the second on everyone is Weak, and each
+  day the party eats one food, or without any loses hit points (31 go to 11, then to 3).
+  From the fourth on each member may die (5 times in 100 for each day) or go Insane (10
+  times in 100 for each). A rest that no encounter breaks starts the count again as it
+  begins, and so does a trip by coach, ship or on foot. A new game starts with one day
+  counted, so its party is Weak at the first 3:00 unless it has rested.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -355,9 +375,9 @@ Buildings
   on foot"): the fifteen outdoor maps lie in a grid of five columns and three rows, and
   past 22528 game units from a map's middle (about 225 m), north, south, east or west,
   the game's screen asks "It will take 5 days to travel to Misty Islands. Do you wish to
-  leave New Sorpigal?". Yes lets five days go by and eats a food a day, and the party
-  arrives on the ground of the map beside, as far back across the line as it was past
-  it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
+  leave New Sorpigal?". Yes lets five days go by and eats a food a day (without food
+  enough everyone is Weak afterwards), and the party arrives on the ground of the map
+  beside, as far back across the line as it was past it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
   the border. Where there is no map, at the edge of the world, the party stops at the
   border. Not while flying (Shift+F).
 - A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
@@ -485,7 +505,18 @@ Sound effects
   Fireball and Meteor Shower (Shift+X, Shift+Z). There are no items in hand and no
   statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
-  special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
+  special attacks (curses, poison, sleep, weakness, broken items) do nothing. Of the
+  members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
+  blows, arrows and spells on creatures do half, and a sleeper cannot act until a blow
+  or the end of the rest wakes it (when nobody else can act, the first sleeper wakes).
+  Scripts give and end every condition as the game's do, so the stat fountains of
+  Blackshire, the Frozen Highlands, Kriegspire and Dragonsand leave the drinker
+  diseased, Dead or Eradicated, as `MM6.exe` reads their scripts (`docs/FORMATS.md`,
+  "Conditions"). Of the others, Afraid, Drunk, Insane, poison and disease change the
+  member's statistics as in the game and nothing else (after a rest the game keeps back
+  part of the points of one who is poisoned, diseased or Insane; here a rest gives them
+  all); Cursed, Paralyzed, Stoned and Eradicated change nothing. All of them show the
+  face of one at ease, and such a member still acts. There are no temples to heal. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
@@ -525,9 +556,9 @@ Sound effects
   one of the game's screens: outdoors, dungeons, temples, castles and other places, each
   in the game's order and going to the start of its map. It scrolls when the maps do not
   fit the window, and opens on the map the party is in.
-- The Rest screen: a rest is never broken by an encounter (the game rolls the map's
-  encounter chance and may bring a group in, wake one member and close the screen), and
-  nobody is shown asleep on it. Hired people do not lower the food a rest takes. In the
+- The Rest screen: hired people do not lower the food a rest takes. Indoors an encounter
+  comes in where the party could see it, on a floor no higher than its own; the game takes
+  any place in the party's sector with a floor within 1024 units, up or down. In the
   game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
   creature goes back to where it started with its full hit points, and the angered
   ones are peaceful again if their kind is; here they stay where they are. A pressed button
@@ -542,7 +573,7 @@ Sound effects
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
   do not here. Routes whose map is not built say so. A party without the food for a
-  walk to the next map is not made Weak, as there are no such conditions yet.
+  walk to the next map is not made Weak.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
 - Maps never refill: the game rolls a map again after its "Refil Days"; there is no
@@ -582,7 +613,8 @@ Sound effects
   `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
   three gems and the six pictures of the gold frame round the selected face
   (`aframe1`-`aframe6`, from the sprites), the three health bars, the gravestone and the
-  members' unconscious faces go into `assets/ui` as well, and the creature's box (its
+  members' faces for at ease, Weak, Asleep and Unconscious (`world.json` names them
+  by expression, as the game's DPFT table does) go into `assets/ui` as well, and the creature's box (its
   parchment, frame and health bar, with the line "Hit Points") into `assets/ui/info`,
   its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
   again in a build that is already there (a few seconds).
@@ -610,13 +642,15 @@ Sound effects
   WebP picture, its sound as a WAV file, and `rooms.json` with frame counts and
   speeds. Godot does not import that folder. `ffmpeg` reads the game's video format.
 - The sound effects the viewer plays and the voices of the buildings the maps lead into
-  (511 for all the maps) go into `assets/sounds` as
+  (512 for all the maps) go into `assets/sounds` as
   `<number>.wav`, numbered as in the game's sound table, with `names.json`. The game
   stores them as 4-bit ADPCM, which Godot does not read; they are decoded to the same
   samples at 16 bits (checked against ffmpeg's decoder: no difference). Each outdoor
   map's `scene.json` gets the footstep sound of every map square, each dungeon's its
   door sound, and decorations and doors their sound or silence. Each outdoor map's
-  `scene.json` also gets the food a rest takes on every square (`rest_food`).
+  `scene.json` also gets the food a rest takes on every square (`rest_food`) and the
+  circle round each of its models (`model_circles`), and every map's the chances of an
+  encounter that breaks a rest (`rest_encounter`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
 - For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
@@ -799,7 +833,8 @@ switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Ca
 Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
-days and where each journey lands the party; the islands' boat with its three routes on
+days, which heals a party Weak from two days without a rest, and where each journey lands
+the party; the islands' boat with its three routes on
 a Friday and the quest bit Silver Cove needs; the ships to and from Bootleg Bay on the
 days they sail or with Shift+C, and the Tsunami, which only moves the party along the
 coast of the map it is on), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
@@ -813,20 +848,37 @@ small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
 goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members
-falling, and the party waking in New Sorpigal. Then it holds the right button on a goblin
+falling Unconscious or Dead with the time of the blow, and the party waking in New
+Sorpigal without any condition. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
 and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
-and five food later, healed as by a rest. It rests (`00_rest.png`, `00_rest_original.png`):
+and five food later, healed as by a rest, and back again short of food, everyone Weak.
+It rests (`00_rest.png`, `00_rest_original.png`):
 R refused near a hostile creature and in the air; R at the start marker opening the
 screen with the tent's click, its time, date, landscape, hourglass and food, the clock
 standing, as wide as the opening and in 4:3; each button clicked where the game has it, with
-the food, hit points and spell points checked after each, the waits moving the clock six
-minutes a drawn frame without healing, a rest refused
+the food, hit points, spell points and conditions checked after each, the waits moving
+the clock six minutes a drawn frame without healing, a rest refused
 during a wait and without food, a rest eating the food, healing the hurt and the
-unconscious but not the dead, and closing eight hours later; Exit and Esc; the tent; M
-on the screen. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+Unconscious, ending the conditions the game's rest ends but not the dead's, putting
+everyone to sleep with the game's faces (`00_rest_asleep.png`) and nobody to be chosen,
+and closing eight hours later with everyone awake; Exit and Esc, also during a rest,
+waking everyone; the tent; M
+on the screen. An encounter breaks a rest, the dice seeded for it (`00_encounter.png`):
+the screen closed, the words and the sound, 60 to 65 minutes, nothing eaten, nobody
+healed, one member awake, and a group of the map's kinds on the ground near the party;
+a dozen more of them; and none with only peasants left on the map or in open country. In
+Goblinwatch one comes too. Then the conditions' effects: scripts giving, ending and comparing
+conditions for the member ForPlayer picks (the current one, one, all, one at random),
+a Weak member's face and halved blows and arrows, a blow waking a sleeper, and with the
+others dead the first sleeper waking on the same day; and Insane changing a member's
+statistics. Then days without a rest, waited until dawn on the Rest screen: the first
+changing nothing, the second leaving everyone Weak from 3:00 (`00_rest_weak.png`) and
+eating a food, a rest starting the count again, without food the hit points falling to
+the game's numbers, a seeded fourth day killing one member and driving one Insane, and no
+day counted from the 28th to the 1st when Exit passes the wait at once. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
 sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
@@ -919,13 +971,15 @@ casts the viewer's three spells in New Sorpigal (about 40 s) and fails unless a 
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
-party hurts every member; Meteor Shower drops 16 meteors that fall and burst on the
-ground; a creature's fire bolt turns into its explosion; Roderick casts Spirit Arrow from
-the Spellbook (C and two clicks), which costs 1 spell point and a recovery of 90, hits and
-misses about as often as the game's roll does, does 1-6 with the game's line, nothing to a
-creature immune to Magic, and with no spell points left is refused with the game's line;
-and indoors Meteor Shower only says the game's line. `-- --only spirit_arrow,indoors` runs
-some of its parts (their names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
+party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
+the time of the burst; a Weak caster's Fireball does a creature half the same roll;
+Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's fire bolt
+turns into its explosion; Roderick casts Spirit Arrow from the Spellbook (C and two
+clicks), which costs 1 spell point and a recovery of 90, hits and misses about as often as
+the game's roll does, does 1-6 with the game's line, nothing to a creature immune to Magic,
+and with no spell points left is refused with the game's line; and indoors Meteor Shower
+only says the game's line. `-- --only spirit_arrow,indoors` runs some of its parts (their
+names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
 saves pictures of the fireball, the ragdoll and the meteors.
 
 ## Quests
@@ -1030,7 +1084,11 @@ which
   game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
   game will not open the screen there (a hostile creature near), it walks into the open,
   away from the creature, and tries once more. Every wait it notes is checked against the
-  date the Rest screen showed as it closed. Each quest's party sets out with 1000 food,
+  date the Rest screen showed as it closed. While a day without a rest is counted, as at
+  the start of a game, it clicks Rest & Heal before it waits on, so that no second one
+  makes the party Weak; when an encounter breaks the rest it walks
+  away from the group that came, presses R and lies down again. A quest fails if its
+  party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those

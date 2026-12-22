@@ -30,6 +30,11 @@ The healing comes at once, at the start; the eight hours then pass. A trip by co
 or on foot heals the party in the same way, but it is not a rest.
 _Avoid_: sleep, camp, heal
 
+**Encounter**:
+A group of one of the map's kinds of creature that breaks a rest as it starts: it comes in
+near the party, and one member wakes to it.
+_Avoid_: ambush, random attack
+
 **Wait**:
 Time passing on the rest screen without healing: until dawn, an hour or five minutes.
 _Avoid_: rest (for a wait), skip
@@ -39,8 +44,11 @@ The time a member must let pass after acting before it can act again.
 _Avoid_: rest (for a member's recovery), cooldown
 
 **Hunger**:
-Time passing for a party without the food it needs, which makes its members Weak.
-_Avoid_: starvation
+The days without a rest, counted since the party last rested or travelled, and what they do
+to it, whether or not it has food. The game counts one as the clock passes 3:00. The second
+makes the members Weak and eats a food a day, or takes hit points when there is none; from
+the fourth, members may go Insane or die. Walking on without enough food makes them Weak too.
+_Avoid_: starvation, tiredness
 
 ### Members
 

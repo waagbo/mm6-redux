@@ -32,6 +32,7 @@ const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
 const DAWNS := 7            # Wait until Dawn this many times at most for a route: a week (wait_for())
+const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
 const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
 const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
 const OPEN_STEP := 6.0      # ... or back from the door, where no creature is near
@@ -851,15 +852,21 @@ func sail(map: String) -> bool:
 
 ## Wait on the game's Rest screen until `route` leaves, as a player would: press R, then
 ## click Wait until Dawn where the game has it until the route runs at 5:00, then Exit Rest.
-## Waits eat no food.  Where the game will not open the screen (a hostile creature near,
-## or not on the ground: its words in the status bar), the party walks off into the open
-## and presses R again, once.  The date waited to goes into `waits`.
+## Where the game will not open the screen (a hostile creature near, or not on the ground:
+## its words in the status bar), the party walks off into the open and presses R again,
+## once.  A second 3:00 without a rest makes everyone Weak and eats a food, so while one has
+## gone by the party rests first (rest_up()): twice, when the first rest itself passes 3:00.
+## The date waited to goes into `waits`.
 func wait_for(route: Dictionary) -> bool:
 	if not await open_rest_screen():
 		return false
 	var from: int = g.day()
 	var dawns := 0
 	while not g.runs_today(route) and dawns < DAWNS:
+		if g.team.days_without_rest > 0:
+			if not await rest_up():
+				return false
+			continue
 		if not await click_rest_screen("dawn"):
 			return false
 		dawns += 1
@@ -869,6 +876,26 @@ func wait_for(route: Dictionary) -> bool:
 	waits.append(to)
 	note("wait %d day%s, to %s" % [days, "" if days == 1 else "s", to])
 	return true
+
+
+## Rest & Heal 8 Hours on the open Rest screen, which closes it, and press R again.  Where
+## an encounter breaks the rest, the group that came keeps the game from opening the
+## screen: the party walks away from it as from any hostile creature (open_rest_screen()),
+## with one member awake, and lies down again.
+func rest_up() -> bool:
+	for attempt in RESTS:
+		g.last_message = ""
+		if not await click_rest_screen("rest"):
+			return false
+		var broken: bool = g.last_message == g.rest.texts.encounter
+		if not broken and g.rest_open():
+			return fail("Rest & Heal did not rest: \"%s\"" % g.last_message)
+		note("%s, %s" % ["an encounter breaks the rest" if broken else "rest eight hours", g.date()])
+		if not await open_rest_screen():
+			return false
+		if not broken:
+			return true
+	return fail("%d encounters in a row broke the rest in %s" % [RESTS, g.level.map])
 
 
 ## Press R where the party stands, as a player does.  Where the game refuses, walk into the

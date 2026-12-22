@@ -21,6 +21,7 @@ const PAGE_TURNS := [204, 205]      # a page of the Spellbook turns, one of the 
 const CHEST := 208          # a chest opens
 const HARP := 217           # sample for the music volume
 const CHURCH := 218         # sample for the sound volume
+const ENCOUNTER := 227      # an encounter breaks a rest
 const BOOK_OPEN := 230      # a book opens: the Town Portal's
 const BOOK_CLOSE := 231     # and it closes
 const TELEPORT := 232       # a script moves the party within the map

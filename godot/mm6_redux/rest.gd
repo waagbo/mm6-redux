@@ -4,20 +4,24 @@ extends Control
 ## it (0x41d920): in the frame's opening, over a world and a clock that stand still.  It
 ## shows the time, the date, the landscape of the hour, the turning hourglass and the food
 ## a rest takes on the ground under the party.  Rest & Heal eats that food, heals the
-## living at once (party.gd, rest_and_heal) and closes the screen eight hours later; the
-## three waits move the clock on without healing and leave the screen open.  The time
+## living at once (party.gd, rest_and_heal), puts every member to sleep and closes the
+## screen eight hours later, when they wake; the three waits move the clock on without
+## healing and leave the screen open.  The time
 ## passes six minutes a drawn frame, as in the game (0x41d330), each step through
 ## pass_time, so the clock on the screen runs.  Exit and Esc close it, passing what is left
 ## of a rest or a wait at once.  The pictures, the words, the keys and the places are the
 ## game's own (res://assets/ui/rest, made by tools/build_godot.py).
 ##
-## Not the game's: a rest is never broken by an encounter; nobody is shown asleep; hired
-## people do not lower the food; closing the screen with more than four hours of a rest or
-## a wait left does not send the creatures back to where they started (0x408f80); a
-## refusal has no word from the active member (speech 13), and opening the screen does not
-## stop the sounds (0x48fb40); a pressed button shows for PRESSED seconds, not for one
-## frame.  On a wide screen the marble is in the middle of the opening, black beside it,
-## as a building's room is without its wide picture.
+## An encounter may break a rest as it starts (_encounter): the screen closes on a group of
+## the map's creatures near the party, with one member awake.
+##
+## Not the game's: hired people do not lower the food; indoors an encounter comes in where
+## the party could see it (level.gd, _encounter_place); closing the screen with more than
+## four hours of a rest or a wait left does not send the creatures back to where they
+## started (0x408f80); a refusal has no word from the active member (speech 13), and
+## opening the screen does not stop the sounds (0x48fb40); a pressed button shows for
+## PRESSED seconds, not for one frame.  On a wide screen the marble is in the middle of the
+## opening, black beside it, as a building's room is without its wide picture.
 
 const Sounds := preload("res://sounds.gd")
 const GameFont := preload("res://font.gd")
@@ -56,7 +60,9 @@ const HOURGLASS_PICTURES := 120
 const FOOD_ELSEWHERE := 2   # the food a rest takes indoors, and outdoors on anything but the ground (0x47c160)
 const HOSTILE_INSIDE := 2560.0      # how near a hostile creature keeps the party from resting, in game
 const HOSTILE_OUTSIDE := 5120.0     # units, indoors and outdoors (0x42a680)
-const SAY := 2.0            # seconds the game shows a refusal in the status bar (0x442bd0, edx 2)
+const SAY := 2.0            # seconds the game shows a refusal or an encounter in the status bar (0x442bd0, edx 2)
+const ENCOUNTER_MINUTES := 60       # an encounter comes this long after the party lay down ...
+const ENCOUNTER_LATER := 6          # ... and up to one less than this many minutes later (0x42c7af)
 const PRESSED := 0.1        # seconds a pressed button shows
 
 var game: Node
@@ -69,6 +75,7 @@ var minutes_left := 0.0     # of the rest or the wait going on
 var food := FOOD_ELSEWHERE  # what a rest takes here, as the screen opened
 var hourglass := HOURGLASS_FIRST    # its picture now
 var pressed := ""           # the button that shows pressed: one of BUTTONS, or "tent"
+var rng := RandomNumberGenerator.new()      # the dice of an encounter; a check may seed them
 
 var _pressed_time := 0.0
 var _pic := {}
@@ -88,6 +95,7 @@ static func available() -> bool:
 
 func setup(g: Node) -> void:
 	game = g
+	rng.randomize()
 	visible = false
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -128,12 +136,14 @@ func open() -> void:
 
 
 ## Exit and Esc (0xa7, then 0x71 at 0x42bb84): what is left of a rest or a wait passes at
-## once, and the world goes on.
+## once and everyone wakes, and the world goes on.
 func close() -> void:
 	if not visible:
 		return
-	if state != NONE and minutes_left > 0.0:
-		game.pass_time(minutes_left)
+	if state != NONE:
+		if minutes_left > 0.0:
+			game.pass_time(minutes_left)
+		game.team.wake()
 	state = NONE
 	minutes_left = 0.0
 	visible = false
@@ -166,9 +176,10 @@ func choose(name: String) -> void:
 			close()
 
 
-## Rest & Heal 8 Hours (0x42c67d): the food is eaten, every member who is not dead wakes
-## with full hit points and spell points, and the screen closes eight hours later.
-## Refused while a rest or a wait is going on, and without the food.
+## Rest & Heal 8 Hours (0x42c67d): everyone falls asleep, and unless an encounter breaks the
+## rest the food is eaten, every member who is not dead is healed to full hit points and
+## spell points, everyone is asleep again, and the screen closes eight hours later.  Refused
+## while a rest or a wait is going on, and without the food.
 func rest() -> void:
 	_press("rest")
 	if state != NONE:
@@ -176,10 +187,40 @@ func rest() -> void:
 	elif int(game.party.get("Food", 0)) < food:
 		_refuse(texts.food)
 	else:
+		game.team.fall_asleep(game.time)
+		if _encounter():
+			return
 		game.party.Food = int(game.party.Food) - food
 		state = RESTING
 		minutes_left = REST_MINUTES
 		game.team.rest_and_heal()
+		game.team.fall_asleep(game.time)
+
+
+## The map's chance of an encounter is rolled (0x42c6d9), and which of its three groups
+## comes.  True if it breaks the rest: the group is there, one member, any of the four,
+## wakes, an hour and up to five minutes pass, and the screen closes.  Nothing is eaten and
+## nobody is healed.  No rest is going on as it closes (0x42c7d4 clears the state), so the
+## others sleep on, until a blow wakes them or nobody else can act.
+func _encounter() -> bool:
+	var odds: Dictionary = game.level.info.get("rest_encounter", {})
+	if odds.is_empty() or _roll() > int(odds.chance):
+		return false
+	var which := _roll()
+	var slot := 1 if which <= int(odds.slots[0]) else 2 if which <= int(odds.slots[0]) + int(odds.slots[1]) else 3
+	if not game.level.encounter(slot, game.player.global_position, rng):
+		return false
+	game.team.end(rng.randi() % game.team.members.size() + 1, game.team.ASLEEP)
+	game.pass_time(ENCOUNTER_MINUTES + rng.randi() % ENCOUNTER_LATER)
+	close()
+	game.say(texts.encounter, SAY)
+	game.sound(Sounds.ENCOUNTER)
+	return true
+
+
+## 1-100.
+func _roll() -> int:
+	return rng.randi() % 100 + 1
 
 
 ## Wait 5 Minutes, Wait 1 Hour, Wait until Dawn (0x42c507, 0x42c565, 0x42c8d2): the clock
@@ -230,12 +271,13 @@ func _process(delta: float) -> void:
 
 
 ## A step of a rest or a wait (0x41d330): six minutes pass, or what is left of them; once
-## nothing is left it is over, and a rest closes the screen.
+## nothing is left it is over, everyone wakes, and a rest closes the screen.
 func _step() -> void:
 	if minutes_left >= STEP:
 		minutes_left -= STEP
 		game.pass_time(STEP)
 		return
+	game.team.wake()
 	if minutes_left > 0.0:
 		game.pass_time(minutes_left)
 		minutes_left = 0.0

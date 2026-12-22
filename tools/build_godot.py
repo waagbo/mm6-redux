@@ -44,6 +44,9 @@ SCALE = 0.01          # game units -> metres, same as the glTF export
 # Portraits 0-7 are the male faces a-h, 8-11 the female faces a-d.
 START_PARTY = ((9, 0), (12, 11), (3, 9), (6, 7))
 START_NAMES = 506
+# The expressions a face shows for a condition (the jump table at 0x484cf0) that the viewer
+# draws: Weak 3, Asleep 4, Unconscious 11.  Expression 1 is the face at ease.
+CONDITION_FACES = (1, 3, 4, 11)
 # What they are like: the Quick Start party (0x485540), which is the party of a new game.
 # Each member is first reset for its class (0x483d90): level 1, born in BORN less
 # rand() % 6, its class's skills (CLASS_SKILLS) at level 1 and the first spell of each of
@@ -344,9 +347,9 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 230, 231, 232, 5044, 20001]    # enter, door close, error, click,
-#                   gold, a page turns (two), chest, harp, church bell, a book opens, it closes, teleport, a voice (the
-#                   volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door close,
+#                   error, click, gold, a page turns (two), chest, harp, church bell, an encounter breaks a rest, a book
+#                   opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -701,6 +704,14 @@ class Build:
                                   tiers=tiers)
         return out, missing
 
+    def rest_encounter(self, stem):
+        """What breaks a rest on the map, from MapStats: `chance` in 100 of an encounter ("Enc"),
+        and of 100 encounters how many bring in slot 1 and slot 2 ("M1", "M2").  The others
+        bring in slot 3: the game does not read "M3"."""
+        row = self.stats.get(stem)
+        enc, *slots = [int(c.strip() or 0) for c in row[9:12]] if row else (0, 0, 0)
+        return dict(chance=enc, slots=slots)
+
     # ---- one face the viewer builds itself -----------------------------------------
     def face(self, fid, f, V, inside, doors=()):
         idx = list(f.verts)
@@ -904,7 +915,7 @@ class Build:
         if start is None:
             start = self.entrance(stem)
         info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
-                    actors=actors, encounters=encounters, spawns=spawns,
+                    actors=actors, encounters=encounters, rest_encounter=self.rest_encounter(stem), spawns=spawns,
                     faces=faces, events=events, chests=chests, sprites=swap_sprites,
                     doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
                                 close_speed=x["closeSpeed"],
@@ -918,6 +929,7 @@ class Build:
         else:
             info["steps"] = step_sounds(m, self.dtile)
             info["rest_food"] = rest_food(m, self.dtile)
+            info["model_circles"] = [mod.circle for mod in m.models]
         if inside:
             levels = [s.min_ambient for s in m.sectors[1:]] or [16]
             # wall lines of the small map: [x1, y1, x2, y2, height], once each
@@ -1148,18 +1160,29 @@ class Build:
         print(f"buildings: {len(shown)} to enter, {len(listing)} room videos, {len(faces - {0})} portraits")
 
     def party(self):
-        """The four people of a new game: name, class, portrait picture and the face it has
-        while unconscious (expression 11, 0x4849b4), and its member record (record())."""
+        """The four people of a new game: name, class, portrait picture (the face at ease),
+        the pictures of the faces it shows for a condition (faces(), by expression), and its
+        member record (record())."""
         with open(self.ex / "tables" / "class.csv", newline="", encoding="utf-8") as f:
             classes = [r[0].strip() for r in csv.reader(f) if r][1:]
         names = self.global_lines()
         at, items, skills = exe_reader(self.games_dir / "MM6.exe"), self.item_rows(), self.skill_names()
+        pictures = self.faces()
         out = []
         for k, ((cls, face), (stats, given)) in enumerate(zip(START_PARTY, QUICK_START)):
             stem = "male" + "abcdefgh"[face] if face < 8 else "girl" + "abcd"[face - 8]
-            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=f"ui/{stem}01.png",
-                            unconscious=f"ui/{stem}11.png", **self.record(cls, stats, given, at, items, skills)))
+            faces = {str(e): f"ui/{stem}{n:02d}.png" for e, n in pictures.items()}
+            out.append(dict(name=names.get(START_NAMES + k, ""), cls=classes[cls], portrait=faces["1"],
+                            faces=faces, **self.record(cls, stats, given, at, items, skills)))
         return out
+
+    def faces(self):
+        """expression -> number of its picture, for CONDITION_FACES: the game finds an
+        expression's frames in the portrait frame table, DPFT, as the first record whose first
+        field is the expression (0x489060), and draws the picture its second field names
+        (0x41a7a0).  Those used here have one frame each."""
+        table = json.loads((self.ex / "tables" / "dpft.json").read_text())
+        return {e: next(r["index"] for r in table if r["portrait"] == e) for e in CONDITION_FACES}
 
     def skill_names(self):
         """The game's 31 skills in their order (skilldes.txt), Staff ... Learning."""
@@ -1258,7 +1281,7 @@ class Build:
         small = dict(hitsfull="hp", hitshalf="hp_half", hitsqtr="hp_quarter", manafull="sp", buttgem="gem",
                      buttyel="gem_yel", buttred="gem_red", dead="dead", compass="compass", mapback="mapback")
         small.update({f"mapdir{k}": f"mapdir{k}" for k in range(1, 9)})
-        small.update({Path(p[face]).stem: Path(p[face]).stem for p in self.party() for face in ("portrait", "unconscious")})
+        small.update({Path(f).stem: Path(f).stem for p in self.party() for f in p["faces"].values()})
         for src, dst in small.items():
             upscale(icons / f"{src}.png", d / f"{dst}.png", self.factor, False)
         # The gold frame round the selected member's face, six pictures in turn (0x4353f0).

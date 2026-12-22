@@ -23,6 +23,11 @@ const MAX_CREATURES := 500  # a group that would reach this is left out
 const SPREAD_INSIDE := 0.64 # metres from the spawn point to the 2nd, 3rd... creature of its group
 const SPREAD_OUTSIDE := 1.28
 const FLOOR_REACH := 10.24  # indoors a place counts only if its floor is this close in height
+# Where an encounter that breaks a rest appears (0x454bd0), in game units.
+const ENCOUNTER_INSIDE := [256, 512]    # its distance from the party: the least, and how many it is rolled over
+const ENCOUNTER_OUTSIDE := [512, 1024]
+const ENCOUNTER_BUILT := 256    # outdoors, no further than this outside the circle round one of the map's models
+const ENCOUNTER_TRIES := 99     # places it tries; the game counts to 100 and gives the last one up unseen
 const STEP := 0.3           # a floor this far above a creature's feet still counts as below it
 const SEA := -0.03
 
@@ -167,6 +172,9 @@ func _body(body_name: String, layer: int) -> StaticBody3D:
 	b.name = body_name
 	b.collision_layer = layer
 	b.collision_mask = 0
+	# Rays find the map while the world stands still too: an encounter is put down with the
+	# Rest screen open.
+	b.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
 	add_child(b)
 	return b
 
@@ -987,19 +995,56 @@ func spawn_group(at: Vector3, index: int, count: int) -> Array:
 	return added
 
 
+## An encounter breaks a rest (0x454bd0): a group of the map's slot `slot` (1-3) comes in
+## near the party, whose feet are at `at`.  False if none can: the map has no creature but
+## peasants and bodies, or `dice` finds no place for it.  True once there is a place, even
+## when the slot has no creature to fill it with.
+func encounter(slot: int, at: Vector3, dice: RandomNumberGenerator) -> bool:
+	if not herd.any_foe():
+		return false
+	for k in ENCOUNTER_TRIES:
+		var place = _encounter_place(at, dice)
+		if place != null:
+			spawn_group(place, slot, 0)
+			return true
+	return false
+
+
+## A place for an encounter at a random distance and angle from the party at `at`, or null
+## if it will not do.  Indoors the game asks for the party's sector and a floor within 1024
+## units of its height; here the party has to see the place, and its floor is not above it
+## (_open_floor).  Outdoors the game takes only a place at one of the map's models
+## (0x454dcb), so nothing comes in open country.
+func _encounter_place(at: Vector3, dice: RandomNumberGenerator):
+	var reach: Array = ENCOUNTER_INSIDE if inside else ENCOUNTER_OUTSIDE
+	var p := _any_way(at, float(dice.randi() % int(reach[1]) + int(reach[0])) * S, dice)
+	if inside:
+		return _open_floor(at, p)
+	for c in info.get("model_circles", []):
+		var from_middle := Vector3(p.x / S - float(c[0]), -p.z / S - float(c[1]), 0.0)
+		if game.team.distance(from_middle) < float(c[2]) + ENCOUNTER_BUILT:
+			return _settle(p, false)
+	return null
+
+
+## The place `away` metres from `at` at one of the game's 2048 angles, thrown with `dice`.
+func _any_way(at: Vector3, away: float, dice: RandomNumberGenerator) -> Vector3:
+	var angle := float(dice.randi() % 2048) / 2048.0 * TAU
+	return at + Vector3(cos(angle), 0.0, -sin(angle)) * away
+
+
 ## A place `spread` away from the spawn point at a random angle.  Indoors it must be in the
 ## open with a floor near the spawn point's height, or the spawn point itself is used.
 func _beside(at: Vector3, spread: float) -> Vector3:
-	var angle := float(rng.randi() % 2048) / 2048.0 * TAU
-	var p := at + Vector3(cos(angle), 0.0, -sin(angle)) * spread
+	var p := _any_way(at, spread, rng)
 	if not inside:
 		return p
 	var floor_at = _open_floor(at, p)
 	return at if floor_at == null else floor_at
 
 
-## Indoors: the floor under `p` if `p` can be seen from the spawn point and has a floor
-## near that height, else null.  (The game asks for "same sector as the spawn point"; the
+## Indoors: the floor under `p` if `p` can be seen from `at`, the spawn point or the party
+## an encounter comes to, and has a floor near that height, else null.  (The game asks for "same sector as the spawn point"; the
 ## viewer has no sector lookup, so "nothing solid in between" stands in for it.)
 func _open_floor(at: Vector3, p: Vector3):
 	var chest := Vector3(0.0, 0.5, 0.0)

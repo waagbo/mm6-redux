@@ -27,10 +27,7 @@ const LEVEL := 14
 const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
-# Conditions, by the game's numbers (member + 0x1380 + 8 x n; the worst of them, 0x482d30).
-const UNCONSCIOUS := 13
-const DEAD := 14
-const GOOD := 17            # the worst condition of a member without any
+const GOOD := 17            # the worst condition (0x482d30) of a member without any (party.gd has their numbers)
 ## Masteries, the top two bits of a skill byte.
 enum Mastery {NORMAL, EXPERT, MASTER}
 ## Body slots (member + 0x1428 + 4 x slot); 4-15 are the helm, belt, cloak, gauntlets,

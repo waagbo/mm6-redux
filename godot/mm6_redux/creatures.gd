@@ -615,6 +615,12 @@ func hittable(c: Creature) -> bool:
 	return alive(c)
 
 
+## The map has a creature that can be attacked and is not a plain peasant: without one no
+## encounter comes (0x454c13).
+func any_foe() -> bool:
+	return all.any(func(c: Creature) -> bool: return hittable(c) and _kin(c) != -1)
+
+
 func middle(c: Creature) -> Vector3:
 	return c.place + Vector3(0.0, maxf(float(c.rec.height) * 0.5, 0.3), 0.0)
 

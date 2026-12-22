@@ -141,13 +141,18 @@ func nearest_in_view() -> RefCounted:
 
 
 ## Member `n` strikes creature `c` (0x430e50): the roll to hit, then the weapon's dice with
-## the Might bonus (0x47e410), at least 1.
+## the Might bonus (0x47e410), at least 1, and half of that if the member is Weak.
 func _blow(n: int, c: RefCounted) -> void:
 	var m: Dictionary = game.team.members[n - 1]
 	if not _hits(int(m.melee.attack), int(_herd().kind(c).get("ac", 0)), 1):
 		return
-	var dice: Array = m.melee.dice
-	_wound(n, c, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])), "Phys")
+	_wound(n, c, _weapon_damage(n, m.melee.dice), "Phys")
+
+
+## A weapon's damage for member `n`: its dice and add, at least 1, halved if the member is
+## Weak (0x430f24 for a blow, 0x4315ba for an arrow).
+func _weapon_damage(n: int, dice: Array) -> int:
+	return game.team.weakened(n, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])))
 
 
 ## A member's roll to hit armour class `ac` with `attack` (0x421cb0): a random number
@@ -249,12 +254,12 @@ func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
 		return     # missed (0x421d50)
 	# The member's own resistance (0x47f670) leaves physical damage alone; the starting
 	# party has no other resistances to roll with.
-	team.hurt(n, creature_damage(kind, index))
+	team.hurt(n, creature_damage(kind, index), game.time)
 	if rolls:
 		team.stun(n)
 	var struck: Array = m.get("struck", [108])
 	game.sound(int(struck[rng.randi() % struck.size()]))
-	if team.all_down():
+	if team.lost():
 		party_down()
 
 
@@ -304,6 +309,8 @@ func _process(delta: float) -> void:
 	if game == null or game.level == null or game.inside_building():
 		return
 	game.team.tick(delta)
+	if game.team.lost():        # a script may have left nobody who can act (0x4880a0)
+		party_down()
 	if missiles.is_empty() and bursts.is_empty():
 		return
 	delta = minf(delta, 0.1)
@@ -389,7 +396,8 @@ func _explode(object: int, at: Vector3) -> void:
 
 
 ## The party's arrow reaches creature `c`: the roll to hit, by range class from where it
-## was shot, then the bow's dice without the Might bonus (0x47ead0).
+## was shot, then the bow's dice without the Might bonus (0x47ead0), half if the member who
+## shot it is Weak.
 func _arrow_lands(mi: Dictionary, c: RefCounted) -> void:
 	var n: int = mi.member
 	var m: Dictionary = game.team.members[n - 1]
@@ -399,8 +407,7 @@ func _arrow_lands(mi: Dictionary, c: RefCounted) -> void:
 	var range_class := 1 if shot < CLOSE_SHOT else (2 if shot < MID_SHOT else 3)
 	if not _hits(int(m.ranged.attack), int(_herd().kind(c).get("ac", 0)), range_class):
 		return
-	var dice: Array = m.ranged.dice
-	_wound(n, c, maxi(1, roll(int(dice[0]), int(dice[1])) + int(dice[2])), "Phys")
+	_wound(n, c, _weapon_damage(n, m.ranged.dice), "Phys")
 
 
 ## True if the segment a-b comes within `r` of the segment p-q.
@@ -432,13 +439,15 @@ func _play_stop(mi: Dictionary, at: Vector3) -> void:
 		game.sounds.play_at(int(game.spells.entry(int(mi.spell)).sound) + 1, at)
 
 
-## The spell of missile `mi` does its damage to creature `c`, less what the creature's
-## resistance to it takes away, and pushes it the way `along` (0x431989): KNOCK x the damage
-## / its full hit points, at most KNOCK_MOST, times KNOCK_SPEED metres a second.
+## The spell of missile `mi` does its damage to creature `c`, half if the caster is Weak
+## (0x4318d4), less what the creature's resistance to it takes away, and pushes it the way
+## `along` (0x431989): KNOCK x the damage / its full hit points, at most KNOCK_MOST, times
+## KNOCK_SPEED metres a second.
 func _spell_hurts(mi: Dictionary, c: RefCounted, along: Vector3) -> void:
 	var spell: Dictionary = game.spells.entry(int(mi.spell))
 	var kind: Dictionary = _herd().kind(c)
-	var damage := resisted(game.spells.damage(int(mi.spell), int(mi.skill)), resistance(kind, String(spell.resistance)))
+	var damage := resisted(game.team.weakened(int(mi.member), game.spells.damage(int(mi.spell), int(mi.skill))),
+		resistance(kind, String(spell.resistance)))
 	if damage > 0:
 		var knock := mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)
 		_hurt(int(mi.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
@@ -448,8 +457,8 @@ func _spell_hurts(mi: Dictionary, c: RefCounted, along: Vector3) -> void:
 ## the spell's next sound, and everyone within reach is hurt at once (the attack list,
 ## 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
 ## radius and that sees the place, is hurt by the spell and pushed straight away from the
-## place (_spell_hurts).  Every member of the party who is not
-## dead takes the damage too if the party is within BLAST + BLAST_PARTY and sees it.
+## place (_spell_hurts).  Every member of the party who is not dead takes the whole damage
+## too, Weak caster or not, if the party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
 	_explode(int(mi.object), at)
 	_play_stop(mi, at)
@@ -469,14 +478,14 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 	var struck := false
 	for n in range(1, team.members.size() + 1):
 		var m: Dictionary = team.members[n - 1]
-		if m.down == Party.DEAD:
+		if team.has(n, Party.DEAD):      # (0x430b50 also passes over the Stoned and Eradicated)
 			continue
-		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)))
+		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)), game.time)
 		if not struck:
 			struck = true
 			var sounds: Array = m.get("struck", [108])
 			game.sound(int(sounds[rng.randi() % sounds.size()]))
-	if team.all_down():
+	if team.lost():
 		party_down()
 
 
