@@ -57,6 +57,17 @@ static func near(metres: float) -> float:
 	return left_by(NIGHT_SHADE * minf(metres / 10.24, 1.0))
 
 
+## The viewer's own sky of the hour (Shift+N), which the game does not have: the parts it
+## turns from and to, "stars", "sunset" or "day", and how far it has turned.  The stars come out
+## and go in with the night's share; the hour on the day's side of it has the sunset.
+static func starry(time: float) -> Array:
+	var hour := fposmod(time, DAY) / HOUR
+	for turn in [[5.0, "stars", "sunset"], [6.0, "sunset", "day"], [19.0, "day", "sunset"], [20.0, "sunset", "stars"]]:
+		if hour >= turn[0] and hour < turn[0] + 1.0:
+			return [turn[1], turn[2], hour - turn[0]]
+	return ["day", "day", 0.0] if hour >= 7.0 and hour < 19.0 else ["stars", "stars", 0.0]
+
+
 ## The share of its light the sky still has as night falls: at night the game draws its
 ## clouds at shade 27, as it does everything out of the party's sight (0x46b8f0).
 static func sky(time: float) -> float:

@@ -67,6 +67,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await process_frame
 	g.testing = true
+	g.daylight = true       # its pictures show the world at every hour
 	g.set_music(false)
 	if g.sounds != null:
 		g.sounds.silent = true

@@ -64,6 +64,7 @@ var npc_topics := {}        # NPC number -> [event, event, event], where a scrip
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
 var daylight := false       # Shift+L, the viewer's switch: the light of DAYLIGHT whatever the clock says
+var starry := false         # Shift+N, the viewer's switch: sunsets and stars, which the game does not show
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
@@ -140,6 +141,7 @@ func _ready() -> void:
 	var b := args.find("--bump-shots")
 	testing = i >= 0 or k >= 0 or t >= 0 or b >= 0
 	music_on = not testing      # the self-test runs make no noise
+	daylight = testing          # and see the world by day, but for the checks of the light itself
 	if sounds != null:
 		sounds.silent = testing
 	set_frame(not testing)      # and show the bare world unless they ask for the frame
@@ -268,10 +270,11 @@ func sound(id: int, share := -1.0) -> void:
 
 # ---- maps ------------------------------------------------------------------------
 
-## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; empty = the map's start marker.
+## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; without a pos, the
+## map's start marker.  `at.left` is when the party left the map it was on, if not now.
 func enter(map: String, at: Dictionary) -> void:
 	if level != null:
-		saved[level.map] = level.snapshot()
+		saved[level.map] = level.snapshot(float(at.get("left", time)))
 		_world.remove_child(level)
 		level.queue_free()
 	if combat != null:
@@ -285,10 +288,11 @@ func enter(map: String, at: Dictionary) -> void:
 	_apply_detail()
 	if overlay != null:
 		overlay.set_map(level)
-	if at.is_empty():
+	if not at.has("pos"):
 		var s: Dictionary = level.info.start
 		at = {pos = Vector3(s.pos[0], s.pos[1], s.pos[2]), yaw = s.yaw, pitch = 0}
-	entry = at
+	entry = at.duplicate()
+	entry.erase("left")
 	place(at)
 	if at.get("ground", false):
 		_set_down()
@@ -322,7 +326,8 @@ func travel(o: Dictionary, then := Callable()) -> void:
 ## the map without the sound a script's move makes (the Town Portal makes none).
 func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 	var target := str(o.map)
-	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0), ground = o.get("ground", false)}
+	var at := {pos = Vector3(o.x, o.y, o.z), yaw = o.yaw, pitch = o.get("pitch", 0), ground = o.get("ground", false),
+		left = o.get("left", time)}
 	if target in ["", "0", level.map]:
 		if at.pos != Vector3.ZERO or int(at.yaw) != 0:
 			place(at)
@@ -333,7 +338,7 @@ func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 	elif world.maps.has(target):
 		if not _changing:
 			_changing = true
-			enter.call_deferred(target, {} if at.pos == Vector3.ZERO else at)
+			enter.call_deferred(target, {left = at.left} if at.pos == Vector3.ZERO else at)
 	else:
 		say("%s is not part of this build." % (o.get("name", "") if o.get("name", "") != "" else target))
 
@@ -425,8 +430,15 @@ func hold_daylight(on: bool) -> void:
 ## The light of light_time() on the map and round the party: once a drawn frame, so that it
 ## follows every way the clock has of moving, and when a map is entered.
 func _shine() -> void:
-	level.show_hour(light_time(), player.global_position)
+	level.show_hour(light_time(), player.global_position, starry)
 	player.show_hour(light_time(), level.inside)
+
+
+## Shift+N, a switch of the viewer's, not of the game: a sunset's picture and the stars in the
+## sky at their hours, instead of the day's clouds in the dark.
+func show_stars(on: bool) -> void:
+	starry = on
+	say("Sunsets and stars in the sky (Shift+N)" if on else "The game's sky (Shift+N)", 3.0)
 
 
 ## A coach's or ship's route leaves today: on the days of the game's timetable (any day
@@ -454,9 +466,10 @@ func _trip(days: int) -> void:
 ## party arrives where the game puts it, facing its way; on the map it is in, it is only
 ## moved there.  The hired people who shorten a trip in the game are not kept here.
 func ride(r: Dictionary) -> void:
+	var left := time        # the game saves the map before the days pass (0x49d84d)
 	_trip(maxi(int(r.get("days", 1)), 1))
 	go({map = r.map, name = r.get("name", ""), x = r.get("x", 0), y = r.get("y", 0), z = r.get("z", 0),
-		yaw = r.get("yaw", 0)}, Callable(), true)
+		yaw = r.get("yaw", 0), left = left}, Callable(), true)
 
 
 ## Shift+C, a switch of the viewer's, not of the game: coaches and ships leave every day
@@ -1066,9 +1079,9 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
-		"on" if any_day else "off", "held" if daylight else "by the clock", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
+		"on" if any_day else "off", "held" if daylight else "by the clock", "on" if starry else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", team.rules.masteries[team.learned] if team.learned >= 0 else "off",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
@@ -1129,12 +1142,13 @@ static func beside(map: String, x: float, y: float) -> String:
 ## Weak as it arrives (0x42c17b, 0x42c1c4).
 func walk_on(o: Dictionary) -> void:
 	var days := int(o.get("travel", WALK_DAYS))
+	var left := time        # as by coach or ship (0x42c13c)
 	_trip(days)
 	var food := int(party.get("Food", 0))
 	if food < days:
 		team.go_short(time)
 	party.Food = maxi(food - days, 0)
-	go(o)
+	go(o.merged({left = left}))
 
 
 ## Set the party down on the ground under it (the game asks the map for its floor there,
@@ -1241,6 +1255,8 @@ func debug_key(key: Key) -> bool:
 			toggle_any_day()
 		KEY_L:
 			hold_daylight(not daylight)
+		KEY_N:
+			show_stars(not starry)
 		KEY_F:
 			player.set_flying(not player.flying)
 		KEY_U:

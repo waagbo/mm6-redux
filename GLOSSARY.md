@@ -17,6 +17,20 @@ time and the part of the day, the date with its weekday, the phase of the moon a
 name of the map.
 _Avoid_: date screen, clock page, time book
 
+**Night's share**:
+How far night has come, from 0 by day to 1 in full night: it grows from 20:00 to 21:00 and
+goes from 5:00 to 6:00.
+_Avoid_: darkness, night factor, dusk level
+
+**Held daylight**:
+The light of 13:00 that the viewer's Shift+L keeps on the world while the clock goes on.
+_Avoid_: day mode, no-night
+
+**A map's sky**:
+The one of the game's sixteen pictures of clouds that an outdoor map has from the party's
+coming until it comes back on another day of the month. At night it is the same one, darker.
+_Avoid_: weather, night sky (for the game's)
+
 ### Resting
 
 **Rest screen**:
