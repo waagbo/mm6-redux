@@ -31,7 +31,7 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
-const DAY_COUNTS := 3       # the hour from which a day counts as one without a rest (0x4881c4)
+const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
 ## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
@@ -60,7 +60,7 @@ var awards := {}            # award number -> text
 var npc_house := {}         # NPC number -> building, where a script has moved someone
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
-var _day_seen := START_TIME # the clock when _count_day() last looked at it
+var _last_look := START_TIME    # the clock when _count_day() last looked at it
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
@@ -338,12 +338,12 @@ func go(o: Dictionary, then := Callable(), quiet := false) -> void:
 # ---- the clock and travel -------------------------------------------------------
 
 ## Days since the game began (day 0, a Monday), and the hour of the day.
-func day() -> int:
-	return int(time / DAY)
+func day(at := time) -> int:
+	return int(at / DAY)
 
 
-func hour() -> int:
-	return int(time / 60.0) % 24
+func hour(at := time) -> int:
+	return int(at / 60.0) % 24
 
 
 ## 0 = Monday ... 6 = Sunday: months have 28 days, so every month starts on a Monday.
@@ -391,7 +391,7 @@ func pass_time(minutes: float) -> void:
 ## The clock is set to `minutes` (New Game, a check that needs a date): no time passes.
 func set_clock(minutes: float) -> void:
 	time = minutes
-	_day_seen = minutes
+	_last_look = minutes
 
 
 ## Once a frame, whether the clock runs in the world or a panel passed the time: a day
@@ -400,9 +400,9 @@ func set_clock(minutes: float) -> void:
 ## however much time has passed at once, and none on from the 28th to the 1st of a month
 ## unless it was before 3:00.
 func _count_day() -> void:
-	var was := _day_seen
-	_day_seen = time
-	if hour() >= DAY_COUNTS and (int(was / 60.0) % 24 < DAY_COUNTS or day() % 28 > int(was / DAY) % 28):
+	var was := _last_look
+	_last_look = time
+	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day() % 28 > day(was) % 28):
 		party.Food = team.day_passes(time, int(party.get("Food", 0)))
 
 
@@ -421,7 +421,7 @@ func runs_today(r: Dictionary) -> bool:
 ## worked out on the spot, so none of the days counts as one without a rest.
 func _trip(days: int) -> void:
 	pass_time(days * DAY)
-	_day_seen = time
+	_last_look = time
 	team.rest_and_heal()
 	team.end_recovery()
 
@@ -936,10 +936,14 @@ func show_world(on: bool) -> void:
 
 ## What a new party has besides gold and food: the letter it carries and the quest to
 ## show it (world.json, from the game's item and quest tables).
+## The party of a new game, with one day without a rest counted: the game clears the hour it
+## last saw with everything else, sets 9:00 and works out the date (0x48632f), so the clock
+## seems to have come past 3:00.
 func _start_party() -> void:
 	team.rules = world.get("party_rules", {})
 	team.year = year()
 	team.setup(world.get("party", []))
+	team.days_without_rest = 1
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
 	for q in world.get("start_quests", []):

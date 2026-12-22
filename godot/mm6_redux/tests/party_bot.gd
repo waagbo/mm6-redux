@@ -852,10 +852,11 @@ func sail(map: String) -> bool:
 
 ## Wait on the game's Rest screen until `route` leaves, as a player would: press R, then
 ## click Wait until Dawn where the game has it until the route runs at 5:00, then Exit Rest.
-## Waits eat no food.  Where the game will not open the screen (a hostile creature near,
-## or not on the ground: its words in the status bar), the party walks off into the open
-## and presses R again, once.  A second 3:00 without a rest makes everyone Weak, so with one
-## gone by the party first rests (rest_up()).  The date waited to goes into `waits`.
+## Where the game will not open the screen (a hostile creature near, or not on the ground:
+## its words in the status bar), the party walks off into the open and presses R again,
+## once.  A second 3:00 without a rest makes everyone Weak and eats a food, so while one has
+## gone by the party rests first (rest_up()): twice, when the first rest itself passes 3:00.
+## The date waited to goes into `waits`.
 func wait_for(route: Dictionary) -> bool:
 	if not await open_rest_screen():
 		return false
@@ -865,8 +866,7 @@ func wait_for(route: Dictionary) -> bool:
 		if g.team.days_without_rest > 0:
 			if not await rest_up():
 				return false
-			if g.runs_today(route):
-				break
+			continue
 		if not await click_rest_screen("dawn"):
 			return false
 		dawns += 1

@@ -121,7 +121,7 @@ func _run() -> void:
 			main.rest.close()
 		main.new_game()
 		# Set-up, not a tactic: the party sets out with food enough that a rest never runs
-		# short (a wait eats none), rather than buying it on the way.
+		# short, rather than buying it on the way.
 		main.party.Food = FOOD
 		# The dice of an encounter and of the days without a rest, thrown again by the same seed.
 		main.team.rng.seed = hash([dice, q[0]])

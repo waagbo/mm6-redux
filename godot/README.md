@@ -312,12 +312,13 @@ The Rest screen
   No food is eaten and nobody is healed. As in the game none comes where the map has no
   living creature but peasants, nor outdoors away from everything built.
 - Days without a rest wear the party down, as in the game (`docs/FORMATS.md`, "Days
-  without rest"). A day counts as the clock passes 3:00, in the world or during a wait.
-  The first changes nothing. From the second on everyone is Weak, and each day the party
-  eats one food, or without any loses hit points (31 go to 11, then to 3). From the
-  fourth on each member may die (5 times in 100 for each day) or go Insane (10 times in
-  100 for each). A rest that no encounter breaks, or a trip by coach, ship or on foot,
-  starts the count again.
+  without rest"). A day counts as the clock passes 3:00, in the world, during a wait or
+  during a rest. The first changes nothing. From the second on everyone is Weak, and each
+  day the party eats one food, or without any loses hit points (31 go to 11, then to 3).
+  From the fourth on each member may die (5 times in 100 for each day) or go Insane (10
+  times in 100 for each). A rest that no encounter breaks starts the count again as it
+  begins, and so does a trip by coach, ship or on foot. A new game starts with one day
+  counted, so its party is Weak at the first 3:00 unless it has rested.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -832,7 +833,7 @@ switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Ca
 Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
-days, which rests a party Weak from two days without a rest, and where each journey lands
+days, which heals a party Weak from two days without a rest, and where each journey lands
 the party; the islands' boat with its three routes on
 a Friday and the quest bit Silver Cove needs; the ships to and from Bootleg Bay on the
 days they sail or with Shift+C, and the Tsunami, which only moves the party along the
@@ -1083,8 +1084,9 @@ which
   game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
   game will not open the screen there (a hostile creature near), it walks into the open,
   away from the creature, and tries once more. Every wait it notes is checked against the
-  date the Rest screen showed as it closed. Before a second day without rest makes the
-  party Weak, it clicks Rest & Heal first; when an encounter breaks the rest it walks
+  date the Rest screen showed as it closed. While a day without a rest is counted, as at
+  the start of a game, it clicks Rest & Heal before it waits on, so that no second one
+  makes the party Weak; when an encounter breaks the rest it walks
   away from the group that came, presses R and lies down again. A quest fails if its
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;

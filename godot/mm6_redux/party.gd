@@ -20,8 +20,9 @@ const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
 # names them in this order from global.txt.  Weak, Asleep, Unconscious and Dead have their
-# effects; the others only change the member's statistics (member.gd), and the game's tests
-# of them are in comments and in docs/FORMATS.md, "Conditions".
+# effects.  Of the others Afraid, Drunk, Insane, poison and disease change the member's
+# statistics (member.gd) and nothing else, and the rest change nothing; the game's tests of
+# them are in comments and in docs/FORMATS.md, "Conditions".
 enum { CURSED, WEAK, ASLEEP, AFRAID, DRUNK, INSANE, POISONED_LIGHT, DISEASED_LIGHT,
 	POISONED_MEDIUM, DISEASED_MEDIUM, POISONED_SEVERE, DISEASED_SEVERE, PARALYZED,
 	UNCONSCIOUS, DEAD, STONED, ERADICATED }
@@ -296,15 +297,21 @@ func revive() -> void:
 	selected = 1 if not members.is_empty() else 0
 
 
+## Member n is Dead, Stoned or Eradicated: no rest heals it (0x484d40), and the days without
+## one do it no more harm (0x48830c).
+func beyond_rest(n: int) -> bool:
+	return has(n, DEAD) or has(n, STONED) or has(n, ERADICATED)
+
+
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
 ## member who is not Dead, Stoned or Eradicated loses Unconscious, Drunk, Asleep, Afraid
 ## and Weak, and has its full hit points and spell points.  (The game then keeps back part
-## of the points of a member who is poisoned, diseased or insane; those conditions have no
-## effects here yet.)  The days without a rest are counted from here again (0x485113).
+## of the points of a member who is poisoned, diseased or insane; here it gets them all.)
+## The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
 	days_without_rest = 0
 	for n in range(1, members.size() + 1):
-		if has(n, DEAD) or has(n, STONED) or has(n, ERADICATED):
+		if beyond_rest(n):
 			continue
 		var m: Dictionary = members[n - 1]
 		for c in ENDED_BY_REST:
@@ -330,7 +337,7 @@ func day_passes(now: float, food: int) -> int:
 			m.hp = int(m.hp) / (days_without_rest + 1) + 1
 	if days_without_rest > 3:
 		for n in range(1, members.size() + 1):
-			if has(n, DEAD) or has(n, STONED) or has(n, ERADICATED):
+			if beyond_rest(n):
 				continue
 			if rng.randi() % 100 < 5 * days_without_rest:
 				begin(n, DEAD, now)

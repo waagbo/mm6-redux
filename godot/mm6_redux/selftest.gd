@@ -212,9 +212,10 @@ func run(game: Node, out_dir: String) -> void:
 	_check("the ship opens as a building with a route", g.house.visible and g.house.house_id == 57
 		and g.world.houses["57"].routes.size() == 1)
 	await _timetable()
-	for k in 2:         # two days without a rest behind it: Weak
+	g.team.rest_and_heal()
+	for k in 2:         # two days without a rest since: Weak
 		g.party.Food = g.team.day_passes(g.time, int(g.party.Food))
-	var tired: bool = g.team.has(1, g.team.WEAK) and g.team.days_without_rest == 2
+	var worn: bool = g.team.has(1, g.team.WEAK) and g.team.days_without_rest == 2
 	var stores := int(g.party.Food)
 	var left: float = g.time
 	if g.house.available():
@@ -232,8 +233,8 @@ func run(game: Node, out_dir: String) -> void:
 	_check("stands on the ground on the Misty Islands", g.player.is_on_floor())
 	_check("three days later at the same hour (%s), where the game lands the party and facing its way" % g.date(),
 		g.weekday() == 4 and g.time >= left + 3.0 * g.DAY and g.time < left + 3.0 * g.DAY + 30.0 and _arrived(-4225, -14604, 0))
-	_check("the voyage rests a party Weak from two days without rest: no such day is counted on the way, no food eaten (%d days, food %d to %d)" % [
-		g.team.days_without_rest, stores, int(g.party.Food)], tired and g.team.days_without_rest == 0 and int(g.party.Food) == stores
+	_check("the voyage heals a party Weak from two days without a rest: no such day is counted on the way, no food eaten (%d days, food %d to %d)" % [
+		g.team.days_without_rest, stores, int(g.party.Food)], worn and g.team.days_without_rest == 0 and int(g.party.Food) == stores
 		and _worst_of_each().all(func(c: int) -> bool: return c == g.team.GOOD))
 	_population("oute2")
 	await _snap("07_oute2_start")
@@ -2394,6 +2395,8 @@ func _menus() -> void:
 		and g.saved.is_empty() and not g.items.has(489))
 	_check("and the clock is back at 9 in the morning of the first Monday (%s)" % g.date(), g.day() == 0 and g.hour() == 9
 		and g.date().begins_with("Monday 1 January 1165, 9:"))
+	_check("as in the game a day without a rest is counted already, so the first 3:00 makes a new party Weak (%d)" %
+		g.team.days_without_rest, g.team.days_without_rest == 1)
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()
 		and g.player.global_position.distance_to(before) < 0.5)

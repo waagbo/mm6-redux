@@ -908,10 +908,15 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
     0x90e814, a dword in each 60-byte record from 0x6aef5c (as many as the dword
     0x6ba534 says) and the dword at member + 0x1618 (none identified); the viewer has
     none of them.
-  - Back to 0: a rest (0x42c874), every trip by coach, ship or on foot (0x484d40, at
-    0x485113) and the week when nobody can act (0x453d8d). A rest an encounter breaks
+  - Back to 0: a rest as it begins (0x42c874), so one that lasts past 3:00 ends with 1;
+    every trip by coach, ship or on foot and every training (0x496180, through 0x484d40 at
+    0x485113); and the week when nobody can act (0x453d8d). A rest an encounter breaks
     does not reach 0x42c874. Up by one: walking on without the food (0x42c1b5, 0x42c1fe).
-    Nothing else touches the byte.
+  - A new game starts with 1: 0x485f40 clears the party's record from 0x908c98 on, the
+    byte and the hour last worked out with it, sets the clock to 9:00 and calls 0x4880a0
+    (0x48632f), which sees an hour before 3 become 9. So the first 3:00 already makes a
+    party Weak that has not rested.
+  - Nothing else writes the byte directly (0x4034dd, not traced, also calls 0x484d40).
 - Asleep is read besides by a delayed speech, said only by a member who can act
   (0x4868e1), the turn-based queue (0x404d0f), and a spell sharing hit points among
   those who can act (0x427144, taken to be Shared Life). Choosing a member (0x42021e)
