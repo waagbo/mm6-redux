@@ -523,9 +523,11 @@ func _refusals() -> void:
 		not g.spellbook.visible and cb.missiles.is_empty() and int(m.sp) == 0 and m.recovery == 0.0
 		and g.team.selected == RODERICK and g.last_message == "Not enough spell points" and not g.sounds.heard.has(14000))
 	m.sp = 7
-	var not_ready: Array = [["recovering", "", 1.0], ["unconscious", "unconscious", 0.0], ["dead", "dead", 0.0]]
-	for who in not_ready:
-		m.down = who[1]
+	for who in [["recovering", -1, 1.0], ["asleep", g.team.ASLEEP, 0.0], ["unconscious", g.team.UNCONSCIOUS, 0.0],
+			["dead", g.team.DEAD, 0.0]]:
+		g.team.cure(RODERICK)
+		if who[1] >= 0:
+			g.team.begin(RODERICK, who[1], g.time)
 		m.recovery = who[2]
 		g.team.selected = RODERICK
 		g._unhandled_input(_key(KEY_C, false))
