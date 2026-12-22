@@ -13,6 +13,7 @@ into the static mesh.
     python tools/build_godot.py --music-only      # add the music to a build that is already there
     python tools/build_godot.py --sounds-only     # the same for the sound effects
     python tools/build_godot.py --houses-only     # the same for the screen shown inside buildings
+    python tools/build_godot.py --ui-only         # the same for the screen frame, the menus and the skies
 """
 import argparse
 import csv
@@ -192,6 +193,24 @@ CALENDAR_PHASES = (150, 171, 102, 169, 92)
 CALENDAR_PARTS = (567, 55, 566, 56)
 CALENDAR_MOON_DAYS = 0x4BC1DC
 CALENDAR_HOURS = 0x40F04C
+# The arch of the small map (docs/FORMATS.md, "The screen frame"): its picture for each part
+# of the day, night, dawn, day and dusk (0x417960), the frame being put together with the
+# day's; and where it goes in the frame.
+ARCHES = ("tap4", "tap3", "tap2", "tap1")
+ARCH_DAY = "tap2"
+ARCH_AT = (468, 0)
+ARCH_ROUND = 4      # pixels of the frame kept round it, for the smoothing at its edge
+# The sky over an outdoor map (docs/FORMATS.md, "The sky"): the first time a map is entered,
+# and on another day of the month than it was left on, one of two lists of "sky%02d" (0x46df0d):
+# int32 numbers and how many there are.  SKY_CHANCE is the byte the roll of 0-99 is compared
+# with: below it the sky is one of the seldom ones.
+SKY_FIRST = "sky01"
+SKY_OFTEN = (0x4C1874, 0x4C18B4)
+SKY_SELDOM = (0x4C1898, 0x4C18B8)
+SKY_CHANCE = 0x46DF91
+# The game's pictures of a sunset and of the stars, which it never shows over a map: the
+# viewer's own switch does.
+SKY_SUNSET, SKY_STARS = "sky_sns1", "sky_nit1"
 # The Spellbook (docs/FORMATS.md, "The Spellbook"): opened by message 0x69 (0x42cd0c), its
 # pictures loaded at 0x40cfe0, its buttons made at 0x40ce30, drawn at 0x40ddc0 over the
 # book's `book` and `tabexit` (BOOK_PICS).  Its page (pagemask), the Set Quick Spell tab
@@ -948,10 +967,6 @@ class Build:
             if chart.exists():
                 upscale(chart, d / "minimap.png", self.factor, False)
             info.update(minimap=chart.exists())
-            sky = self.ex / "images" / "bitmaps" / f"{m.sky.lower() or 'plansky1'}.png"
-            if not sky.exists():      # some maps name no sky; the viewer then gets the plain daytime one
-                sky = self.ex / "images" / "bitmaps" / "plansky1.png"
-            upscale(sky, d / "sky.png", self.factor, True)
         (d / "scene.json").write_text(json.dumps(info, separators=(",", ":")))
         print(f"{stem} {title}: {len(faces)} built faces ({sum('vdoor' in f for f in faces)} in {len(doors)} doors), "
               f"{len(events)} events, {len(boards)} sprites, {len(actors)} placed creatures, "
@@ -999,8 +1014,30 @@ class Build:
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
+                    skies=self.sky_lists(),
                     creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(),
                     combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
+
+    def sky_lists(self):
+        """Which skies an outdoor map can have, by the names of their pictures in assets/sky:
+        the `first`, the ones it gets `often` and `seldom`, the `chance` in a hundred of a
+        seldom one, as MM6.exe has them, and the `sunset` and the `stars` of the viewer's switch."""
+        at = exe_reader(self.games_dir / "MM6.exe")
+
+        def names(where):
+            count = struct.unpack("<i", at(where[1], 4))[0]
+            return [f"sky{n:02d}" for n in struct.unpack(f"<{count}i", at(where[0], 4 * count))]
+
+        return dict(first=SKY_FIRST, often=names(SKY_OFTEN), seldom=names(SKY_SELDOM), chance=at(SKY_CHANCE, 1)[0],
+                    sunset=SKY_SUNSET, stars=SKY_STARS)
+
+    def skies(self):
+        """The pictures of the skies, in assets/sky."""
+        s = self.sky_lists()
+        names = sorted({s["first"], *s["often"], *s["seldom"], s["sunset"], s["stars"]})
+        for name in names:
+            upscale(self.ex / "images" / "bitmaps" / f"{name}.png", self.out / "sky" / f"{name}.png", self.factor, True)
+        return len(names)
 
     def transport(self, lines):
         """Building number -> its routes by coach or ship, as MM6.exe has them: the map
@@ -1264,12 +1301,10 @@ class Build:
     def ui(self):
         """The 640x480 screen frame, put together from its pieces where the game draws them,
         and the pictures and fonts that are drawn onto it.  The opening for the world and
-        the colour-keyed opening of the small map are left see-through."""
+        the colour-keyed opening of the small map are left see-through.  The frame has the
+        small map's arch under a daytime sky; ui/arch has the arch of every part of the day."""
         icons, screens, d = self.ex / "images" / "icons", self.ex / "images" / "screens", self.out / "ui"
         pic = lambda p: np.array(Image.open(p).convert("RGBA"))
-        arch = pic(icons / "tap2.png")                 # the small map's arch under a daytime sky
-        r, g, b = (arch[..., c].astype(int) for c in range(3))
-        arch[(abs(r - g) == 255) & (b == 0) & (r + g == 255)] = 0      # key colour: pure red or pure green
         frame = np.zeros((480, 640, 4), np.uint8)
         # Where the game's own frame routine (0x417df0 in MM6.exe) puts them.  The arch
         # is laid over what is there, see-through where its own picture is (index 0).
@@ -1277,7 +1312,16 @@ class Build:
                         (pic(screens / "border1.png"), 468, 141), (pic(screens / "border2.png"), 0, 371),
                         (pic(icons / "footer.png"), 0, 352)):
             frame[y:y + a.shape[0], x:x + a.shape[1]] = a
-        frame[:arch.shape[0], 468:468 + arch.shape[1]] = arch
+        for name in ARCHES:
+            arch = pic(icons / f"{name}.png")
+            r, g, b = (arch[..., c].astype(int) for c in range(3))
+            arch[(abs(r - g) == 255) & (b == 0) & (r + g == 255)] = 0      # key colour: pure red or pure green
+            under, (x, y), (h, w) = frame.copy(), ARCH_AT, arch.shape[:2]
+            under[y:y + h, x:x + w] = arch
+            upscale(under[:y + h + ARCH_ROUND, x - ARCH_ROUND:], d / "arch" / f"{name}.png", self.factor, False)
+            if name == ARCH_DAY:
+                day = under
+        frame = day
         upscale(frame, d / "frame.png", self.factor, False)
         self.plates(frame, icons, d)
         # The ready gems: green, and yellow and red for creatures near and close (MM6.exe 0x486c06).
@@ -1300,7 +1344,7 @@ class Build:
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
         (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
-        return len(small) + 7 + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
+        return len(small) + 7 + len(ARCHES) + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
             + self.calendar(d, lines) + self.spellbook(d, lines)
 
     def spellbook(self, d, lines):
@@ -1481,13 +1525,14 @@ def main():
     ap.add_argument("--houses-only", action="store_true",
                     help="only refresh what the screen inside buildings is drawn from, in a build that is already there")
     ap.add_argument("--ui-only", action="store_true",
-                    help="only refresh assets/ui (screen frame, menus, fonts) of a build that is already there")
+                    help="only refresh assets/ui and assets/sky (screen frame, menus, fonts, skies) of a build that is already there")
     ap.add_argument("--world-only", action="store_true",
                     help="only refresh world.json (buildings, people, dialogue, party, creature table) of a build that is already there")
     a = ap.parse_args()
     out = a.project / "assets"
     if a.ui_only:
-        print(f"{Build(a.game, a.extracted, out, a.factor).ui()} interface pictures")
+        b = Build(a.game, a.extracted, out, a.factor)
+        print(f"{b.ui()} interface pictures, {b.skies()} skies")
         return
     if a.world_only:
         b = Build(a.game, a.extracted, out, a.factor)
@@ -1526,6 +1571,7 @@ def main():
     titles = {s: b.map(s) for s in stems}
     n = b.textures()
     b.ui()
+    b.skies()
     world = dict(start=start, maps=titles, **b.world(stems))
     (out / "world.json").write_text(json.dumps(world, separators=(",", ":")))
     print(f"{n} textures, {sum(v is not None for v in b.sprites.values())} sprites")
