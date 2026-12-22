@@ -1830,7 +1830,7 @@ func _weak_and_asleep(o: Control) -> void:
 	t.hurt(1, 1000, g.time)
 	t.hurt(2, 1000, g.time)
 	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Condition2", "value": 0}])
-	await _frames(10)
+	await _drawn(10)        # the dead sleep too, and wake first: one sleeper a drawn frame
 	_check("with Roderick and Alexis dead and the others asleep, the first sleeper wakes and is selected; the party is not lost (%s, member %d)" % [
 		", ".join(range(1, 5).map(func(n: int) -> String: return t.word(t.worst(n)))), t.selected],
 		_worst_of_each() == [t.DEAD, t.DEAD, t.GOOD, t.ASLEEP] and t.selected == 3 and g.day() == day and g.level.map == "oute3")
