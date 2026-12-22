@@ -1,11 +1,13 @@
-"""Death clips for the monsters that have no skeleton: bat, bloodsucker and cobra.
+"""Death clips for the monsters that have no skeleton: bat, cobra, dragon and drake.
 
 The rigging service takes only two- and four-legged bodies, so these models cannot bend. Their death is
 the whole model moved as one piece, after what the sprite's death frames show: the cobra rears and topples
-onto its side, the bat and the bloodsucker roll over out of their flight and end as a flat heap.
+onto its side, the bat rolls over out of its flight and ends as a flat heap. A creature that gets a skeleton from
+tools/hand_rig gets its clips there too, and leaves this file.
 <name>_death.glb is <name>.glb with one animation, "Death", on the model's node, as long as the sprite's death
 animation. The body always ends resting on the level its lowest point stood at.
-A flyer's drop from its flying height is not part of the clip: the game lowers the monster, as it did the sprite.
+A flyer's drop from the height it hovers at is not part of the clip, and the viewer does not lower the model
+either: the dead body stays that high (0.3 m for the Blood Sucker, before tools/hand_rig gave it a fall).
 
     python tools/tumble_death.py                 # every creature below, every clip
     python tools/tumble_death.py cobra
@@ -50,8 +52,6 @@ MOVES = {
               lambda u: np.ones(3), lambda u: 1.0),
     "bat": (lambda u: about("z", 180 * ease(u, 0.25, 1.0) + 28 * np.sin(4 * np.pi * u) * (1 - u)),
             lambda u: 1 - 0.65 * ease(u, 0.5, 1.0) * np.array([0, 1, 0]), lambda u: u * u),
-    "bloodsucker": (lambda u: about("z", 360 * ease(u, 0.0, 0.9)),
-                    lambda u: 1 - 0.65 * ease(u, 0.55, 1.0) * np.array([0, 1, 0]), lambda u: u * u),
     # the dragons catch fire, twist and come down in a heap; the flames are the viewer's business
     "dragon": (lambda u: about("z", 75 * ease(u, 0.2, 1.0)) @ about("x", -25 * np.sin(np.pi * ease(u, 0.0, 0.7))),
                lambda u: 1 - 0.55 * ease(u, 0.45, 1.0) * np.array([0, 1, 0]), lambda u: u * u),
@@ -87,8 +87,6 @@ FLINCH = {
     # rears upright in the air with the wings spread, and drops back into flight
     "bat": (lambda u: about("x", -55 * pulse(u, 0.4, 0.95)), NO_SCALE,
             lambda u: np.array([0, 0.08, -0.12]) * pulse(u, 0.4, 0.95), False),
-    # its flinch is drawn with its flight frames: the same bob as in flight
-    "bloodsucker": (lambda u: about("z", 4 * wave(u)), NO_SCALE, lambda u: np.array([0, 0.06, 0]) * wave(u), False),
     # the head is thrown back and up, the body pushed back, then it flies on
     "dragon": (lambda u: about("x", -16 * pulse(u, 0.45) + 2 * shudder(u)), NO_SCALE,
                lambda u: np.array([0, 0.03, -0.08]) * pulse(u, 0.45), False),
@@ -101,8 +99,6 @@ FIDGET = {
     "cobra": (lambda u: about("y", 7 * wave(u)) @ about("z", 3 * wave(u)), NO_SCALE, STILL, True),
     # its fidget is its flight: the bob of the wing beat
     "bat": (lambda u: about("z", 5 * wave(u)), NO_SCALE, lambda u: np.array([0, 0.07, 0]) * wave(u), False),
-    # tips its head up and down as it hovers
-    "bloodsucker": (lambda u: about("x", 12 * wave(u)), NO_SCALE, lambda u: np.array([0, 0.05, 0]) * wave(u), False),
     "dragon": (lambda u: about("x", 3 * wave(u)), NO_SCALE, lambda u: np.array([0, 0.05, 0]) * wave(u), False),
     "drake": (lambda u: about("x", 3 * wave(u)), NO_SCALE, lambda u: np.array([0, 0.05, 0]) * wave(u), False),
 }

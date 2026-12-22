@@ -186,7 +186,8 @@ costs. In short:
 | The same by the service: empty hands, or the rig tears the sprite pose | Redraw the front view in a T-pose, generate from that, rig that |
 | Four legs | Rig as `quadruped`; only the library's quadruped actions apply |
 | Jointed legs (spider, insect) | The service refuses them. Hand-built, as the Spider (`references/hand-rig.md`, "A body that is not humanoid") |
-| Wings, snake, blob, ghost | The service refuses them. Hand-built: write the solve for its body in `posing.py` first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
+| Wings (bat, dragon) | The service refuses them. Hand-built, as the Blood Sucker (`references/hand-rig.md`, "A flyer") |
+| Snake, blob, ghost | The service refuses them. Hand-built: write the solve for its body in `posing.py` first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
 | Shoots a bow | By the service, as "holds a weapon", then `references/archers.md` |
 
 Whatever the route, the creature ends with `<name>_rigged.glb`, `_walking.glb`,
@@ -244,7 +245,8 @@ resolution to be of use for a human being" (2026-12-20), so never hand over a sm
   `clip_hits.py` reports only a body that goes below the ground; `keep_ground.py --measure`
   gives each clip's lowest moment against it, and a walk, stance, attack or death whose lowest
   moment stays above about +0.5% floats (the HD peasants' walks hovered 3-5 cm). Settle it
-  with `keep_ground.py --settle` (rigging.md, Repairs).
+  with `keep_ground.py --settle` (rigging.md, Repairs). Never settle a flyer: it is meant to
+  hover (the Blood Sucker's walk stays above +11%), and only its death ends at 0%.
 
 Follow every finding of `clip_hits.py` and `clip_skin.py` to the moment it names, larger and from the side
 that shows it: `clip_sheet.py <name> running --columns 16 --views back top --tile 800 --out ...`.

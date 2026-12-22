@@ -107,7 +107,7 @@ fidget the library's quadruped hit or hurt reactions and idles (search "hit", "h
 ## Cannot be rigged
 
 Bats, snakes, spiders, insects and dragons: `check_rigging` answers that the body is neither
-biped nor quadruped. They get a hand-built rig (`hand-rig.md`; the Spider has one). A body that
+biped nor quadruped. They get a hand-built rig (`hand-rig.md`; the Spider and the Blood Sucker have one). A body that
 `tools/hand_rig` has no solve for yet keeps the standing model until then. `tumble_death.py` makes
 `<name>_death.glb` by moving the whole model the way the death frames show (add the creature
 and its move to `MOVES` in that tool). Flinch and fidget are made the same way, as whole-model
@@ -178,7 +178,7 @@ tables. Options worth knowing:
 | Weapon passes through legs, feet, back or cloak while walking or running | `steady_weapon.py <name>` |
 | The same in an attack or death, where the arm's motion must stay | `steady_weapon.py <name> --clips attack --bend` |
 | The body lies in the ground at the end of a death | `add_clip.py ... --travel` with a smaller share, another `--cut`, or another death action |
-| The body hovers above the ground (`keep_ground.py <name> --measure`: lowest moment above about +0.5%) | `keep_ground.py <name> --clips walking attack flinch fidget death --settle keys`; for a run `--clips running --settle once`, which keeps its flight. Then look for a staff tip pushed into the ground |
+| The body hovers above the ground, and is no flyer (`keep_ground.py <name> --measure`: lowest moment above about +0.5%) | `keep_ground.py <name> --clips walking attack flinch fidget death --settle keys`; for a run `--clips running --settle once`, which keeps its flight. Then look for a staff tip pushed into the ground |
 | A long skirt is dragged by the legs, parts into trouser legs, or shows a heel through its back | `skirt_weights.py <name>` (its description has the peasant woman's settings per clip) |
 | Hands vanish into a body that doubles over | Follow the sprite more closely: it usually has one arm across the belly and the other hanging free, and bends less far than a library action |
 | Which keys a repair tool itself thinks are bad, changing nothing | `steady_weapon.py <name> --clips walking running attack flinch fidget death --measure` (rough: it has been wrong in both directions; `clip_hits.py` is the measurement) |

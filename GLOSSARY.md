@@ -77,6 +77,11 @@ A creature's skeleton and clips built by a script from numbers read off the mode
 sprite's frames, not made by Meshy's rigging service.
 _Avoid_: hand rig, manual rig
 
+**Hover**:
+How high above the ground a flyer is drawn, as a share of its figure's height: its
+sprites leave that much empty below the figure. Its ground is that far below its feet.
+_Avoid_: lift, altitude, flying height
+
 ### Magic
 
 **Spellbook**:

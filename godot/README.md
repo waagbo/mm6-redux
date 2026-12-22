@@ -195,7 +195,7 @@ Spells (the viewer's own keys)
   playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
   trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
   It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
-  where it lies. Models without a skeleton (bat, cobra, bloodsucker, dragon, drake)
+  where it lies. Models without a skeleton (bat, cobra, dragon, drake)
   and the game's sprites play their dying pictures and slide with the push instead.
 
 The creature's box

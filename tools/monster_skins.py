@@ -10,6 +10,8 @@ unless the rigged model was generated separately: then it gets <name>_rigged_ski
     python tools/monster_skins.py goblin rat
 
 Writes <name>_skin_a.jpg (the texture as embedded, or brightened to the sprite's for a model in TONE), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
+A flyer's entry there also says how high it hovers ("hover"), once this has run for it since that was added: the
+checks and tools/hand_rig find its ground by that.
 """
 import argparse
 import csv
@@ -78,6 +80,20 @@ def tiers(extracted, base):
                         flinchSeconds=stand[m["actStun"].lower()]["totalTime"] / 16,
                         fidgetSeconds=stand[m["actFidget"].lower()]["totalTime"] / 16))
     return out
+
+
+def hover(extracted, tier):
+    """How far under a flyer's feet its place is, where it comes to lie when it dies: the blank rows below its stand
+    sprite, as a share of the figure's height. The viewer draws the model as high above its place. 0 for a creature
+    that walks."""
+    table = csv.reader(open(extracted / "tables" / "monsters.csv", encoding="latin-1"))
+    if not any(r[0] == str(tier["id"]) and r[9].strip().upper() == "Y" for r in table if len(r) > 9):
+        return 0
+    names = (tier["sprite"] + "0", tier["sprite"])           # a sprite drawn from one side has no direction digit to add
+    path = next(p for n in names if (p := extracted / "sprites" / f"{n}.png").exists())
+    picture = Image.open(path).convert("RGBA")
+    _, top, _, bottom = picture.getchannel("A").getbbox()
+    return round((picture.height - bottom) / (bottom - top), 4)
 
 
 def colour_pairs(sprites, index, pal_a, pal_b):
@@ -197,7 +213,8 @@ def main():
             for t in info:
                 t[key] = f"{stem}{t['tier'].lower()}.jpg"
         files = {k: f"{name}_{k}.glb" for k in ("rigged", "walking", "running", "attack", "flinch", "fidget", "death") if (a.models / f"{name}_{k}.glb").exists()}
-        manifest[name] = dict(model=f"{name}.glb", **files, tiers=info)
+        above = hover(a.extracted, info[0])
+        manifest[name] = dict(model=f"{name}.glb", **files, **({"hover": above} if above else {}), tiers=info)
     manifest_path.write_text(json.dumps(manifest, indent=1) + "\n")
 
 
