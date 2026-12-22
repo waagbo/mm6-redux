@@ -86,7 +86,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
-| Shift+L | for trying spells: everyone knows every spell of the schools their class can learn, at skill 10 and Normal, with 200 spell points more; again for Expert, for Master, and for what they knew before |
+| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 10 and Normal, with 200 spell points more; again for Expert, for Master, and for what they knew before |
 | Shift+T | the high resolution textures / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
@@ -165,7 +165,7 @@ The Spellbook
   casts it. What the mouse is on is named in the status bar: "Select Spirit Arrow", then
   "Cast Spirit Arrow". A click on a tab, or the Tab key, turns the page.
 - The spells one can cast so far are Roderick's Spirit Arrow and Fire's eight attack
-  spells (see "Spells" below), which nobody knows yet: press Shift+L to try them. For any
+  spells (see "Spells" below), which nobody knows yet: press Shift+K to try them. For any
   other spell the status bar says that it is not part of the viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
@@ -192,7 +192,7 @@ Spells
   | Inferno | everyone in view within 41 m; indoors only | 12 + the skill |
   | Incinerate | one missile | 15 + 1-15 for each point |
 
-- Shift+L, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
+- Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
   each press goes on from Normal to Expert to Master and back to what they had.
@@ -201,7 +201,8 @@ Spells
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
 - A Fireball or a meteor bursts: it hurts every creature within 5.12 m plus its own size
   that sees it, and every member of the party who is not dead if the party is within 5.44
-  m: stand back. The other spells never hurt the party.
+  m: stand back. A wall shields from it, the ground does not. The other spells never hurt
+  the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
   their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
   over the ground, stop at walls and fall off ledges.
@@ -517,9 +518,9 @@ Sound effects
 ## What does not
 
 - Of the 99 spells nine can be cast: Spirit Arrow and Fire's eight attack spells. There
-  are no items in hand and no statistics screen. Creatures
-  cast no spells (one whose roll picks its spell makes its first attack), and their
-  special attacks (curses, poison, sleep, weakness, broken items) do nothing. Of the
+  are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+  picks its spell makes its first attack), and their special attacks (curses, poison,
+  sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
   blows, arrows and spells on creatures do half, and a sleeper cannot act until a blow
   or the end of the rest wakes it (when nobody else can act, the first sleeper wakes).
@@ -903,7 +904,7 @@ close it. It opens the Spellbook (`00_spellbook.png`, `00_spellbook_original.png
 frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
 spells each knows, what the status bar says over them, selecting a spell, turning the
 page with a tab and with the Tab key, the Exit tab and Esc; and it stays shut for a
-member who still recovers. Three presses of Shift+L must then give each member the tabs of
+member who still recovers. Three presses of Shift+K must then give each member the tabs of
 its class's schools and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
 party's list on the picture in both shapes (`00_party_list_full.png`,
 `00_party_list_full_original.png`); a fourth must bring the starting records back. Outside those checks the creatures keep
@@ -985,7 +986,7 @@ Headless, it makes no sound.
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
 casts the nine spells that are built from the Spellbook, with C and clicks, in New Sorpigal
-and Goblinwatch (about a minute) and fails unless Shift+L teaches everyone what it should;
+and Goblinwatch (about a minute) and fails unless Shift+K teaches everyone what it should;
 each of Fire's attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
 immune to Fire; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
@@ -995,11 +996,12 @@ its size, comes to rest on the ground and can be searched; a Fireball bursting n
 party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
 the time of the burst; a Weak caster's Fireball does a creature half the same roll;
 Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's fire bolt
-turns into its explosion; and Roderick casts Spirit Arrow, which costs 1 spell point and a recovery of 90, hits and misses about as often as
-the game's roll does, does 1-6 with the game's line, nothing to a creature immune to Magic,
-and with no spell points left is refused with the game's line. `-- --only spirit_arrow,indoors` runs some of its parts (their
-names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
-saves pictures of the spells and the ragdoll.
+turns into its explosion; and Roderick casts Spirit Arrow, which costs 1 spell point and a
+recovery of 90, hits and misses about as often as the game's roll does, does 1-6 with the
+game's line, nothing to a creature immune to Magic, and with no spell points left is
+refused with the game's line. `-- --only spirit_arrow,indoors` runs some of its parts
+(their names are in its PARTS), to run them side by side. With a window instead of
+`--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 
 ## Quests
 

@@ -16,7 +16,7 @@ const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
-const LEARNED_SKILL := 10   # Shift+L, the viewer's own: the skill it gives in each school,
+const LEARNED_SKILL := 10   # Shift+K, the viewer's own: the skill it gives in each school,
 const LEARNED_SP := 200     # and the spell points it adds: the dearest spell's cost
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
@@ -60,7 +60,7 @@ var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE 
 var days_without_rest := 0  # the days counted since the party last rested or travelled (the byte 0x908d6c)
 var rng := RandomNumberGenerator.new()      # the dice of day_passes(); a check may seed them
 var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
-var learned := -1           # the mastery Shift+L has given the members' schools; -1: their records are their own
+var learned := -1           # the mastery Shift+K has given the members' schools; -1: their records are their own
 
 
 func setup(party: Array) -> void:
@@ -98,7 +98,7 @@ func age_to(y: int) -> void:
 		refresh(n)
 
 
-## Shift+L, the viewer's own, for trying spells: the members learn every spell of the schools
+## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
 ## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
 ## Master, with LEARNED_SP more spell points and all of them full.  The fourth time each has
 ## the skills, spells and spell points it had before again.

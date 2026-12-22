@@ -37,6 +37,7 @@ const GRAVITY := 6.4        # metres a second, every second, that a missile fall
 const BLAST := 5.12         # metres (512 units): how far a Fireball's or a meteor's explosion reaches (0x45d584, 0x45ca3d)
 const BLAST_PARTY := 0.32   # the party is hit this much further off (+32, 0x430bbe); a creature its radius further
 const BLAST_SIGHT := 0.5    # a creature must see the explosion from this high to be hurt (z + 50, 0x430dc2)
+const BURST_OFF := 0.05     # metres before the place it bursts on that a sight of it ends, the viewer's own
 const KNOCK := 20           # a spell pushes a creature it hurts at KNOCK x the damage / its full hit points (0x431989),
 const KNOCK_MOST := 10      # at most this,
 const KNOCK_SPEED := 0.5    # times this many metres a second (50 units, 0x431a3e)
@@ -127,8 +128,8 @@ func nearest_in_view() -> RefCounted:
 
 
 ## The creatures in view that are not dying or dead, within `reach` metres in front of the
-## eye, the nearest first; peaceful ones too.  (The game takes those with a pixel in the
-## picture it has drawn, 0x45be00 and 0x45bf20; here a creature's middle must be seen.)
+## eye, the nearest first; peaceful ones too.  (For a spell the game takes those with a
+## pixel in the picture it has drawn, 0x45be00; here a creature's middle must be seen.)
 func in_view(reach: float) -> Array:
 	var cam: Camera3D = game.player.camera
 	var eye := cam.global_position
@@ -145,13 +146,13 @@ func in_view(reach: float) -> Array:
 	return seen.map(func(s: Array) -> RefCounted: return s[1])
 
 
-## The creatures within `reach` game units of the party that are not dying or dead, seen or
+## The creatures within `reach` metres of the party that are not dying or dead, seen or
 ## not, by the game's quick measure from its feet to theirs (0x45c0d0).
 func around(reach: float) -> Array:
 	var herd := _herd()
 	var party: Vector3 = game.player.global_position
 	return herd.all.filter(func(c: RefCounted) -> bool:
-		return herd.hittable(c) and Party.distance((c.place - party) * 100.0) <= reach)
+		return herd.hittable(c) and Party.distance(c.place - party) <= reach)
 
 
 ## Member `n` strikes creature `c` (0x430e50): the roll to hit, then the weapon's dice with
@@ -451,7 +452,7 @@ func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
 	_spell_hurts(mi, c, mi.velocity.normalized())
 
 
-## A spell strikes `creatures` at once, without a missile (0x423aa7, 0x42424e): the explosion
+## A spell strikes `creatures` at once, without a missile (0x42398e, 0x424142): the explosion
 ## of its `object` shows at each, STRUCK_HIGH of its height up, and the spell does it its
 ## damage, but does not push it.  `what` is the caster and the spell, as for launch().
 func strike(creatures: Array, object: int, what: Dictionary) -> void:
@@ -466,18 +467,18 @@ func _play_stop(mi: Dictionary, at: Vector3) -> void:
 		game.sounds.play_at(int(game.spells.entry(int(mi.spell)).sound) + 1, at)
 
 
-## The spell of missile (or caster) `mi` does its damage to creature `c`, half if the caster is Weak
-## (0x4318d4), less what the creature's resistance to it takes away, and pushes it the way
-## `along` (0x431989): KNOCK x the damage / its full hit points, at most KNOCK_MOST, times
-## KNOCK_SPEED metres a second.
-func _spell_hurts(mi: Dictionary, c: RefCounted, along: Vector3) -> void:
-	var spell: Dictionary = game.spells.entry(int(mi.spell))
+## The spell of `what`, a missile or a caster (launch()), does its damage to creature `c`,
+## half if the caster is Weak (0x4318d4), less what the creature's resistance to it takes
+## away, and pushes it the way `along` (0x431989): KNOCK x the damage / its full hit points,
+## at most KNOCK_MOST, times KNOCK_SPEED metres a second.
+func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
+	var spell: Dictionary = game.spells.entry(int(what.spell))
 	var kind: Dictionary = _herd().kind(c)
-	var damage := resisted(game.team.weakened(int(mi.member), game.spells.damage(int(mi.spell), int(mi.skill))),
+	var damage := resisted(game.team.weakened(int(what.member), game.spells.damage(int(what.spell), int(what.skill))),
 		resistance(kind, String(spell.resistance)))
 	if damage > 0:
 		var knock := mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)
-		_hurt(int(mi.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
+		_hurt(int(what.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
 
 
 ## A Fireball or a meteor bursts at `at` (0x45d4dd, 0x45c996): its explosion shows, with
@@ -494,13 +495,13 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 		if not herd.hittable(c):
 			continue
 		var mid: Vector3 = herd.middle(c)
-		if mid.distance_to(at) >= BLAST + float(c.radius) or not game.level.sees(c.place + Vector3(0.0, BLAST_SIGHT, 0.0), at):
+		if mid.distance_to(at) >= BLAST + float(c.radius) or not _sees_burst(c.place + Vector3(0.0, BLAST_SIGHT, 0.0), at):
 			continue
 		var away := mid - at
 		_spell_hurts(mi, c, away.normalized() if away.length_squared() > 1e-6 else Vector3.UP)
 	var team: RefCounted = game.team
 	var middle: Vector3 = game.player.global_position + Vector3(0.0, PARTY_HEIGHT * 0.5, 0.0)
-	if middle.distance_to(at) >= BLAST + BLAST_PARTY or not game.level.sees(at, middle):
+	if middle.distance_to(at) >= BLAST + BLAST_PARTY or not _sees_burst(middle, at):
 		return
 	var struck := false
 	for n in range(1, team.members.size() + 1):
@@ -514,6 +515,13 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 			game.sound(int(sounds[rng.randi() % sounds.size()]))
 	if team.lost():
 		party_down()
+
+
+## True if no wall stands between `eye` and a burst at `at`.  The ground shields nobody, as
+## in the game (level.gd, sees()).  `at` lies on what the missile burst on, so the look ends
+## BURST_OFF before it.
+func _sees_burst(eye: Vector3, at: Vector3) -> bool:
+	return game.level.sees(eye, at.move_toward(eye, BURST_OFF), true)
 
 
 # ---- the dead, and a party that is all down ------------------------------------------------

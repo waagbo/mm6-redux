@@ -493,7 +493,9 @@ The screen frame (the game draws at 640x480)
     place (0x4080c0); an attack from an object then hits every member who is not dead,
     stoned or eradicated (conditions 14-16 at member + 0x1380 + 8 x n), each with its own
     roll. Every actor that can be hit (0x409170) whose middle (z + height / 2) is within
-    reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473):
+    reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473;
+    the sight test 0x4080c0 looks at a dungeon's faces, or outdoors at the faces of the
+    models near the line (the list 0x629880), never at the ground, which shields nobody):
     the spell's damage (0x47f0a0: Fireball rand() % 6 + 1 for each point of skill,
     0x47f10a; a meteor 8 + skill, 0x47f165), halved if the caster is Weak (0x4318d4), less the
     actor's resistance to the spell's kind (0x481a60, 0x421dc0). The status bar says

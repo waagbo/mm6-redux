@@ -27,6 +27,7 @@ const LEVEL := 14
 const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
+const HANDFUL := 5          # describe() names up to this many spells; more it counts by school
 const GOOD := 17            # the worst condition (0x482d30) of a member without any (party.gd has their numbers)
 ## Masteries, the top two bits of a skill byte.
 enum Mastery {NORMAL, EXPERT, MASTER}
@@ -44,7 +45,6 @@ const SCHOOLS := 9          # schools of magic, with
 const SCHOOL_SPELLS := 11   # spells each: the first of school k (0 Fire ... 8 Dark) is 11k + 1
 const BODYBUILDING := 24
 const MEDITATION := 25
-const HANDFUL := 5           # describe() names up to this many spells; more it counts by school
 const BORN_ROLL := 6        # the birth year is the build's less rand() % this (0x483e4d)
 
 
@@ -292,11 +292,11 @@ static func spell_bonus(_m: Dictionary, _k: int) -> int:
 
 
 ## Member `m` learns every spell of the schools its class can learn (the build's table from
-## MM6.exe, 0x4c2694), each school at skill `level` with `mastery`.
-static func learn_schools(m: Dictionary, r: Dictionary, level: int, mastery: int) -> void:
+## MM6.exe, 0x4c2694), each school at skill `skill` with `mastery`.
+static func learn_schools(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:
 	m.spells = []
 	for school in r.schools[int(m.cls_number) / 3]:
-		m.skills[FIRE + int(school)] = [level, mastery]
+		m.skills[FIRE + int(school)] = [skill, mastery]
 		m.spells.append_array(range(int(school) * SCHOOL_SPELLS + 1, (int(school) + 1) * SCHOOL_SPELLS + 1))
 
 

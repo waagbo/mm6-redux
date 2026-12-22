@@ -2173,7 +2173,7 @@ func _viewer_key(code: Key) -> InputEventKey:
 	return e
 
 
-## Shift+L, the viewer's own, for trying spells: after three presses everyone knows every
+## Shift+K, the viewer's own, for trying spells: after three presses everyone knows every
 ## spell of the schools their class can learn, at Master 10.  Each has a tab for each of
 ## those schools, Zoltan's Fire page is full, and the party's list still fits; the fourth
 ## press brings back the records they had.  (What each press gives is
@@ -2184,9 +2184,9 @@ func _every_spell(o: Control) -> void:
 		return
 	var keep: Array = g.team.members.map(func(m: Dictionary) -> Dictionary: return m.duplicate(true))
 	for press in 3:
-		g._unhandled_input(_viewer_key(KEY_L))
+		g._unhandled_input(_viewer_key(KEY_K))
 	await _drawn(2)
-	_check("three presses of Shift+L teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
+	_check("three presses of Shift+K teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
 		o.status == "Everyone knows every spell of their schools, at Master 10")
 	var tabs: Array = []
 	for n in range(1, 5):
@@ -2211,7 +2211,7 @@ func _every_spell(o: Control) -> void:
 		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Master 10, Meditation Normal 1")
 		and not g.last_message.contains("Incinerate"))
 	g.clear_message()
-	g._unhandled_input(_viewer_key(KEY_L))
+	g._unhandled_input(_viewer_key(KEY_K))
 	_check("the fourth press brings back the records they had", range(4).all(func(n: int) -> bool:
 		return ["skills", "spells", "bonus", "full_sp", "sp"].all(func(k: String) -> bool: return g.team.members[n][k] == keep[n][k])))
 	for n in 4:
@@ -2999,7 +2999,7 @@ func _viewer_keys() -> void:
 	var music: bool = g.music_on
 	var texts: bool = g._texts.visible
 	g.say("", 0.1)
-	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_L, KEY_TAB]:
+	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_K, KEY_TAB]:
 		g._unhandled_input(_key(code))
 	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed and not g.any_day
 		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == ""

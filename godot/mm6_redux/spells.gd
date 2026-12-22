@@ -28,15 +28,15 @@ const SPIRIT_ARROW := 45
 const BUILT := [FLAME_ARROW, FIRE_BOLT, FIREBALL, RING_OF_FIRE, FIRE_BLAST, METEOR_SHOWER, INFERNO, INCINERATE, SPIRIT_ARROW]
 const ROLLED := [FLAME_ARROW, SPIRIT_ARROW]     # their missiles must roll to hit, as an arrow (0x431867)
 const BURST := [FIREBALL, METEOR_SHOWER]        # their missiles hurt everyone near where they stop (0x45d584, 0x45ca3d)
-const RING_REACH := [512.0, 1024.0, 1024.0]     # units from the party Ring of Fire reaches, by mastery (0x42398e)
-const INFERNO_REACH := 40.96        # metres (4096 units, 0x42416f) Inferno reaches
+const RING_REACH := [5.12, 10.24, 10.24]    # metres from the party Ring of Fire reaches, by mastery (512 and 1024 units, 0x42398e)
+const INFERNO_REACH := 40.96        # metres Inferno reaches (4096 units, 0x424142)
 const BLASTS := [3, 5, 7]           # Fire Blast's missiles by mastery (0x423b4f),
-const BLAST_FAN := 2048 * 60 / 360  # spread over 60 degrees, in the game's 2048ths of a turn (0x423b8f)
-const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, Expert, Master (0x43edc6)
+const BLAST_FAN := 2048 * 60 / 360  # spread over 60 degrees, in the game's 2048ths of a turn
+const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, Expert, Master (0x423d39)
 const METEOR_HIGH := 25.0   # metres above the target the meteors start (2500 units, 0x43ee0d), and
 const METEOR_HIGHER := 10.0 # up to this much higher (rand % 1000, 0x43eec6)
 const METEOR_SPREAD := 512  # units: each meteor after the first falls at a spot up to this far beside the target (0x43ef8f)
-const METEORS_AHEAD := 20.48        # metres (2048 units) before the party they fall with no target (0x423e1a)
+const METEORS_AHEAD := 20.48        # metres (2048 units) before the party they fall with no target (0x423ddd)
 
 var game: Node
 
@@ -81,7 +81,7 @@ func member_casts(n: int, spell: int) -> bool:
 
 
 ## False where the game does not let `spell` be cast, after its line about it and the sound
-## of a spell that fails (0x4297cc): Meteor Shower indoors (0x423d60), Inferno outdoors
+## of a spell that fails (0x4297cc): Meteor Shower indoors (0x423d39), Inferno outdoors
 ## (0x424142).
 func _allowed(spell: int) -> bool:
 	var line := ""
@@ -139,7 +139,7 @@ func _fan(object: int, what: Dictionary) -> void:
 		game.combat.launch(object, from, from + ahead.rotated(Vector3.UP, turn * TAU / 2048.0), what.duplicate())
 
 
-## Meteor Shower (0x43edc6): by the caster's mastery 8, 12 or 16 meteors, all from 25 to
+## Meteor Shower (0x423d39): by the caster's mastery 8, 12 or 16 meteors, all from 25 to
 ## 35 m straight above the target, the first falling at the target and each of the others
 ## at a spot up to 5.12 m beside it.  The meteors fall on their way (they have no
 ## no-gravity flag) and burst where they land.
