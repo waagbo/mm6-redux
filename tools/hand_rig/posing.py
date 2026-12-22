@@ -2,8 +2,8 @@
 humanoid (Pose.body, leg, arm; gait), for a body on jointed legs (JointedLeg; Pose.planted, lying, bend; crawl) and
 for one with wings, a neck and a tail (Pose.wing, curl; looped for the beat).
 
-Plain numpy, no Blender. Everything is in glTF axes and in the model's own units, with the ground at y 0:
-x the creature's left, y up, z its front. A pose is kept as each bone's turn away from the rest pose, so a
+Plain numpy, no Blender. Everything is in glTF axes and in the model's own units, with its feet at y 0 (a flyer
+hovers, so its ground is lower: build.ground): x the creature's left, y up, z its front. A pose is kept as each bone's turn away from the rest pose, so a
 direction or a place written in a creature's file is read off the rest pose's renders and the sprite's frames.
 """
 import math
@@ -102,7 +102,7 @@ def looped(u, values):
 
 
 def halfway(R):
-    """The turn that done twice is R."""
+    """The turn that done twice is R; a half turn, whose axis that does not tell, is given back whole."""
     v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
     return rot(v, angle(R) / 2) if np.linalg.norm(v) > 1e-9 else np.eye(3) if angle(R) < 90 else R
 

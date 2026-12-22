@@ -245,7 +245,8 @@ resolution to be of use for a human being" (2026-12-20), so never hand over a sm
   `clip_hits.py` reports only a body that goes below the ground; `keep_ground.py --measure`
   gives each clip's lowest moment against it, and a walk, stance, attack or death whose lowest
   moment stays above about +0.5% floats (the HD peasants' walks hovered 3-5 cm). Settle it
-  with `keep_ground.py --settle` (rigging.md, Repairs).
+  with `keep_ground.py --settle` (rigging.md, Repairs). Never settle a flyer: it is meant to
+  hover (the Blood Sucker's walk stays above +11%), and only its death ends at 0%.
 
 Follow every finding of `clip_hits.py` and `clip_skin.py` to the moment it names, larger and from the side
 that shows it: `clip_sheet.py <name> running --columns 16 --views back top --tile 800 --out ...`.

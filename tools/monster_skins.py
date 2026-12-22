@@ -10,7 +10,8 @@ unless the rigged model was generated separately: then it gets <name>_rigged_ski
     python tools/monster_skins.py goblin rat
 
 Writes <name>_skin_a.jpg (the texture as embedded, or brightened to the sprite's for a model in TONE), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
-A flyer's entry there also says how high it hovers ("hover"): the checks and tools/hand_rig find its ground by that.
+A flyer's entry there also says how high it hovers ("hover"), once this has run for it since that was added: the
+checks and tools/hand_rig find its ground by that.
 """
 import argparse
 import csv

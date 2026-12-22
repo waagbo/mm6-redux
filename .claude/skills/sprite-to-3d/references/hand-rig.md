@@ -107,7 +107,8 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   the belly and not off the wing tips. Run the rows through `looped`. Between two rows the directions turn the
   short way, so where the wing passes edge on give it a row of its own.
 - **The beat's length.** The viewer plays the walk at speed / 1.4, but never more than 2 times as fast, and the run as
-  it is. Flyers are fast (3 to 4 m/s), so the walk is made twice the sprite's length and the run close to it.
+  it is. Make the walk that many times longer than the sprite's beat, so that it is seen at the sprite's pace: 2 times for
+  the Blood Sucker, whose tiers fly at 3 to 4 m/s. The drake's fly at 2.4 to 2.8.
 - **A neck or a tail** is a chain that `p.curl` bends. A neck that ends in an open mouth goes in `HOLLOW` with the way it
   points: its farthest skin lies inside the mouth, and the centre line would turn back into it. The mouth's rim
   has a bone of its own (`CUTS`), scaled to open it; `clip_skin.py` then counts thousands of stretched edges
@@ -137,7 +138,7 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   roll with the upper arm so that neither joint is wrung.
 - **Cloth over a raised thigh.** Test the cloth against the leg from its middle down, not at its root: a
   point just below the root clears a raised thigh only when the cloth stands out like a shelf.
-- **Death.** Name the clip in `SETTLE`, which lets the body down onto the ground. Then check that each limb lies
+- **Death.** Name the clip in `SETTLE` (a flyer's not: "A flyer"), which lets the body down onto the ground. Then check that each limb lies
   on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
 - **A shield or a hem that reaches the ground** lifts the whole body, in every clip, and the feet hover. It shows
   as a "highest" above 0% in `keep_ground.py --measure`, in a clip without a jump. Aim the arm or the cloth higher.

@@ -41,7 +41,8 @@ SPAN, CHORD = np.array([0.52, 0.94, 0.04]), np.array([0.34, 0.05, -0.23])    # o
 #                                                   shoulder to its top joint, and from the knot along its lower finger
 
 
-def moment(y=0.0, z=0.0, hips=0.0, chest=0.0, neck=0.0, head=0.0, tail=0.0, tip=0.0, span=SPAN, chord=CHORD, legs=0.0, gape=1.0):
+def moment(y=0.0, z=0.0, hips=0.0, chest=0.0, neck=0.0, head=0.0, tail=0.0, tip=0.0, span=SPAN, chord=CHORD, legs=0.0,
+           gape=1.0):
     """A pose of the flight, as one row of numbers that a curve can run through.
 
     y, z: how far the body is lifted and thrown forward. hips, chest: how far each half of the trunk points its front
@@ -59,7 +60,7 @@ def sheet(p, side, span, chord):
 
 def fly(p, row, lean=0.0):
     """Put a moment on the pose. lean: how far the whole body tips forward beside that."""
-    y, z, hips, chest, neck, head, tail, tip, legs, gape = (*row[:8], *row[14:])
+    (y, z, hips, chest, neck, head, tail, tip), span, chord, (legs, gape) = np.split(row, (8, 11, 14))
     p.local["Body"] = about(rot(X, lean - hips), p.sk.head["Body"], (0, y, z))
     p.turn("Chest", rot(X, hips - chest))
     p.curl(NECK, neck)
@@ -68,7 +69,7 @@ def fly(p, row, lean=0.0):
     p.curl(TAIL[3:], -tip)
     p.local["Mouth"] = about(np.eye(3) * gape, p.sk.head["Mouth"])
     for s, x in SIDES.items():
-        sheet(p, s, row[8:11] * [x, 1, 1], row[11:14] * [x, 1, 1])
+        sheet(p, s, span * [x, 1, 1], chord * [x, 1, 1])
         for leg, share in (("Fore", 1.0), ("Hind", 0.6)):
             p.turn(s + leg, rot(X, legs * share))
 
@@ -78,14 +79,16 @@ def fly(p, row, lean=0.0):
 # Read off the frames laid over a grid in the model's units, the flight from the front and from its side.
 
 BEAT = 0.75                         # seconds of the sprite's wing beat
-WALK_SPEED = 2.0                    # the viewer plays the walk that many times faster for all three tiers (creatures.gd)
+PLAYED = 2.0                        # the viewer plays the walk that many times faster for all three tiers (creatures.gd)
 FLIGHT = [
     moment(),
     # the arms go down first and the web trails behind, edge on
     moment(y=-0.03, neck=12, head=-5, span=(0.60, 0.50, 0.12), chord=(0.10, 0.30, -0.90)),
     # the wings push the body up, tail and head hang
-    moment(y=0.14, hips=40, chest=20, neck=65, head=-8, tail=15, tip=5, span=(0.50, -0.85, -0.30), chord=(0.30, 0.10, -0.50), legs=20),
-    moment(y=0.40, hips=28, chest=10, neck=50, head=10, tail=22, tip=70, span=(0.25, -0.85, -0.35), chord=(0.05, 0.00, -1.00), legs=25),
+    moment(y=0.14, hips=40, chest=20, neck=65, head=-8, tail=15, tip=5,
+           span=(0.50, -0.85, -0.30), chord=(0.30, 0.10, -0.50), legs=20),
+    moment(y=0.40, hips=28, chest=10, neck=50, head=10, tail=22, tip=70,
+           span=(0.25, -0.85, -0.35), chord=(0.05, 0.00, -1.00), legs=25),
     moment(y=0.46, hips=3, neck=20, head=17, tail=25, tip=62, span=(0.60, -0.42, 0.10), chord=(-0.10, -0.37, -0.60), legs=10),
     # it sinks again with the wings spread wide
     moment(y=0.30, neck=13, head=4, tail=10, tip=45, span=(1.00, 0.15, 0.30), chord=(0.10, -0.35, -0.45)),
@@ -108,21 +111,22 @@ def running(p, u):
 
 def flinch(p, u):
     # the sprite's flinch is its flight; the blow also throws it back and up a little
-    row = once(u, FLIGHT)
     hit = float(curve(u, (0, 0), (0.25, 1), (0.55, 0.6), (1, 0)))
-    row[1] -= 0.12 * hit
-    fly(p, row, lean=-10 * hit)
+    fly(p, once(u, FLIGHT) + hit * (moment(z=-0.12) - moment()), lean=-10 * hit)
 
 
 ATTACK = [
     moment(z=-0.03, neck=15, head=-10, tail=-10, tip=-20),
-    # one hard beat throws it at its prey, the mouth wide open
-    moment(z=0.35, hips=-5, chest=-5, neck=25, head=-15, span=(0.75, -0.15, -0.30), chord=(0.10, 0.10, -0.90), gape=1.8),
-    moment(z=0.60, hips=-5, chest=-5, neck=32, head=-20, span=(0.30, 0.90, -0.15), chord=(0.25, -0.30, -0.80), gape=2.2),
+    # it shoots at its prey, the mouth wide open and the wings swept back behind it, and then up
+    moment(z=0.35, hips=-5, chest=-5, neck=25, head=-15, span=(0.35, 0.25, -0.90), chord=(0.45, -0.85, -0.10), gape=2.4),
+    moment(z=0.60, hips=-5, chest=-5, neck=32, head=-20, span=(0.30, 0.90, -0.15), chord=(0.25, -0.30, -0.80), gape=3.0),
     # it springs back and up, head and tail hanging
-    moment(y=0.53, z=0.05, hips=-20, chest=-20, neck=71, head=6, tail=100, tip=80, span=(0.50, 0.35, 0.60), chord=(0.10, -1.00, 0.00), legs=10),
-    moment(y=0.46, hips=-15, chest=-15, neck=56, head=-4, tail=80, tip=70, span=(0.70, 0.60, 0.35), chord=(0.15, -0.60, -0.30), legs=10),
-    moment(y=0.23, hips=-8, chest=-8, neck=50, head=-28, tail=20, tip=30, span=(0.67, 0.78, 0.10), chord=(0.30, -0.05, -0.30)),
+    moment(y=0.53, z=0.05, hips=-20, chest=-20, neck=71, head=6, tail=100, tip=80,
+           span=(0.50, 0.35, 0.60), chord=(0.10, -1.00, 0.00), legs=10),
+    moment(y=0.46, hips=-15, chest=-15, neck=56, head=-4, tail=80, tip=70,
+           span=(0.70, 0.60, 0.35), chord=(0.15, -0.60, -0.30), legs=10),
+    moment(y=0.23, hips=-8, chest=-8, neck=50, head=-28, tail=20, tip=30,
+           span=(0.67, 0.78, 0.10), chord=(0.30, -0.05, -0.30)),
 ]
 
 
@@ -134,8 +138,10 @@ FIDGET = [      # it stands upright in the air, its belly bare and its face to t
     moment(y=0.02, hips=42, chest=42, head=45, tail=-10, span=(1.00, 0.05, 0.10), chord=(0.10, -0.60, -0.40)),
     moment(y=0.00, hips=42, chest=42, head=45, tail=-10, span=(0.95, 0.08, 0.10), chord=(0.30, -0.20, -0.60)),
     moment(y=-0.09, hips=28, chest=28, neck=24, head=18, tail=-10, span=(0.80, 0.12, 0.15), chord=(0.10, 0.05, -1.00)),
-    moment(y=0.06, hips=35, chest=35, neck=65, head=0, tail=35, tip=75, span=(0.80, -0.55, 0.00), chord=(0.20, 0.10, -0.80), legs=15),
-    moment(y=0.12, hips=42, chest=42, neck=43, head=11, tail=28, tip=65, span=(0.35, -0.80, -0.10), chord=(0.00, -0.05, -1.00), legs=15),
+    moment(y=0.06, hips=35, chest=35, neck=65, head=0, tail=35, tip=75,
+           span=(0.80, -0.55, 0.00), chord=(0.20, 0.10, -0.80), legs=15),
+    moment(y=0.12, hips=42, chest=42, neck=43, head=11, tail=28, tip=65,
+           span=(0.35, -0.80, -0.10), chord=(0.00, -0.05, -1.00), legs=15),
     moment(y=0.09, hips=42, chest=42, head=45, tail=23, tip=55, span=(0.70, -0.35, 0.10), chord=(-0.10, -0.35, -0.60)),
 ]
 
@@ -145,17 +151,20 @@ def fidget(p, u):
     fly(p, once(u, FIDGET, (0.15, 0.28, 0.41, 0.54, 0.67, 0.80)))
 
 
-MIDDLE = np.array([0, 0.27, -0.05])     # of the trunk, about which it turns as it falls
+MIDDLE = np.array(TRUNK[0][0])          # of the trunk, about which it turns as it falls
 
 
-def falling(at, nose, back, neck=0.0, aside=0.0, head=0.0, tail=0.0, tip=0.0, sweep=0.0, left=(SPAN, CHORD), right=(SPAN, CHORD), splay=0.0):
+def falling(at, nose, back, neck=0.0, head=0.0, tail=0.0, tip=0.0, sweep=0.0, left=(SPAN, CHORD), right=(SPAN, CHORD),
+            splay=0.0):
     """A pose of the death as one row: the trunk's middle, the ways its nose and its back point, how the neck and head
-    bend down and to its left (aside), the tail down at its root and along the rest of it (tip) and to its left (sweep),
+    bend down, the tail down at its root and along the rest of it (tip) and to its left (sweep),
     where either wing points and trails in the world, and how far the hind legs are spread."""
-    return np.array([*at, *nose, *back, neck, aside, head, tail, tip, sweep, *np.ravel(left), *np.ravel(right), splay], float)
+    return np.array([*at, *nose, *back, neck, head, tail, tip, sweep, *np.ravel(left), *np.ravel(right), splay], float)
 
 
 MIRROR = np.array([-1, 1, 1])
+# The sprite's five frames, and then the fall, for which it has none: they are met early, the later the more, to give it time
+# to come down before the clip ends.
 DEATH = [
     (0.00, falling(MIDDLE, Z, Y, right=(SPAN * MIRROR, CHORD * MIRROR))),
     # it is thrown upright with its belly to the front, the tail lashing to its right
@@ -169,30 +178,29 @@ DEATH = [
     (0.40, falling((0.00, 0.43, 0), (-0.10, 1.00, 0), (0.50, 0, -0.87), neck=20, head=-30, tail=-4, tip=-16, sweep=100,
                    left=((0.75, 0.60, 0.20), (0.40, -0.80, 0.00)), right=((0.50, 0.30, -0.80), (0.30, -0.80, -0.30)))),
     # curled into a ring, head and tail nearly meeting
-    (0.54, falling((0.02, 0.30, 0), (-0.45, 0.85, 0), (0.70, 0.20, -0.70), neck=-20, head=-32, tail=-5, tip=-25, sweep=130,
-                   left=((0.50, 0.85, -0.10), (0.90, 0.00, -0.20)), right=((0.60, 0.70, -0.60), (0.60, -0.20, -0.60)))),
+    (0.54, falling((0.02, 0.30, 0), (-0.45, 0.85, 0), (0.70, 0.20, -0.70), neck=-24, head=-34, tail=-5, tip=-25, sweep=200,
+                   left=((0.50, 0.85, -0.10), (0.90, 0.00, -0.20)), right=((0.60, 0.50, -0.80), (0.60, -0.20, -0.60)))),
     (0.68, falling((0.08, 0.10, 0), (-0.50, 0.75, 0.30), (0.75, 0.40, -0.50), neck=7, head=-40, tail=-4, tip=-16, sweep=90,
                    left=((0.55, -0.35, 0.60), (0.30, -0.80, -0.10)), right=((-0.70, -0.40, -0.30), (-0.10, -0.80, -0.20)))),
     # and drops flat on its belly, facing the front, the wings spread on the ground
     (0.93, falling((0.15, -0.30, 0), (0.05, 0, 1.00), (0, 1, 0), neck=45, head=-18, tail=13, tip=47, sweep=40,
-                   left=((0.72, -0.26, 0.60), (0.60, -0.28, -0.72)), right=((-0.72, -0.26, 0.60), (-0.60, -0.28, -0.72)), splay=62)),
+                   left=((0.45, -0.26, 0.85), (0.80, -0.28, -0.50)), right=((-0.45, -0.26, 0.85), (-0.80, -0.28, -0.50)), splay=62)),
 ]
 
 
 def death(p, u):
-    row = curve(u, *DEATH)
-    at, nose, back, (neck, aside, head, tail, tip, sweep), splay = row[:3], row[3:6], row[6:9], row[9:15], row[27]
+    at, nose, back, (neck, head, tail, tip, sweep), left, right, (splay,) = np.split(curve(u, *DEATH), (3, 6, 9, 14, 20, 26))
     p.local["Body"] = about(frame(nose, back) @ frame(Z, Y).T, MIDDLE, at - MIDDLE)
-    p.curl(NECK, neck, aside)
+    p.curl(NECK, neck)
     p.turn("Head", rot(X, head))
     p.curl(TAIL, twist=-sweep)
     p.curl(TAIL[:1], -tail)
     p.curl(TAIL[1:], -tip)
-    for s, x, wing in zip(SIDES, SIDES.values(), (row[15:21], row[21:27])):
+    for s, x, wing in zip(SIDES, SIDES.values(), (left, right)):
         sheet(p, s, wing[:3], wing[3:])
         p.turn(s + "Hind", rot(Z, x * splay))
 
 
-CLIPS = {"walking": (BEAT * WALK_SPEED, walking), "running": (0.6, running), "attack": (0.75, attack), "flinch": (0.75, flinch),
+CLIPS = {"walking": (BEAT * PLAYED, walking), "running": (0.6, running), "attack": (0.75, attack), "flinch": (0.75, flinch),
          "fidget": (0.75, fidget), "death": (0.625, death)}
 SETTLE = ()             # its ground is the one it hovers over: the death falls past it, and the build stops it there

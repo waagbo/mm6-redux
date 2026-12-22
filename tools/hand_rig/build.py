@@ -150,8 +150,8 @@ class Body:
               + f"; {int(self.trunk.sum())} vertices are the trunk")
 
     def weigh(self, skin, blend):
-        """The trunk to the root, and each limb to its own bones along its centre line, joined to the bone it hangs on
-        over `blend` to either side of where it leaves the trunk. The creature's file then shares out the trunk."""
+        """The trunk to the root, and each limb to its own bones along its centre line, or a wing along its skin, joined to
+        the bone it hangs on over `blend` to either side of where it leaves the trunk. The creature's file then shares out the trunk."""
         skin.weights[:, skin.column[self.skeleton.root]] = 1
         for n, limb in self.limbs.items():
             own, columns = limb.own, [skin.column[b] for b in self.bones[n]]
