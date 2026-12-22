@@ -28,8 +28,6 @@ const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
 # Conditions, by the game's numbers (member + 0x1380 + 8 x n; the worst of them, 0x482d30).
-const UNCONSCIOUS := 13
-const DEAD := 14
 const GOOD := 17            # the worst condition of a member without any
 ## Masteries, the top two bits of a skill byte.
 enum Mastery {NORMAL, EXPERT, MASTER}

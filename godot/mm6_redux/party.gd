@@ -20,8 +20,8 @@ const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
 # names them in this order from global.txt.  Weak, Asleep, Unconscious and Dead have their
-# effects; the others are kept and do nothing, and the game's tests of them are in comments
-# and in docs/FORMATS.md, "Conditions".
+# effects; the others only change the member's statistics (member.gd), and the game's tests
+# of them are in comments and in docs/FORMATS.md, "Conditions".
 enum { CURSED, WEAK, ASLEEP, AFRAID, DRUNK, INSANE, POISONED_LIGHT, DISEASED_LIGHT,
 	POISONED_MEDIUM, DISEASED_MEDIUM, POISONED_SEVERE, DISEASED_SEVERE, PARALYZED,
 	UNCONSCIOUS, DEAD, STONED, ERADICATED }
@@ -54,11 +54,15 @@ var year := START_YEAR      # the clock's year, which the members' ages are coun
 var _birth_roll := RandomNumberGenerator.new()  # its own, to leave the seeded global one alone
 var selected := 0           # 1-4, or 0 while nobody is ready
 var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE (red)
+var days_without_rest := 0  # the days counted since the party last rested or travelled (the byte 0x908d6c)
+var rng := RandomNumberGenerator.new()      # the dice of day_passes(); a check may seed them
 var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
 
 
 func setup(party: Array) -> void:
 	members.clear()
+	days_without_rest = 0
+	rng.randomize()
 	_birth_roll.randomize()
 	for p in party:
 		var m: Dictionary = p.duplicate(true)
@@ -108,24 +112,27 @@ func has(n: int, c: int) -> bool:
 ## already: the game sets a condition only while its time is 0 (0x47ff5e, 0x4887ad).
 func begin(n: int, c: int, now: float) -> void:
 	if not has(n, c):
-		members[n - 1].conditions[c] = now
+		set_since(n, c, now)
 
 
 ## Condition `c` of member `n` begins at `now` whether or not it had it: a script's Set and
-## Add write the clock over its time (0x440fc4, 0x441dc3).
+## Add write the clock over its time (0x440fc4, 0x441dc3).  The member's numbers follow its
+## worst condition (member.gd, stat()).
 func set_since(n: int, c: int, now: float) -> void:
 	members[n - 1].conditions[c] = now
+	refresh(n)
 
 
 ## Member `n` no longer has condition `c` (a script's Subtract, 0x442965).
 func end(n: int, c: int) -> void:
-	members[n - 1].conditions[c] = 0.0
+	set_since(n, c, 0.0)
 
 
 ## Every condition of member `n` is gone (a script's Set or Add of MainCondition, 0x441025:
 ## the 0x24 dwords from member + 0x1380).
 func cure(n: int) -> void:
 	members[n - 1].conditions = _no_conditions()
+	refresh(n)
 
 
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
@@ -224,14 +231,13 @@ func hurt(n: int, damage: int, now: float) -> void:
 	var m: Dictionary = members[n - 1]
 	if has(n, DEAD):
 		return
-	m.conditions[ASLEEP] = 0.0
+	end(n, ASLEEP)
 	m.hp = int(m.hp) - damage
 	if int(m.hp) < 1:
 		# Dead also once the hit points are down to minus their full number (0x488793).
 		var gone := int(m.hp) + int(m.endurance) < 1 or int(m.hp) <= -int(m.full_hp)
 		begin(n, DEAD if gone else UNCONSCIOUS, now)
 		m.recovery = 0.0
-		refresh(n)
 		if selected == n:
 			selected = next_up()
 
@@ -277,14 +283,15 @@ func gain(exp: int) -> void:
 
 
 ## After every member was Unconscious or Dead (0x453e3d): every condition gone, 1 hit
-## point each, spell points as they were, the first member selected.
+## point each, spell points as they were, the first member selected, no days without a rest
+## (0x453d8d).
 func revive() -> void:
+	days_without_rest = 0
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		m.hp = 1
-		m.conditions = _no_conditions()
+		cure(n)
 		m.recovery = 0.0
-		refresh(n)
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
 
@@ -293,31 +300,67 @@ func revive() -> void:
 ## member who is not Dead, Stoned or Eradicated loses Unconscious, Drunk, Asleep, Afraid
 ## and Weak, and has its full hit points and spell points.  (The game then keeps back part
 ## of the points of a member who is poisoned, diseased or insane; those conditions have no
-## effects here yet.)
+## effects here yet.)  The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
+	days_without_rest = 0
 	for n in range(1, members.size() + 1):
 		if has(n, DEAD) or has(n, STONED) or has(n, ERADICATED):
 			continue
 		var m: Dictionary = members[n - 1]
 		for c in ENDED_BY_REST:
-			m.conditions[c] = 0.0
-		refresh(n)
+			end(n, c)
 		m.hp = int(m.full_hp)
 		m.sp = int(m.full_sp)
+
+
+## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when).  The
+## first since the party rested or travelled changes nothing.  From the second on everyone
+## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
+## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on each
+## living member may die, 5 times in 100 for each day, without hit points or spell points,
+## or else go Insane, 10 times in 100 for each (0x48830c).  Returns the food left.
+func day_passes(now: float, food: int) -> int:
+	days_without_rest += 1
+	if days_without_rest < 2:
+		return food
+	for n in range(1, members.size() + 1):
+		begin(n, WEAK, now)
+	if food <= 0:
+		for m in members:
+			m.hp = int(m.hp) / (days_without_rest + 1) + 1
+	if days_without_rest > 3:
+		for n in range(1, members.size() + 1):
+			if has(n, DEAD) or has(n, STONED) or has(n, ERADICATED):
+				continue
+			if rng.randi() % 100 < 5 * days_without_rest:
+				begin(n, DEAD, now)
+				members[n - 1].hp = 0
+				members[n - 1].sp = 0
+			elif rng.randi() % 100 < 10 * days_without_rest:
+				begin(n, INSANE, now)
+	return maxi(food - 1, 0)
+
+
+## The party has walked on without the food for it (0x42c180-0x42c1b5): every member, the
+## dead too, is Weak from `now`, whether or not it was, and a day without a rest counts.
+func go_short(now: float) -> void:
+	for n in range(1, members.size() + 1):
+		set_since(n, WEAK, now)
+	days_without_rest += 1
 
 
 ## Every member falls Asleep at the clock's time `now`, the dead too, whether or not it was
 ## asleep: as a rest starts (0x42c6b6) and again after its heal (0x42c87b).
 func fall_asleep(now: float) -> void:
-	for m in members:
-		m.conditions[ASLEEP] = now
+	for n in range(1, members.size() + 1):
+		set_since(n, ASLEEP, now)
 
 
 ## Every member wakes (Asleep ends): a rest or a wait on the Rest screen is over (0x41d3d1),
 ## or Exit or Esc ends one (0x42bb97).
 func wake() -> void:
-	for m in members:
-		m.conditions[ASLEEP] = 0.0
+	for n in range(1, members.size() + 1):
+		end(n, ASLEEP)
 
 
 ## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at
