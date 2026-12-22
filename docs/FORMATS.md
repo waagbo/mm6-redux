@@ -461,11 +461,13 @@ The screen frame (the game draws at 640x480)
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
 - Read from `MM6.exe`, Fireball and Meteor Shower (the viewer casts them with Shift+X and
-  Shift+Z) and what missiles do when they stop:
+  Shift+Z), spells' missiles, and what missiles do when they stop:
   - A spell's missile is the object in the table of int32 by spell number at 0x4bdbd4
     (read at 0x43ec3d): Fireball (6) 1050, Meteor Shower (9) 1080. Its sound is the int16
     at 0x4c28e0 + 2 x spell, played when it is cast (0x43f99c: 10050, 10080); the next
-    one (+ 1) is played where it bursts (0x45d99c: 10051, 10081).
+    one (+ 1) is played where it stops (0x45d99c: 10051, 10081). All 99 spells have an
+    object number and a sound, but 47 have no such object in the list: they have no
+    missile.
   - Objects fly at their speed in units a second (0x4626b2). One without the object list's
     flag 0x20 falls as well: its upward speed loses 5 units a second every tick (0x4625b2),
     640 units a second each second. Of the missiles only the meteor (flags 340) falls; the
@@ -497,6 +499,42 @@ The screen frame (the game draws at 640x480)
     "Can't cast Meteor Shower indoors!"). All start straight above the target, 2500 units
     higher plus rand() % 1000, at the meteor's speed (1000); the first is aimed at the
     target, each of the others at a spot rand() % 1024 - 512 beside it in x and y.
+- Read from `MM6.exe`, a member's cast (0x422510 puts it in a queue, 0x422580 works it):
+  - The target is the creature under the mouse if it can be hit, else the nearest one in
+    view within 5120 units (0x42a430), as for an attack; with none the missile goes
+    straight ahead.
+  - The mastery is the school's skill byte's: 0x80 Master, 0x40 Expert, else Normal. What a
+    spell costs is a table of 14 bytes a spell at 0x4bdd6e + 14 x spell, seven int16: 0,
+    the spell points at Normal, Expert and Master (read at 0x422be5), the recovery at each
+    (0x422bec). Spirit Arrow (45): 1, 1, 0 points and 90, 80, 80 points of delay. The
+    spell points are those of `spells.txt` (columns A, X, M) but for Static Charge (13),
+    which costs 2 at Expert where the text has 1. Every Dark spell is free on the first
+    day of a year (0x422c11 looks at the month and the day being 0).
+  - With too few spell points nothing is cast: "Not enough spell points" (`global.txt`
+    586) for two seconds, no sound (0x422c37). A cursed member fails half the time (rand()
+    % 100 < 50): "Spell failed" (428), sound 209, the points gone and 100 of recovery.
+  - Hired people add 2, 3 or 4 to the skill (0x422b64), items half of it.
+  - One missile at one creature (0x4230e1: spells 2, 4, 6, 11, 13, 18, 20, 24, 28, 32, 34,
+    35, 37, 44, 45, 58, 65, 70, 82, 97, 99): the points are taken and the spell's object
+    leaves from a third of the party's height towards the target.
+  - At the end (0x425ce9) the member recovers for the table's points of delay x 2.1333
+    ticks; Speed does not shorten it, as it does an attack's. Then the spell's sound.
+- Read from `MM6.exe`, the missile of Spirit Arrow, object 5000: 4000 units a second, 768
+  ticks, straight (flags 372), with a violet light. Object 5001 does not exist, so it has
+  no explosion. Its case (0x45cd5d) is also the arrow's (500) and Flame Arrow's (1010):
+  where it stops, on an actor, a wall or the ground, it does its hit (0x432240), is gone,
+  and the spell's sound + 1 plays, hit or miss.
+  - The spells 2, 35, 39 and 45 must roll to hit (0x431867), as an arrow does and with 5
+    for each point of skill on top: rand() % (AC + 2 x attack + 30) + 5 x skill >= AC +
+    15, or 1.5 or 2 times that from range class 2 or 3 (0x421cb0). The attack is the
+    member's for a shot (0x47e810), with a bow or without. (That the class goes by the
+    distance flown, as an arrow's, is taken from the arrow: where the spell's is set was
+    not traced.)
+  - A miss does nothing: no line, and the actor does not turn hostile. A hit does the
+    spell's damage (0x47f0a0; Spirit Arrow rand() % 6 + 1 whatever the skill, 0x47f3a4),
+    halved if the caster is weak, less the actor's resistance to the spell's kind (Magic),
+    with line 134; the actor is pushed as by an explosion (0x431989), but along the
+    missile's flight.
 - Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
   has no Identify Monster skill, so everyone sees the same):
   - While the right button is held in the 3D view the thing under the pointer is read
@@ -928,6 +966,57 @@ The Calendar (read from `MM6.exe`; positions on the 640x480 screen)
   is the book: the frame's buttons are not reached. Esc and the Exit tab send 0x71,
   which closes the book with 231 `closebook` (0x40cdc5).
 
+The Spellbook (read from `MM6.exe` unless marked otherwise)
+- The frame's Cast Spell button (0x418c78): 30 x 61 at 491, 399, message 0x69, key C, hint
+  `global.txt` 38, picture `BUTTCAST`. 0x69 (0x42cd0c) does nothing with nobody selected
+  or while the selected member recovers (member + 0x137c). Else the world stands still
+  (0x420db0), the button shows pressed at its place, the screen number is 8, and a window
+  of the whole screen, kind 0x12, opens the book (0x40cfe0: the sounds stop, 230
+  `openbook`).
+- A member's open page, 0 Fire ... 8 Dark, is its byte + 0x152e; its quick spell + 0x152f.
+- A school's twelve pictures are `%s%03d` (0x4bcba4) with the names at the nine pointers
+  0x4bc3d8, `fire`, `air`, `wtr`, `earth`, `sprt`, `mind`, `body`, `lite`, `dark`: 000 its
+  emblem, 126 x 82, and 001-011 its spells. Their places are four tables of 9 x 12 int32,
+  a school's emblem and then its eleven spells: the names' x 0x4bc3fc and y 0x4bc5ac, the
+  pictures' x 0x4bc75c and y 0x4bc90c. Spirit's emblem is at 48, 18; Spirit Arrow's
+  picture at 195, 27 and its name's place 176, 89.
+- The buttons (0x40ce30), in this order; a click goes to the first one made that holds the
+  point (the list from + 0x4c on by + 0x30, 0x41f25e):
+  - the eleven spells, known or not, 100 x 60 from their pictures' corners: message 0x56,
+    0x4f under the mouse;
+  - the Tab key, message 0x33 (0x42cb53): the next page the member has;
+  - a tab for each school whose skill byte is not 0: 50 x 34 at 410, 13 + 35 x school,
+    message 0x57, hint the school's name (`global.txt` 87, 6, 240, 70, 214, 142, 29, 133,
+    54);
+  - Set Quick Spell, 55 x 17 at 301, 332, message 0x58 with 0, and the emblem, 126 x 82 at
+    48, 18, with 1; both 0x4e under the mouse;
+  - Exit, 55 x 17 at 360, 332, message 0x71, hint `global.txt` 79.
+- Drawing (0x40ddc0): `book` at 8, 8; `pagemask` over it, see-through; `TABSPELL` at 301,
+  332; `TABEXIT` at 360, 332; the opening's corners (0x417dc0); the emblem; for each spell
+  the member knows its picture and its name; the tabs, `tab1b` ... `tab9b` for the open
+  page at x 414 and `tab1a` ... `tab9a` for the others at x 421, all at y 13 + 35 x school.
+- A name is the spell's full name in `spell.fnt` (16 high), broken into lines of at most
+  100 pixels, each centred in the 100 from the name's x + 6, the first at the name's y - 5
+  (0x443b40). The lines are 11 apart for a school's first eight spells and 9 for the last
+  three. It is black, the selected spell's red (255, 15, 15), the quick spell's blue (15,
+  15, 255), and (235, 15, 255) if it is both.
+- A click on a spell (0x42cc75) that the member does not know does nothing. The first
+  click selects the spell, without a sound; a click on the selected one closes the book
+  and casts it (0x422000). A click on a tab (0x42cbfe) opens that page with nothing
+  selected and sound 204 or 205 (`TurnPageU`, `TurnPageD`) at random; the open page's own
+  does nothing. The Exit tab and Esc send 0x71: closed, with 231 (0x40cdc5).
+- Under the mouse the status bar says "Select %s" (486) for a spell, or "Cast %s" (485) for
+  the selected one, with its full name (0x42c9d1), and nothing for one the member does not
+  know; for Set Quick Spell "Set %s as the Ready Spell" (483) with a spell selected, else
+  484; for the emblem 584 (0x42c948).
+- Set Quick Spell (0x42ca8d) keeps the selected spell as the member's quick spell, with
+  the spell's sound, and closes the book; with nothing selected it plays 203. The emblem
+  clears the quick spell, with 203. The right button held on a spell shows a box with its
+  description (0x40c580).
+- A spell's record in memory is 28 bytes at 0x56abd0 + 28 x spell: its name, short name,
+  description and the texts for Normal, Expert and Master (`spells.txt`), and at + 0x18
+  what resists it.
+
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,
   one or two channels, 1017 samples a block of 512 bytes a channel). `DSOUNDS` gives
@@ -976,7 +1065,7 @@ Sound effects (read from `MM6.exe` unless marked otherwise)
   boat 18, cauldron 228, memory crystal 229). Not traced: how the game plays them and
   how far any sound carries. The viewer loops them at the decoration and lets every
   placed sound fade over 45 m.
-- Not traced: creature sounds, spell sounds, the party's voices.
+- Not traced: creature sounds, the party's voices.
 - Inferred from the art alone: where the health and spell bars (`hitsfull`, `manafull`)
   and the gem (`buttgem`) sit beside a portrait, where numbers and status text sit in
   their fields, that `mapback` is the small map's indoor background (it lines up with the

@@ -1,11 +1,12 @@
 extends SceneTree
-## Casts the viewer's two spells in New Sorpigal and checks what the game makes of them
+## Casts the viewer's spells in New Sorpigal and checks what the game makes of them
 ## (combat.gd, "spells"; docs/FORMATS.md, "Spells"): Shift+X sends a Fireball that bursts
 ## on the creature it is cast at, hurts it and pushes it away, and hurts the party too when
 ## it bursts near it; an explosion that kills a model creature throws it down as a ragdoll
 ## that comes to rest on the ground and can be searched; Shift+Z drops 16 meteors that fall
 ## through creatures and burst on the ground, and indoors only says the game's line; a
-## creature's fire bolt that hits the ground turns into its explosion.
+## creature's fire bolt that hits the ground turns into its explosion.  And the spells cast
+## from the Spellbook (spells.gd): Roderick's Spirit Arrow, what it does, and what stops it.
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
@@ -16,7 +17,7 @@ extends SceneTree
 
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
-const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "indoors"]
+const PARTS := ["fireball", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals", "indoors"]
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SPIRIT_ARROW := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
@@ -62,7 +63,7 @@ func _run() -> void:
 	herd = g.level.herd
 	cb = g.combat
 	var does := {fireball = _fireball, ragdoll = _ragdoll, blast = _party_in_blast, meteors = _meteors,
-		bolt = _creature_missile, spirit_arrow = _spirit_arrow, indoors = _indoors}
+		bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -214,6 +215,28 @@ func _place_goblin(metres: float, used: Array) -> RefCounted:
 	return gob
 
 
+## A Goblin `metres` away that the party, once it stands still, aims at and has a clear
+## shot at from where its missiles start, with nobody in the way.  (Others may stand beside
+## it: the Goblins here keep together.)
+func _place_target(metres: float) -> RefCounted:
+	var low := Vector3(0.0, cb.PARTY_HEIGHT / 3.0, 0.0)
+	for gob in herd.all.filter(func(c) -> bool: return c.kind.get("name", "") == "Goblin" and herd.alive(c)):
+		for turn in 16:
+			var away := Vector3(sin(turn * TAU / 16.0), 0.0, cos(turn * TAU / 16.0))
+			var spot: Vector3 = g.level.on_ground(gob.place + away * metres)
+			if absf(spot.y - gob.place.y) > 1.0 or not g.level.sees(spot + low, herd.middle(gob)) \
+					or herd.aimed(spot + low, herd.middle(gob)) != gob:
+				continue
+			_stand_at(spot, gob)
+			await _frames(30)
+			if g.player.global_position.distance_to(spot) < 0.3 and cb.picked() == gob \
+					and g.level.sees(cb.party_shoots_from(), herd.middle(gob)):
+				_check("New Sorpigal has a Goblin in the clear to shoot at, %.1f m off" % g.player.global_position.distance_to(gob.place), true)
+				return gob
+	_check("New Sorpigal has a Goblin in the clear to shoot at", false)
+	return null
+
+
 func _ragdoll() -> void:
 	_ready_party()
 	var gob = await _place_goblin(10.0, [])
@@ -351,7 +374,7 @@ func _creature_missile() -> void:
 ## Spellbook at the Spirit page, a click selects the spell, the next one casts it.
 func _spirit_arrow() -> void:
 	_ready_party()
-	var gob = await _place_goblin(8.0, [])
+	var gob = await _place_target(8.0)
 	if gob == null or not _check("the build has the Spellbook", g.get("spellbook") != null):
 		return
 	gob.hp = 500
@@ -375,6 +398,96 @@ func _spirit_arrow() -> void:
 		cb.missiles.size() == 1 and int(cb.missiles[0].object) == 5000
 		and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01 and g.sounds.heard.has(14000))
 	await _until_quiet(120)
+	# What it does to the Goblin, over many casts: AC 6, no resistance.  Roderick's Accuracy
+	# 15 and Spirit Magic 1 hit it with 22 of 38 rolls from this near.
+	var was: Vector3 = gob.place
+	var hits: Array = []
+	var misses := 0
+	var said := true
+	var sounded := true
+	for i in 40:
+		await _cast_at(gob, was)
+		var lost: int = 500 - gob.hp
+		sounded = sounded and g.sounds.heard.has(14001)
+		if lost > 0:
+			hits.append(lost)
+			said = said and g.last_message == "Spirit Arrow hits Goblin for %d points" % lost
+		else:
+			misses += 1
+			said = said and g.last_message == ""
+	_check("of 40, %d hit and %d miss (22 in 38 should hit)" % [hits.size(), misses], hits.size() >= 13 and hits.size() <= 33)
+	_check("a hit does 1-6 (%s), and the status bar says so in the game's words; a miss does and says nothing" % [hits],
+		hits.min() == 1 and hits.max() == 6 and said)
+	_check("wherever it stops it is gone with sound 14001, and no explosion", sounded and cb.bursts.is_empty())
+	var resist: Dictionary = herd.kind(gob).resist
+	resist.magic = 200
+	var hurt := 0
+	for i in 12:
+		await _cast_at(gob, was)
+		hurt += 500 - gob.hp
+	resist.magic = 0
+	_check("a creature immune to Magic takes nothing (%d in 12 casts)" % hurt, hurt == 0 and g.last_message == "")
+
+
+## Roderick, ready and with his 7 points, casts Spirit Arrow from the Spellbook at `gob`,
+## which has 500 hit points and stands at `place`; wait until it has landed.
+func _cast_at(gob: RefCounted, place: Vector3) -> void:
+	gob.place = place
+	gob.push = Vector3.ZERO
+	gob.hp = 500
+	_cast_with(7)
+	await _until_quiet(120)
+
+
+## What stops a cast from the Spellbook, and what one costs at each mastery.
+func _refusals() -> void:
+	_ready_party()
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	# [mastery of Spirit Magic, spell points before, after, recovery]: MM6.exe's table (0x4bdd6e)
+	for row in [[0, 1, 0, 90.0], [1, 7, 6, 80.0], [2, 0, 0, 80.0]]:
+		m.skills[16] = [1, row[0]]
+		_cast_with(row[1])
+		_check("at %s it costs %d spell points and a recovery of %.0f" % [["Normal", "Expert", "Master"][row[0]], row[1] - m.sp, m.recovery / POINT],
+			cb.missiles.size() == 1 and int(m.sp) == row[2] and is_equal_approx(m.recovery / POINT, row[3]))
+		await _until_quiet(240)
+	m.skills[16] = [1, 0]
+	_cast_with(0)
+	_check("with no spell points nothing is cast and nothing spent, and the status bar says \"%s\" (%d points, recovery %.0f)" % [
+		g.last_message, m.sp, m.recovery / POINT],
+		not g.spellbook.visible and cb.missiles.is_empty() and int(m.sp) == 0 and m.recovery == 0.0
+		and g.team.selected == RODERICK and g.last_message == "Not enough spell points" and not g.sounds.heard.has(14000))
+	m.sp = 7
+	var not_ready: Array = [["recovering", "", 1.0], ["unconscious", "unconscious", 0.0], ["dead", "dead", 0.0]]
+	for who in not_ready:
+		m.down = who[1]
+		m.recovery = who[2]
+		g.team.selected = RODERICK
+		g._unhandled_input(_key(KEY_C, false))
+		_check("a member who is %s cannot cast: the Spellbook stays shut" % who[0],
+			not g.spellbook.visible and not g.spells.member_casts(RODERICK, 45) and cb.missiles.is_empty() and int(m.sp) == 7)
+	_ready_party()
+	# Zoltan's Torch Light, the first spell of the Fire page (198, 32), is not built yet.
+	var zoltan: Dictionary = g.team.members[3]
+	zoltan.sp = 22
+	g.team.choose(4)
+	g._unhandled_input(_key(KEY_C, false))
+	_click_book(Vector2(248.0, 62.0))
+	_click_book(Vector2(248.0, 62.0))
+	_check("a spell the viewer does not have yet costs nothing and says so (%s)" % g.last_message,
+		not g.spellbook.visible and int(zoltan.sp) == 22 and zoltan.recovery == 0.0 and g.last_message.begins_with("Torch Light"))
+
+
+## Roderick, ready and with `points` spell points, chooses Spirit Arrow in the Spellbook.
+func _cast_with(points: int) -> void:
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	m.sp = points
+	m.recovery = 0.0
+	g.team.choose(RODERICK)
+	g.sounds.heard.clear()
+	g.last_message = ""
+	g._unhandled_input(_key(KEY_C, false))
+	_click_book(SPIRIT_ARROW)
+	_click_book(SPIRIT_ARROW)
 
 
 func _indoors() -> void:
