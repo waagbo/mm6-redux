@@ -933,6 +933,7 @@ func _screen_frame() -> void:
 	await _on_foot()
 	await _rest(o)
 	await _calendar(o)
+	await _spellbook(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1507,7 +1508,7 @@ func _calendar(o: Control) -> void:
 	if s != null:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_T))
-	var spine_pressed: bool = c.spine_pressed
+	var spine_pressed: bool = c.button_pressed
 	await _drawn(3)
 	_check("T opens it in the frame, with the book's sound and the frame's spine pressed, over a world that stands still",
 		g.calendar_open() and g.framed and spine_pressed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
@@ -1555,7 +1556,7 @@ func _calendar(o: Control) -> void:
 		s.heard.clear()
 	g._unhandled_input(_key(KEY_T))
 	g._unhandled_input(_key(KEY_R))
-	_click_calendar(c, c.MOON + Vector2(30.0, 30.0))
+	_click_page(c, c.MOON + Vector2(30.0, 30.0))
 	await _drawn(2)
 	_check("on it T, R and a click on the page do nothing: it stays open, the Rest screen does not open",
 		g.calendar_open() and not g.rest_open() and (s == null or s.heard.is_empty()))
@@ -1563,7 +1564,7 @@ func _calendar(o: Control) -> void:
 	c.point(tab)
 	await _drawn(2)
 	_check("over the Exit tab the status bar says \"%s\"" % o.status, o.status == "Exit")
-	_click_calendar(c, c.EXIT.get_center())
+	_click_page(c, c.EXIT.get_center())
 	_check("the Exit tab closes it with the book's sound, and the world goes on",
 		not g.calendar_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT
 		and (s == null or s.heard == [Sounds.BOOK_CLOSE]))
@@ -1572,7 +1573,7 @@ func _calendar(o: Control) -> void:
 		s.heard.clear()
 	var spine: Vector2 = o.origin + (o.SPINE.get_center() + Vector2(o.wide, 0.0)) * o.unit
 	_check("a click on the frame's Calendar spine opens it too", o.press(spine) and g.calendar_open()
-		and c.spine_pressed and (s == null or s.heard == [Sounds.BOOK_OPEN]))
+		and c.button_pressed and (s == null or s.heard == [Sounds.BOOK_OPEN]))
 	await _drawn(2)
 	g._unhandled_input(_key(KEY_ESCAPE))
 	_check("Esc closes it, and the menu does not open", not g.calendar_open() and not g.menu_open()
@@ -1582,13 +1583,130 @@ func _calendar(o: Control) -> void:
 	await _frames(5)
 
 
-## Click the Calendar at a point of the game's screen, as the window hands the click over.
-func _click_calendar(c: Control, at: Vector2) -> void:
+## Click a page of the book (the Calendar, the Spellbook) at a point of the game's screen, as
+## the window hands the click over.
+func _click_page(c: Control, at: Vector2) -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = true
 	click.position = c.origin + at * c.unit
 	c._gui_input(click)
+
+
+## The game's Spellbook (spellbook.gd), with the frame on, at New Sorpigal's start marker;
+## casting from it is tests/spells_test.gd's.  C opens it on Roderick, at his one school's
+## page, with the book's sound and the frame's Cast Spell button pressed, over a world and a
+## clock that stand still, as wide as the opening or in the game's 4:3.  Its tabs, spells and
+## Exit tab are where MM6.exe has them (docs/FORMATS.md, "The Spellbook"), and what the
+## mouse is on is named in the status bar in the game's words.  Zoltan has two schools: a
+## tab, and the Tab key, turns the page.  The Exit tab and Esc close it, a click on the
+## frame's button opens it too, and it does not open for a member who still recovers.
+func _spellbook(o: Control) -> void:
+	var b: Control = g.spellbook
+	_check("the build has the Spellbook", b != null)
+	if b == null:
+		return
+	var s: Node = g.sounds
+	var heard := func(wanted: Array) -> bool: return s == null or s.heard == wanted
+	var roderick: Dictionary = g.team.members[0]
+	var recovery: float = roderick.recovery
+	roderick.recovery = 0.0
+	g.team.choose(1)
+	g.clear_message()
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_C))
+	var button_pressed: bool = b.button_pressed
+	await _drawn(3)
+	_check("C opens the Spellbook in the frame, with the book's sound and the frame's Cast Spell button pressed, over a world that stands still",
+		g.spellbook_open() and g.framed and button_pressed and g._world.process_mode == Node.PROCESS_MODE_DISABLED
+		and heard.call([Sounds.BOOK_OPEN]))
+	_check("it is %s's, at the %s page, which shows %s" % [g.team.members[b.member - 1].name, b.school_name(), b.shown()],
+		b.member == 1 and b.school_name() == "Spirit" and b.shown() == ["Spirit Arrow"])
+	var stood: float = g.time
+	await _drawn(20)
+	_check("the clock stands while it is open", g.time == stood)
+	_check("it is in the middle of the opening (%d wider), the world not drawn beside it, as the Rest screen" % b.wide,
+		b.wide == o.wide and b.origin.x == o.origin.x + floorf(b.wide / 2.0 * b.unit) and not g._view.visible)
+	await _snap("00_spellbook")
+	g.set_original_shape(true)
+	await _drawn(2)
+	_check("in the game's 4:3 the book fills the opening", b.wide == 0.0 and b.origin == o.origin)
+	await _snap("00_spellbook_original")
+	g.set_original_shape(false)
+	await _drawn(2)
+	# Roderick's one tab, Spirit's, is the fifth: 50 x 34 from 410, 13 + 4 x 35.
+	_check("his one tab, Spirit's, is at the game's place, and no other school has one",
+		b.tabs() == [4] and b.thing_at(Vector2(441.0, 153.0)) == "tab:4" and b.thing_at(Vector2(459.0, 186.0)) == "tab:4"
+		and b.thing_at(Vector2(460.0, 170.0)) == "" and b.thing_at(Vector2(450.0, 187.0)) == "" and b.thing_at(Vector2(450.0, 30.0)) == "")
+	var said: Array = []
+	# The Exit tab is 55 x 17 at 360, 332: its first and its last pixel, and the ones beside them.
+	for at in [Vector2(195.0, 27.0), Vector2(450.0, 170.0), Vector2(360.0, 332.0), Vector2(414.0, 348.0), Vector2(359.0, 332.0),
+			Vector2(415.0, 348.0), Vector2(245.0, 200.0)]:
+		b.point(b.origin + at * b.unit)
+		await _drawn(2)
+		said.append(o.status)
+	_check("the status bar names what the mouse is on, and nothing for a spell he does not know (%s)" % [said],
+		said == ["Select Spirit Arrow", "Spirit", "Exit", "Exit", "", "", ""])
+	if s != null:
+		s.heard.clear()
+	_click_page(b, Vector2(245.0, 200.0))
+	_click_page(b, Vector2(450.0, 170.0))
+	var nothing: bool = b.selected == 0 and g.spellbook_open() and heard.call([])
+	_click_page(b, Vector2(294.0, 86.0))
+	b.point(b.origin + Vector2(294.0, 86.0) * b.unit)
+	await _drawn(2)
+	_check("a click on a spell he does not know, or on the open page's tab, does nothing; one on Spirit Arrow selects it (\"%s\")" % o.status,
+		nothing and b.selected == 45 and o.status == "Cast Spirit Arrow" and heard.call([]))
+	await _snap("00_spellbook_selected")
+	_click_page(b, b.EXIT.get_center())
+	_check("the Exit tab closes it with the book's sound, and the world goes on",
+		not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT and heard.call([Sounds.BOOK_CLOSE]))
+	await _drawn(2)
+	# Zoltan's: Fire and Water, the first and the third tab.
+	var zoltan: Dictionary = g.team.members[3]
+	var his: float = zoltan.recovery
+	zoltan.recovery = 0.0
+	g.team.choose(4)
+	if s != null:
+		s.heard.clear()
+	var button: Vector2 = o.origin + (Vector2(506.0, 430.0) + Vector2(o.wide, 0.0)) * o.unit
+	_check("a click on the frame's Cast Spell button opens it too, on the member who is selected",
+		o.press(button) and g.spellbook_open() and b.member == 4 and b.button_pressed and heard.call([Sounds.BOOK_OPEN]))
+	var first := [b.school_name(), b.shown()]
+	_click_page(b, Vector2(450.0, 100.0))
+	var second := [b.school_name(), b.shown()]
+	_check("Zoltan has two tabs, Fire and Water; it opens at the first (%s), and a click on the other turns to it (%s) with the sound of a page" % [first, second],
+		b.tabs() == [0, 2] and first == ["Fire", ["Torch Light"]] and second == ["Water", ["Awaken"]]
+		and (s == null or (s.heard.size() == 2 and s.heard[1] in [204, 205])))
+	await _drawn(2)
+	await _snap("00_spellbook_water")
+	b.point(b.origin + Vector2(247.0, 61.0) * b.unit)       # the first spell of either page
+	var under := [b.hint()]
+	g._unhandled_input(_key(KEY_TAB))
+	_check("the Tab key turns to the next page, after the last to the first", b.school_name() == "Fire")
+	under.append(b.hint())
+	g._unhandled_input(_key(KEY_TAB))
+	_check("the status bar follows the page under a mouse that stands still (%s)" % [under], under == ["Select Awaken", "Select Torch Light"])
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_C))
+	_check("on it C does nothing, as in the game", g.spellbook_open() and heard.call([]))
+	g._unhandled_input(_key(KEY_ESCAPE))
+	_check("Esc closes it, and the menu does not open", not g.spellbook_open() and not g.menu_open() and heard.call([Sounds.BOOK_CLOSE]))
+	g._unhandled_input(_key(KEY_C))
+	_check("opened again it is at the page it was left at", b.school_name() == "Water")
+	g._unhandled_input(_key(KEY_ESCAPE))
+	zoltan.recovery = 5.0
+	if s != null:
+		s.heard.clear()
+	g._unhandled_input(_key(KEY_C))
+	_check("it does not open for a member who still recovers", not g.spellbook_open() and heard.call([]))
+	zoltan.recovery = his
+	roderick.recovery = recovery
+	g.team.choose(1)
+	g.clear_message()
+	await _frames(5)
 
 
 ## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.
@@ -2282,15 +2400,16 @@ func _tap(event: InputEvent) -> void:
 	await _frames(3)
 
 
-## The viewer's own keys need Shift; without it they leave everything as it was (but for T,
-## which without Shift is the game's key for the Calendar, as M and R are the game's).
+## The viewer's own keys need Shift; without it they leave everything as it was (but for C and
+## T, which without Shift are the game's keys for the Spellbook and the Calendar, as M and R
+## are the game's).
 func _viewer_keys() -> void:
 	var framed: bool = g.framed
 	var textures: bool = g.Level.hd_textures
 	var music: bool = g.music_on
 	var texts: bool = g._texts.visible
 	g.say("", 0.1)
-	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB, KEY_C]:
+	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB]:
 		g._unhandled_input(_key(code))
 	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed and not g.any_day
 		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == "")

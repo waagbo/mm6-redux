@@ -69,8 +69,9 @@ func draw(on: CanvasItem, s: String, at: Vector2, tint := Color.WHITE) -> void:
 		x += g[2] + g[4]
 
 
-## Lines one under the other, each in the middle of the span from `x` that is `room` wide.
-func draw_centred(on: CanvasItem, lines: PackedStringArray, x: float, room: float, y: float, tint := Color.WHITE) -> void:
+## Lines one under the other, each in the middle of the span from `x` that is `room` wide,
+## `apart` from each other (step() if it is not given).
+func draw_centred(on: CanvasItem, lines: PackedStringArray, x: float, room: float, y: float, tint := Color.WHITE, apart := step()) -> void:
 	for i in lines.size():
 		var spare := maxf(floorf((room - width(lines[i])) / 2.0), 0.0)
-		draw(on, lines[i], Vector2(x + spare, y + i * step()), tint)
+		draw(on, lines[i], Vector2(x + spare, y + i * apart), tint)

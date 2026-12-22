@@ -64,6 +64,7 @@ step afterwards only redoes what changed.
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
 | R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
+| C | the selected member's Spellbook, as the frame's Cast Spell button opens it; Esc or the Exit tab closes it, Tab turns the page |
 | T | the game's Calendar, as the frame's Calendar spine opens it; Esc or the Exit tab closes it (T does not, as in the game) |
 | 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
 | Tab | select the next member who is ready |
@@ -78,7 +79,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 |---|---|
 | Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
 | Shift+C | coaches and ships leave every day / on the days of their timetable (also with a stable's or dock's board open) |
-| Shift+F | fly through walls; Space goes up, C down |
+| Shift+F | fly through walls; Space goes up, X down (with Shift held for speed, X also casts the Fireball below) |
 | Shift+R | back to where you entered the map |
 | Shift+Tab | the date and hour, gold, food, each member's stats, skills and spells, what you carry, open quests |
 | Shift+H | hide the text |
@@ -148,6 +149,30 @@ Fighting
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
   explosion, as in the game: fire, lightning, cold, poison, energy, magic and rock each
   have their own pictures. Arrows just stop.
+
+The Spellbook
+- C, or a click on the frame's Cast Spell button (left of the tent), opens the selected
+  member's Spellbook, laid out as `MM6.exe` draws it (`docs/FORMATS.md`, "The
+  Spellbook"): a tab for each school of magic the member has, and on a school's page its
+  emblem and the spells the member knows, with their pictures and names. It opens at the
+  first school's page, and again where it was left. It does not open for a member who
+  still recovers. The world and its clock stand still while it is open, and in a wide
+  window the book is in the middle of the opening, with black beside it, as the Rest
+  screen is.
+- A click on a spell selects it (its name turns red), a second one closes the book and
+  casts it. What the mouse is on is named in the status bar: "Select Spirit Arrow", then
+  "Cast Spirit Arrow". A click on a tab, or the Tab key, turns the page.
+- The spells one can cast so far are Roderick's Spirit Arrow, and Fireball and Meteor
+  Shower, which nobody knows yet (the viewer's own keys below cast them). For any other
+  spell the status bar says that it is not part of the viewer yet; it costs nothing.
+- A cast takes the spell's spell points and recovery by the member's mastery of its
+  school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
+  Speed). With too few points nothing is cast and the status bar says "Not enough spell
+  points".
+- Spirit Arrow flies at 40 m/s at the creature in the crosshair, or else the nearest one
+  in view, or straight ahead. It must roll to hit, as an arrow does, with the member's
+  attack for a shot and 5 for each point of Spirit Magic, so it can miss; a hit does 1-6
+  less the creature's Magic resistance.
 
 Spells (the viewer's own keys)
 - Shift+X casts Fireball and Shift+Z Meteor Shower. The selected member casts (or the
@@ -456,7 +481,8 @@ Sound effects
 
 ## What does not
 
-- No spells but the two of the viewer's keys (Shift+X, Shift+Z), no items in hand, no
+- Of the 99 spells three can be cast: Spirit Arrow, and with the viewer's own keys
+  Fireball and Meteor Shower (Shift+X, Shift+Z). There are no items in hand and no
   statistics screen. Creatures
   cast no spells (one whose roll picks its spell makes its first attack), and their
   special attacks (curses, poison, broken items) do nothing. Nobody gains levels: a
@@ -469,12 +495,21 @@ Sound effects
   does not roll a second weapon in the off hand, a dagger at Master does not triple one
   blow in ten, and no weapon slays a kind of creature: nobody has those yet. Turn-based
   mode is not there.
+- The Spellbook: its Set Quick Spell tab and the school's emblem, which clears the quick
+  spell, do nothing yet, and a right click on a spell does not show its description.
+  Opening it does not stop the sounds that are playing, as the game does, and the frame's
+  button shows pressed for a tenth of a second, where the game shows it for a frame.
+  Dark spells are not free on the first day of a year, and a cursed or weak caster casts
+  as well as any: there are no such conditions yet.
+- An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
+  25.6 m: in the game the distance does not count for the party (`docs/FORMATS.md`,
+  "the missile of Spirit Arrow").
 - When the whole party is down the game first plays its "losegame" video; the viewer
   does not (the week that passes, it does).
 - In the Escape menu, Load Game and Save Game say that they are not implemented: there
   are no saved games. On the Controls page, Char. Voice Volume can be set and is kept,
   but has nothing to act on yet (no voices).
-- The frame is a display. Its books and buttons do nothing but the tent and the
+- The frame is a display. Its books and buttons do nothing but Cast Spell, the tent and the
   Calendar's spine, and a portrait cannot be opened. The two windows for hired people
   stay empty. The arch over the small map always has its daytime sky, and the world its
   daylight, whatever the hour. The small map shows a whole map from the start; the game
@@ -539,7 +574,11 @@ Sound effects
   page, its moons and the pressed spine go into `assets/ui/calendar`, with
   `calendar.json`: its lines of `global.txt`, and from `MM6.exe` the phase of the moon of
   each day of the month and the part of the day of each hour; its font `book` into
-  `assets/ui`. The Town Portal book's pictures go into `assets/ui/book`, with
+  `assets/ui`. The Spellbook's page, its nine schools' emblems, spells and tabs and the
+  pressed Cast Spell button go into `assets/ui/spellbook`, with `spellbook.json`: its
+  lines of `global.txt`, and from `MM6.exe` the place of every picture and name; its font
+  `spell` into `assets/ui`. What every spell is called, costs, shoots and sounds of is
+  in `assets/world.json`, "spells". The Town Portal book's pictures go into `assets/ui/book`, with
   `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
   three gems and the six pictures of the gold frame round the selected face
   (`aframe1`-`aframe6`, from the sprites), the three health bars, the gravestone and the
@@ -793,7 +832,12 @@ sound and the spine pressed, the clock standing, as wide as the opening and in 4
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
 1166 it checks every line and the moon against values worked out by hand; T, R and a
 click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
-close it. Outside those checks the creatures keep
+close it. It opens the Spellbook (`00_spellbook.png`, `00_spellbook_original.png`,
+`00_spellbook_selected.png`, `00_spellbook_water.png`) with C and with a click on the
+frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
+spells each knows, what the status bar says over them, selecting a spell, turning the
+page with a tab and with the Tab key, the Exit tab and Esc; and it stays shut for a
+member who still recovers. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
@@ -871,13 +915,17 @@ Headless, it makes no sound.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the two spells in New Sorpigal (about 30 s) and fails unless a Fireball flies at
+casts the viewer's three spells in New Sorpigal (about 40 s) and fails unless a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
 party hurts every member; Meteor Shower drops 16 meteors that fall and burst on the
-ground; a creature's fire bolt turns into its explosion; and indoors Meteor Shower only
-says the game's line. With a window instead of `--headless` and `-- --pictures <dir>` it
+ground; a creature's fire bolt turns into its explosion; Roderick casts Spirit Arrow from
+the Spellbook (C and two clicks), which costs 1 spell point and a recovery of 90, hits and
+misses about as often as the game's roll does, does 1-6 with the game's line, nothing to a
+creature immune to Magic, and with no spell points left is refused with the game's line;
+and indoors Meteor Shower only says the game's line. `-- --only spirit_arrow,indoors` runs
+some of its parts (their names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
 saves pictures of the fireball, the ragdoll and the meteors.
 
 ## Quests

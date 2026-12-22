@@ -1,6 +1,7 @@
 extends CharacterBody3D
 ## First-person walker: WASD and Up/Down to move, mouse look, Left/Right to turn, Shift to run,
-## Space to jump, E to use.  Flying (Shift+F) is switched by the game (main.gd).
+## Space to jump, E to use.  Flying (Shift+F) is switched by the game (main.gd); Space is then
+## up and X down.
 
 const WALK := 5.0
 const RUN := 11.0
@@ -129,7 +130,7 @@ func _physics_process(delta: float) -> void:
 	var fast := auto_run or Input.is_physical_key_pressed(KEY_SHIFT)
 	if flying:
 		var dir := camera.global_transform.basis * wish
-		dir.y += float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_C))
+		dir.y += float(Input.is_physical_key_pressed(KEY_SPACE)) - float(Input.is_physical_key_pressed(KEY_X))
 		global_position += dir * FLY * (3.0 if fast else 1.0) * delta
 		return
 

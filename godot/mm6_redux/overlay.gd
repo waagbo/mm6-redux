@@ -33,6 +33,7 @@ const STATUS := Rect2(11.0, 355.0, 452.0, 17.0)
 const ZOOM_OUT := Rect2(502.0, 41.0, 14.0, 14.0)    # the "-" and "+" cut into the arch
 const ZOOM_IN := Rect2(597.0, 41.0, 14.0, 14.0)
 const TENT := Rect2(525.0, 399.0, 30.0, 61.0)       # the Rest button, a tent (BUTTCAMP; 0x418cd1)
+const CAST := Rect2(491.0, 399.0, 30.0, 61.0)       # the Cast Spell button (BUTTCAST; 0x418c78)
 const SPINE := Rect2(588.0, 263.0, 30.0, 87.0)      # the Calendar book's spine (BUTTBK4; 0x418a0d)
 const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
 const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
@@ -169,7 +170,7 @@ static func arrow(turn: float) -> int:
 	return 8 if eighth == 0 else eighth
 
 
-# ---- the frame's buttons: the small map's zoom, the tent, the Calendar's spine ----------------
+# ---- the frame's buttons: the small map's zoom, Cast Spell, the tent, the Calendar's spine ----
 
 ## A click at a window position while the mouse is free.  True if the frame used it.
 func press(at: Vector2) -> bool:
@@ -185,6 +186,9 @@ func press(at: Vector2) -> bool:
 		return true
 	if TENT.has_point(p):
 		game.open_rest()        # which shows the tent pressed, with its click, if the screen opens
+		return true
+	if CAST.has_point(p):
+		game.open_spellbook()   # which shows the button pressed, with the book's sound, if it opens
 		return true
 	if SPINE.has_point(p):
 		game.open_calendar()    # which shows the spine pressed, with the book's sound
