@@ -1,20 +1,27 @@
 # A hand-built rig
 
 `tools/hand_rig` builds a creature's skeleton, weights and six clips with a Blender script, in place of the
-rigging service. It costs no credits, a rebuild takes five seconds, and every pose is written down as numbers
+rigging service. It costs no credits, a rebuild takes 5 to 25 seconds, and every pose is written down as numbers
 read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
-It has one creature kind so far, the female Cannibal (`tools/hand_rig/cannibal_female.py`), a humanoid. The
-skeleton in `posing.py` is a humanoid's: a body with other limbs (spider, snake, bat) needs its own bones,
-limb solve and gait added there first.
+It builds two kinds of body:
+
+- **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
+  (`cannibal_female.py`) is the example.
+- **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
+  different for it is under "A body that is not humanoid".
+
+Wings, a snake's body, a blob and a ghost have no solve in `posing.py` yet: add it with the first creature that
+needs it.
 
 ## The files
 
 | File | What it is |
 |---|---|
 | `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
-| `posing.py` | Turns, limbs that reach, a walk whose feet stand still, curves through key poses. No Blender |
-| `<name>.py` | One creature kind: `JOINTS`, `EXTRA_BONES`, `skin(s)`, the clips and `SETTLE`. Copy the female Cannibal's |
+| `posing.py` | Turns, limbs that reach, a walk and a crawl whose feet stand still, curves through key poses. No Blender |
+| `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
+| `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
 | `look.py` | Close-up pictures of a model or a clip at any moment, with a grid for reading joints |
 
 ```bash
@@ -43,7 +50,45 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
    in the world as the sprite shows them. Attack, flinch and fidget start and end in the stance (`none` in the
    tables); a death does not return.
 5. **Measure and look, in rounds.** `clip_hits.py` and `clip_skin.py` with `--models <scratch>/out`, then the clip
-   sheets, then `look.py` at each moment the checks name. Then install and do SKILL.md's step 5.
+   sheets, then `look.py` at each moment the checks name.
+6. **Install, and have Godot take the clips as they are.** Its importer samples a clip 30 times a second and then
+   drops keys it thinks it can spare. Between those the Spider's legs went 7% of her height into the floor as she
+   rolled over, and 3% as she walked, while every check of the files was clean. So link the files, import once
+   to get their `.import` files, change two lines in each clip's (not in `_rigged`'s) and import again. Do this
+   once: Godot then writes the second of them over several lines. (The female Cannibal is older than this step and still has
+   the default settings; her death goes 2.7% into the floor.)
+
+   ```bash
+   cd godot/mm6_redux/models && for c in walking running attack flinch fidget death; do
+     sed -i '' -e 's/^animation\/fps=.*/animation\/fps=80/' -e \
+       's|^_subresources=.*|_subresources={"nodes": {"PATH:AnimationPlayer": {"optimizer/enabled": false}}}|' <name>_$c.glb.import
+   done
+   ```
+
+   Then do SKILL.md's step 5.
+
+## A body that is not humanoid
+
+The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the first bone is the root), and
+`LIMBS`, for each limb where its tip is, the names of its bones and the trunk's bone it hangs on. Then:
+
+- **Finding the limbs.** `TRUNK` is a few ellipsoids that cover the trunk and cut every limb off at its root. What
+  sticks out of them is a limb, known by its tip. Read the tips off `look.py --grid 0.05`; the build says how many
+  vertices each limb got, and stops when a tip has none. Compare left with right: numbers far apart mean that a limb
+  took skin of the trunk or lost some.
+- **Weights.** Each limb's skin goes to its own bones along its centre line and never to another limb's, so legs that
+  nearly touch do not drag each other. `BLEND` is how far a joint's bend spreads along the skin, and how far limb and
+  trunk blend where they meet. `skin(s)` shares out the trunk.
+- **Legs.** Three bones make a leg: root, knee and ankle are found on the centre line. `JointedLeg` keeps each angle as
+  near the rest pose as the claw's place allows. Give `prefer` where the pose is far from the stance; without it the
+  leg may take a way there that crosses the next one. A body that stands on end wants the legs rolled as well.
+- **Standing and lying.** `p.planted(leg, place)` puts the claw's lowest skin there. `p.lying(leg, angles)` lets a
+  dead leg down until it touches the ground.
+- **The crawl.** Neighbouring legs take turns. A claw sweeps `stride` x `duty`; when that is more than the gap to the
+  next leg's claw, the legs cross at the ends of their sweeps. The remedy is two cycles of short steps in the clip.
+  `PHASE` spreads the landings, so that at least four claws carry her in the walk.
+- **A roll onto the back** turns eight legs through each other. Draw the claws in on their own side first, turn, and
+  only then lay them down. Draw each pair in its own way (`GATHERED`): all alike, their knees meet.
 
 ## What to know about each clip
 
@@ -52,6 +97,9 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
   drawn height is the stand sprite's height in pixels x its `spriteScale` in `monsters.json` x 0.01.
 - **Running.** Played as it is, whatever the creature's speed, which is twice its walking speed (`speed` in the
   monster table). Tiers differ; make the stride fit the middle one.
+- **Tiers of different size.** One clip serves all three, and its steps grow with the model while the creature's
+  speed does not. When the drawn heights differ (0.67, 0.86 and 1.06 m for the Spider), fit the middle tier and name
+  in the report how much the others' feet slide: a fifth to a third of the ground's speed, for hers.
 - **Feet.** The heel peels off about the ball of the foot (`on_ball`), never about the ankle, which pushes the
   toes into the ground.
 - **Arms.** `p.arm` takes the direction of both halves and the way the strapped side faces, and shares the forearm's
@@ -65,7 +113,11 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
 
 ## What the checks mean here
 
+- `clip_hits.py` finds what hands and forearms carry by the humanoid's bone names. For any other body it tests only
+  the ground; `clip_skin.py` is the one that finds limbs passing through each other or the body.
 - `clip_skin.py`: `TEARS` must never appear. Stretch is judged against another creature's (its description has
   the Goblin's figures) and by `look.py` at the worst place it names.
+- `CROSSES` counts knees and elbows since the Spider; before that a joint's skin was left out, and creatures
+  checked then (the Goblin, the female Cannibal) show crossings now that nobody had seen.
 - `CROSSES` between cloth or feathers and the thigh under them is contact, if a close-up shows the one lying on the
   other. A calf on its own thigh in a run is flesh folding. A shin through the other leg is a fault.

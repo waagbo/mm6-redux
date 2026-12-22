@@ -185,7 +185,8 @@ costs. In short:
 | The same by the service: holds a weapon | Rig the sprite-pose model itself, then `fix_rig.py` so the weapon follows the hand rigidly |
 | The same by the service: empty hands, or the rig tears the sprite pose | Redraw the front view in a T-pose, generate from that, rig that |
 | Four legs | Rig as `quadruped`; only the library's quadruped actions apply |
-| Wings, snake, spider, insect | The service refuses them. Hand-built: `tools/hand_rig` has a humanoid's skeleton only, so its limbs are written first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
+| Jointed legs (spider, insect) | The service refuses them. Hand-built, as the Spider (`references/hand-rig.md`, "A body that is not humanoid") |
+| Wings, snake, blob, ghost | The service refuses them. Hand-built: write the solve for its body in `posing.py` first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
 | Shoots a bow | By the service, as "holds a weapon", then `references/archers.md` |
 
 Whatever the route, the creature ends with `<name>_rigged.glb`, `_walking.glb`,
@@ -261,7 +262,8 @@ GODOT=~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot; cd godot/mm6_redux &&
   python3 ../../tools/queue.py -- $GODOT --headless --path . -- --shots <scratch>/shots 2>&1 | grep -E "SELFTEST|SCRIPT ERROR"
 ```
 
-Every file must load and the self test must end with `0 failed`.
+Every file must load and the self test must end with `0 failed`. A hand-built rig's clips need two import settings
+first (`references/hand-rig.md`, "The order of work", step 6).
 
 ### 6. Report
 

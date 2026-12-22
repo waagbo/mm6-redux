@@ -199,8 +199,8 @@ nothing else stands in their way unless said. They have no test yet.
 What the coverage report of the `sprite-to-3d` skill lists as not an HD model yet
 (`coverage.py outd3`; issue #54). Each wants an HD model with a rig and all six clips. An old
 model is redone, rig and clips included. Bodies the rigging service cannot take (Bat, Cobra,
-Ghost, Ooze, Spider, Blood Sucker) wait for a hand-built rig: `tools/hand_rig` builds a
-humanoid's, and does not have their limbs yet.
+Ghost, Ooze, Blood Sucker) get a hand-built rig from `tools/hand_rig`. It can do legs, as the
+Spider's; wings, a snake's body, a blob and a ghost are to be added with the creature.
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
@@ -215,8 +215,8 @@ humanoid's, and does not have their limbs yet.
 | Thug, Ruffian, Brigand | `FighterLeath` | old model, HD pending | `d03`, `d06` |
 | Skeleton, Skeleton Knight, Skeleton Lord | `Skeleton` | old model, HD pending | `d11`; `t1`, also called up by its locked doors and chests (events 5, 6, 9, 10, 23) and by the hundred of event 52 |
 
-The Blood Sucker of `outd3` and the Spider of `t1` are HD models, but have no rig yet, so no
-walking, running or attack.
+The Blood Sucker of `outd3` is an HD model, but has no rig yet, so no walking, running or
+attack.
 
 Things the party uses that are still pictures:
 

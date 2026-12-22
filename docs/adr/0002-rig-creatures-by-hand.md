@@ -21,9 +21,10 @@ Two prototypes and the first real creature decided it, all on 2026-12-21:
 - **Female Cannibal**, the first one built with the real tool: tusk and shield strapped to the forearms and a
   loincloth on its own bones, for the 30 credits of her model. By the service's route a humanoid takes about 80.
 
-The files are the same either way (`<name>_rigged.glb` and six clips on one skeleton, with the service's bone
-names), so the viewer and the checks do not know which route made them, and creatures already rigged by the
-service stay as they are.
+The files are the same either way (`<name>_rigged.glb` and six clips on one skeleton, a humanoid's with the
+service's bone names), so the viewer and the checks do not know which route made them, and creatures already rigged
+by the service stay as they are. A body that is not a humanoid has bones of its own names: the viewer reads only
+how they hang together, but `clip_hits.py` looks for hands and forearms and so tests only the ground for it.
 
 ## Considered options
 

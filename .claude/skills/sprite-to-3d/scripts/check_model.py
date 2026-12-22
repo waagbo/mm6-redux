@@ -51,8 +51,8 @@ def main():
         say((a.models / entry["model"]).exists(), f"standing model {entry['model']}")
         rigged = "rigged" in entry
         if not rigged:
-            say(None, "no skeleton: only right for a body the rigging service cannot take (bat, snake, spider, "
-                      "insect, dragon); it still needs whole-model flinch, fidget and death clips "
+            say(None, "no skeleton: only right for a body the rigging service cannot take and tools/hand_rig has no "
+                      "solve for yet (bat, snake, dragon); it still needs whole-model flinch, fidget and death clips "
                       "(references/rigging.md, Cannot be rigged)")
         bones = {}
         for clip in CLIPS if rigged else ("flinch", "fidget", "death"):
