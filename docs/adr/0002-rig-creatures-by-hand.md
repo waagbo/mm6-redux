@@ -13,8 +13,9 @@ and for a humanoid where the hand route does not get there.
 
 Two prototypes and the first real creature decided it, all on 2026-12-21:
 
-- **Spider and Blood Sucker**, which the service cannot rig (branch `doodle-hand-rig`): all twelve clips without
-  an open seam. The Blood Sucker's wing flaps as one stiff sheet, because a fold at the wrist tears at the membrane.
+- **Spider and Blood Sucker**, which the service cannot rig (prototypes that `tools/hand_rig/spider.py` and
+  `bloodsucker.py` have since replaced): all twelve clips without an open seam. The Blood Sucker's wing flaps as one
+  stiff sheet, because a fold at the wrist tears at the membrane.
 - **Goblin**, which it can (branch `doodle-goblin-rig`), on the same mesh as the service's rig. In the attack the
   worst stretch was 6x against 21x, and the running feet slid 7-8% of the ground's speed against 41%. The
   outline was closer to the sprite's in all six clips. The service's run looked livelier.

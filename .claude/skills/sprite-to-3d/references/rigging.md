@@ -107,7 +107,7 @@ fidget the library's quadruped hit or hurt reactions and idles (search "hit", "h
 ## Cannot be rigged
 
 Bats, snakes, spiders, insects and dragons: `check_rigging` answers that the body is neither
-biped nor quadruped. They get a hand-built rig (`hand-rig.md`; the Spider has one). A body that
+biped nor quadruped. They get a hand-built rig (`hand-rig.md`; the Spider and the Blood Sucker have one). A body that
 `tools/hand_rig` has no solve for yet keeps the standing model until then. `tumble_death.py` makes
 `<name>_death.glb` by moving the whole model the way the death frames show (add the creature
 and its move to `MOVES` in that tool). Flinch and fidget are made the same way, as whole-model

@@ -4,14 +4,16 @@
 rigging service. It costs no credits, a rebuild takes 5 to 25 seconds, and every pose is written down as numbers
 read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
-It builds two kinds of body:
+It builds three kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example.
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
+- **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
+  not humanoid" first, then "A flyer".
 
-Wings, a snake's body, a blob and a ghost have no solve in `posing.py` yet: add it with the first creature that
+A snake's body on the ground, a blob and a ghost have no solve in `posing.py` yet: add it with the first creature that
 needs it.
 
 ## The files
@@ -19,7 +21,7 @@ needs it.
 | File | What it is |
 |---|---|
 | `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
-| `posing.py` | Turns, limbs that reach, a walk and a crawl whose feet stand still, curves through key poses. No Blender |
+| `posing.py` | Turns, limbs that reach, a walk and a crawl whose feet stand still, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
 | `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
 | `look.py` | Close-up pictures of a model or a clip at any moment, with a grid for reading joints |
@@ -89,6 +91,35 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   `PHASE` spreads the landings, so that at least four claws carry her in the walk.
 - **A roll onto the back** turns eight legs through each other. Draw the claws in on their own side first, turn, and
   only then lay them down. Draw each pair in its own way (`GATHERED`): all alike, their knees meet.
+
+## A flyer
+
+- **The wing's bones.** Its limb has three: root, arm and fingers. Give its tip in `LIMBS`, and in `WINGS` the knot, the
+  place where its fingers meet. The bones share the skin by the way along it from the shoulder, and all skin
+  farther out than the knot hangs on the fingers. Do not cut a wing along a line, as a leg is: the web
+  between two fingers then belongs to bones on either side of it, and tears.
+- **The wing moves as one sheet.** `p.wing(bones, R)` turns it whole and lets root and arm share the turn, so the
+  skin at the shoulder is not wrung. Aim it with two directions in the world, where it points (`span`) and where it
+  trails (`chord`), both measured on the model at rest; the right wing mirrors the left. A tip that curls, as the
+  sprite's does at both ends of the beat, is not there: a fold at the wrist tore the web in the prototype. Name it as a gap.
+- **Reading a beat.** Enlarge the frames of the front and of the side on one baseline, with a grid in the model's units.
+  The body goes up and down against the wings, for the Blood Sucker by a third of its height: read that height too, off
+  the belly and not off the wing tips. Run the rows through `looped`. Between two rows the directions turn the
+  short way, so where the wing passes edge on give it a row of its own.
+- **The beat's length.** The viewer plays the walk at speed / 1.4, but never more than 2 times as fast, and the run as
+  it is. Flyers are fast (3 to 4 m/s), so the walk is made twice the sprite's length and the run close to it.
+- **A neck or a tail** is a chain that `p.curl` bends. A neck that ends in an open mouth goes in `HOLLOW` with the way it
+  points: its farthest skin lies inside the mouth, and the centre line would turn back into it. The mouth's rim
+  has a bone of its own (`CUTS`), scaled to open it; `clip_skin.py` then counts thousands of stretched edges
+  there, which are meant.
+- **Its ground is below its feet.** The viewer draws a model as high above its place as the sprite's canvas is
+  empty below the figure. `monster_skins.py` writes that as `hover` for flyers, a share of the height, so run it before the
+  first build. The build, `keep_ground.py` and `clip_hits.py` then take the ground from there: a clip may go below
+  y 0, and no part goes below the real ground.
+- **Its death falls.** Take the last row of the body below the ground it hovers over and leave the clip out of
+  `SETTLE`: the build stops it there. In `SETTLE` it would lie on the ground from the first key. Then see
+  that every part lies down, both wings too, and that the body rises no higher than the sprite's on the way.
+  A tail that lashes from one side to the other passes straight down and lifts the whole body; curl it up for that moment.
 
 ## What to know about each clip
 
