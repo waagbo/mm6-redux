@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## Space to jump, E to use.  Flying (Shift+F) is switched by the game (main.gd); Space is then
 ## up and X down.
 
+const Daylight := preload("res://daylight.gd")
 const WALK := 5.0
 const RUN := 11.0
 const FLY := 30.0
@@ -10,6 +11,8 @@ const JUMP := 5.5
 const GRAVITY := 16.0
 const STEP := 0.55          # highest ledge that is climbed without jumping
 const EYE := 1.6
+const TORCH_INSIDE := [16.0, 1.4, 1.3]      # how far the party's light reaches, how fast it falls off, its energy:
+const TORCH_OUTSIDE := [12.0, 0.5, 1.7]     # indoors, and outdoors at night, to where the game's night is darkest (10.24 m)
 const SENSITIVITY := 0.0022
 const TURN := PI            # radians a second the arrow keys turn when the turn rate is "smooth"
 const TURN_TICK := 1.0 / 16.0       # seconds between two steps at the stepped rates
@@ -24,7 +27,7 @@ var auto_run := false       # set by the tests instead of holding Shift
 var turn_step := 64         # the game's turn rate: 2048ths of a turn per step of the arrow keys
                             # (128 = "16x", 64 = "32x"), or 0 to turn smoothly
 var camera: Camera3D
-var torch: OmniLight3D      # the party's own light, switched on indoors
+var torch: OmniLight3D      # the party's own light, on indoors and as night falls
 var _shape: CollisionShape3D
 var _eye_lag := 0.0          # how far the eye still trails the body after a step up or down
 var _turn_wait := 0.0        # time until the arrow keys turn the next step
@@ -47,9 +50,6 @@ func _ready() -> void:
 	camera.make_current()
 	torch = OmniLight3D.new()
 	torch.position.y = EYE - 0.1
-	torch.omni_range = 16.0
-	torch.omni_attenuation = 1.4
-	torch.light_energy = 1.3
 	torch.light_color = Color(1.0, 0.9, 0.76)
 	torch.light_specular = 0.0
 	torch.shadow_enabled = true
@@ -59,6 +59,17 @@ func _ready() -> void:
 	collision_mask = 1      # layer 1: solid world
 	floor_max_angle = deg_to_rad(50.0)
 	floor_snap_length = 0.45
+
+
+## The party's own light at an hour: indoors always the same, outdoors as much of it as the
+## night has (daylight.gd).
+func show_hour(time: float, inside: bool) -> void:
+	var night := 1.0 if inside else Daylight.night(time)
+	var light: Array = TORCH_INSIDE if inside else TORCH_OUTSIDE
+	torch.visible = night > 0.0
+	torch.omni_range = light[0]
+	torch.omni_attenuation = light[1]
+	torch.light_energy = light[2] * night
 
 
 ## Called by the game for every input event nothing else has used.  The player lives

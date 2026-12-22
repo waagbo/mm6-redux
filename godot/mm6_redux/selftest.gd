@@ -933,6 +933,7 @@ func _screen_frame() -> void:
 	await _weak_and_asleep(o)
 	await _days_without_rest(o)
 	await _calendar(o)
+	await _light(o)
 	await _spellbook(o)
 	await _every_spell(o)
 	g.set_interface_visible(false)
@@ -2018,6 +2019,122 @@ func _calendar(o: Control) -> void:
 	g.set_clock(clock)
 	g.clear_message()
 	await _frames(5)
+
+
+## The light of the hour (daylight.gd), with the frame on, at New Sorpigal's start marker.
+func _light(o: Control) -> void:
+	var shares := {}
+	for at in ["0:00", "4:59", "5:00", "5:30", "6:00", "13:00", "19:59", "20:00", "20:30", "21:00", "23:59"]:
+		shares[at] = snappedf(g.Daylight.night(3.0 * g.DAY + _clock(at)), 0.001)
+	_check("the night's share is the game's: all of it to 5:00, none from 6:00 to 20:00, all again from 21:00 (%s)" % shares,
+		shares == {"0:00": 1.0, "4:59": 1.0, "5:00": 1.0, "5:30": 0.5, "6:00": 0.0, "13:00": 0.0, "19:59": 0.0,
+			"20:00": 0.0, "20:30": 0.5, "21:00": 1.0, "23:59": 1.0})
+	var suns := ["5:00", "9:00", "13:00", "21:00"].map(func(at: String) -> Vector3: return g.Daylight.sun(_clock(at)))
+	_check("the sun is in the east at 5:00, halfway up at 9:00, overhead at 13:00 and in the west at 21:00 (%s)" % [suns],
+		suns[0].distance_to(Vector3.RIGHT) < 0.001 and suns[1].distance_to(Vector3(0.7071, 0.7071, 0.0)) < 0.001
+		and suns[2].distance_to(Vector3.UP) < 0.001 and suns[3].distance_to(Vector3.LEFT) < 0.001)
+	var clock: float = g.time
+	# The arch of the small map: a night sky, the dawn's, the day's, the dusk's.
+	for shape in [false, true]:
+		g.set_original_shape(shape)
+		var arches := {}
+		for at in ["4:59", "5:00", "5:59", "6:00", "19:59", "20:00", "20:59", "21:00"]:
+			g.set_clock(_clock(at))
+			await _drawn(2)
+			arches[at] = o.arch()
+		_check("%s, the arch has the hour's sky (%s)" % ["in 4:3" if shape else "on the wide screen", arches],
+			arches == {"4:59": "tap4", "5:00": "tap3", "5:59": "tap3", "6:00": "tap2", "19:59": "tap2",
+				"20:00": "tap1", "20:59": "tap1", "21:00": "tap4"})
+	g.set_original_shape(false)
+	# Shift+L, the viewer's: daylight whatever the clock says.
+	g.set_clock(0.0)
+	var hold := _key(KEY_L)
+	g._unhandled_input(hold)
+	var alone: bool = not g.daylight
+	hold.shift_pressed = true
+	g._unhandled_input(hold)
+	await _drawn(2)
+	_check("Shift+L, not L, holds the light of 13:00 at midnight, the arch's too, and says so (%s); the clock is left alone (%s)" % [
+		o.status, g.time_of_day()], alone and g.daylight and g.light_time() == 13 * 60.0 and o.arch() == "tap2"
+		and o.status == "Daylight held at 1:00 pm (Shift+L)" and g.time_of_day() == "12:00 am")
+	g._unhandled_input(hold)
+	await _drawn(2)
+	_check("Shift+L again gives the light back to the clock (%s)" % o.status, not g.daylight and g.light_time() == g.time
+		and o.arch() == "tap4" and o.status == "The light follows the clock (Shift+L)")
+	g.clear_message()
+	# The light in the world itself.
+	var seen := {}
+	for at in ["0:00", "6:00", "9:00", "13:00", "20:30"]:
+		seen[at] = await _light_at(at)
+	var noon: Dictionary = seen["13:00"]
+	_check("the sun shines from where the clock has it (at 9:00 %s, at 13:00 %s, at 20:30 %s)" % [seen["9:00"].from, noon.from, seen["20:30"].from],
+		seen["9:00"].from.distance_to(Vector3(0.7071, 0.7071, 0.0)) < 0.01 and noon.from.distance_to(Vector3.UP) < 0.01
+		and seen["20:30"].from.x < -0.99 and seen["20:30"].from.y > 0.0)
+	_check("low in the sky it is warmer than at 13:00 (blue to red %.2f at 6:00, %.2f at 13:00, %.2f at 20:30)" % [
+		seen["6:00"].warmth, noon.warmth, seen["20:30"].warmth],
+		seen["6:00"].warmth < noon.warmth - 0.2 and seen["20:30"].warmth < noon.warmth - 0.2)
+	_check("at midnight there is no sun, the ground beyond the party's light has 13 %% of the noon's brightness, haze and sky with it (%.2f, %.2f, %.2f), and the party has a light, which it has not at noon" % [
+		seen["0:00"].ground, seen["0:00"].haze, seen["0:00"].sky], not seen["0:00"].sun and absf(seen["0:00"].ground - 0.13) < 0.02
+		and absf(seen["0:00"].haze - 0.13) < 0.02 and absf(seen["0:00"].sky - 0.13) < 0.02
+		and seen["0:00"].torch > 0.0 and noon.sun and noon.torch == 0.0)
+	_check("half way into the night it is between them (sun %.2f of its noon's, sky %.2f, light of the party %.2f of midnight's)" % [
+		seen["20:30"].energy / noon.energy, seen["20:30"].sky, seen["20:30"].torch / seen["0:00"].torch],
+		seen["20:30"].sun and seen["20:30"].sky > 0.3 and seen["20:30"].sky < 0.8
+		and absf(seen["20:30"].torch / seen["0:00"].torch - 0.5) < 0.02)
+	# Trees and other pictures, which no light falls on: the hour's is put on them.
+	var keep: Vector3 = g.player.global_position
+	var tree := _board_with_event(111)
+	_aim(tree + Vector3(2.0, 1.6, 0.0), tree + Vector3(0.0, 1.2, 0.0))
+	var noon_light := await _picture_light("13:00")
+	var night_light := await _picture_light("0:00")
+	_check("at 13:00 every picture is as light as it was made (%s)" % noon_light,
+		noon_light.near == 0.93 and noon_light.far == 0.93 and noon_light.fire == 0.93)
+	_check("at midnight a tree 2 m away can be seen, one beyond the party's light is almost dark, a fire burns as by day (%s)" % night_light,
+		night_light.near > 0.7 and night_light.near < 0.85 and absf(night_light.far - 0.12) < 0.02 and night_light.fire == 0.93)
+	g.player.set_flying(false)
+	g.player.global_position = keep
+	await _frames(5)
+	g.set_clock(clock)
+
+
+## What lights the world at an hour: the direction the sun shines from and whether it does,
+## its energy, its blue to its red, how bright (as the eye sees it, 1 at 13:00) open ground
+## out of the party's own light, the haze and the sky are, and the energy of that light.
+func _light_at(at: String) -> Dictionary:
+	g.set_clock(_clock(at))
+	await _drawn(2)
+	var l: Node3D = g.level
+	var up: float = maxf(l.sun.global_basis.z.y, 0.0) * l.sun.light_energy if l.sun.visible else 0.0
+	return {from = l.sun.global_basis.z, sun = l.sun.visible, energy = l.sun.light_energy,
+		warmth = l.sun.light_color.b / l.sun.light_color.r, ground = _shown((l.air.ambient_light_energy + up) / l.OPEN_GROUND),
+		haze = _shown(l.air.fog_light_energy), sky = _shown(l.sky.get_shader_parameter("light")),
+		torch = g.player.torch.light_energy if g.player.torch.visible else 0.0}
+
+
+## How bright an amount of light is on the screen.
+func _shown(light: float) -> float:
+	return Color(light, light, light).linear_to_srgb().r
+
+
+## How light the picture nearest the party, the farthest one and a fire are at an hour.
+func _picture_light(at: String) -> Dictionary:
+	g.set_clock(_clock(at))
+	await _drawn(30)
+	var by := {near = INF, far = 0.0, fire = 0.0}
+	var light := {near = 0.0, far = 0.0, fire = 0.0}
+	for k in g.level.info.billboards.size():
+		var s: Sprite3D = g.level._boards.get_child(k)
+		var d: float = s.global_position.distance_to(g.player.global_position)
+		var kind: String = "fire" if g.level.info.billboards[k].frames[0].glow else ("near" if d < by.near else "far")
+		if s.texture != null and (kind == "near" or d > by[kind]):
+			by[kind] = d
+			light[kind] = snappedf(s.modulate.get_luminance(), 0.01)
+	return light
+
+
+## "5:30" as game minutes since midnight.
+func _clock(at: String) -> float:
+	return int(at.get_slice(":", 0)) * 60.0 + int(at.get_slice(":", 1))
 
 
 ## Click a page of the book (the Calendar, the Spellbook) at a point of the game's screen, as

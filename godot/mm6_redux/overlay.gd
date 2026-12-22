@@ -8,12 +8,15 @@ extends Control
 ## game's files by tools/build_godot.py; the positions below are measured from that art.
 
 const Sounds := preload("res://sounds.gd")
+const Daylight := preload("res://daylight.gd")
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # the opening the world is seen through
 const PLATE := Rect2(8.0, 352.0, 458.0, 128.0)      # the status bar and the portraits: one plate between two pillars
 const PILLAR := 14.0        # width of the pillar that stands between two plates on a wide screen
 const WIDE_MIN := 116.0     # the least a wide screen adds: two pillars and room for a blank plate on each side
 const MAP := Rect2(484.0, 27.0, 147.0, 112.0)       # the box around the opening of the arch
+const ARCH := Rect2(468.0, 0.0, 172.0, 142.0)       # the arch, with the hour's sky; its pictures have
+const ARCH_ROUND := 4.0     # this much of the frame more on the left and below, for the smoothing at the edge
 const MAP_BACK := Vector2(482.0, 24.0)              # corner of the small map's indoor background
 const COMPASS := Rect2(538.0, 10.0, 38.0, 9.0)      # the slot above the arch
 const COMPASS_EAST := 269.0     # x on the strip of the "E" that shows when facing east
@@ -87,6 +90,8 @@ func setup(g: Node) -> void:
 			names.append("aframe%d" % k)
 	if ResourceLoader.exists("res://assets/ui/pillar.png"):     # a build that has the pieces for a wide screen
 		names.append_array(["plate_l", "plate_r", "plate_end", "pillar"])
+	if ResourceLoader.exists("res://assets/ui/arch/tap4.png"):     # a build with the arch of every hour
+		names.append_array(["arch/tap1", "arch/tap2", "arch/tap3", "arch/tap4"])
 	for k in range(1, 9):
 		names.append("mapdir%d" % k)
 	for n in names:
@@ -143,6 +148,13 @@ func widest() -> float:
 ## Where the plate with the status bar and the portraits is on the laid out screen.
 func plate() -> Rect2:
 	return Rect2(PLATE.position + Vector2(wide / 2.0, 0.0), PLATE.size)
+
+
+## The picture of the arch that is drawn: the hour's (daylight.gd), or the day's in a build
+## that has no other.
+func arch() -> String:
+	var hours := Daylight.arch(game.light_time())
+	return hours if _pic.has("arch/" + hours) else "tap2"
 
 
 func has_chart() -> bool:
@@ -280,7 +292,7 @@ func _process(_delta: float) -> void:
 	var inside: bool = game.level.inside
 	var per_unit: float = zoom[inside] / 65536.0
 	# Draw again only when something would land on other pixels.
-	var now := [game.level.map, zoom[inside], (Vector2(at.x, at.y) * per_unit * unit * 2.0).round(),
+	var now := [game.level.map, arch(), zoom[inside], (Vector2(at.x, at.y) * per_unit * unit * 2.0).round(),
 		roundi(at.z / 32.0) if inside else 0, roundi(compass_x(heading()) * unit * 2.0), arrow(heading()),
 		int(game.party.get("Gold", 0)), int(game.party.get("Food", 0)), status,
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
@@ -373,20 +385,23 @@ func _bar(pic: Texture2D, foot: Vector2, tall: float) -> void:
 		Rect2(0.0, (size.y - tall) * _k, size.x * _k, tall * _k))
 
 
-## The frame itself.  At the game's own width it is one picture.  On a wide screen its
+## The frame itself, with the hour's arch.  At the game's own width it is one picture.  On a wide screen its
 ## parts are moved apart: the pillar on the left stays, the right-hand panel goes to the
 ## right edge, the top edge is drawn out between them, and under the opening stand a blank
 ## plate, a pillar, the plate with the portraits, a pillar and another blank plate.
 func _draw_frame() -> void:
 	var f: Texture2D = _pic.frame
 	if wide == 0.0:
-		_put(f, Vector2.ZERO)
+		_part(f, Rect2(0.0, 0.0, ARCH.position.x, SCREEN.y), Vector2.ZERO)
+		_draw_arch(ARCH.position)
+		_part(f, Rect2(ARCH.position.x, ARCH.end.y, ARCH.size.x, SCREEN.y - ARCH.end.y), Vector2(ARCH.position.x, ARCH.end.y))
 		return
 	_part(f, Rect2(0.0, 0.0, 8.0, 480.0), Vector2.ZERO)
 	_part(f, Rect2(8.0, 0.0, 16.0, 8.0), Vector2(8.0, 0.0))
 	draw_texture_rect_region(f, Rect2(24.0, 0.0, 428.0 + wide, 8.0), Rect2(24.0 * _k, 0.0, 428.0 * _k, 8.0 * _k))
 	_part(f, Rect2(452.0, 0.0, 16.0, 8.0), Vector2(452.0 + wide, 0.0))
-	_part(f, Rect2(468.0, 0.0, 172.0, 352.0), Vector2(468.0 + wide, 0.0))
+	_draw_arch(ARCH.position + Vector2(wide, 0.0))
+	_part(f, Rect2(ARCH.position.x, ARCH.end.y, ARCH.size.x, 352.0 - ARCH.end.y), Vector2(ARCH.position.x + wide, ARCH.end.y))
 	_part(f, Rect2(PLATE.end.x, PLATE.position.y, SCREEN.x - PLATE.end.x, PLATE.size.y), Vector2(PLATE.end.x + wide, PLATE.position.y))
 	var side := wide / 2.0 - PILLAR         # width of a blank plate
 	var tall := PLATE.size.y
@@ -401,6 +416,13 @@ func _draw_frame() -> void:
 			_part(f, PLATE, at + Vector2(PILLAR, 0.0))
 			_part(_pic.pillar, Rect2(0.0, 0.0, PILLAR, tall), at + Vector2(PILLAR + PLATE.size.x, 0.0))
 			at.x += PLATE.size.x + 2.0 * PILLAR
+
+
+func _draw_arch(at: Vector2) -> void:
+	if _pic.has("arch/" + arch()):
+		_part(_pic["arch/" + arch()], Rect2(Vector2(ARCH_ROUND, 0.0), ARCH.size), at)
+	else:
+		_part(_pic.frame, ARCH, at)
 
 
 ## A part of a picture, given in pixels of the game's screen, put at a place on it.

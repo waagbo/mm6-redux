@@ -14,6 +14,7 @@ const Menu := preload("res://menu.gd")
 const Book := preload("res://book.gd")
 const Rest := preload("res://rest.gd")
 const Calendar := preload("res://calendar.gd")
+const Daylight := preload("res://daylight.gd")
 const Spellbook := preload("res://spellbook.gd")
 const Spells := preload("res://spells.gd")
 const Maps := preload("res://maps.gd")
@@ -31,6 +32,7 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+const DAYLIGHT := 13 * 60.0  # the hour whose light Shift+L holds: the lightest
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
@@ -61,6 +63,7 @@ var npc_house := {}         # NPC number -> building, where a script has moved s
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
+var daylight := false       # Shift+L, the viewer's switch: the light of DAYLIGHT whatever the clock says
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
@@ -289,7 +292,7 @@ func enter(map: String, at: Dictionary) -> void:
 	place(at)
 	if at.get("ground", false):
 		_set_down()
-	player.torch.visible = level.inside
+	_shine()
 	play_music(int(music.get(map, 0)))
 	for start in level.load_events():
 		events.run(start[0], true, start[1])
@@ -404,6 +407,26 @@ func _count_day() -> void:
 	_last_look = time
 	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day() % 28 > day(was) % 28):
 		party.Food = team.day_passes(time, int(party.get("Food", 0)))
+
+
+## The time the light, the sky and the arch are shown for: the clock's, or DAYLIGHT while
+## Shift+L holds it.
+func light_time() -> float:
+	return DAYLIGHT if daylight else time
+
+
+## Shift+L, a switch of the viewer's, not of the game: the light of 1 pm is held whatever the
+## clock says, which goes on.
+func hold_daylight(on: bool) -> void:
+	daylight = on
+	say("Daylight held at 1:00 pm (Shift+L)" if on else "The light follows the clock (Shift+L)", 3.0)
+
+
+## The light of light_time() on the map and round the party: once a drawn frame, so that it
+## follows every way the clock has of moving, and when a map is entered.
+func _shine() -> void:
+	level.show_hour(light_time(), player.global_position)
+	player.show_hour(light_time(), level.inside)
 
 
 ## A coach's or ship's route leaves today: on the days of the game's timetable (any day
@@ -1014,6 +1037,7 @@ func _process(delta: float) -> void:
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
 	_count_day()
+	_shine()
 	team.age_to(year())
 	if _message_time > 0.0:
 		_message_time -= delta
@@ -1042,9 +1066,9 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
-		"on" if any_day else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
+		"on" if any_day else "off", "held" if daylight else "by the clock", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", team.rules.masteries[team.learned] if team.learned >= 0 else "off",
 		p.x * 100.0, -p.z * 100.0, p.y * 100.0]
 	if p.y < -400.0:      # fell out of the map
@@ -1215,6 +1239,8 @@ func debug_key(key: Key) -> bool:
 			open_maps()
 		KEY_C:
 			toggle_any_day()
+		KEY_L:
+			hold_daylight(not daylight)
 		KEY_F:
 			player.set_flying(not player.flying)
 		KEY_U:
