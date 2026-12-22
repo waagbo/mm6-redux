@@ -311,6 +311,13 @@ The Rest screen
   member is awake; the others sleep on until a blow wakes them or nobody else can act.
   No food is eaten and nobody is healed. As in the game none comes where the map has no
   living creature but peasants, nor outdoors away from everything built.
+- Days without a rest wear the party down, as in the game (`docs/FORMATS.md`, "Days
+  without rest"). A day counts as the clock passes 3:00, in the world or during a wait.
+  The first changes nothing. From the second on everyone is Weak, and each day the party
+  eats one food, or without any loses hit points (31 go to 11, then to 3). From the
+  fourth on each member may die (5 times in 100 for each day) or go Insane (10 times in
+  100 for each). A rest that no encounter breaks, or a trip by coach, ship or on foot,
+  starts the count again.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -367,9 +374,9 @@ Buildings
   on foot"): the fifteen outdoor maps lie in a grid of five columns and three rows, and
   past 22528 game units from a map's middle (about 225 m), north, south, east or west,
   the game's screen asks "It will take 5 days to travel to Misty Islands. Do you wish to
-  leave New Sorpigal?". Yes lets five days go by and eats a food a day, and the party
-  arrives on the ground of the map beside, as far back across the line as it was past
-  it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
+  leave New Sorpigal?". Yes lets five days go by and eats a food a day (without food
+  enough everyone is Weak afterwards), and the party arrives on the ground of the map
+  beside, as far back across the line as it was past it, facing as it did; at a corner it goes to the map diagonally beside. No leaves it at
   the border. Where there is no map, at the edge of the world, the party stops at the
   border. Not while flying (Shift+F).
 - A doorway to a dungeon asks first, as in the game: the dungeon's picture, its name,
@@ -504,10 +511,11 @@ Sound effects
   Scripts give and end every condition as the game's do, so the stat fountains of
   Blackshire, the Frozen Highlands, Kriegspire and Dragonsand leave the drinker
   diseased, Dead or Eradicated, as `MM6.exe` reads their scripts (`docs/FORMATS.md`,
-  "Conditions"). The others (Cursed, Afraid,
-  Drunk, Insane, poison, disease, Paralyzed, Stoned, Eradicated) change nothing and
-  show the face of one at ease: such a member still acts. Nothing makes a party Weak
-  for days without a rest, and there are no temples to heal. Nobody gains levels: a
+  "Conditions"). Of the others, Afraid, Drunk, Insane, poison and disease change the
+  member's statistics as in the game and nothing else (after a rest the game keeps back
+  part of the points of one who is poisoned, diseased or Insane; here a rest gives them
+  all); Cursed, Paralyzed, Stoned and Eradicated change nothing. All of them show the
+  face of one at ease, and such a member still acts. There are no temples to heal. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold;
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
@@ -824,7 +832,8 @@ switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Ca
 Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
 while the board is open, the calendar scripts read, a day's wait; the passage of three
-days and where each journey lands the party; the islands' boat with its three routes on
+days, which rests a party Weak from two days without a rest, and where each journey lands
+the party; the islands' boat with its three routes on
 a Friday and the quest bit Silver Cove needs; the ships to and from Bootleg Bay on the
 days they sail or with Shift+C, and the Tsunami, which only moves the party along the
 coast of the map it is on), prints PASS/FAIL per check, saves screenshots to `<dir>` and exits non-zero on a failure. The engine stops drawing a window that is covered or on another desktop; the test then
@@ -844,7 +853,8 @@ Sorpigal without any condition. Then it holds the right button on a goblin
 its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
 and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
-and five food later, healed as by a rest. It rests (`00_rest.png`, `00_rest_original.png`):
+and five food later, healed as by a rest, and back again short of food, everyone Weak.
+It rests (`00_rest.png`, `00_rest_original.png`):
 R refused near a hostile creature and in the air; R at the start marker opening the
 screen with the tent's click, its time, date, landscape, hourglass and food, the clock
 standing, as wide as the opening and in 4:3; each button clicked where the game has it, with
@@ -862,7 +872,12 @@ a dozen more of them; and none with only peasants left on the map or in open cou
 Goblinwatch one comes too. Then the conditions' effects: scripts giving, ending and comparing
 conditions for the member ForPlayer picks (the current one, one, all, one at random),
 a Weak member's face and halved blows and arrows, a blow waking a sleeper, and with the
-others dead the first sleeper waking on the same day. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+others dead the first sleeper waking on the same day; and Insane changing a member's
+statistics. Then days without a rest, waited until dawn on the Rest screen: the first
+changing nothing, the second leaving everyone Weak from 3:00 (`00_rest_weak.png`) and
+eating a food, a rest starting the count again, without food the hit points falling to
+the game's numbers, a seeded fourth day killing one member and driving one Insane, and no
+day counted from the 28th to the 1st when Exit passes the wait at once. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
 sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
@@ -1068,7 +1083,10 @@ which
   game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
   game will not open the screen there (a hostile creature near), it walks into the open,
   away from the creature, and tries once more. Every wait it notes is checked against the
-  date the Rest screen showed as it closed. Each quest's party sets out with 1000 food,
+  date the Rest screen showed as it closed. Before a second day without rest makes the
+  party Weak, it clicks Rest & Heal first; when an encounter breaks the rest it walks
+  away from the group that came, presses R and lies down again. A quest fails if its
+  party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those

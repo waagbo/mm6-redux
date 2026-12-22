@@ -44,8 +44,11 @@ The time a member must let pass after acting before it can act again.
 _Avoid_: rest (for a member's recovery), cooldown
 
 **Hunger**:
-Time passing for a party without the food it needs, which makes its members Weak.
-_Avoid_: starvation
+What days without a rest do to the party, with or without food: the game counts a day at
+3:00 while the party neither rests nor travels. The second makes its members Weak and
+eats a food a day, or takes hit points when there is none; from the fourth, members may
+go Insane or die. Walking on without enough food makes them Weak too.
+_Avoid_: starvation, tiredness
 
 ### Members
 

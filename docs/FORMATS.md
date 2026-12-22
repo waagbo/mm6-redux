@@ -766,18 +766,20 @@ Travel by coach and ship (read from `MM6.exe`)
     rest or a wait (0x41d345), 60 to 65 minutes when an encounter breaks a rest
     (0x42c7c1), and what is left at once when the screen is closed (0x42bb92).
   - When every member is unconscious or dead (0x453d87) the game adds a week, 0x276000
-    counts, itself, and sets the byte 0x908d6c to 0.
+    counts, itself, and sets the byte 0x908d6c, the days without rest, to 0. It does not
+    work out the date again, so the next frame's 0x4880a0 counts a day as after any other
+    jump ("Days without rest", under "Conditions").
   - 0x43c5d5, in the script interpreter, adds a year, 0x7620000 counts (not traced).
   - 0x406700 adds 426.67 counts (float at 0x4b9370), 100 game seconds, and works out
     the date again (0x4880a0; not traced).
 - 0x496180 (`__stdcall`, a 64-bit count of game minutes) multiplies the minutes by 7680
   (0x1e00) and by 1/30 (float at 0x4b9410), so 256 counts a minute, and adds them to
   0x908d08; clears the dwords 0x90e7d8 and 0x90e814 (not identified); works out the
-  date again: seconds at 0x908d28, minutes at 0x908d24, hours at 0x908d20, then
-  the week, day and month of the month and year as 0x4880a0 does, and the year (1165 +
-  months / 12) at 0x908d10; calls 0x484d40, the party's rest and heal (under "Resting
-  and waiting"), so every trip and every training heals the party; sets
-  the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
+  date again, so that 0x4880a0 counts no day of a trip as one without rest: seconds at
+  0x908d28, minutes at 0x908d24, hours at 0x908d20, then the week, day and month of the
+  month and year as 0x4880a0 does, and the year (1165 + months / 12) at 0x908d10; calls
+  0x484d40, the party's rest and heal (under "Resting and waiting"), so every trip and
+  every training heals the party; sets the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
   0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
   a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
   calls 0x484980, which picks each member's expression from its worst condition (the
@@ -807,9 +809,11 @@ Travel on foot (read from `MM6.exe`)
   (`global.txt` 128), an empty line and "Do you wish to leave %s?" (126).
 - The days (0x43a5d0, 0x43a732): 5; 4 with a Guide hired (profession 5), less 2 with a
   Tracker (6), 3 with a Pathfinder (7) and 1 with an Explorer (44); at least 1.
-- Yes (0x42c0d1): the days go by (days x 1440 minutes, 0x496180). With food the party
-  eats one a day (0x4875a0); without enough, every member not yet Weak becomes Weak
-  (condition 1, its time set to now) and the byte at 0x908d6c counts up. The new map is
+- Yes (0x42c0d1): the days go by (days x 1440 minutes, 0x496180, which also rests and
+  heals the party). Then the party eats one food a day, or what it has (0x4875a0). With
+  no food (0x42c1c4) or less than the days take (0x42c17b) every member, the dead too, is
+  Weak from now, over an earlier time (one who was not says speech 0x19, 0x488ca0), and
+  the byte 0x908d6c, the days without rest, goes up by one. The new map is
   loaded, the party's x and y are moved 45056 (0xb000) back across the line they crossed
   (x < -22528 gets 45056 added, and so on), z is the floor there (0x472040), and the
   facing stays.
@@ -836,8 +840,8 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   `<face>NN` (0x41a7a0). The build copies expressions 1, 3, 4 and 11 (at ease, Weak,
   Asleep, Unconscious) of the party's four faces, and the gravestone `dead`.
 - The tests of the list, each looking only at the conditions named. The viewer's tests
-  read only Asleep, Unconscious and Dead, the conditions with effects there besides
-  Weak:
+  read only Asleep, Unconscious and Dead. Besides them Weak has effects, and every
+  condition has its share of the statistics (under "Weak"):
   - Can act (0x4876e0): none of Asleep, Paralyzed, Unconscious, Dead, Stoned and
     Eradicated.
   - Can be hit by a creature (0x4219b0): none of Paralyzed, Unconscious, Dead, Stoned
@@ -866,7 +870,7 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   for each worst condition, are 100 for Weak and Asleep (Afraid, Drunk, Insane, the
   poisons and the diseases lower some). A Cursed member's blow or missile is lost half
   the time (0x430ec2, 0x43152d). Also set by: walking on without food (0x42c17b,
-  0x42c1c4; under "Travel on foot"), a day without a rest (0x488261, below), a party
+  0x42c1c4; under "Travel on foot"), days without rest (0x488261, below), a party
   spell's end (0x4889ca, taken to be Haste), and a creature's special attack (0x480010,
   through the table at 0x481a00 after a Luck roll: Weak at 0x480fe6, Asleep at 0x481074,
   unless an item protects). Read besides by a temple (0x49daf6: a member with a
@@ -878,12 +882,36 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   included, one a frame; with nobody asleep the party is lost (the dword 0x6199c0 is set
   to 8 at 0x488b1b; the dword 0x55bd98 also does it, not traced). A selected member who
   cannot act gives the selection to the next one up (0x487780 at 0x488b42), and a party
-  spell whose caster cannot act ends (0x488a90, not traced further). Read in passing,
-  not checked: once a day from 3:00 (0x48824d) the byte 0x908d6c, the days since a
-  rest, counts up; above 1 every member not Weak becomes Weak (0x488261); a food is
-  eaten (the dword 0x908d2c), and without one the hit points become hp / (days + 1) + 1
-  (0x4882d3); above 3 days each member is made Dead if rand() % 100 < 5 x days, else
-  Insane if rand() % 100 < 10 x days (0x48830c-0x4883b3).
+  spell whose caster cannot act ends (0x488a90, not traced further).
+- Days without rest (in 0x4880a0, 0x4881c4-0x4883e9). It keeps the hour and the day of the
+  month it worked out last (0x908d20, 0x908d1c). A day counts when the hour is now 3 or
+  later and either was before 3 or the day of the month is higher than it was: as the
+  clock passes 3:00, once a call however much time passed since the last, and not from
+  the 28th to the 1st when both hours are 3 or later. Then the byte 0x908d6c goes up by
+  one (0x48824d). At 1 nothing else comes of it. From 2 on:
+  - Every member who is not Weak becomes Weak at the clock's time, the dead too
+    (0x488261).
+  - The party eats one food (the dword 0x908d2c; 0x48828c). Without any, every member's
+    hit points become hp / (days + 1) + 1 instead, the dead's too, the division towards 0
+    (0x4882d3).
+  - From 4 on (0x48830c), for each member: 0x484520 ends what for a time raises its
+    numbers: it clears the bonuses of the member record ("The member record": the words
+    of the stats, armour class and level at +0x16 to +0x34 but not the age's, those of
+    the resistances at +0x1256 to +0x1266, the bytes +0x1570 to +0x157b), and the dwords
+    +0x38 to +0x58 and +0x1368 to +0x1378 (not identified). The viewer gives no such
+    bonus yet, so it ends none, here or at a rest. Then, if the member is not
+    Dead, Stoned or Eradicated: rand() % 100 < 5 x days makes it Dead, with 0 hit points
+    and spell points; if not, a second rand() % 100 < 10 x days makes it Insane, unless
+    it is.
+  - The same daily code takes the party's reputation (0x908d48) times 0.99 (the
+    double at 0x4b9550), held to -1500 to 1500, and clears the dwords 0x90e7d8 and
+    0x90e814, a dword in each 60-byte record from 0x6aef5c (as many as the dword
+    0x6ba534 says) and the dword at member + 0x1618 (none identified); the viewer has
+    none of them.
+  - Back to 0: a rest (0x42c874), every trip by coach, ship or on foot (0x484d40, at
+    0x485113) and the week when nobody can act (0x453d8d). A rest an encounter breaks
+    does not reach 0x42c874. Up by one: walking on without the food (0x42c1b5, 0x42c1fe).
+    Nothing else touches the byte.
 - Asleep is read besides by a delayed speech, said only by a member who can act
   (0x4868e1), the turn-based queue (0x404d0f), and a spell sharing hit points among
   those who can act (0x427144, taken to be Shared Life). Choosing a member (0x42021e)
@@ -1014,9 +1042,9 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   the state and the minutes set to 0, and the dword 0x4d50a4 to 1.
 - 0x484d40, the party's rest and heal: the 16 spells on the party (0x908e34) and on
   each member (member + 0x1268) go through 0x44aa60, and 0x484520 ends what for a time
-  raises the members' skills and statistics. Every member not Dead (member + 0x13f0),
-  Stoned (+0x13f8) or Eradicated (+0x1400) loses Unconscious (+0x13e8), Drunk
-  (+0x13a0), Asleep (+0x1390), Afraid (+0x1398) and Weak (+0x1388), and gets its full hit
+  raises the members' numbers ("Days without rest", under "Conditions"). Every member not
+  Dead (member + 0x13f0), Stoned (+0x13f8) or Eradicated (+0x1400) loses Unconscious
+  (+0x13e8), Drunk (+0x13a0), Asleep (+0x1390), Afraid (+0x1398) and Weak (+0x1388), and gets its full hit
   points (+0x1414) and spell points (+0x1418, full from 0x482090). Then severe poison or
   disease (conditions 10, 11) leaves a quarter of both, medium (8, 9) a third, light (6,
   7) half; Insane (+0x13a8) leaves no spell points. Last the faces (0x484980), and the
