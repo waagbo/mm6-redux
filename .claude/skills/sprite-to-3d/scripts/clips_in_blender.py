@@ -1,5 +1,6 @@
 """What clip_hits.py and clip_skin.py share: measure a creature's clips with a Blender script, several at a time."""
 import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -19,13 +20,15 @@ def run(script, tag, clips, bad, clean):
     ap.add_argument("--models", type=Path, default=Path("assets/models"))
     ap.add_argument("--jobs", type=int, default=3, help="clips measured at the same time")
     a = ap.parse_args()
+    listing = next((p for p in (a.models / "monsters.json", Path("assets/models/monsters.json")) if p.exists()), None)
+    hover = json.loads(listing.read_text()).get(a.name, {}).get("hover", 0) if listing else 0
 
     def measure(clip):
         path = a.models / f"{a.name}_{clip}.glb"
         if not path.exists():
             return [f"== {path.name}: no such file"], 0, True
         ran = subprocess.run([BLENDER, "-b", "-P", str(Path(__file__).parent / script), "--", str(path),
-                              str(a.moments)], capture_output=True, text=True)
+                              str(a.moments), str(hover)], capture_output=True, text=True)
         lines = [line[len(tag) + 1:] for line in ran.stdout.splitlines() if line.startswith(tag + " ")]
         title = f"== {path.name}" + (" (the stance)" if clip == "rigged" else "")
         if not lines:

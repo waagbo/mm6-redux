@@ -1,7 +1,9 @@
 """Blender side of clip_hits.py: at many moments of a clip, does a held thing cut the body, does a hand
 go into the body, and does the body sink below the ground it stood on?
 
-    blender -b -P blender_hits.py -- <clip.glb> <moments>
+    blender -b -P blender_hits.py -- <clip.glb> <moments> [hover]
+
+hover: how far under a flyer's feet its ground is, as a share of its height ("hover" in monsters.json).
 
 A held thing is what moves with one hand alone and reaches well beyond it (a sword, staff or bow that
 fix_rig.py bound to the hand; long fingers and claws do not count), or a separate mesh hung on a bone (the peasants' dagger).
@@ -15,8 +17,8 @@ from collections import Counter
 import bpy
 from mathutils.bvhtree import BVHTree
 
-glb, moments = sys.argv[sys.argv.index("--") + 1:][:2]
-moments = int(moments)
+glb, moments, hover = (sys.argv[sys.argv.index("--") + 1:] + ["0"])[:3]
+moments, hover = int(moments), float(hover)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=glb)
 scene = bpy.context.scene
@@ -33,6 +35,7 @@ lead = [max(w, key=w.get) if w else "?" for w in weights]
 rest = [body.matrix_world @ v.co for v in body.data.vertices]
 floor = min(p.z for p in rest)
 height = max(p.z for p in rest) - floor
+floor -= hover * height
 tris = [tuple(p.vertices) for p in body.data.polygons]
 bone = {short(b.name): b for b in arm.data.bones}
 
@@ -137,9 +140,10 @@ for name, other, mine, against in things:
     always = " (these parts touch in the model as it was made)" if moments == 1 else ""
     print(f"HITS CUTS    {name}: cuts the body at {len(hits)} of {moments} moments, {spans([h[0] for h in hits])} of the clip; "
           f"worst at {worst[0] * 100:.0f}% ({worst[1]} triangle pairs) into {worst[2]}{always}")
+ground = f"the ground it hovers {hover * 100:.0f}% of its height over" if hover else "the ground it stood on"
 if sunk:
     worst = max(sunk, key=lambda s: s[1])
-    print(f"HITS SINKS   below the ground it stood on at {spans([s[0] for s in sunk])} of the clip; deepest "
+    print(f"HITS SINKS   below {ground} at {spans([s[0] for s in sunk])} of the clip; deepest "
           f"{worst[1] * 100:.0f}% of the height at {worst[0] * 100:.0f}% ({worst[2]})")
 else:
-    print("HITS clear   never more than 3% of the height below the ground it stood on")
+    print(f"HITS clear   never more than 3% of the height below {ground}")

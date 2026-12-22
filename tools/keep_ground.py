@@ -19,8 +19,11 @@ floats. --settle keys lowers the hips wherever the body floats, so its lowest po
 every key: right for a walk, a stance, an attack or a death. --settle once lowers the whole clip by the one
 amount that makes its lowest moment touch: right for a run, whose flight phase must stay in the air. What a
 hand holds is left out here too, so after settling look for a staff tip pushed into the ground.
+A flyer's ground is as far under its feet as it hovers ("hover" in monsters.json): its clips hang above it as they
+should, and only its death comes down to it.
 """
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -70,6 +73,8 @@ def main():
     ap.add_argument("--settle", choices=["keys", "once"],
                     help="also lower a floating body: at every key, or by one amount for the whole clip")
     a = ap.parse_args()
+    listing = next((p for p in (a.models / "monsters.json", Path("assets/models/monsters.json")) if p.exists()), None)
+    listed = json.loads(listing.read_text()) if listing else {}
     for name in a.names:
         for kind in a.clips:
             path = a.models / f"{name}_{kind}.glb"
@@ -98,7 +103,7 @@ def main():
             rest = Clip(glb, animation)
             rest.q, rest.t = clip.rest[None], np.array([n.get("translation", [0, 0, 0]) for n in glb.doc["nodes"]],
                                                         float)[None]
-            ground = lowest(rest, rest.world(), glb, keep)[0]
+            ground = lowest(rest, rest.world(), glb, keep)[0] - listed.get(name, {}).get("hover", 0) * height
             world = clip.world()
             below = ground - lowest(clip, world, glb, keep)
             sunk = below > ALLOWED * height
