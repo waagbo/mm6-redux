@@ -3,15 +3,16 @@
     blender -b -P tools/hand_rig/build.py -- cannibal_female [clip ...] [--model X.glb] [--out DIR]
 
 Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and one
-<name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes a few
-seconds and no credits, so change a number in the creature's file and run it again. How it works:
+<name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
+25 seconds and no credits, so change a number in the creature's file and run it again. How it works:
 
 - The model's vertices that lie on one point (split there by the texture's seams) are welded for the weighting,
   and every copy gets the welded vertex's weights: no seam can open.
 - A humanoid's weights are Blender's bone heat. The creature's file then puts right what heat cannot know: what is
   rigid, which arm carries what, a loincloth. The texture's colour at each vertex helps it tell parts apart.
 - Any other body's limbs are found in the mesh by where their tips are (limbs.py), their bones laid along their
-  centre lines, and each limb's skin shared among its own bones only.
+  centre lines, and each limb's skin shared among its own bones, never another limb's. Where it leaves the trunk, the
+  two blend.
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
   triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
@@ -20,7 +21,8 @@ seconds and no credits, so change a number in the creature's file and run it aga
 
 The creature's file gives JOINTS, skin(Skin), CLIPS {name: (seconds, function(pose, share))}, SETTLE (names of
 clips) and its bones: a humanoid EXTRA_BONES, beside the humanoid's own; any other body BONES, its trunk's, with
-TRUNK [(middle, radii)] and LIMBS {name: (tip, bones, parent)}. cannibal_female.py and spider.py are the examples to
+TRUNK [(middle, radii)], LIMBS {name: (tip, bones, parent)} and BLEND, the way along the skin over which one bone
+hands over to the next. A limb of three bones is a leg: it is cut at its knee and ankle. cannibal_female.py and spider.py are the examples to
 start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
@@ -76,19 +78,6 @@ class Skin:
         self.weights[none, self.column[self.skeleton.parent[bones[0]]]] = 1
         self.normalise()
 
-    def hang(self, limb, cuts, bones, parent, blend):
-        """Share a limb's skin among its bones along its centre line, and join it to the trunk's bone `parent` over
-        `blend` along the surface to either side of where it leaves the trunk."""
-        own, columns = limb.own, [self.column[b] for b in bones]
-        free = smooth((limb.far + blend) / (2 * blend))
-        self.weights[own] = 0
-        self.weights[np.ix_(own, columns)] = limb.shares(self.at, cuts, blend) * free[:, None]
-        self.weights[own, self.column[parent]] += 1 - free
-        surface, mine = self.body.surface, self.body.trunk
-        beside = [w for v in limb.ring for w, _ in surface.near[v] if mine[w]]
-        far = surface.distance(beside, mine, blend)
-        self.give(far < blend, bones[0], smooth((blend - np.minimum(far, blend)) / (2 * blend)))
-
     def normalise(self):
         self.weights /= np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
 
@@ -143,10 +132,18 @@ class Body:
               + f"; {int(self.trunk.sum())} vertices are the trunk")
 
     def weigh(self, skin, blend):
-        """The trunk to the root, each limb to its own bones; the creature's file shares out the trunk."""
+        """The trunk to the root, and each limb to its own bones along its centre line, joined to the bone it hangs on
+        over `blend` to either side of where it leaves the trunk. The creature's file then shares out the trunk."""
         skin.weights[:, skin.column[self.skeleton.root]] = 1
         for n, limb in self.limbs.items():
-            skin.hang(limb, self.cuts[n], self.bones[n], self.parent[n], blend)
+            own, columns = limb.own, [skin.column[b] for b in self.bones[n]]
+            free = smooth((limb.far + blend) / (2 * blend))
+            skin.weights[own] = 0
+            skin.weights[np.ix_(own, columns)] = limb.shares(skin.at, self.cuts[n], blend) * free[:, None]
+            skin.weights[own, skin.column[self.parent[n]]] += 1 - free
+            beside = [w for v in limb.ring for w, _ in self.surface.near[v] if self.trunk[w]]
+            far = self.surface.distance(beside, self.trunk, blend)
+            skin.give(far < blend, self.bones[n][0], smooth((blend - np.minimum(far, blend)) / (2 * blend)))
 
 
 def options():

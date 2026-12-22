@@ -88,6 +88,11 @@ def through(u, points):
             + s * s * (3 - 2 * s) * v[k + 1] + s * s * (s - 1) * h[k] * slope(k + 1))
 
 
+def curve(u, *points):
+    """through(), with the points written out: curve(u, (0, 0), (0.42, 5), (1, 0))."""
+    return through(u, points)
+
+
 def about(R=None, pivot=None, move=None):
     """The 4x4 that turns by R about pivot and then moves."""
     m = np.eye(4)
@@ -225,7 +230,7 @@ class Pose:
         parent = self.R(self.sk.parent[bone])
         self.hold(bone, between(parent @ (self.sk.head[child] - self.sk.head[bone]), direction) @ parent)
 
-    def low(self, *bones):
+    def lowest_skin(self, *bones):
         """The height of the lowest skin that those bones lead."""
         return min(float((self.world(b)[1, :3] @ self.sk.skin[b].T).min() + self.world(b)[1, 3]) for b in bones)
 
@@ -242,8 +247,8 @@ class Pose:
 
     # ---- jointed legs
 
-    def lowest_of(self, leg, angles):
-        """The height of a leg's lowest skin at those angles."""
+    def leg_lowest(self, leg, angles):
+        """The height of a leg's lowest skin if it were bent to those angles."""
         m = self.world(leg.parent)
         return float((leg.posed(angles, leg.skin)[2] @ m[1, :3]).min() + m[1, 3])
 
@@ -254,14 +259,14 @@ class Pose:
         want, aim = float(claw[1]), np.asarray(claw, float).copy()
         for _ in range(4):
             angles = leg.reach((back @ np.append(aim, 1))[:3], prefer)
-            off = want - self.lowest_of(leg, angles)
+            off = want - self.leg_lowest(leg, angles)
             aim[1] = np.clip(aim[1] + off, want - 0.1, want + 0.1)      # a place out of reach is not chased
         return angles
 
     def lying(self, leg, angles):
         """Those angles with the lift changed so far that the leg's lowest point lies on the ground."""
         angles = np.asarray(angles, float)
-        by = lambda d: self.lowest_of(leg, angles + [0, d, 0, 0, 0])
+        by = lambda d: self.leg_lowest(leg, angles + [0, d, 0, 0, 0])
         spread = np.arange(-60, 61, 2.0)
         heights = np.array([by(d) for d in spread])
         cross = np.flatnonzero(heights[:-1] * heights[1:] <= 0)

@@ -55,7 +55,8 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
    drops keys it thinks it can spare. Between those the Spider's legs went 7% of her height into the floor as she
    rolled over, and 3% as she walked, while every check of the files was clean. So link the files, import once
    to get their `.import` files, change two lines in each clip's (not in `_rigged`'s) and import again. Do this
-   once: Godot then writes the second of them over several lines.
+   once: Godot then writes the second of them over several lines. (The female Cannibal is older than this step and still has
+   the default settings; her death goes 2.7% into the floor.)
 
    ```bash
    cd godot/mm6_redux/models && for c in walking running attack flinch fidget death; do
@@ -75,8 +76,9 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   sticks out of them is a limb, known by its tip. Read the tips off `look.py --grid 0.05`; the build says how many
   vertices each limb got, and stops when a tip has none. Compare left with right: numbers far apart mean that a limb
   took skin of the trunk or lost some.
-- **Weights.** Each limb's skin goes to its own bones only, along its centre line, so legs that nearly touch never
-  drag each other. `BLEND` is how far a joint's bend spreads along the skin. `skin(s)` shares out the trunk.
+- **Weights.** Each limb's skin goes to its own bones along its centre line and never to another limb's, so legs that
+  nearly touch do not drag each other. `BLEND` is how far a joint's bend spreads along the skin, and how far limb and
+  trunk blend where they meet. `skin(s)` shares out the trunk.
 - **Legs.** Three bones make a leg: root, knee and ankle are found on the centre line. `JointedLeg` keeps each angle as
   near the rest pose as the claw's place allows. Give `prefer` where the pose is far from the stance; without it the
   leg may take a way there that crosses the next one. A body that stands on end wants the legs rolled as well.
@@ -111,6 +113,8 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
 
 ## What the checks mean here
 
+- `clip_hits.py` finds what hands and forearms carry by the humanoid's bone names. For any other body it tests only
+  the ground; `clip_skin.py` is the one that finds limbs passing through each other or the body.
 - `clip_skin.py`: `TEARS` must never appear. Stretch is judged against another creature's (its description has
   the Goblin's figures) and by `look.py` at the worst place it names.
 - `CROSSES` between cloth or feathers and the thigh under them is contact, if a close-up shows the one lying on the

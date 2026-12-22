@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from posing import SIDES, X, Y, Z, frame, gait, rot, smooth, through, unit
+from posing import SIDES, X, Y, Z, curve, frame, gait, rot, smooth, through, unit
 
 JOINTS = {      # read off orthographic renders of the model with a 5 cm grid, and off slices through the arms
     "Hips": (-0.045, 1.05, 0.06), "Spine": (-0.045, 1.15, 0.06), "Spine1": (-0.045, 1.28, 0.06),
@@ -139,10 +139,6 @@ def feet(p, u, table):
         ball = REST[s + "ToeBase"] + off
         p.leg(s, p.on_ball(s, ball, float(pitch), float(yaw)), pitch=float(pitch), yaw=float(yaw),
               toes=min(0.0, float(pitch)) if off[1] < 0.02 else float(pitch) * 0.6)
-
-
-def curve(u, *points):
-    return through(u, points)
 
 
 # ------------------------------------------------------------------ the clips

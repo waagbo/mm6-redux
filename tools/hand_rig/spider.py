@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from posing import SIDES, X, Y, Z, JointedLeg, Pose, about, crawl, rot, smooth, through
+from posing import SIDES, X, Y, JointedLeg, Pose, about, crawl, curve, rot, smooth, turn
 
 JOINTS = {      # the trunk, read off orthographic renders with a 5 cm grid; the limbs' joints are found (limbs.py)
     "Body": (0, 0.43, 0.04), "Head": (0, 0.43, 0.25), "Abdomen": (0, 0.52, -0.14), "AbdomenEnd": (0, 0.65, -0.60),
@@ -39,14 +39,9 @@ def legs(skeleton):
     return {n: JointedLeg(skeleton, LIMBS[n][1]) for n in LEGS}
 
 
-def curve(u, *points):
-    return through(u, points)
-
-
-def body(p, shift=(0, 0, 0), dip=0.0, twist=0.0, tilt=0.0, abdomen=0.0):
-    """Move and turn the body about its middle: dip + lowers the head, twist + turns it to its left, tilt + leans it to
-    its right. abdomen: + raises it against the body."""
-    p.local["Body"] = about(rot(Z, tilt) @ rot(Y, twist) @ rot(X, dip), p.sk.head["Body"], shift)
+def body(p, shift=(0, 0, 0), bow=0.0, twist=0.0, tilt=0.0, abdomen=0.0):
+    """Move the body, and turn it about its middle (posing.turn). abdomen: + raises it against the body."""
+    p.local["Body"] = about(turn(bow, twist, tilt), p.sk.head["Body"], shift)
     p.turn("Abdomen", rot(X, abdomen))
 
 
@@ -64,9 +59,9 @@ def feelers(p, lift, out=0.0, tips=0.0):
         p.turn(s + "FeelerEnd", rot(X, -end))
 
 
-def stand(p, moved=None, prefer=None):
-    """Every claw on its place of the rest pose, or `moved` {leg: (x, y, z)} away from it. The leg stays as it is as far
-    as the body lets it, or near `prefer` {leg: angles}."""
+def standing(p, moved=None, prefer=None):
+    """The angles of the legs with every claw on its place of the rest pose, or `moved` {leg: (x, y, z)} away from it. A
+    leg stays as it is as far as the body lets it, or near `prefer` {leg: angles}."""
     out = {}
     for n, leg in legs(p.sk).items():
         out[n] = p.planted(leg, leg.claw + (moved or {}).get(n, (0, 0, 0)), (prefer or {}).get(n, leg.REST))
@@ -83,6 +78,7 @@ def bend(p, angles):
 
 METRE = 0.81 / 0.864                # model units in a metre: the viewer draws the Giant Spider 0.86 m tall
 WALK, RUN = 0.75, 0.375             # seconds: the sprite's walk; the run is the viewer's own
+CYCLES = 2                          # of short steps in either clip: in one, legs beside each other would cross
 WALK_SPEED, RUN_SPEED = 1.4, 5.6    # metres a second these cover in the viewer (creatures.gd), for the middle tier.
                                     # Her three tiers are 0.67, 0.86 and 1.06 m tall and one clip serves them all
 # where in its cycle each leg is: neighbours take turns, and the two pairs of a set do not land at once
@@ -90,31 +86,31 @@ PHASE = {"LeftLeg1": 0.0, "RightLeg2": 0.12, "LeftLeg3": 0.0, "RightLeg4": 0.12,
          "RightLeg1": 0.5, "LeftLeg2": 0.62, "RightLeg3": 0.5, "LeftLeg4": 0.62}
 
 
-def crawling(p, u, cycles, stride, duty, lift, splay=0.0):
+def crawling(p, u, ground, duty, lift, splay=0.0):
+    """ground: the way the clip covers, in model units."""
     out = {}
     for n, leg in legs(p.sk).items():
-        ahead, up = crawl(cycles * u + PHASE[n], stride=stride, duty=duty, lift=lift)
+        ahead, up = crawl(CYCLES * u + PHASE[n], stride=ground / CYCLES, duty=duty, lift=lift)
         out[n] = p.planted(leg, (leg.claw[0] * (1 + splay), up, leg.claw[2] + ahead))
     bend(p, out)
 
 
 def walking(p, u):
-    # two cycles of short steps in the time of the sprite's one: in one, legs beside each other would cross
-    a = 2 * math.pi * 2 * u
-    body(p, shift=(0.006 * math.sin(a), 0.008 * math.cos(2 * a), 0), dip=0.8 * math.sin(2 * a), twist=1.5 * math.sin(a),
+    a = 2 * math.pi * CYCLES * u
+    body(p, shift=(0.006 * math.sin(a), 0.008 * math.cos(2 * a), 0), bow=0.8 * math.sin(2 * a), twist=1.5 * math.sin(a),
          tilt=1.2 * math.cos(a), abdomen=2.0 * math.sin(2 * a + 1))
     fangs(p, 0)
     feelers(p, (5 * math.sin(a), -5 * math.sin(a)))
-    crawling(p, u, 2, WALK_SPEED * METRE * WALK / 2, 0.54, 0.09)
+    crawling(p, u, WALK_SPEED * METRE * WALK, 0.54, 0.09)
 
 
 def running(p, u):
-    a = 2 * math.pi * 2 * u
-    body(p, shift=(0.005 * math.sin(a), -0.04 + 0.008 * math.cos(2 * a), 0), dip=1 * math.sin(2 * a), twist=2 * math.sin(a),
+    a = 2 * math.pi * CYCLES * u
+    body(p, shift=(0.005 * math.sin(a), -0.04 + 0.008 * math.cos(2 * a), 0), bow=1 * math.sin(2 * a), twist=2 * math.sin(a),
          tilt=1.5 * math.cos(a), abdomen=-4 + 3 * math.sin(2 * a + 1))
     fangs(p, 6)
     feelers(p, (8 + 6 * math.sin(a), 8 - 6 * math.sin(a)))
-    crawling(p, u, 2, RUN_SPEED * METRE * RUN / 2, 0.38, 0.09, splay=0.04)
+    crawling(p, u, RUN_SPEED * METRE * RUN, 0.38, 0.09, splay=0.04)
 
 
 def attack(p, u):
@@ -122,13 +118,13 @@ def attack(p, u):
     # low and forward with the fangs flung wide and the feelers out (3, 4), closes them (5) and stands again (6)
     body(p, shift=curve(u, (0, (0, 0, 0)), (0.08, (0, 0.015, -0.01)), (0.25, (0, 0.035, -0.05)), (0.42, (0, 0.0, 0.03)),
                         (0.58, (0, -0.075, 0.13)), (0.75, (0, -0.05, 0.08)), (0.92, (0, 0, 0.01)), (1, (0, 0, 0))),
-         dip=float(curve(u, (0, 0), (0.08, 5), (0.25, 11), (0.42, 1), (0.58, -17), (0.75, -11), (0.92, 1), (1, 0))),
+         bow=float(curve(u, (0, 0), (0.08, 5), (0.25, 11), (0.42, 1), (0.58, -17), (0.75, -11), (0.92, 1), (1, 0))),
          abdomen=float(curve(u, (0, 0), (0.25, 8), (0.58, -6), (0.75, -3), (1, 0))))
     fangs(p, float(curve(u, (0, 0), (0.08, 3), (0.25, 18), (0.42, 42), (0.58, 50), (0.75, 26), (0.92, 2), (1, 0))),
           float(curve(u, (0, 0), (0.25, 0), (0.58, 12), (0.75, 8), (1, 0))))
     out = float(curve(u, (0, 0), (0.25, 4), (0.42, 14), (0.58, 42), (0.75, 28), (0.92, 4), (1, 0)))
     feelers(p, lift=out * 0.7, out=out * 0.5)
-    bend(p, stand(p))
+    bend(p, standing(p))
 
 
 # where the claws of the front pairs hang at the height of the flinch, read off the sprite's fourth frame, and how each
@@ -142,7 +138,7 @@ def flinch(p, u):
     # up with their claws hanging (1-4); then she comes down (5, 6)
     body(p, shift=curve(u, (0, (0, 0, 0)), (0.08, (0, 0.03, -0.03)), (0.25, (0, 0.05, -0.08)), (0.42, (0, 0.08, -0.10)),
                         (0.58, (0.02, 0.11, -0.10)), (0.75, (0, 0.07, -0.08)), (0.92, (0, 0.03, -0.02)), (1, (0, 0, 0))),
-         dip=float(curve(u, (0, 0), (0.08, -16), (0.25, -38), (0.42, -56), (0.58, -72), (0.75, -50), (0.92, -12), (1, 0))),
+         bow=float(curve(u, (0, 0), (0.08, -16), (0.25, -38), (0.42, -56), (0.58, -72), (0.75, -50), (0.92, -12), (1, 0))),
          tilt=float(curve(u, (0, 0), (0.08, -2), (0.25, -10), (0.42, -20), (0.58, -28), (0.75, -20), (0.92, -2), (1, 0))),
          abdomen=float(curve(u, (0, 0), (0.25, 6), (0.58, 14), (0.92, 2), (1, 0))))
     fangs(p, float(curve(u, (0, 0), (0.25, 6), (0.58, 26), (0.75, 18), (1, 0))))
@@ -155,7 +151,7 @@ def flinch(p, u):
     for n, (claw, angles) in FLUNG.items():
         moved[n] = (np.array(claw) + [0, sway, 0] - legs(p.sk)[n].claw) * k
         prefer[n] = np.array(angles, float) * k
-    bend(p, stand(p, moved, prefer))
+    bend(p, standing(p, moved, prefer))
 
 
 def fidget(p, u):
@@ -165,11 +161,11 @@ def fidget(p, u):
     fangs(p, 20 * k)
     feelers(p, (6 * math.sin(2 * math.pi * u), -6 * math.sin(2 * math.pi * u)))
     tap = float(smooth((u - 0.2) / 0.25) * smooth((0.85 - u) / 0.3))
-    bend(p, stand(p, {"LeftLeg1": (0.03 * tap, 0.035 * tap, -0.02 * tap)}))
+    bend(p, standing(p, {"LeftLeg1": (0.03 * tap, 0.035 * tap, -0.02 * tap)}))
 
 
 DEAD = {"Leg1": (0, 0, 2, -72, 0), "Leg2": (0, 0, -10, -58, 0), "Leg3": (0, 0, -8, -55, 0), "Leg4": (0, 0, -14, -60, 0)}
-DEAD_DIP = -9           # her back slopes; this lays its front end down too
+DEAD_BOW = -9           # her back slopes; this lays its front end down too
 SUNK = 0.245            # how far the body sinks until it lies on the ground
 ROLLS = 0.70            # the share of the clip at which she turns over
 
@@ -178,8 +174,8 @@ ROLLS = 0.70            # the share of the clip at which she turns over
 def on_her_back(skeleton):
     """The angles of her legs when she lies dead: on her back, every knee on the ground and the claws curled up."""
     p = Pose(skeleton)
-    body(p, tilt=180, dip=DEAD_DIP)
-    p.local["Body"][1, 3] -= p.low("Body", "Abdomen")
+    body(p, tilt=180, bow=DEAD_BOW)
+    p.local["Body"][1, 3] -= p.lowest_skin("Body", "Abdomen")
     return {n: p.lying(leg, DEAD[n[-4:]]) for n, leg in legs(skeleton).items()}
 
 
@@ -190,15 +186,26 @@ def gathered(skeleton):
             for n, leg in legs(skeleton).items()}
 
 
+def sunk(u):
+    """How much of the way down to the ground her body is."""
+    return float(curve(u, (0, 0), (0.08, 0.12), (0.24, 0.6), (0.42, 1), (1, 1)))
+
+
+def sinking(u):
+    """How her body goes down, and lies until she turns over."""
+    return {"shift": (0, -SUNK * sunk(u), 0),
+            "bow": float(curve(u, (0, 0), (0.24, 3), (0.42, -3), (0.58, -6), (ROLLS, -5), (1, DEAD_BOW))),
+            "tilt": float(curve(u, (0, 0), (0.24, -4), (0.42, -6), (0.58, 0), (1, 0))),
+            "abdomen": float(curve(u, (0, 0), (0.42, -8), (ROLLS, -12), (1, 0)))}
+
+
 def death(p, u):
     # the legs give way (1, 2), the body lies on the ground with first one hind leg and then both thrown up beside it,
     # the claws hanging (3, 4), and the claws are drawn in (5). In the last frame, the dead one, she lies on her back with
     # the legs curled over her. No frame shows her turning over: she rolls between the fifth and that one
-    sunk = curve(u, (0, 0), (0.08, 0.12), (0.24, 0.6), (0.42, 1), (1, 1))
-    over = float(curve(u, (ROLLS, 0), (0.84, 90), (0.98, 180), (1, 180)))
-    body(p, shift=(0, -SUNK * float(sunk), 0), tilt=float(curve(u, (0, 0), (0.24, -4), (0.42, -6), (0.58, 0), (1, 0))) - over,
-         dip=float(curve(u, (0, 0), (0.24, 3), (0.42, -3), (0.58, -6), (ROLLS, -5), (1, DEAD_DIP))),
-         abdomen=float(curve(u, (0, 0), (0.42, -8), (ROLLS, -12), (1, 0))))
+    lying = sinking(u)
+    lying["tilt"] -= float(curve(u, (ROLLS, 0), (0.84, 90), (0.98, 180), (1, 180)))
+    body(p, **lying)
     fangs(p, float(curve(u, (0, 0), (0.24, 12), (0.58, 30), (ROLLS, 40), (1, 34))), float(curve(u, (0, 0), (0.42, 16), (1, 10))))
     limp = float(curve(u, (0, 0), (0.08, 24), (0.42, 30), (ROLLS, 24), (1, 20)))
     feelers(p, lift=limp, out=limp * 0.2)
@@ -207,15 +214,15 @@ def death(p, u):
             "LeftLeg4": curve(u, (0.08, 0), (0.24, 0.3), (0.42, 0.5), (0.58, 1), (ROLLS, 0.4))}
     down = p if u <= ROLLS else Pose(p.sk)      # the legs stand on the ground until she rolls, and then go with her
     if down is not p:
-        body(down, shift=(0, -SUNK, 0), dip=-5, abdomen=-12)
+        body(down, **sinking(ROLLS))
     moved, prefer = {}, {}
     for n, leg in legs(p.sk).items():
         k = float(kick.get(n, 0))
         moved[n] = (leg.joints[0] - leg.claw) * [1, 0, 1] * max(0.22 * drawn, 0.30 * k) + [0, 0.17 * k, 0]
-        flat = float(sunk) * (1 - k)
+        flat = sunk(u) * (1 - k)
         prefer[n] = (np.array([0, 0, -10, -35, 0]) * drawn + np.array([0, 20, 40, -80, 0]) * k
                      + np.array([0, -18, 22, -22, 0]) * flat)
-    out = stand(down, moved, prefer)
+    out = standing(down, moved, prefer)
     turning, laid = float(curve(u, (ROLLS, 0), (0.83, 1), (1, 1))), float(curve(u, (0.83, 0), (1, 1)))
     for n, last in on_her_back(p.sk).items():
         out[n] = out[n] + (gathered(p.sk)[n] - out[n]) * turning
