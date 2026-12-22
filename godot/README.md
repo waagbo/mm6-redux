@@ -170,7 +170,7 @@ Spells (the viewer's own keys)
   playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
   trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
   It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
-  where it lies. Models without a skeleton (bat, spider, cobra, bloodsucker, dragon, drake)
+  where it lies. Models without a skeleton (bat, cobra, bloodsucker, dragon, drake)
   and the game's sprites play their dying pictures and slide with the push instead.
 
 The creature's box
@@ -404,7 +404,7 @@ Creatures
   texture of its strength tier and scaled to the height of its sprite's drawn figure.
   It plays its walking clip while it walks, faster for a faster creature, and its
   fidget clip half the times it stops, where the model has them; a model without a
-  walking clip (bat, spider, cobra) glides. Any other creature is the game's sprite,
+  walking clip (bat, cobra) glides. Any other creature is the game's sprite,
   seen from the side it turns to you: the build writes the game's eight views of it,
   standing and walking (five drawn, three mirrored).
 - Not the game's: the game turns every creature that stands or fidgets towards the
