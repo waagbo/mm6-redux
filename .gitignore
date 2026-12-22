@@ -33,3 +33,7 @@ godot/mm6_redux/models/*_Image_[0-9]*.jpg*
 
 # The FAQ's data: decoded from the game by tools/build_faq.py (make faq)
 docs/faq/data/
+
+# The intro movie at 2K (tools/hd_intro.py, tools/hd_intro_remake.py): made from
+# the game's copyrighted movie, kept local
+/intro_hd
