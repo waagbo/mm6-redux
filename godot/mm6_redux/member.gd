@@ -74,7 +74,7 @@ static func work_out(m: Dictionary, r: Dictionary, worst: int, year: int) -> voi
 	m.struck = r.struck[0 if not body.is_empty() and int(body.group) in [Group.CHAIN, Group.PLATE] else 1]
 
 
-## Member `m`'s age in year `year` (0x4828a0): the year less its birth year, plus its age
+## Member `m`'s age in year `year` (0x482920): the year less its birth year, plus its age
 ## bonus.
 static func age(m: Dictionary, year: int) -> int:
 	return year - int(m.born) + int(m.bonus.age)
