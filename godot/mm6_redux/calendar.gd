@@ -106,8 +106,8 @@ func _draw() -> void:
 	for i in LINES.size():
 		var at := LINE + Vector2(0.0, i * line_step())
 		_font.draw(self, words.names[i], at, INK)
-		_font.draw(self, ":", at + Vector2(COLON, 0.0), INK)
-		_font.draw(self, words[LINES[i]], at + Vector2(VALUE, 0.0), INK)
+		_font.draw(self, ":", at + Vector2(COLON, 0.0), INK, false)
+		_font.draw(self, words[LINES[i]], at + Vector2(VALUE, 0.0), INK, false)
 	draw_button("buttbk4", SPINE_PRESSED)
 
 
