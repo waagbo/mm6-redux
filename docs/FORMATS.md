@@ -254,7 +254,10 @@ The screen frame (the game draws at 640x480)
   `border1` at the top, which is how the viewer had them until the routine was read.)
 - Checked: the four dark ovals in `border2` are exactly one portrait (59x79) each, at
   x = 22, 135, 248, 360, y = 12. A portrait carries its own oval rim.
-- Checked: in `tap1`-`tap4` (the same arch under a dawn, day, dusk and night sky) pure
+- Which arch (0x417960, on every map, indoors too), by the hour of the clock: `tap4`, a
+  sky with stars, before 5:00 and from 21:00; `tap3`, a red sky with the sun, from 5:00;
+  `tap2`, a day's sky, from 6:00; `tap1`, a lilac one, from 20:00.
+- Checked: in `tap1`-`tap4` (the same arch under a dusk, day, dawn and night sky) pure
   red or pure green is a key colour. It marks the small map's opening, inside
   (16, 27) 147x112, and the compass slot (70, 10) 38x9.
 - Checked: on the `compass` strip the labels are 30 pixels apart, 240 for a full turn;
@@ -824,6 +827,55 @@ Travel by coach and ship (read from `MM6.exe`)
   Luck's `Month` 6 is July), each tested for equality; every variable without a case of its own (0x440195) is tested with
   >=. So the Temple of the Sun's tests of `Hour` against 2100, 2000, 600 and 500 never
   hold.
+
+Light by the hour (read from `MM6.exe`)
+- The night's share (0x47b910, kept as a float at 0x6a5a08; 0x46e9f0 takes the same one
+  for colours): 1 before 5:00 and from 21:00, (60 - minutes) / 60 from 5:00 to 6:00,
+  minutes / 60 from 20:00 to 21:00, 0 between. The dword 0x61a968 is 1 in full night.
+- The sun (0x47bfe0, worked out anew when the minute changes, 0x46a1a6): an angle of half a
+  turn x (minutes since 5:00) / 960, its place (cos, 0, sin): in the east at 5:00,
+  overhead at 13:00, in the west at 21:00. The light's direction, its negative, is at
+  0x68a4b4.
+- Light is a shade from 0 to 31: the palettes (0x47c440) have their colours' value, in HSV,
+  times 1 - shade / 31 (float at 0x4b9520).
+- A face's own shade is 20 - 20 x (its normal . the sun), at least 0 (0x4694e0, 0x469c00);
+  the ground beyond the map takes 23 - 20 x that, at most 20 (0x479f5e). While it is not
+  full night no shade is over the dword 0x68a444 (0x46b863, 0x46ba65), which is 20 x (1 -
+  m / 480) without its fraction, m the minutes since 5:00, or to 21:00 after 13:00: 20 at
+  5:00 and 21:00, 0 at 13:00, when nothing is shaded at all.
+- As night falls and ends, d the distance in game units, faces and ground (0x46b8f0) are
+  their own shade + (27 + d / 32) x the night's share, at most 27; sprites (0x46b760) their
+  own + (20 + 11 x d / the view distance) x the share; the sky 27 x the share; all with the
+  limit above.
+- In full night the shade is 27 x d / 1024, 27 from there on: what is near the party is as
+  light as by day, what is 1024 units away has 13 % of its brightness. The party's torch
+  spell (0x908ee4, its power 0x908eec) multiplies the 1024. The sky is at 27.
+- A face or a sprite with the bit 2 of its attributes (0x46b6c4) is never shaded.
+- Indoors none of this is read; only the arch follows the hour there.
+- Fog (0x47c270, called when the party walks on to a map, 0x42c248, and when a day counts,
+  0x4883d3): three bytes for each outdoor map at 0x4c1f18, the map's column + 5 x its row,
+  are the chances in a hundred of a fog that begins at 4096 units and is full at 8192, one
+  from 0 to 4096 and one from 0 to 2048 (0x61a988, 0x61a98c; bit 0 of 0x61a978 is on while
+  there is one), drawn by day only. The viewer has no such fog.
+- Music (0x454fcf): a map entered outdoors from 21:00 (hour > 20; not before 5:00) plays
+  the CD's track 13 instead of its own. The viewer plays the map's own.
+
+The sky over an outdoor map (read from `MM6.exe`)
+- Chosen as the map loads (0x46df0d), whatever sky the map's file names: `sky01` the first
+  time the party comes to it. After that the sky it had (its name is kept with the map, at
+  + 0x604d8) stays if the day of the month is that of the last visit (its time, 0x689c78, is
+  saved when the party leaves, 0x44f487): the same day, or that day of another month. On
+  any other day it is chosen again: rand() % 100 < 20 takes one of the 7 numbers at 0x4c1898
+  (2, 5, 10, 13, 16, 18, 19: heavy clouds, most of them), else one of the 9 at 0x4c1874 (1,
+  3, 6, 7, 8, 9, 12, 14, 15), with how many there are at 0x4c18b8 and 0x4c18b4, for
+  "sky%02d".
+- There is no other sky at night: the day's clouds are drawn dark. `sky_nit1`, `sky_nit2`
+  (stars) and `sky_sns1` (a sunset) are in `bitmaps.lod`, but the program does not name
+  them. It loads pictures of the moon and the sun (`LUN1-4`, `LUN1-2`, `LUN3-4`, `LUNFULL`,
+  `LUN-SUN`; 0x47be50) and draws none of them.
+- With the sky's detail off (0x629734) a gradient takes the picture's place (0x4728d0, its
+  200 steps worked out at 0x46e9f0 into 0x6298a6): from 81, 121, 236 down to 153, 193, 237 by
+  day, from 0, 0, 0 to 11, 41, 129 at night, between them by the night's share.
 
 Travel on foot (read from `MM6.exe`)
 - The outdoor maps are the squares of a grid: `outa1` ... `oute3`, columns A to E from

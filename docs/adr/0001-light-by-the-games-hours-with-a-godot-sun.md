@@ -16,3 +16,11 @@ daylight for checks and screenshots that need to see it.
   sun. Faithful, but the HD models and ground would look flat at every hour.
 - **A modern day/night cycle.** A full Godot sky with sun, moon and stars, following the game's
   hours only loosely. It looks good, but night would no longer fall when the game says it does.
+
+## Stars and sunsets
+
+The game shows neither: at night it draws the day's clouds dark, though its files hold a
+picture of the stars and one of a sunset. The viewer does the same from the start, and has them
+behind a Shift key of their own. The stars come out and go in as the game's night does, with an
+hour of sunset between them and the day. The key changes the sky and the haze that meets it at
+the horizon, not the light on the ground.

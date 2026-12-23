@@ -314,7 +314,7 @@ func landscape() -> int:
 ## What the screen writes, as the game writes it: the time of day, the day of the month,
 ## the month and the year, and the food a rest takes.
 func shown() -> Dictionary:
-	return {time = game.time_of_day(), day = str(game.day() % 28 + 1), month = str(game.month() + 1),
+	return {time = game.time_of_day(), day = str(game.day_of_month() + 1), month = str(game.month() + 1),
 		year = str(game.year()), food = str(food)}
 
 

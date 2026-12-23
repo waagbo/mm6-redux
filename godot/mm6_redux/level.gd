@@ -8,6 +8,7 @@ extends Node3D
 
 const Terrain := preload("res://terrain_hd.gd")
 const Creatures := preload("res://creatures.gd")
+const Daylight := preload("res://daylight.gd")
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const S := 0.01             # game units -> metres
 const L_WORLD := 1          # solid geometry
@@ -31,10 +32,31 @@ const ENCOUNTER_TRIES := 99     # places it tries; the game counts to 100 and gi
 const STEP := 0.3           # a floor this far above a creature's feet still counts as below it
 const SEA := -0.03
 
+# The light outdoors.  OPEN_GROUND is the energy that lies on open ground at 13:00, the sky's
+# light and the sun's together; SHADED the most of it that reaches what the sun does not.
+const OPEN_GROUND := 1.1
+const SHADED := 0.7
+const SKY_LIGHT := Color(0.86, 0.9, 1.0)
+const SUN_HIGH := Color(1.0, 0.96, 0.88)
+const SUN_LOW := Color(1.0, 0.64, 0.36)
+const HAZE := {day = 0.45, sunset = 0.15, stars = 0.0}      # how much white is in a sky's haze, over its picture's colour
+const PICTURE := 0.93       # how light a sprite's picture is made: at 13:00 outdoors it is shown so
+const LIT_A_FRAME := 80     # pictures that get the hour's light in one frame, all of them in turn
+const SUN_WARM := 0.6       # the sun is as white as it gets from this height, the sine of its angle
+
 var game: Node
 var map: String
 var info: Dictionary
 var inside := false
+var air: Environment        # the light from everywhere, the haze and the sky
+var sun: DirectionalLight3D # null indoors, as the sky is
+var sky: ShaderMaterial
+var sky_name := ""          # the picture over an outdoor map, res://assets/sky/<name>.png
+static var sky_dice := RandomNumberGenerator.new()      # its own, to leave the creatures' alone; a check may seed them
+var _skies := {}            # "day", "sunset", "stars" -> [its picture, its haze], once shown
+var _lit: Array = []        # the pictures outdoors that the hour's light is put on, [Sprite3D ...]
+var _next_lit := 0
+var _unlit: Array = []      # those of them that have come since and have had none yet
 var vars := {}              # this map's script variables
 var doors: Array = []
 var faces := {}             # face id -> {rec, tex, mesh, shape, area}
@@ -112,6 +134,8 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		doors.append({id = int(d.id), dir = Vector3(d.dir[0], d.dir[1], d.dir[2]), length = length,
 			open_speed = float(d.open_speed), close_speed = float(d.close_speed),
 			dist = target, target = target, faces = [], silent = bool(d.get("silent", false))})
+	if not inside:
+		sky_name = _sky_today(saved)
 	_environment()
 	_static()
 	_faces()
@@ -154,12 +178,13 @@ func load_events() -> Array:
 	return starts
 
 
-func snapshot() -> Dictionary:
+## What is kept of the map for a return to it, the party having left it at `left` on the clock.
+func snapshot(left: float) -> Dictionary:
 	var d := {}
 	for door in doors:
 		d[door.id] = door.target
 	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
-		lights = light_swaps, hd = ground != null}
+		lights = light_swaps, hd = ground != null, sky = sky_name, left = left}
 	if populated:
 		state.population = population
 	elif _kept != null:
@@ -181,6 +206,22 @@ func _body(body_name: String, layer: int) -> StaticBody3D:
 
 # ---- light and sky ---------------------------------------------------------------
 
+## The sky the game gives an outdoor map as the party enters it (0x46df0d): the first one of
+## all the first time, the one it had if it was left on the same day of the month, whichever
+## month that was, else another roll.
+func _sky_today(saved: Dictionary) -> String:
+	var skies: Dictionary = game.world.get("skies", {})
+	if not saved.has("sky") or skies.is_empty():
+		return skies.get("first", "")
+	return saved.sky if game.day_of_month(saved.left) == game.day_of_month() else next_sky(skies)
+
+
+## A sky off one of the game's two lists: the seldom ones `chance` times in a hundred.
+static func next_sky(skies: Dictionary) -> String:
+	var list: Array = skies.seldom if sky_dice.randi() % 100 < int(skies.chance) else skies.often
+	return list[sky_dice.randi() % list.size()]
+
+
 func _environment() -> void:
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -191,6 +232,7 @@ func _environment() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = env
 	add_child(world)
+	air = env
 	if inside:
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = Color.BLACK
@@ -198,36 +240,104 @@ func _environment() -> void:
 		env.ambient_light_energy = 0.12 + 0.55 * float(info.ambient)
 		return
 
-	var sky_tex: Texture2D = load("res://assets/%s/sky.png" % map)
-	var avg := sky_tex.get_image()
-	avg.resize(1, 1, Image.INTERPOLATE_LANCZOS)
-	var haze := avg.get_pixel(0, 0).lerp(Color.WHITE, 0.45)
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sky.gdshader")
-	sky_mat.set_shader_parameter("clouds", sky_tex)
-	sky_mat.set_shader_parameter("horizon", haze)
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
+	sky = ShaderMaterial.new()
+	sky.shader = load("res://shaders/sky.gdshader")
 	env.background_mode = Environment.BG_SKY
-	env.sky = sky
-	env.ambient_light_color = Color(0.86, 0.9, 1.0)
-	env.ambient_light_energy = 0.62
+	env.sky = Sky.new()
+	env.sky.sky_material = sky
+	env.ambient_light_color = SKY_LIGHT
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.fog_enabled = true
-	env.fog_light_color = haze
 	env.fog_density = 0.0007
 	env.fog_sky_affect = 0.0
 	env.fog_aerial_perspective = 0.0
 
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
-	sun.light_color = Color(1.0, 0.96, 0.88)
-	sun.light_energy = 0.62
+	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 220.0
 	add_child(sun)
+
+
+## The light of the hour outdoors (daylight.gd); indoors the clock changes nothing.  A face
+## turned to the sun has the same light all day and one turned away what the game's shade of
+## the hour leaves, up to SHADED, so that the sun still casts a shadow at 13:00.  At night there
+## is no sun, and all but the party's own light is what the game's night leaves.
+func show_hour(time: float, party: Vector3, starry: bool) -> void:
+	if inside:
+		return
+	var night := Daylight.night(time)
+	var fill := minf(Daylight.fill(time), SHADED)
+	var to_sun := Daylight.sun(floorf(time))      # by whole minutes, as the game moves it: its shadows stand still between
+	sun.visible = night < 1.0
+	sun.basis = Basis(Vector3.FORWARD, to_sun.cross(Vector3.FORWARD), to_sun)
+	sun.light_color = SUN_LOW.lerp(SUN_HIGH, smoothstep(0.0, SUN_WARM, to_sun.y))
+	sun.light_energy = OPEN_GROUND * (1.0 - fill) * (1.0 - night)
+	air.ambient_light_energy = OPEN_GROUND * lerpf(fill, Daylight.left_by(Daylight.NIGHT_SHADE), night)
+	_show_sky(Daylight.stars_and_sunsets(time) if starry else ["day", "day", 0.0], 1.0 if starry else Daylight.sky(time))
+	_light_pictures(night, fill, party)
+
+
+## The sky's picture turning into another (daylight.gd's stars_and_sunsets()), and the haze with it.
+func _show_sky(turn: Array, light: float) -> void:
+	var from := _sky_of(turn[0])
+	var to := _sky_of(turn[1])
+	air.fog_light_color = from[1].lerp(to[1], turn[2])
+	air.fog_light_energy = light
+	sky.set_shader_parameter("clouds", from[0])
+	sky.set_shader_parameter("next", to[0])
+	sky.set_shader_parameter("turned", turn[2])
+	sky.set_shader_parameter("horizon", air.fog_light_color)
+	sky.set_shader_parameter("light", light)
+
+
+## The picture and the haze of a part of the sky's day, loaded when it is first shown.
+func _sky_of(part: String) -> Array:
+	if not _skies.has(part):
+		var name_of: String = sky_name if part == "day" else game.world.get("skies", {}).get(part, "")
+		# A build made before the skies were shared by all maps has each map's own.
+		var picture: Texture2D = load("res://assets/sky/%s.png" % name_of if name_of != "" else "res://assets/%s/sky.png" % map)
+		var mean := picture.get_image()
+		mean.resize(1, 1, Image.INTERPOLATE_LANCZOS)
+		_skies[part] = [picture, mean.get_pixel(0, 0).lerp(Color.WHITE, HAZE[part])]
+	return _skies[part]
+
+
+## Pictures take no light from the sun: they are given the hour's, half in the sun and half
+## out of it, and at night the game's shade of their distance from the party, which its light
+## does not reach.  New ones get it at once, the others in turn.
+func _light_pictures(night: float, fill: float, party: Vector3) -> void:
+	var by_day := _on_picture(fill, sun.light_color) / _on_picture(SHADED, SUN_HIGH) * (1.0 - night)
+	var turn := _unlit
+	_unlit = []
+	for k in mini(LIT_A_FRAME, _lit.size()):
+		_next_lit = (_next_lit + 1) % _lit.size()
+		turn.append(_lit[_next_lit])
+	for s: Sprite3D in turn:
+		var at_night := Daylight.left_at(s.global_position.distance_to(party)) * night
+		var light := Color(by_day.x + at_night, by_day.y + at_night, by_day.z + at_night).linear_to_srgb() * PICTURE
+		light = Color(snappedf(light.r, 0.01), snappedf(light.g, 0.01), snappedf(light.b, 0.01))
+		if s.modulate != light:     # setting it makes the sprite draw itself anew
+			s.modulate = light
+
+
+static func _on_picture(fill: float, sunlight: Color) -> Vector3:
+	var a := SKY_LIGHT.srgb_to_linear() * fill + sunlight.srgb_to_linear() * (0.5 * (1.0 - fill))
+	return Vector3(a.r, a.g, a.b)
+
+
+## A sprite of the map or of a creature: lit like the walls indoors, by the hour outdoors.
+## One that burns stays bright in the dark.
+func light_picture(s: Sprite3D, burns: bool) -> void:
+	s.modulate = Color(PICTURE, PICTURE, PICTURE)
+	s.shaded = inside and not burns
+	if not inside and not burns:
+		_lit.append(s)
+		_unlit.append(s)
+		s.tree_exiting.connect(func() -> void:
+			_lit.erase(s)
+			_unlit.erase(s))
 
 
 func _lights() -> void:
@@ -749,8 +859,7 @@ func add_billboard(b: Dictionary, at: Vector3) -> void:
 	s.pixel_size = px * float(first.scale)
 	s.offset = Vector2(0.0, first.h * info.factor / 2.0)     # stand on the bottom edge
 	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	s.shaded = inside and not first.glow     # fires and torches stay bright in the dark
-	s.modulate = Color(0.93, 0.93, 0.93)
+	light_picture(s, first.glow)
 	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	s.alpha_scissor_threshold = 0.5
 	s.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE

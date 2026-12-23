@@ -74,7 +74,7 @@ func shown() -> Dictionary:
 	var halves: Array = calendar.get("halves", ["am", "pm"])
 	var days: Array = calendar.get("days", [])
 	var months: Array = calendar.get("months", [])
-	var of_month: int = game.day() % 28
+	var of_month: int = game.day_of_month()
 	var phase: int = moon_days[of_month]
 	return {
 		title = String(texts.get("title", "")),

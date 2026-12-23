@@ -79,6 +79,8 @@ The viewer's own keys, which the game does not have, all go with Shift:
 |---|---|
 | Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
 | Shift+C | coaches and ships leave every day / on the days of their timetable (also with a stable's or dock's board open) |
+| Shift+L | daylight, the light of 1 pm, whatever the hour / the light of the hour; the clock goes on either way |
+| Shift+N | a sunset and stars in the sky at their hours / the game's sky, the day's clouds in the dark at night |
 | Shift+F | fly through walls; Space goes up, X down |
 | Shift+R | back to where you entered the map |
 | Shift+Tab | the date and hour, gold, food, each member's stats, skills and spells, what you carry, open quests |
@@ -353,6 +355,29 @@ The Calendar
   other keys do nothing on it, as in the game, nor does a click on the page or on the
   frame.
 
+Light by the hour
+- Outdoors the light follows the clock, however it moves: in the world, over a rest or a
+  wait, a trip, a new game. When night falls and how dark it gets are the game's
+  (`docs/FORMATS.md`, "Light by the hour"); a sun of the viewer's own renders it
+  (`docs/adr/0001-light-by-the-games-hours-with-a-godot-sun.md`), in `daylight.gd` and `level.gd`.
+- The sun is in the east at 5:00, overhead at 13:00 and in the west at 21:00, and casts
+  shadows. Low in the sky it is warmer. What is turned away from it is darker the further it
+  is from 13:00, as the game's shades are.
+- Night comes from 20:00 to 21:00 and goes from 5:00 to 6:00. There is no sun then, and the
+  party's own light shows what is near; from 1024 game units (10 m) on, everything has 13 % of
+  its daylight, the haze and the sky with it. (The game stops at 35 % while night falls and
+  drops the rest at 21:00 at once; here it gets dark evenly.) Fires and torches stay bright. Trees and
+  creatures shown as sprites take no light and are given the hour's, by their distance from
+  the party.
+- The arch over the small map has the hour's sky, indoors too: stars at night, a red dawn, the
+  day, a lilac dusk. Nothing else changes indoors, as in the game.
+- An outdoor map has the game's first sky (`sky01`) when the party first comes to it, and
+  another of the game's sixteen when it comes back on another day of the month, one time in
+  five one of the seldom ones, most of them heavy clouds.
+- Shift+L holds the light of 1 pm, for whoever wants to see the world at night. Shift+N shows
+  a sunset and stars in the evening, at night and at dawn: the game has the pictures
+  (`sky_sns1`, `sky_nit1`) and never shows them, so this is off from the start.
+
 Buildings
 - Using a building's door opens the game's own screen for it, laid out as `MM6.exe`
   draws it (`docs/FORMATS.md`, "The screen inside a building"): the room's video plays
@@ -421,7 +446,7 @@ Dungeons
   chests, teleporters, exits, floor and wall triggers, timers, and scripts that run on
   entering a map. A map remembers its doors, switches and script variables while the
   viewer runs.
-- Lights sit where the map puts them; the party carries its own light indoors. Scripts
+- Lights sit where the map puts them; the party carries its own light. Scripts
   switch them off and on (the Temple of the Sun puts out two of its lights for the night
   when it is entered), and the map remembers it.
 - Scripts can make a face see-through or let the party pass through it (the lifts of
@@ -557,9 +582,8 @@ Sound effects
   but has nothing to act on yet (no voices).
 - The frame is a display. Its books and buttons do nothing but Cast Spell, the tent and the
   Calendar's spine, and a portrait cannot be opened. The two windows for hired people
-  stay empty. The arch over the small map always has its daytime sky, and the world its
-  daylight, whatever the hour. The small map shows a whole map from the start; the game
-  reveals it as you explore.
+  stay empty. The small map shows a whole map from the start; the game reveals it as you
+  explore.
   Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
@@ -584,6 +608,10 @@ Sound effects
 - The Calendar: opening it does not stop the sounds that are playing, as the game does,
   and its spine shows pressed for a tenth of a second, where the game shows it for a
   frame.
+- No fog: on some days the game has one on an outdoor map by day, with chances of the map's
+  own (`docs/FORMATS.md`, "Light by the hour"). A map entered outdoors from 21:00 plays its own
+  music, where the game plays the CD's track 13. The Torch Light spell does not make the
+  party's light reach further.
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
@@ -632,7 +660,7 @@ Sound effects
   by expression, as the game's DPFT table does) go into `assets/ui` as well, and the creature's box (its
   parchment, frame and health bar, with the line "Hit Points") into `assets/ui/info`,
   its font `comic` into `assets/ui`. `tools/build_godot.py --ui-only` makes `assets/ui`
-  again in a build that is already there (a few seconds).
+  and `assets/sky` again in a build that is already there (half a minute).
 - `world.json` holds what all maps share: buildings, people, the dialogue script, the
   party as the game's member records (`party`, from the Quick Start party) and the
   tables in `MM6.exe` its numbers are worked out from (`party_rules`), the game's
@@ -667,12 +695,15 @@ Sound effects
   circle round each of its models (`model_circles`), and every map's the chances of an
   encounter that breaks a rest (`rest_encounter`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
+- The arch of the small map is written once for each part of the day (`assets/ui/arch`), cut
+  from the frame put together with it, and the skies once for all maps (`assets/sky`). Which
+  skies are common and which seldom is read from `MM6.exe` into `world.json` (`skies`).
 - For wide windows two blank marble plates, their end and a pillar go into `assets/ui`
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
   the stone from the Load Game screen's list.
 
-Added by the viewer, not in the game: sun light and shadows, ambient occlusion, haze,
-a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
+Added by the viewer, not in the game: the sun's colours and shadows, sunsets and stars
+(Shift+N), ambient occlusion, haze, a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
 (Alt).
 
 `assets/` and `.godot/` hold converted game data.
@@ -899,7 +930,17 @@ sound and the spine pressed, the clock standing, as wide as the opening and in 4
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
 1166 it checks every line and the moon against values worked out by hand; T, R and a
 click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
-close it. It opens the Spellbook (`00_spellbook.png`, `00_spellbook_original.png`,
+close it. It checks the light of the hour: the night's share, the sun and the arch at
+hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
+place and colour, how dark the ground, the haze, the sky and the trees get and what the
+party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
+saves the same view of New Sorpigal at four hours (`00_light_dawn.png`, `00_light_noon.png`,
+`00_light_dusk.png`, `00_light_night.png`). Then the sky by the day: the first one, the same
+again on the day the map was left and on that day of another month, another roll on any
+other day, a map left by ship on the day it sails; and Shift+N (`00_light_sunset.png`,
+`00_light_stars.png`). But for these checks the test runs, the quest runner among them,
+hold daylight, so that their pictures show the world. It opens the Spellbook
+(`00_spellbook.png`, `00_spellbook_original.png`,
 `00_spellbook_selected.png`, `00_spellbook_water.png`) with C and with a click on the
 frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
 spells each knows, what the status bar says over them, selecting a spell, turning the

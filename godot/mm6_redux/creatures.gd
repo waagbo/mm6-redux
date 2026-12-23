@@ -366,8 +366,7 @@ func _sprite(c: Creature) -> void:
 	var s := Sprite3D.new()
 	s.name = c.rec.name
 	s.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y
-	s.shaded = level.inside and not first.glow
-	s.modulate = Color(0.93, 0.93, 0.93)
+	level.light_picture(s, first.glow)
 	s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	s.alpha_scissor_threshold = 0.5
 	s.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
