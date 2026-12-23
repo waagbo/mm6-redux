@@ -504,9 +504,15 @@ Dungeons
 - Doors slide the way the map file says (direction, distance, speed), block you while
   closed, and keep their texture aligned the way the game computes it.
 - Switches (including ones that move several doors and change their own picture),
-  chests, teleporters, exits, floor and wall triggers, timers, and scripts that run on
+  chests, teleporters, exits, floor and wall triggers, and scripts that run on
   entering a map. A map remembers its doors, switches and script variables while the
   viewer runs.
+- Timers run a map's scripts by the game's clock (`docs/FORMATS.md`, "Timers"), outdoors
+  too: every so many half minutes, each day at an hour from the day after the party came, or
+  each week, month or year. A rest, a wait or a trip counts, once it is over; the clock and
+  the timers stand still in a building or a menu. Wells with so many drinks are full the first
+  time the party comes to a map, and fill again when it has been away for a day. What a timer's
+  script says shows in the status bar for two seconds.
 - Lights sit where the map puts them; the party carries its own light. Scripts
   switch them off and on (the Temple of the Sun puts out two of its lights for the night
   when it is entered), and the map remembers it.
@@ -679,12 +685,12 @@ Sound effects
   walk to the next map is not made Weak.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
-- Maps never refill: the game rolls a map again after its "Refil Days"; there is no
-  clock here. Item spawn points (loot lying about) are not filled.
+- Maps never refill: the game rolls a map again after its "Refil Days". Item spawn points (loot lying about) are not filled.
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
-  damage, summoned objects, sounds, random items.
+  damage, summoned objects, sounds, random items. The traps and the damage that a timer brings
+  every few seconds are skipped without a word.
 - Light radius is a guess from an undocumented field; walls do not block lamp light.
 - Nothing is saved between runs.
 
@@ -999,7 +1005,10 @@ sound and the spine pressed, the clock standing, as wide as the opening and in 4
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
 1166 it checks every line and the moon against values worked out by hand; T, R and a
 click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
-close it. It checks the light of the hour: the night's share, the sun and the arch at
+close it. It checks the timers, by five maps' own scripts: one of 7 and a half minutes over two
+waits and a rest, one of each day over midnight and over a wait until dawn, one of 12:00 on
+the day the party comes and the day after, one of each week, and New Sorpigal's well of Luck on
+a first visit and after 23 and 24 hours away. It checks the light of the hour: the night's share, the sun and the arch at
 hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it

@@ -183,8 +183,8 @@ nothing else stands in their way unless said. They have no test yet.
   has no hirelings lowering the food, and no creatures sent back when more than four
   hours pass at once (issue #52). The light, the sky and the small map's arch follow the
   hour; the game's fog and its music of the night are not built. Buildings keep their
-  opening hours, and the quest runner waits at a shut door. Missing besides:
-  maps refilling after their "Refil Days".
+  opening hours, and the quest runner waits at a shut door. Timers run by the clock, and
+  the wells that fill again do. Missing besides: maps refilling after their "Refil Days".
 - **What the game does in its own code.** Two quest steps are in no script: bit 117
   ("visited all the stables", #116), and event 20 (Nicolai leaves while the party rests,
   #95). Both have to be found in `MM6.exe`.
