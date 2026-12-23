@@ -32,6 +32,7 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
@@ -62,6 +63,7 @@ var npc_house := {}         # NPC number -> building, where a script has moved s
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
+var _timers_seen := 0.0      # the clock when the timers were last looked at (0x54f048)
 var daylight_held := false  # Shift+L, the viewer's switch: the light of 1 pm whatever the clock says
 var starry := false         # Shift+N, the viewer's switch: sunsets and stars, which the game does not show
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
@@ -408,6 +410,7 @@ func pass_time(minutes: float) -> void:
 func set_clock(minutes: float) -> void:
 	time = minutes
 	_last_look = minutes
+	_timers_seen = minutes
 
 
 ## Once a frame, whether the clock runs in the world or a panel passed the time: a day
@@ -420,6 +423,16 @@ func _count_day() -> void:
 	_last_look = time
 	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day_of_month() > day_of_month(was)):
 		party.Food = team.day_passes(time, int(party.get("Food", 0)))
+
+
+## The map's timers are looked at once a frame, while the clock runs, when half a game minute or
+## more has gone since the last look, by itself or at once: a rest or a wait is seen when its
+## screen has closed, the days of a trip on the map where it ends (0x43e890).
+func _look_at_timers() -> void:
+	var passed := floori((time - _timers_seen) / HALF_MINUTE)
+	if passed > 0:
+		_timers_seen = time
+		level.fire_timers(passed)
 
 
 ## The time the light, the sky and the arch are shown for: the clock's, or the lightest hour
@@ -503,8 +516,10 @@ func switch_terrain() -> void:
 	var tilt: Vector3 = player.camera.rotation
 	var flying: bool = player.flying
 	var came_in := entry
+	var timers: Array = level.timers
 	Level.hd_terrain = not Level.hd_terrain
 	enter(level.map, came_in)
+	level.timers = timers       # the party has not left the map: their days go on
 	if absf(above) < 3.0:       # near the ground: keep the same height above the new one
 		feet.y = level.ground_height(feet.x, feet.z) + maxf(above, 0.0) + 0.05
 	player.set_flying(flying)
@@ -982,12 +997,14 @@ func show_world(on: bool) -> void:
 ## show it (world.json, from the game's item and quest tables).
 ## The party of a new game, with one day without a rest counted: the game clears the hour it
 ## last saw with everything else, sets 9:00 and works out the date (0x48632f), so the clock
-## seems to have come past 3:00.
+## seems to have come past 3:00.  When it last looked at the timers it keeps, and that reads as
+## long ago, so the first look fires each one with an interval (0x43e8af).
 func _start_party() -> void:
 	team.rules = world.get("party_rules", {})
 	team.year = year()
 	team.setup(world.get("party", []))
 	team.days_without_rest = 1
+	_timers_seen = 0.0
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
 	for q in world.get("start_quests", []):
@@ -1057,6 +1074,7 @@ func _process(delta: float) -> void:
 		return
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
+		_look_at_timers()
 	_count_day()
 	_shine()
 	team.age_to(year())

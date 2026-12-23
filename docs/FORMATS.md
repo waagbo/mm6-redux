@@ -784,6 +784,38 @@ Opening hours (read from `MM6.exe`)
   (0x43c546). The routine returns 0, and the script goes on with its next line (0x43e0a4).
 - Once in, the party is not shown out at closing time: the clock stands inside.
 
+Timers (read from `MM6.exe`)
+- A map's script asks for them with two ops: 0x1f (`OnTimer`) and 0x26 (`OnRefillTimer`), each
+  with yearly, monthly, weekly, hour, minute and second, a byte each, and an interval, a uint16
+  in half game minutes (128 ticks, a second in the room). As a map loads (0x456a41), 0x439940
+  goes through every line of its scripts and makes a timer of each of these two, wherever in the
+  script it stands: a well's refill line comes after what a drink does. When a timer fires, the
+  script runs from that line on (0x43c7c0, the line in 0x54d03c); `Global.evt` has none.
+- With an interval, a timer counts that many half minutes, fires once they have gone by, and
+  counts from the start again. The other fields are not looked at.
+- Without one it has a time it is due (0x439bd3-0x439db0): yearly, monthly or weekly, the first of
+  them that is not 0, the clock at loading and 336, 28 or 7 days; else the day after loading at
+  its hour, minute and second, never the same day. An hour above 23 falls days later: the Temple
+  of the Sun has 88, 208 and 244.
+- An `OnRefillTimer` without an interval is due at once, its time being 0, when the party has never
+  left the map before, or left it a whole day ago or more, whatever its fields say
+  (0x439af4-0x439bc7). The time of leaving is in the map's saved state (0x5f7d74 indoors, 0x689c78
+  outdoors), written as the map is saved on leaving it (0x44f46e, 0x44f487).
+- The timers are looked at once a frame (0x43e890, before the clock's routine), but only when half
+  a game minute or more, rounded down to whole ones, has gone since the last look (0x54f048). An
+  interval timer takes all of that off its count, and fires at most once for it. A timer that is
+  due fires, and its time moves on by 336, 28, 7 or 1 days (0x43e956). If that is past too, it
+  fires again at the next look, a second later: so a refill timer that was due at once goes on
+  firing until its time has caught up with the clock.
+- They stand still with the clock (0x4d5184): in a building, on a book's page, in the menu and on
+  the Rest screen. The first look after a rest or a wait sees all of its time.
+- The last look is kept from map to map: the first one after a trip sees the days of the trip. It
+  is not set again by New Game either. It starts as 0, and a clock set back reads as a very long
+  time (the difference is compared without its sign, 0x43e915). So the first look of a new game
+  fires every timer with an interval.
+- What a timer's script does shows as if the party had started it: `StatusText` (0x43d855) puts
+  its line in the status bar for two seconds, over the one that is there.
+
 Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
 - The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the
   book: a window of the whole screen, kind 9 (0x42f125). Opening it plays 230

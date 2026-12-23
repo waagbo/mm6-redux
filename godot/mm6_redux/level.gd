@@ -62,7 +62,7 @@ var doors: Array = []
 var faces := {}             # face id -> {rec, tex, mesh, shape, area}
 var swapped := {}           # face id -> texture set by a script
 var animated: Array = []    # [sprite, [textures], [durations], frame, time left]
-var timers: Array = []      # [event id, interval, time left]
+var timers: Array = []      # what the timer lines of the map's scripts ask for (_timer())
 var creatures: Array = []   # creatures shown as 3D models
 var population: Array = []  # every creature on the map: [record, where it is, what is kept of it (creatures.gd)]
 var herd: Node3D            # the creatures themselves: what they do and how they are shown (creatures.gd)
@@ -160,24 +160,25 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		var lit: Dictionary = saved.get("lights", {})
 		for index in lit:
 			set_light(index, lit[index])
-	for id in info.events:
-		var first: Dictionary = info.events[id].ops[0]
-		if first.op == "OnTimer":
-			var game_seconds := float(first.halfMinutes) * 30.0 + float(first.second) \
-				+ float(first.minute) * 60.0 + float(first.hour) * 3600.0
-			var interval := maxf(game_seconds / 30.0, 0.5)     # the game runs 30 times faster than the clock
-			timers.append([int(id), interval, interval])
+	var long_ago: bool = not saved.has("left") or game.time - float(saved.left) >= game.DAY
+	for at in _lines_with(game.events.TIMERS):
+		timers.append(_timer(at[0], at[1], long_ago))
 
 
 ## [event id, op index] of every place a script wants to start when the map is entered.
 func load_events() -> Array:
-	var starts: Array = []
+	return _lines_with(["OnLoadMap"])
+
+
+## [event id, op index] of every line of the map's scripts that is one of `names`.
+func _lines_with(names: Array) -> Array:
+	var lines: Array = []
 	for id in info.events:
 		var ops: Array = info.events[id].ops
 		for k in ops.size():
-			if ops[k].op == "OnLoadMap":
-				starts.append([int(id), k])
-	return starts
+			if ops[k].op in names:
+				lines.append([int(id), k])
+	return lines
 
 
 ## What is kept of the map for a return to it, the party having left it at `left` on the clock.
@@ -775,6 +776,42 @@ func _pass_through(f: Dictionary, on: bool) -> void:
 		f.shape.reparent(body, false)
 
 
+## The timer that line `line` of event `event` asks for as the map is entered (0x439940).
+## With an `interval` it fires every so many half minutes of the game, `left` of them still to
+## go.  Without one it fires when the clock comes to `due`, and then every `period` minutes: a
+## year, a month or a week from now, or else at its time of the day from tomorrow on.  A
+## refill timer of a map that the party has never left, or not for a day (`long_ago`), is due at
+## once.
+func _timer(event: int, line: int, long_ago: bool) -> Dictionary:
+	var o: Dictionary = info.events[str(event)].ops[line]
+	var interval := int(o.halfMinutes)
+	var days := 336 if int(o.yearly) != 0 else 28 if int(o.monthly) != 0 else 7 if int(o.weekly) != 0 else 1
+	var due: float = game.time + days * game.DAY
+	if days == 1:
+		due = (game.day() + 1) * game.DAY + int(o.hour) * 60.0 + int(o.minute) + int(o.second) / 60.0
+	if o.op == "OnRefillTimer" and long_ago:
+		due = 0.0
+	return {event = event, line = line, interval = interval, left = interval, due = due, period = days * game.DAY}
+
+
+## Fire the timers whose time has come, `passed` half minutes after the last look at them
+## (0x43e890; main.gd, _look_at_timers()).  Each fires at most once, however much time has
+## passed: one with an interval starts it again, one that is due far back is due again at the
+## next look, until its time has caught up with the clock.
+func fire_timers(passed: int) -> void:
+	for t in timers:
+		if t.interval > 0:
+			t.left -= passed
+			if t.left > 0:
+				continue
+			t.left = t.interval
+		elif t.due > game.time:
+			continue
+		else:
+			t.due += t.period
+		game.events.run(t.event, false, t.line)
+
+
 func _physics_process(delta: float) -> void:
 	var dirty := {}
 	for d in doors:
@@ -796,11 +833,6 @@ func _process(delta: float) -> void:
 			a[3] = (a[3] + 1) % a[1].size()
 			a[4] += a[2][a[3]]
 			a[0].texture = a[1][a[3]]
-	for t in timers:
-		t[2] -= delta
-		if t[2] <= 0.0:
-			t[2] += t[1]
-			game.events.run(t[0], true)
 
 
 # ---- sprites ------------------------------------------------------------------------------
