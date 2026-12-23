@@ -1055,7 +1055,7 @@ What scripts read and change of a member (read from `MM6.exe`; the viewer's `eve
   | BaseLevel, LevelBonus, ACBonus | the base or the bonus | the value | up to 255 | the value's low byte less |
   | AC | the armour class as worked out (0x482700) | nothing | nothing | nothing |
   | Age | the age as worked out (0x482920) | the age bonus | adds to it | takes from it |
-  | Skill0 ... Skill30 | the whole byte, so that Expert counts 64 more and Master 128 | see below | see below | the value from the byte |
+  | Skill0 ... Skill30 | the whole byte, so that Expert counts 64 more and Master 128 | up to 63: no mastery, the level's bits or the value's; above: the value as the level, its top bits joined to the mastery's | up to 63: as Set; above: the level 60, the mastery kept | the value from the byte |
   | PlayerBit | the member has that bit (+0x1530; 0x44016e) | sets it | sets it | clears it |
 
 - Set keeps only the low byte of the value, but for hit points, spell points and age. A
@@ -1064,9 +1064,10 @@ What scripts read and change of a member (read from `MM6.exe`; the viewer's `eve
   the same: the mastery goes, and the value's bits join the level's (`(byte & 0x3f) |
   value`). Above 63 Set replaces the level and the value's top two bits join the mastery's
   (`(byte & 0xc0) | value`), and Add adds the value's low byte to the level up to 60, which
-  is then always 60, and keeps the mastery. The two masks look swapped by mistake. The one
-  script that writes a skill is event 61 of `sci-fi`, Set Skill7 (Blaster) 1 for All, which
-  gives a member without the skill level 1, Normal. The viewer does not do either yet.
+  is then always 60, and keeps the mastery. The authors probably meant a value up to 63 for
+  the level and a higher one for the mastery, and swapped the two masks; the viewer does as
+  the code does. The one script that writes a skill is event 61 of `sci-fi`, Set Skill7
+  (Blaster) 1 for All, which gives a member without the skill level 1, Normal, either way.
 - Some of the scripts that raise a statistic or a resistance for good ask a PlayerBit first
   and set it, so each helps every member once: `outb1` 103 and 105, `outb2` 101 and 102,
   `outb3` 100, 101 and 103, `outc1` 106 and 107, `d18` 91 and `t7` 75. The others have
