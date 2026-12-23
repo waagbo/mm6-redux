@@ -390,7 +390,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	var hit := false
 	var c = null
 	if mi.has("member"):
-		if mi.get("spell", 0) != Spells.METEOR_SHOWER:
+		if not Spells.does(mi.get("spell", 0), "falls"):
 			c = _herd().aimed(a, end)
 			hit = c != null and _herd().hittable(c)
 	else:
@@ -403,7 +403,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.start.distance_to(end) >= RANGE:
 		return true
 	if mi.has("spell"):
-		if mi.spell in Spells.BURST:
+		if Spells.does(mi.spell, "bursts"):
 			_burst(mi, end)
 		else:
 			_spell_lands(mi, end, c if hit else null)
@@ -458,7 +458,7 @@ static func _passes(a: Vector3, b: Vector3, p: Vector3, q: Vector3, r: float) ->
 ## on the ground or a wall: it turns into its explosion if it has one, with the spell's next
 ## sound (0x45d91b, 0x45cd5d).  A hit does the spell's damage less what the creature's
 ## resistance to it takes away, and pushes the creature along the missile's flight.  Those
-## of Spells.ROLLED must roll to hit, with the member's attack for a shot whether it has a
+## that Spells.BUILT says so of must roll to hit, with the member's attack for a shot whether it has a
 ## bow or not (0x47e810), and SKILL_ROLL more for each point of skill (0x431867); from afar
 ## it is no harder (docs/FORMATS.md, "the missile of Spirit Arrow").  A miss does nothing.
 func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
@@ -466,7 +466,7 @@ func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
 	_play_stop(mi, at)
 	if c == null:
 		return
-	if mi.spell in Spells.ROLLED:
+	if Spells.does(mi.spell, "rolls"):
 		var attack: int = Member.shot_attack(game.team.members[int(mi.member) - 1], game.team.rules)
 		if not _hits(attack, int(_herd().kind(c).get("ac", 0)), 1, SKILL_ROLL * int(mi.skill)):
 			return

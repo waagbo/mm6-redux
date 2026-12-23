@@ -16,18 +16,30 @@ const Member := preload("res://member.gd")
 
 const Sounds := preload("res://sounds.gd")
 
-const FLAME_ARROW := 2      # the spells, by the game's numbers
-const FIRE_BOLT := 4
-const FIREBALL := 6
-const RING_OF_FIRE := 7
-const FIRE_BLAST := 8
-const METEOR_SHOWER := 9
+const METEOR_SHOWER := 9    # the spells that have a rule of their own below, by the game's numbers
 const INFERNO := 10
-const INCINERATE := 11
-const SPIRIT_ARROW := 45
-const BUILT := [FLAME_ARROW, FIRE_BOLT, FIREBALL, RING_OF_FIRE, FIRE_BLAST, METEOR_SHOWER, INFERNO, INCINERATE, SPIRIT_ARROW]
-const ROLLED := [FLAME_ARROW, SPIRIT_ARROW]     # their missiles must roll to hit, as an arrow (0x431867)
-const BURST := [FIREBALL, METEOR_SHOWER]        # their missiles hurt everyone near where they stop (0x45d584, 0x45ca3d)
+# How a spell is cast: one missile at the target, a fan of them (_fan), meteors (_meteors),
+# or a strike at once at everyone round the party or in view.
+enum Cast {MISSILE, FAN, METEORS, AROUND, IN_VIEW}
+const SKILL := -1           # as many dice as the caster has points of skill
+# The spells that are built, by the game's numbers, with what each does:
+#   damage   [add, dice, least, most] (0x47f0a0): `add`, and what each of the dice gives,
+#            `least` to `most`, for each creature or missile anew;
+#   cast     Cast.MISSILE if it is not said;
+#   rolls    its missile must roll to hit, as an arrow (0x431867);
+#   bursts   its missile hurts everyone near where it stops (0x45d584, 0x45ca3d);
+#   falls    its missile passes through creatures (0x45c984).
+const BUILT := {
+	2: {damage = [0, 1, 1, 8], rolls = true},                               # Flame Arrow (0x47f0c3)
+	4: {damage = [0, SKILL, 1, 4]},                                         # Fire Bolt (0x47f0df)
+	6: {damage = [0, SKILL, 1, 6], bursts = true},                          # Fireball (0x47f10a)
+	7: {damage = [6, SKILL, 1, 1], cast = Cast.AROUND},                     # Ring of Fire (0x47f131)
+	8: {damage = [4, SKILL, 1, 3], cast = Cast.FAN},                        # Fire Blast (0x47f13f)
+	METEOR_SHOWER: {damage = [8, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, falls = true},      # (0x47f165)
+	INFERNO: {damage = [12, SKILL, 1, 1], cast = Cast.IN_VIEW},             # (0x47f173)
+	11: {damage = [15, SKILL, 1, 15]},                                      # Incinerate (0x47f181)
+	45: {damage = [0, 1, 1, 6], rolls = true},                              # Spirit Arrow (0x47f3a4)
+}
 # The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
 const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 37, 39, 41, 42, 43, 44, 45, 58,
 	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
@@ -143,18 +155,18 @@ func _allowed(spell: int) -> bool:
 func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 	var s := entry(spell)
 	var combat: Node = game.combat
-	if s.is_empty() or game.level.herd == null or not combat.has_object(int(s.object)):
+	if not BUILT.has(spell) or s.is_empty() or game.level.herd == null or not combat.has_object(int(s.object)):
 		return
 	var what := caster.duplicate()
 	what.spell = spell
-	match spell:
-		METEOR_SHOWER:
+	match int(BUILT[spell].get("cast", Cast.MISSILE)):
+		Cast.METEORS:
 			_meteors(int(s.object), target.place if target != null else _ahead(), what)
-		FIRE_BLAST:
+		Cast.FAN:
 			_fan(int(s.object), what)
-		RING_OF_FIRE:
+		Cast.AROUND:
 			combat.strike(combat.around(RING_REACH[int(what.mastery)]), int(s.object), what)
-		INFERNO:
+		Cast.IN_VIEW:
 			combat.strike(combat.in_view(INFERNO_REACH), int(s.object), what)
 		_:
 			combat.launch(int(s.object), combat.party_shoots_from(),
@@ -195,28 +207,18 @@ func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
 
 # ---- what a spell does ----------------------------------------------------------------------
 
+## True if BUILT says `what` of `spell`: "rolls", "bursts", "falls".
+static func does(spell: int, what: String) -> bool:
+	return BUILT.get(spell, {}).get(what, false)
+
+
 ## A spell's damage (0x47f0a0) by its caster's skill, for each creature or missile anew.
 func damage(spell: int, skill: int) -> int:
-	match spell:
-		FLAME_ARROW:        # 1-8 whatever the skill (0x47f0c3)
-			return game.combat.roll(1, 8)
-		FIRE_BOLT:          # 1-4 for each point of skill (0x47f0df)
-			return game.combat.roll(skill, 4)
-		FIREBALL:           # 1-6 for each point (0x47f10a)
-			return game.combat.roll(skill, 6)
-		RING_OF_FIRE:       # (0x47f131)
-			return 6 + skill
-		FIRE_BLAST:         # 4, and 1-3 for each point (0x47f13f)
-			return 4 + game.combat.roll(skill, 3)
-		METEOR_SHOWER:      # (0x47f165)
-			return 8 + skill
-		INFERNO:            # (0x47f173)
-			return 12 + skill
-		INCINERATE:         # 15, and 1-15 for each point (0x47f181)
-			return 15 + game.combat.roll(skill, 15)
-		SPIRIT_ARROW:       # 1-6 whatever the skill (0x47f3a4)
-			return game.combat.roll(1, 6)
-	return 0
+	var d: Array = BUILT[spell].damage
+	var dice: int = skill if d[1] == SKILL else d[1]
+	if d[2] == d[3]:        # always the same: the game does not roll for it
+		return d[0] + dice * d[2]
+	return d[0] + dice * (d[2] - 1) + game.combat.roll(dice, d[3] - d[2] + 1)
 
 
 ## A line of global.txt that casting says.
