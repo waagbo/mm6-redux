@@ -5,11 +5,13 @@ A model in assets/models was generated from the tier A sprites, so its texture c
 This reads how every sprite pixel changes colour between tier A and tiers B and C, and applies the same
 change to the model's texture. UVs are untouched, so one skin fits the static and the rigged model alike,
 unless the rigged model was generated separately: then it gets <name>_rigged_skin_*.jpg of its own.
+A model whose colours drifted too far from the sprite's for that is dyed by material instead (MATERIALS).
 
     python tools/monster_skins.py                 # every monster in MONSTERS
     python tools/monster_skins.py goblin rat
 
-Writes <name>_skin_a.jpg (the texture as embedded, or brightened to the sprite's for a model in TONE), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
+Writes <name>_skin_a.jpg (the texture as embedded, brightened to the sprite's for a model in TONE, or dyed for one in
+MATERIALS), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
 A flyer's entry there also says how high it hovers ("hover"), once this has run for it since that was added: the
 checks and tools/hand_rig find its ground by that.
 """
@@ -22,7 +24,9 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
+
+from fix_rig import Glb
 
 # model file stem -> DMONLIST name without the tier letter
 MONSTERS = {
@@ -33,7 +37,7 @@ MONSTERS = {
     "barbarian": "Barbarian", "skeleton": "Skeleton", "ogre": "Ogre", "titan": "Titan",
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
-    "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4",
+    "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4", "cleric": "Cleric",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -45,6 +49,22 @@ TONE = {"druid"}
 # feathers, a yellowish grey, beside her mauve hide): how many times more a colour's distance from grey counts
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
 CHROMA = {"cannibal_female": 24.0}
+# models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
+# Cleric: pale gold taken for skin, his skin for the cape): every material's colour in the model's texture, its colour
+# in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames), and where on the model it is
+# found if a mix of two others looks like it: the least and the most x, y (from the feet) and z. All three skins are
+# then made from this table and the palettes are not asked
+ANY = 9.0
+MATERIALS = {"cleric": [
+    ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape
+    ((51, 82, 49), (92, 144, 92), (78, 106, 176), (214, 138, 100), None),           # tunic, piping
+    ((132, 134, 74), (140, 160, 82), (50, 46, 96), (224, 186, 186), ((-ANY, ANY), (0, 0.95), (-ANY, ANY))),     # hose
+    ((210, 178, 114), (190, 156, 52), (190, 156, 52), (190, 156, 52), None),        # gold
+    ((190, 134, 104), (216, 145, 112), (216, 145, 112), (216, 145, 112), None),     # skin
+    ((84, 56, 24), (124, 86, 32), (124, 86, 32), (124, 86, 32), ((-0.36, 0.1), (1.63, ANY), (-ANY, ANY))),      # hair
+    ((82, 49, 28), (110, 66, 26), (124, 72, 16), (124, 72, 16), ((0.40, ANY), (0, ANY), (0.1, ANY))),           # staff's wood
+    ((92, 50, 34), (130, 82, 28), (130, 82, 28), (130, 82, 28), ((-0.40, 0.10), (0.86, 1.13), (-0.03, ANY))),    # belt
+]}
 
 
 def glb_texture(path):
@@ -179,6 +199,50 @@ def match_tone(tex, src, cnt, bins=12):
     return Image.fromarray(np.clip(px * scale, 0, 255).astype(np.uint8), "RGB")
 
 
+def triangles(glb, size):
+    """(The corners of the model's triangles, which of them each texel of its texture lies on: its number from 1 on, 0
+    where none uses it.)"""
+    uv = glb.attr("TEXCOORD_0") * size
+    corners = glb.get(glb.prim["indices"]).reshape(-1, 3).astype(int)
+    drawn = Image.new("I", (size, size), 0)
+    pen = ImageDraw.Draw(drawn)
+    for k, own in enumerate(uv[corners].reshape(-1, 6).tolist()):
+        pen.polygon(own, fill=k + 1, outline=k + 1)
+    return corners, np.asarray(drawn)
+
+
+def places(path, size):
+    """Where on the model each texel of its texture lies (x, y from the feet, z), NaN where no triangle uses it."""
+    glb = Glb(path)
+    at = glb.attr("POSITION")
+    corners, drawn = triangles(glb, size)
+    middle = np.concatenate([[[np.nan] * 3], at[corners].mean(1) - [0, at[:, 1].min(), 0]])
+    return middle[drawn]
+
+
+def shade(rgb):
+    """A colour as a place where two shades of one material lie close: mostly its hue, a little its brightness."""
+    total = np.maximum(rgb.sum(-1, keepdims=True), 1)
+    return np.concatenate([rgb / total * 400, total / 12], -1)
+
+
+def dye(tex, at, table, tier):
+    """Give each material of MATERIALS its colour in a tier; `at` is places(). A texel moves by what its material moves,
+    more where it is brighter than the material and less in its shadows, so folds, weave and a face's features stay."""
+    px = np.asarray(tex, np.float32)
+    own = np.array([row[0] for row in table], np.float32)
+    shift = np.array([row[1 + tier] for row in table], np.float32) - own
+    light = px.sum(-1, keepdims=True)
+    w = 1 / (((shade(px)[:, :, None] - shade(own)) ** 2).sum(-1) + 9) ** 3
+    for k, row in enumerate(table):
+        if row[4]:                                      # at home it wins from what it looks like, elsewhere it is not
+            least, most = np.transpose(row[4])
+            w[..., k] *= np.where(((at < least) | (at > most)).any(-1), 0, 30)
+    w /= w.sum(-1, keepdims=True)
+    out = px + ((light / own.sum(-1)) * w) @ shift
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*", default=list(MONSTERS))
@@ -200,16 +264,22 @@ def main():
             stem = name + ("_rigged" if key == "riggedSkin" else "") + "_skin_"
             raw = glb_texture(source)
             tex = Image.open(io.BytesIO(raw)).convert("RGB")
-            if name in TONE:
-                src, _, cnt = colour_pairs(sprites, index, info[0]["palette"], info[0]["palette"])
-                tex = match_tone(tex, src, cnt)
-                tex.save(a.models / f"{stem}a.jpg", quality=93, subsampling=0)
+            if name in MATERIALS:
+                at = places(source, tex.width)
+                for k, t in enumerate(info):
+                    dye(tex, at, MATERIALS[name], k).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
+                    print(f"{source.name} {t['tier']} {t['name']}: {len(MATERIALS[name])} materials dyed")
             else:
-                (a.models / f"{stem}a.jpg").write_bytes(raw)
-            for t in info[1:]:
-                src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
-                recolour(tex, src, dst, cnt, CHROMA.get(name, 1.0)).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
-                print(f"{source.name} {t['tier']} {t['name']}: {len(src)} palette colours")
+                if name in TONE:
+                    src, _, cnt = colour_pairs(sprites, index, info[0]["palette"], info[0]["palette"])
+                    tex = match_tone(tex, src, cnt)
+                    tex.save(a.models / f"{stem}a.jpg", quality=93, subsampling=0)
+                else:
+                    (a.models / f"{stem}a.jpg").write_bytes(raw)
+                for t in info[1:]:
+                    src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
+                    recolour(tex, src, dst, cnt, CHROMA.get(name, 1.0)).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
+                    print(f"{source.name} {t['tier']} {t['name']}: {len(src)} palette colours")
             for t in info:
                 t[key] = f"{stem}{t['tier'].lower()}.jpg"
         files = {k: f"{name}_{k}.glb" for k in ("rigged", "walking", "running", "attack", "flinch", "fidget", "death") if (a.models / f"{name}_{k}.glb").exists()}

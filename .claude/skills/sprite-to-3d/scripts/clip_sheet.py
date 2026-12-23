@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--columns", type=int, help="moments shown (default: one per sprite frame, at least 8)")
     ap.add_argument("--glb", type=Path, help="a file to show instead of the installed one")
     ap.add_argument("--monster", help="DMONLIST name without tier letter, if the model is not in monsters.json yet")
-    ap.add_argument("--tier", default="a", choices=["a", "b", "c"], help="that tier's sprite colours and skin")
+    ap.add_argument("--tier", default="a", choices=["a", "b", "c"], help="that tier's sprite colours and skin (with --glb and tier a, the file's own)")
     ap.add_argument("--views", nargs="+", choices=list(VIEWS), default=["front", "right", "left", "back"],
                     help="sides to show a clip from (default: front right left back)")
     ap.add_argument("--tile", type=int, default=TILE, help="size of one picture in the sheet, in pixels")
@@ -95,9 +95,11 @@ def main():
     if not glb.exists():
         raise SystemExit(f"{glb} does not exist")
     skin = None
-    if a.tier != "a" and entry:
+    if entry and not (a.glb and a.tier == "a"):
         rigged = a.clip != "stand" and (a.models / f"{a.name}_rigged_skin_{a.tier}.jpg").exists()
         skin = a.models / f"{a.name}{'_rigged' if rigged else ''}_skin_{a.tier}.jpg"
+        if a.tier == "a" and not skin.exists():     # tier A may do with the model's own colours, as with --glb
+            skin = None
 
     if a.clip == "stand":
         frame = acts["stand"][0]["sprite"]

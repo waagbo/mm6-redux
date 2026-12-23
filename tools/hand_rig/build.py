@@ -4,7 +4,7 @@
 
 Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and one
 <name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
-25 seconds and no credits, so change a number in the creature's file and run it again. How it works:
+25 seconds, up to 90 with much cloth, and no credits, so change a number in the creature's file and run it again. How it works:
 
 - The model's vertices that lie on one point (split there by the texture's seams) are welded for the weighting,
   and every copy gets the welded vertex's weights: no seam can open.
@@ -14,9 +14,10 @@ Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_r
   centre lines, and each limb's skin shared among its own bones, never another limb's. Where it leaves the trunk, the
   two blend.
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
-  triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
+  triangles that join them are taken out of the rigged mesh, and the hole left in each is closed, but where the file wants it open.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
+- Cloth that a pose hung (Pose.drape) is smoothed over the clip afterwards, always outwards (posing.flow).
 - A body never goes below its ground: the one it stood on, or for a flyer the one it hovers over ("hover" in
   assets/models/monsters.json). A clip in the file's SETTLE is also let down onto it.
 
@@ -26,7 +27,8 @@ TRUNK [(middle, radii)], LIMBS {name: (tip, bones, parent)} and BLEND, the way a
 hands over to the next. A limb is cut into bones of one length, one of three bones is a leg, cut at its knee and
 ankle, and CUTS {limb: shares of its length} says otherwise. WINGS {limb: where its fingers meet} are cut along
 their skin, and HOLLOW {limb: the way it points} are limbs with an open end, a neck with its mouth.
-cannibal_female.py, spider.py and bloodsucker.py are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
+cannibal_female.py, cleric.py (a cape, a long tunic, a staff), spider.py and bloodsucker.py are the examples to start
+from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
@@ -43,9 +45,10 @@ from mathutils import Matrix, Vector
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import limbs
-from posing import Pose, Skeleton, smooth
+from posing import Pose, Skeleton, flow, smooth
 
 FPS = 80
+LOOPS = {"walking", "running"}          # the clips that go round and round
 AXES = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)      # glTF axes -> Blender's, for column vectors
 AXES4 = np.eye(4)
 AXES4[:3, :3] = AXES
@@ -66,7 +69,7 @@ class Skin:
         self.saturation = (colour.max(1) - colour.min(1)) / np.maximum(colour.max(1), 1)
         self.column = {n: i for i, n in enumerate(skeleton.names)}
         self.weights = np.zeros((len(at), len(skeleton.names)))
-        self.parted = []
+        self.parted, self.bare = [], []
 
     def give(self, where, bone, share=1.0):
         """Give `share` (a number or one per vertex) of those vertices to one bone; the rest keeps its mix."""
@@ -91,10 +94,12 @@ class Skin:
     def normalise(self):
         self.weights /= np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
 
-    def part(self, a, b):
+    def part(self, a, b, bare=None):
         """Cut a from b where the generator fused two things that only touch: the triangles that join them go,
-        and the hole left in each is closed."""
+        and the hole left in each is closed. bare: where it stays open, for cloth of two layers whose outer one lies
+        right behind the hole and would be cut by a flat patch."""
         self.parted.append((a, b))
+        self.bare.append(np.zeros(len(self.at), bool) if bare is None else bare)
 
     def soften(self, where, passes):
         """Blend those vertices' mixes with their neighbours', so that a border between two bones becomes a bend
@@ -344,20 +349,24 @@ def closed(ring, at, there):
 
 
 def cut(obj, skin, weld):
-    """Take out the triangles that join what the creature's file parts, and close the hole left on each side."""
+    """Take out the triangles that join what the creature's file parts, and close the hole left on each side,
+    where it is not to stay bare."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()
     uv = bm.loops.layers.uv.active
     taken = made = still_open = 0
-    for a, b in skin.parted:
+    for (a, b), bare in zip(skin.parted, skin.bare):
         gone = [f for f in bm.faces if any(a[weld[v.index]] for v in f.verts) and any(b[weld[v.index]] for v in f.verts)]
         copy, sides = {}, set()
         for f in gone:
             own = [int(weld[v.index]) for v in f.verts]
             copy.update(zip(own, (v.index for v in f.verts)))
             sides.update(zip(own, own[1:] + own[:1]))
-        rim = {p: q for p, q in sides if (q, p) not in sides}       # the way round that a triangle in the hole goes
+        rim = {}                                                    # the way round that a triangle in the hole goes
+        for p, q in sides:
+            if (q, p) not in sides:
+                rim.setdefault(p, []).append(q)                     # two ways on from where two holes touch
         material, smooth_face = gone[0].material_index, gone[0].smooth
         bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
         taken += len(gone)
@@ -365,22 +374,31 @@ def cut(obj, skin, weld):
         there = {frozenset(int(weld[v.index]) for v in f.verts) for f in bm.faces}
         while rim:
             ring = [next((p for p in rim if not (a[p] or b[p])), next(iter(rim)))]      # from where the two meet
-            while ring[-1] in rim:
-                ring.append(rim.pop(ring[-1]))
-            if ring[-1] != ring[0]:
+            while ring[-1] in rim and ring[-1] not in ring[:-1]:
+                on = rim[ring[-1]]
+                if len(on) == 1:
+                    del rim[ring[-1]]
+                ring.append(on.pop())
+            start = ring.index(ring[-1])
+            if start == len(ring) - 1:
                 still_open += 1
                 continue
+            for p, q in zip(ring[:start], ring[1:]):                # it closed on itself farther on: the way there is
+                rim.setdefault(p, []).append(q)                     # part of another ring
+            ring = ring[start:]
             meet = [i for i, p in enumerate(ring) if not (a[p] or b[p])]
             patches = [ring[:-1]]
             if len(meet) > 2:       # it runs along the one and back along the other: a patch for each
                 patches = [ring[i:k + 1] for i, k in zip(meet, meet[1:])] + [[ring[i] for i in meet[:-1]]]
             for patch in patches:
-                if len(patch) < 3:
+                if len(patch) < 3 or bare[patch].all():
                     continue
                 own = np.array(patch[1:-1])                         # one plain colour, the usual one along this side
                 usual = own[np.linalg.norm(skin.colour[own] - np.median(skin.colour[own], 0), axis=1).argmin()]
                 spot = sum((c[uv].uv for c in beside[int(usual)].loops), Vector((0, 0))) / 3
                 for corners in closed(patch, skin.at, there):
+                    if frozenset(patch[i] for i in corners) in there:       # a triangle left alone, its three sides the rim
+                        continue
                     f = bm.faces.new([bm.verts[copy[patch[i]]] for i in corners])
                     f.material_index, f.smooth = material, smooth_face
                     for c in f.loops:
@@ -414,11 +432,12 @@ class Clips:
         for a in list(bpy.data.actions):
             bpy.data.actions.remove(a)
         frames = round(seconds * FPS)
+        poses = [Pose(self.sk) for _ in range(frames + 1)]
+        for f, pose in enumerate(poses):
+            pose_at(pose, f / frames)
+        flow(poses, loop=name in LOOPS)
         before = {}
-        for f in range(frames + 1):
-            u = f / frames
-            pose = Pose(self.sk)
-            pose_at(pose, u)
+        for f, pose in enumerate(poses):
             up = self.ground - self.lowest(pose)
             pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += up if settle else max(0.0, up)
             for b in self.arm.pose.bones:

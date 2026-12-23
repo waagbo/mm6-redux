@@ -1,13 +1,14 @@
 # A hand-built rig
 
 `tools/hand_rig` builds a creature's skeleton, weights and six clips with a Blender script, in place of the
-rigging service. It costs no credits, a rebuild takes 5 to 25 seconds, and every pose is written down as numbers
-read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
+rigging service. It costs no credits, a rebuild takes 5 to 25 seconds (the Cleric with all his cloth 90; name one clip
+to build only that), and every pose is written down as numbers read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
 It builds three kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
-  (`cannibal_female.py`) is the example.
+  (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
+  "Cloth and a staff".
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
@@ -21,9 +22,10 @@ needs it.
 | File | What it is |
 |---|---|
 | `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
-| `posing.py` | Turns, limbs that reach, a walk and a crawl whose feet stand still, a wing, a bending neck or tail, curves through key poses. No Blender |
+| `posing.py` | Turns, limbs that reach, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
 | `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
+| `mend.py` | Repaints, in the model's own texture, what the generator painted in the colour of what it touches |
 | `look.py` | Close-up pictures of a model or a clip at any moment, with a grid for reading joints |
 
 ```bash
@@ -67,7 +69,48 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
    done
    ```
 
-   Then do SKILL.md's step 5.
+   The import says nothing when it did not run (the queue refuses below 3 GB of free disk) or kept the old settings:
+   the imported clip must have 80 keys a second and one more, 61 in 0.75 s. Then do SKILL.md's step 5.
+
+## Cloth and a staff
+
+What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
+
+- **Which piece is which.** The generator fuses cape, tunic, legs and sleeve wherever they touch, and paints one in the
+  other's colour, so neither place nor colour alone tells them apart. `sort(s)` names for each piece the skin that is
+  surely its own, well inside it, and the rest goes to the piece it is nearest to along the surface
+  (`Surface.distance`). Draw slices through the model, coloured by piece, every 2 cm where two pieces meet; a wrong
+  triangle there is a thread that stretches across in every step. Where cloth is one with a limb, measure the limb's
+  shape there (an ellipse at each height, fitted to its free side) and let that decide; one round radius for both calves
+  left tatters on the one and a hole in the cape behind the other.
+- **Cut them apart** with `s.part`, the inner pieces first: the tunic from the legs, a hanging sleeve from the side, and
+  last the cape from all of them. Cut the cape first and one patch closes calf and tunic together. A patch is flat: where
+  the cape's own outer layer dips past it (look from behind) it shows through, and that hole is better left open
+  (`bare`), the outer layer being right behind it.
+- **Mend the paint first.** Cut free, a calf shows the cape's red. `mend(s)` in the creature's file lists which
+  vertices are painted wrong, in which colours, and the right one; run `mend.py <name>` once on the installed model,
+  before `monster_skins.py` and the last build. It writes over the model: keep the download.
+- **Bones.** Each piece hangs on two chains, left and right, from the bone it is fastened to (`EXTRA_BONES`). Weigh it by
+  height along the chain, and from the left chain to the right over some width (`weigh`).
+- **Hanging.** `p.drape` lets a chain hang down, or lean out behind, and pushes it clear of `p.balls`: balls along the
+  limbs under it, and on the skin of cloth that lies under it. A limb is not round: where its skin stands out past the
+  balls (calf, heel) give it one more line, or for the thigh's front balls on its skin (`skins`). Those are for the cloth
+  in front alone: they also cover the seat, and stood the tunic's back up in the air in the death. Cloth that kinks at
+  its second joint wants a small `fold`, so that it leans out from the belt as a whole. Hang the inner cloth first, then
+  the outer over both. The build then smooths the chains from pose to pose (`flow`), always outwards, so that cloth
+  neither jumps nor sinks in.
+- **Falling in cloth.** `SETTLE` lets the lowest skin down to the ground, and a hem is skin. A tunic longer than his hips
+  are high carried the Cleric 50 cm up as he knelt, then dropped him, and no check saw it: something was always at 0%.
+  Print, key by key, the hips' height and the lowest skin that is not cloth. Before the staff and the cloth put the body
+  down by its own skin (`p.stand`), let the legs trail instead of kneeling, and turn the pelvis with the thighs, so that
+  the hem trails along the floor. A cape pressed closer to a body on its face digs its side edges in and lifts him too.
+- **A staff** is one with the hand (share 1). `p.grip` puts the fist in a place with the staff pointing a way, and finds
+  the arm that bends the wrist least. When the staff points along the forearm no arm does it well: the Cleric's wrist
+  turned 150 degrees in the first attack. Print the wrist's angle for each frame, and above about 80 move the fist or the
+  elbow; the sprite shows where they are. Print also how far the hand turns from key to key: as the staff swings in line
+  with the forearm the solve may spin the fist round it (32 degrees a key as he levelled it). One more pose on the way
+  there, with an elbow of its own, halved that. For a staff that stands on the floor, write down where its foot is and where the
+  fist is over the ground, and work out the lean from its length (`leaning`): the foot then stays put while the body moves.
 
 ## A body that is not humanoid
 

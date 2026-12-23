@@ -203,7 +203,6 @@ creature.
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
-| Acolyte, Cleric, Priest of Baa | `Cleric` | still a sprite | `t1` Temple of Baa, also called up by events 5, 6, 9, 10 and 23 |
 | Ghost, Evil Spirit, Specter | `Ghost` | still a sprite | `d11` Corlagon's Estate, also called up by event 71 |
 | Lich, Greater Lich, Power Lich | `Lich` | still a sprite | `d11` |
 | Ooze, Acidic Ooze, Corrosive Ooze | `Ooze` | still a sprite | `d06` Dragoons' Caverns |
