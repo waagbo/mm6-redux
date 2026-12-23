@@ -187,7 +187,7 @@ func passes(n: int, v: String, value: int) -> bool:
 func change(n: int, v: String, how: int, value: int, now: float) -> void:
 	var m: Dictionary = members[n - 1]
 	match v:
-		"HP":           # Subtract is a blow of no kind, which no resistance lowers (0x442518)
+		"HP":           # up to the full ones (0x441508); Subtract is a blow of no kind, which no resistance lowers (0x442518)
 			if how < 0:
 				hurt(n, value, now)
 			else:
@@ -197,10 +197,10 @@ func change(n: int, v: String, how: int, value: int, now: float) -> void:
 		"HasFullHP":    # filled by Set and Add, whatever the value (0x440aff, 0x44153f); Subtract does nothing
 			if how >= 0:
 				m.hp = int(m.full_hp)
-		"HasFullSP":
+		"HasFullSP":    # the same (0x440b25, 0x4415a4)
 			if how >= 0:
 				m.sp = int(m.full_sp)
-		"AC":           # worked out: nothing sets it
+		"AC":           # worked out (0x482700): nothing sets it
 			pass
 		"PlayerBit":    # noted by Set and Add (0x440cdb, 0x4417e7), forgotten by Subtract (0x442656)
 			if how < 0:
@@ -278,7 +278,9 @@ func recover(n: int, delay: float) -> void:
 
 
 ## Who is selected next (0x487780): the first ready member who has not had a turn this
-## round; when all have, a new round starts.  Nobody ready: 0.
+## round; when all have, a new round starts.  Nobody new: of the ready ones the one with the
+## highest Speed bonus, not Speed itself, the first of those who tie (0x487895).  Nobody
+## ready: 0.
 func next_up() -> int:
 	for k in members.size():
 		if not able(k + 1):
@@ -292,12 +294,14 @@ func next_up() -> int:
 	if not _acted.slice(0, members.size()).has(false):
 		_acted = [false, false, false, false]
 	if pick == 0:
-		# Nobody new: the readiest of the rest.  The game takes the one with the highest
-		# Speed bonus field, which is 0 for everyone here, so the first.
 		for k in members.size():
-			if is_ready(k + 1):
-				return k + 1
+			if is_ready(k + 1) and (pick == 0 or _speed_bonus(k + 1) > _speed_bonus(pick)):
+				pick = k + 1
 	return pick
+
+
+func _speed_bonus(n: int) -> int:
+	return int(members[n - 1].bonus.stats[Member.SPEED])
 
 
 ## Damage to member `n`, a blow at the clock's time `now` (DoDamage 0x47fee0).  It wakes

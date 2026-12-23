@@ -392,7 +392,11 @@ The screen frame (the game draws at 640x480)
     one. A blow on a member stuns it for 20 less the bonus of its worked-out Endurance
     (0x431df7). A resistance (0x47f670, by the damage kind: Magic, Fire, Electricity,
     Cold, Poison) = base + bonus + the party's active spell + items, 20 more with one kind
-    of hired person (profession 37).
+    of hired person (profession 37); to Energy (6) it is 0. The routine then halves the
+    damage up to four times, each time rand() % (resistance + the bonus of the worked-out
+    Luck + 30) >= 30, so Luck alone helps against Energy. Physical damage (0) it leaves
+    alone, and unlike a creature no member is immune. The kind is the Type of the
+    creature's attack (0x431d85), or of the spell that burst on the party (0x43219c).
   - The viewer keeps the record as the build exports it (`world.json` "party", the tables
     in "party_rules"; the known spells as a list of their numbers, the resistances in the
     order of `stats.txt`: Fire, Electricity, Cold, Poison, Magic) and works out the stats,
@@ -412,7 +416,9 @@ The screen frame (the game draws at 640x480)
     peaceful ones too. Within 407.2 of its rim it strikes (0x430e50); further, with a bow
     it shoots an arrow (object 500, spell 100, from a third of the party's height); with
     neither it passes. Then it recovers, and the selection moves to the next member who
-    is ready and has not acted this round (0x487780, one flag a member at 0x970cfc).
+    is ready and has not acted this round (0x487780, one flag a member at 0x970cfc); when
+    every ready one has, to the one with the highest Speed bonus (the field at +0x26, not
+    the worked-out Speed), the first of those who tie (0x487895).
   - To hit (0x421cb0): rand() % (AC + 2 x attack + 30) >= AC + 15, from range class 2
     (a missile shot from 1024 units or more) 1.5 x that, from class 3 (2560 or more) 2
     x (the viewer's arrows do so, but in the game the party's have no such classes: see

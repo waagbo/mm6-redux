@@ -1945,6 +1945,10 @@ func _scripts_on_members(_o: Control) -> void:
 	t.setup(g.world.get("party", []))
 	_check("Compare SP is true when one of the chosen has the points: 22 for Player4 and for All, not for Player1",
 		_asks(3, "SP", 22) and not _asks(3, "SP", 23) and _asks(5, "SP", 22) and not _asks(5, "SP", 23) and not _asks(0, "SP", 22))
+	var of_selected: Array = [1, 2, 3, 4].map(func(n: int) -> bool: return t.choose(n) and _asks(4, "SP", 22))
+	var of_random: Array = range(60).map(func(_k: int) -> bool: return _asks(6, "SP", 22))
+	_check("for the selected one it asks the one selected: 22 points for Serena and Zoltan, not for Roderick and Alexis (%s); for Random it is true of some and false of others" % [of_selected],
+		of_selected == [false, false, true, true] and of_random.has(true) and of_random.has(false))
 	# Spell points: up to the full ones, down to 0.
 	t.setup(g.world.get("party", []))
 	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "SP", "value": 3}])
@@ -2040,6 +2044,10 @@ func _scripts_on_members(_o: Control) -> void:
 	_check("level 5 and 10 more give Roderick 73 full hit points and 21 full spell points, armour class 40 more 54 (%d, %d, %d); AC itself cannot be set" % [
 		roderick.full_hp, roderick.full_sp, roderick.ac], int(roderick.full_hp) == 73 and int(roderick.full_sp) == 21 and int(roderick.ac) == 54
 		and _is(0, "BaseLevel", 5) and _is(0, "LevelBonus", 10) and _is(0, "ACBonus", 40) and _is(0, "AC", 54))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "BaseLevel", "value": 257}, {"op": "Subtract", "var": "LevelBonus", "value": 258},
+		{"op": "Subtract", "var": "ACBonus", "value": 259}])
+	_check("Subtract takes the low byte of the value from a level and an armour class: 257, 258 and 259 take 1, 2 and 3",
+		_is(0, "BaseLevel", 4) and _is(0, "LevelBonus", 8) and _is(0, "ACBonus", 37))
 	t.setup(g.world.get("party", []))
 	var young: bool = _asks(0, "Age", 21) and not _asks(0, "Age", 27)       # born 1139-1144, the year is 1165
 	_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "Age", "value": 50}, {"op": "Subtract", "var": "Age", "value": 10}])
@@ -2086,6 +2094,7 @@ func _scripts_on_members(_o: Control) -> void:
 	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Skill7", "value": 1}])
 	_check("Set Skill7 1 for All, as in the sci-fi map's event 61, gives everyone the Blaster at 1",
 		range(4).all(func(who: int) -> bool: return _is(who, "Skill7", 1)))
+	_numbers_in_a_fight()
 	# What the game notes of one member, such as a fountain it has drunk from for good (0x44016e).
 	t.setup(g.world.get("party", []))
 	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "PlayerBit", "value": 10}, {"op": "Add", "var": "PlayerBit", "value": 12}])
@@ -2150,6 +2159,56 @@ func _gets(who: int, gift: Array) -> Array:
 	g.team.choose(2)
 	_script([{"op": "ForPlayer", "who": who}, {"op": gift[0], "var": gift[1], "value": gift[2]}])
 	return range(1, 5).filter(func(n: int) -> bool: return _asks(n - 1, gift[1], gift[2]))
+
+
+## What scripts give counts in a fight: a resistance and the Luck bonus against attacks of a
+## kind (0x47f670), and the Speed bonus for who acts next (0x487895).  A creature of the map
+## strikes for 160, so that each halving shows.
+func _numbers_in_a_fight() -> void:
+	var t: RefCounted = g.team
+	var c: RefCounted = g.level.herd.all[0]
+	var kind: Dictionary = c.kind
+	var losses := func(type: String) -> Array:
+		c.kind = kind.merged({"prefers": "0", "attacks": [{"type": type, "dice": [1, 1, 159], "chance": 100}]}, true)
+		var out: Array = [[], [], [], []]
+		for k in 120:
+			for m in t.members:
+				m.hp = 1000
+			g.combat._strike_party(c, 0, false)
+			for n in 4:
+				if int(t.members[n].hp) < 1000:
+					out[n].append(1000 - int(t.members[n].hp))
+		c.kind = kind
+		return out
+	var whole := func(lost: Array) -> bool: return not lost.is_empty() and lost.all(func(d: int) -> bool: return d == 160)
+	var softened := func(lost: Array) -> bool:
+		return lost.all(func(d: int) -> bool: return d in [160, 80, 40, 20, 10]) and lost.count(10) * 3 > lost.size()
+	g.combat.rng.seed = 6
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Set", "var": "FireResistance", "value": 200}, {"op": "Set", "var": "FireResistanceBonus", "value": 55}])
+	var fire: Array = losses.call("Fire")
+	var cold: Array = losses.call("Cold")
+	_check("Fire resistance 200 and 55 more: a Fire attack of 160 is halved up to four times for Serena, mostly to 10 (%s), and for nobody else; a Cold one for nobody" % [fire[2]],
+		softened.call(fire[2]) and [fire[0], fire[1], fire[3]].all(whole) and cold.all(whole))
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "LuckBonus", "value": 255}])     # Luck 261: a bonus of 17, so 17 in 47 halve it
+	var energy: Array = losses.call("Ener")
+	var plain: Array = losses.call("Phys")
+	_check("Luck helps Alexis against Energy, which nothing resists (%s), and against no blow" % [energy[1]],
+		energy[1].has(160) and energy[1].has(80) and [energy[0], energy[2], energy[3]].all(whole) and plain.all(whole))
+	# Who acts next once everyone who is ready has had a turn.
+	var nexts: Array = []
+	for quick in [[], [4], [3, 4]]:
+		t.setup(g.world.get("party", []))
+		for n in quick:
+			_script([{"op": "ForPlayer", "who": n - 1}, {"op": "Set", "var": "SpeedBonus", "value": 10}])
+		for n in [1, 2, 3, 4]:
+			t.recover(n, 1000.0)
+		for m in t.members.slice(1):
+			m.recovery = 0.0
+		t.tick(0.0)
+		nexts.append(t.selected)
+	_check("of those who have acted the first is selected again, Alexis; with a Speed bonus Zoltan; with the same one Serena, before him (%s)" % [nexts], nexts == [2, 4, 3])
 
 
 ## A script's Compare of `variable` with `value` for the members ForPlayer `who` chooses.
@@ -2745,7 +2804,16 @@ func _quick_tab(o: Control) -> void:
 	g.set_original_shape(true)
 	await _drawn(2)
 	await _snap("00_spellbook_quick_original")
+	said = await _status_over(o, [Vector2(301.0, 332.0), Vector2(355.0, 348.0), Vector2(300.0, 332.0), Vector2(48.0, 18.0), Vector2(47.0, 18.0)])
+	_click_page(b, Vector2(111.0, 59.0))
+	var cleared: bool = int(roderick.quick) == 0 and b.ink(45) == Color8(0, 0, 0)
+	_click_page(b, spell)
+	_click_page(b, tab)
+	g._unhandled_input(_key(KEY_C))
+	_check("in 4:3 the tab and the emblem are at the same places of the game's screen and do the same (%s)" % [said],
+		said == [none, none, "", clear, ""] and cleared and int(roderick.quick) == 45 and b.visible and b.ink(45) == Color8(15, 15, 255))
 	g.set_original_shape(false)
+	await _drawn(2)
 	_click_page(b, spell)
 	_check("selected as well it is (235, 15, 255)", b.ink(45) == Color8(235, 15, 255))
 	await _drawn(2)
@@ -2794,7 +2862,11 @@ func _description(o: Control) -> void:
 	await _drawn(2)
 	_right_button(b, spell, true)
 	await _drawn(2)
-	_check("in 4:3 it is at the same place of the game's screen", b.description().box == d.box and b.origin == o.origin)
+	var narrow: Dictionary = b.description()
+	_check("in 4:3 it is at the same place of the game's screen, all of it in the picture, with the same words at the same places",
+		narrow.box == d.box and b.origin == o.origin and Rect2(Vector2.ZERO, Vector2(640.0, 480.0)).encloses(narrow.box)
+		and narrow.picture == d.picture and narrow.picture_at == d.picture_at
+		and narrow.lines.map(func(l: Dictionary) -> Array: return [l.words, l.at.x, l.at.y]) == written)
 	await _snap("00_spellbook_description_original")
 	g.set_original_shape(false)
 	await _drawn(2)

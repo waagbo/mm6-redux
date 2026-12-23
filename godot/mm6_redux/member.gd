@@ -291,6 +291,16 @@ static func spell_bonus(_m: Dictionary, _k: int) -> int:
 	return 0
 
 
+## Member `m`'s resistance to damage of the kind `by`, by the name combat.gd gives it (0x47f670):
+## the base and the bonus; 0 to what nothing resists.  (Active spells, items and hired people
+## add to it too; the viewer keeps none of them yet.)
+static func resistance(m: Dictionary, r: Dictionary, by: String) -> int:
+	for k in r.resistances.size():
+		if by != "" and String(r.resistances[k]).to_lower().begins_with(by):
+			return int(m.resistances[k]) + int(m.bonus.resistances[k])
+	return 0
+
+
 ## Where member `m` keeps the number that a script changes by the variable `v`, as [what holds
 ## it, its place in that].  A Current statistic is changed through its bonus (0x440d7e: one
 ## case for both).
@@ -334,11 +344,14 @@ static func read(m: Dictionary, r: Dictionary, v: String) -> int:
 
 ## A script's Set (`how` 0), Add (1) or Subtract (-1) of the variable `v` on the record of
 ## member `m` (the switches at 0x440834, 0x441303 and 0x44212f).  Set keeps the low byte of
-## the value and Add stops at 255; the age's bonus takes any (0x440b69).
+## the value and Add stops at 255; Subtract takes the low byte from a level and an armour class
+## (0x442541, 0x44254d, 0x442559); the age's bonus takes any (0x440b69).
 static func write(m: Dictionary, r: Dictionary, v: String, how: int, value: int) -> void:
 	if v.begins_with("Skill"):
 		_write_skill(m, int(v.trim_prefix("Skill")), how, value)
 		return
+	if how < 0 and v in ["BaseLevel", "LevelBonus", "ACBonus"]:
+		value &= 0xff
 	var at := _place(m, r, v)
 	var sum := int(at[0][at[1]]) + how * value
 	if v == "Age":
@@ -365,6 +378,7 @@ static func _write_skill(m: Dictionary, k: int, how: int, value: int) -> void:
 	else:
 		byte = (byte & 0xc0) | mini((byte & 0x3f) + (value & 0xff), 60)
 	byte &= 0xff
+	# Both mastery bits together, which no script of the game leaves, are kept as Master alone.
 	m.skills[k] = [byte & 0x3f, Mastery.MASTER if byte & 0x80 else byte >> 6]
 
 

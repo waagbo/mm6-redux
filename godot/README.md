@@ -136,7 +136,8 @@ Fighting
   game's roll to hit, the weapon's dice, the Might bonus for a blow, the creature's
   resistance; Show Damage on the Controls page puts "Roderick hits Goblin for 7 damage"
   in the status bar. The member then recovers for the game's time (2 s for Roderick, 1.7
-  s for Alexis) and the gold frame moves to the next member who has not acted this round.
+  s for Alexis) and the gold frame moves to the next member who has not acted this round,
+  or, when every ready one has, to the one with the highest Speed bonus.
 - A hostile creature within 51 m comes for the party at twice its walking pace, straight
   from close by and in zig-zags from further, and strikes when it is within 3 m; the
   blow lands when its swing ends. Archers and casters of bolts shoot the game's missiles
@@ -449,8 +450,10 @@ Outdoors
   wells and fountains run their scripts, chests hand over their named items once.
 - What a script gives or takes goes to the members it chooses, mostly the selected one: hit
   points, spell points, statistics, resistances, level, armour class, age and skills. The
-  fountain of Might in New Sorpigal makes the blows of the one who drinks harder, and
-  whether a sword in a stone gives way depends on the Might of the one who pulls. What is
+  fountain of Might in New Sorpigal makes the blows of the one who drinks harder, a
+  resistance halves what a creature's attack of that kind or a burst does to the one who
+  has it, up to four times, and whether a sword in a stone gives way depends on the Might
+  of the one who pulls. What is
   only for a time ends with the next rest or trip, or on the fourth day without one; some
   fountains that raise a statistic for good help each member once.
 
