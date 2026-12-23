@@ -173,9 +173,7 @@ func passes(n: int, v: String, value: int) -> bool:
 			return int(m.hp) >= int(m.full_hp)
 		"HasFullSP":        # (0x4400c5)
 			return int(m.sp) >= int(m.full_sp)
-		"HP":
-			return int(m.hp) >= value
-	return int(m.sp) >= value
+	return Member.read(m, rules, v) >= value
 
 
 ## A script's Set (`how` 0), Add (1) or Subtract (-1) of variable `v` with `value` on member
@@ -196,6 +194,9 @@ func change(n: int, v: String, how: int, value: int, now: float) -> void:
 		"HasFullSP":
 			if how >= 0:
 				m.sp = int(m.full_sp)
+		_:
+			Member.write(m, rules, v, how, value)
+			refresh(n)
 
 
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the

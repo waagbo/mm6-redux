@@ -291,6 +291,39 @@ static func spell_bonus(_m: Dictionary, _k: int) -> int:
 	return 0
 
 
+## Where member `m` keeps the number that a script changes by the variable `v`, as [what holds
+## it, its place in that].  A Current statistic is changed through its bonus (0x440d7e: one
+## case for both).
+static func _place(m: Dictionary, r: Dictionary, v: String) -> Array:
+	var holder: Dictionary = m.bonus if v.ends_with("Bonus") or v.begins_with("Current") else m
+	var name := v.trim_prefix("Base").trim_prefix("Current").trim_suffix("Bonus")
+	return [holder.stats, r.stats.find(name)]
+
+
+## What a script's Compare reads of member `m` for the variable `v` (the switch at 0x43fe68):
+## hit points, spell points, and armour class, age and a Current statistic as they are worked
+## out; else the base or the bonus alone.
+static func read(m: Dictionary, r: Dictionary, v: String) -> int:
+	match v:
+		"HP":
+			return int(m.hp)
+		"SP":
+			return int(m.sp)
+	if v.begins_with("Current"):
+		return stat(m, r, r.stats.find(v.trim_prefix("Current")))
+	var at := _place(m, r, v)
+	return int(at[0][at[1]])
+
+
+## A script's Set (`how` 0), Add (1) or Subtract (-1) of the variable `v` on the record of
+## member `m` (the switches at 0x440834, 0x441303 and 0x44212f).  Set keeps the low byte of
+## the value and Add stops at 255.
+static func write(m: Dictionary, r: Dictionary, v: String, how: int, value: int) -> void:
+	var at := _place(m, r, v)
+	var sum := int(at[0][at[1]]) + how * value
+	at[0][at[1]] = value & 0xff if how == 0 else mini(sum, 255)
+
+
 ## Member `m` learns every spell of the schools its class can learn (the build's table from
 ## MM6.exe, 0x4c2694), each school at skill `skill` with `mastery`.
 static func learn_schools(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:

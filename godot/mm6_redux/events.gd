@@ -196,10 +196,17 @@ static func condition(v: String) -> int:
 	return int(v.substr(9)) if v.begins_with("Condition") and v.substr(9).is_valid_int() else -1
 
 
+## True for the numbers of the member record that scripts change: a statistic, a resistance,
+## the level and the armour class, each with its Bonus, and a skill.
+static func recorded(v: String) -> bool:
+	return v.begins_with("Current") or v.trim_suffix("Bonus") in ["Might", "Intellect", "Personality", "Endurance", "Speed", "Accuracy", "Luck"] \
+		or (v.begins_with("Base") and v != "BaseLevel")
+
+
 ## True for the variables that are a member's own numbers, which party.gd reads and changes
 ## (passes(), change()).
 static func of_member(v: String) -> bool:
-	return v in ["HP", "SP", "HasFullHP", "HasFullSP"]
+	return recorded(v) or v in ["HP", "SP", "HasFullHP", "HasFullSP"]
 
 
 ## True for the variables the game chimes for: the ones listed, and every statistic,

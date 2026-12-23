@@ -1932,7 +1932,7 @@ func _scripts_on_members(_o: Control) -> void:
 	var clock: float = g.time
 	var food := int(g.party.get("Food", 0))
 	# Whom ForPlayer chooses: one, All, the selected one (Alexis), one at random.
-	for gift in [["Add", "SP", 5]]:
+	for gift in [["Add", "SP", 5], ["Set", "MightBonus", 10]]:
 		var what := "%s %s %d" % gift
 		var got: Array = [3, 5, 4].map(func(who: int) -> Array: return _gets(who, gift))
 		_check("%s for Player4, for All and for the selected Alexis: they have it and nobody else (%s)" % [what, got],
@@ -1982,6 +1982,46 @@ func _scripts_on_members(_o: Control) -> void:
 	_script([{"op": "ForPlayer", "who": 2}, {"op": "Add", "var": "HasFullSP", "value": 0}])
 	_check("Add HasFullSP fills Serena's spell points (%s), and Compare HasFullSP is true for her alone" % [_spell_points()],
 		_spell_points() == [0, 0, 22, 0] and not drained and _asks(2, "HasFullSP", 0) and not _asks(0, "HasFullSP", 0))
+	# Statistics: the base, the bonus, and both as worked out.
+	t.setup(g.world.get("party", []))
+	var blows: Array = _blows()
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "MightBonus", "value": 10}])
+	_check("Set MightBonus 10 for Roderick: his blow adds 5 instead of 2, nobody else's changes (dice %s, then %s)" % [blows, _blows()],
+		blows == [[3, 3, 2], [4, 2, 0], [2, 4, -1], [2, 2, -1]] and _blows() == [[3, 3, 5], [4, 2, 0], [2, 4, -1], [2, 2, -1]])
+	g.show_party()
+	_check("and the party's list says Might 27", g.last_message.contains("Might 27, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6"))
+	g.clear_message()
+	_check("Compare MightBonus asks for the bonus (10), BaseMight for the base (17), CurrentMight for the two together (27)",
+		_is(0, "MightBonus", 10) and _is(0, "BaseMight", 17) and _is(0, "CurrentMight", 27) and _asks(5, "CurrentMight", 27) and not _asks(1, "CurrentMight", 27))
+	var bonuses: Array = []
+	for change in [["Set", 266], ["Add", 300], ["Subtract", 270]]:
+		_script([{"op": "ForPlayer", "who": 0}, {"op": change[0], "var": "CurrentMight", "value": change[1]}])
+		bonuses.append(int(t.members[0].bonus.stats[0]))
+	_check("Set, Add and Subtract CurrentMight change the bonus: Set 266 keeps the low byte, 10; Add 300 stops at 255; Subtract 270 leaves -15 (%s) and Might 2" % [bonuses],
+		bonuses == [10, 255, -15] and _is(0, "CurrentMight", 2) and _is(0, "BaseMight", 17))
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "BaseMight", "value": 21}, {"op": "Set", "var": "BaseIntellect", "value": 22},
+		{"op": "Set", "var": "BasePersonality", "value": 23}, {"op": "Set", "var": "BaseEndurance", "value": 24}, {"op": "Set", "var": "BaseSpeed", "value": 25},
+		{"op": "Set", "var": "BaseAccuracy", "value": 26}, {"op": "Set", "var": "BaseLuck", "value": 27}])
+	_check("each statistic by its name (%s)" % t.describe(1)[1], t.describe(1)[1] == "Might 21, Intellect 22, Personality 23, Endurance 24, Accuracy 26, Speed 25, Luck 27")
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}] + ["Might", "Intellect", "Personality", "Endurance", "Speed", "Accuracy", "Luck"].map(
+		func(name: String) -> Dictionary: return {"op": "Add", "var": "Base" + name, "value": 20}))
+	var full: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.full_hp), int(m.full_sp), int(m.ac)])
+	_check("+20 to every statistic of everyone lifts the full hit points, the full spell points and the armour class (%s), not the points they have (%s, %s)" % [
+		full, _hit_points(), _spell_points()], full == [[49, 13, 20], [49, 13, 6], [36, 37, 6], [36, 37, 6]]
+		and _hit_points() == [31, 31, 24, 24] and _spell_points() == [7, 7, 22, 22])
+	# New Sorpigal's fountain of Might (event 150): once for a member until its bonus is gone.
+	t.setup(g.world.get("party", []))
+	t.choose(2)
+	g.events.run(150)
+	var drunk: Array = [g.last_message]
+	g.clear_message()
+	g.events.run(150)
+	drunk.append(g.last_message)
+	_check("the selected Alexis drinks from New Sorpigal's fountain of Might (oute3 event 150) once: Might 24, nobody else's changes (%s)" % [drunk],
+		drunk == ["+10 Might temporary.", "Refreshing!"] and _is(1, "CurrentMight", 24) and [0, 2, 3].all(func(who: int) -> bool: return _is(who, "MightBonus", 0)))
+	g.clear_message()
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food
@@ -2011,6 +2051,16 @@ func _asks(who: int, variable: String, value: int) -> bool:
 ## Every member's spell points.
 func _spell_points() -> Array:
 	return g.team.members.map(func(m: Dictionary) -> int: return int(m.sp))
+
+
+## `variable` is `value` for a script: Compare is true with it and false with one more.
+func _is(who: int, variable: String, value: int) -> bool:
+	return _asks(who, variable, value) and not _asks(who, variable, value + 1)
+
+
+## The dice of every member's blow, [count, sides, add].
+func _blows() -> Array:
+	return g.team.members.map(func(m: Dictionary) -> Array: return m.melee.dice.map(func(v) -> int: return int(v)))
 
 
 ## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.
