@@ -111,6 +111,9 @@ LASER_KINDS, LASER = (148, 149, 150), 590      # whose energy shot is the laser 
 # missile stops); and what it costs, seven int16 of which the first is not used: the spell
 # points and then the recovery at Normal, Expert and Master (read at 0x422be5, 0x422bec).
 SPELLS, SPELL_OBJECTS, SPELL_SOUNDS, SPELL_COSTS = range(1, 100), 0x4BDBD4, 0x4C28E0, 0x4BDD6E
+# Ice Blast's missile (3090) breaks into shards of its number + 2 (0x45caa6), and a shard
+# turns into the explosion before it, its number - 1 (0x45cb71).
+SHARD = 3092
 NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
@@ -371,8 +374,8 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 203, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door
-#                   close, error, click, gold, no quick spell, a page turns (two), chest, a spell fails, harp, church bell,
+SOUND_IDS = [6, 7, 8, 27, 75, 200, 203, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door
+#                   close, an explosion, error, click, gold, no quick spell, a page turns (two), chest, a spell fails, harp, church bell,
 #                   an encounter breaks a rest, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
@@ -1102,12 +1105,14 @@ class Build:
         fast it flies in units a second, how many ticks it lasts, whether it falls, the
         colour of its light, the object it bursts into, and its pictures from every side.
         Where a missile stops the game turns it into the next object, its number plus one
-        (0x45c88a, 0x45c996), when that is an explosion; the explosions are listed too."""
+        (0x45c88a, 0x45c996), when that is an explosion; the explosions are listed too.  A
+        SHARD's is the object before it."""
         at = exe_reader(self.games_dir / "MM6.exe")
-        cast = {struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0] for s in SPELLS}
+        cast = {struct.unpack("<i", at(SPELL_OBJECTS + 4 * s, 4))[0] for s in SPELLS} | {SHARD}
         by_id = {o["id"]: o for o in self.obj}
         flying = {i for i in set(MISSILES_1.values()) | {LASER} | cast if i in by_id and by_id[i]["speed"] > 0}
         bursts = {i: i + 1 for i in flying if by_id.get(i + 1, {}).get("name", "").lower() == "explosion"}
+        bursts[SHARD] = SHARD - 1
         out = {}
         for i in sorted(flying | set(bursts.values())):
             o = by_id[i]

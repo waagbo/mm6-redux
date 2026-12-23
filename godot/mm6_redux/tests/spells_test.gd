@@ -7,10 +7,12 @@ extends SceneTree
 ## creature throws it down as a ragdoll that comes to rest on the ground and can be
 ## searched; a Meteor Shower drops 16 meteors that fall through creatures and burst on the
 ## ground; what each of Fire's eight attack spells costs at each mastery, what flies, whom
-## it hurts and how much, and where the game refuses it.  And Roderick's own Spirit Arrow,
-## what it does, and what stops it; the same as his quick spell, set in the Spellbook, which
-## F casts until his points are gone and Ctrl+click casts at a creature; and a creature's
-## fire bolt that hits the ground.
+## it hurts and how much, and where the game refuses it.  The same of the eighteen spells of
+## the other schools that are one missile at one creature, which Zoltan and Serena cast, also
+## as quick spells: Ice Blast's shards, whom Destroy Undead hurts, and where Toxic Cloud
+## goes.  And Roderick's own Spirit Arrow, what it does, and what stops it; the same as his
+## quick spell, set in the Spellbook, which F casts until his points are gone and Ctrl+click
+## casts at a creature; and a creature's fire bolt that hits the ground.
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
@@ -22,10 +24,12 @@ extends SceneTree
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
-	"costs", "flame_arrow", "one_target", "ring", "fire_blast", "quick_spell", "ctrl_click",
-	"indoors"]
+	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
+	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "quick_spell", "quick_attack_spells",
+	"ctrl_click", "party_falls", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
+const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
 const ALEXIS := 2           # the Archer: Wizard Eye, and a bow
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const QUICK_TAB := Vector2(328.0, 340.0)    # the middle of the Set Quick Spell tab (301, 332, 55 x 17; MM6.exe 0x40ce30)
@@ -34,18 +38,41 @@ const BLESS_AT := Vector2(378.0, 62.0)      # the middle of its picture on the S
 const TORCH_LIGHT_AT := Vector2(248.0, 62.0)   # and of Torch Light's on the Fire page
 const EMBLEM := Vector2(111.0, 59.0)        # the middle of the Spirit page's emblem (48, 18, 126 x 82; 0x40ce30)
 const MASTERIES := ["Normal", "Expert", "Master"]
-const FIRE_TAB := Vector2(435.0, 30.0)      # the middle of the first tab (410, 13, 50 x 34)
-# The middle of each spell's picture on the Fire page (100 x 60; MM6.exe 0x4bc75c, 0x4bc90c).
-const FIRE_AT := {2: Vector2(363.0, 62.0), 4: Vector2(233.0, 137.0), 6: Vector2(118.0, 212.0), 7: Vector2(248.0, 212.0),
-	8: Vector2(362.0, 212.0), 9: Vector2(106.0, 284.0), 10: Vector2(248.0, 287.0), 11: Vector2(378.0, 287.0)}
-const FIRE_NAMES := {2: "Flame Arrow", 4: "Fire Bolt", 6: "Fireball", 7: "Ring of Fire", 8: "Fire Blast", 9: "Meteor Shower",
-	10: "Inferno", 11: "Incinerate"}
-# What each costs, [spell points, recovery] at Normal, Expert and Master (MM6.exe 0x4bdd6e),
-const FIRE_COSTS := {2: [[2, 100], [1, 90], [0, 80]], 4: [[4, 110], [4, 100], [4, 90]], 6: [[8, 110], [8, 100], [8, 90]],
-	7: [[10, 110], [10, 100], [10, 90]], 8: [[15, 110], [15, 90], [15, 70]], 9: [[20, 120], [20, 110], [20, 100]],
-	10: [[25, 140], [25, 120], [25, 100]], 11: [[30, 150], [30, 130], [30, 110]]}
-# and how many missiles it sends at each.
-const FIRE_MISSILES := {2: [1, 1, 1], 4: [1, 1, 1], 6: [1, 1, 1], 7: [0, 0, 0], 8: [3, 5, 7], 9: [8, 12, 16], 10: [0, 0, 0], 11: [1, 1, 1]}
+const TAB := Vector2(435.0, 30.0)       # the middle of the first school's tab (410, 13, 50 x 34; MM6.exe 0x40ceef);
+const TAB_STEP := Vector2(0.0, 35.0)    # each of the next is this much lower
+# The spells that Zoltan and Serena cast (_cast): the name; the middle of its picture on its
+# school's page (100 x 60; MM6.exe 0x4bc75c, 0x4bc90c); and [spell points, recovery] at
+# Normal, Expert and Master (0x4bdd6e).
+const SPELLS := {
+	2: ["Flame Arrow", Vector2(363.0, 62.0), [[2, 100], [1, 90], [0, 80]]],
+	4: ["Fire Bolt", Vector2(233.0, 137.0), [[4, 110], [4, 100], [4, 90]]],
+	6: ["Fireball", Vector2(118.0, 212.0), [[8, 110], [8, 100], [8, 90]]],
+	7: ["Ring of Fire", Vector2(248.0, 212.0), [[10, 110], [10, 100], [10, 90]]],
+	8: ["Fire Blast", Vector2(362.0, 212.0), [[15, 110], [15, 90], [15, 70]]],
+	9: ["Meteor Shower", Vector2(106.0, 284.0), [[20, 120], [20, 110], [20, 100]]],
+	10: ["Inferno", Vector2(248.0, 287.0), [[25, 140], [25, 120], [25, 100]]],
+	11: ["Incinerate", Vector2(378.0, 287.0), [[30, 150], [30, 130], [30, 110]]],
+	13: ["Static Charge", Vector2(378.0, 61.0), [[2, 100], [2, 90], [0, 90]]],
+	18: ["Lightning Bolt", Vector2(235.0, 212.0), [[10, 110], [10, 100], [10, 90]]],
+	20: ["Implosion", Vector2(116.0, 285.0), [[20, 120], [20, 110], [20, 100]]],
+	24: ["Cold Beam", Vector2(347.0, 61.0), [[2, 90], [1, 80], [0, 80]]],
+	28: ["Ice Bolt", Vector2(100.0, 212.0), [[8, 110], [8, 100], [8, 90]]],
+	30: ["Acid Burst", Vector2(375.0, 212.0), [[15, 110], [15, 100], [15, 90]]],
+	32: ["Ice Blast", Vector2(238.0, 287.0), [[25, 120], [25, 100], [25, 80]]],
+	35: ["Magic Arrow", Vector2(352.0, 62.0), [[2, 100], [1, 90], [0, 80]]],
+	37: ["Deadly Swarm", Vector2(212.0, 134.0), [[4, 110], [4, 100], [4, 90]]],
+	39: ["Blades", Vector2(108.0, 212.0), [[8, 110], [8, 100], [8, 90]]],
+	44: ["Mass Distortion", Vector2(358.0, 287.0), [[30, 140], [30, 120], [30, 100]]],
+	58: ["Mind Blast", Vector2(118.0, 137.0), [[3, 110], [3, 100], [3, 90]]],
+	65: ["Psychic Shock", Vector2(247.0, 288.0), [[25, 130], [25, 120], [25, 110]]],
+	70: ["Harm", Vector2(248.0, 137.0), [[4, 110], [4, 100], [4, 90]]],
+	76: ["Flying Fist", Vector2(247.0, 287.0), [[25, 130], [25, 120], [25, 110]]],
+	82: ["Destroy Undead", Vector2(372.0, 137.0), [[40, 120], [40, 110], [40, 100]]],
+	90: ["Toxic Cloud", Vector2(364.0, 62.0), [[30, 120], [30, 110], [30, 100]]],
+	97: ["Dragon Breath", Vector2(98.0, 285.0), [[100, 160], [100, 140], [100, 120]]],
+}
+# How many missiles a cast sends at each mastery, where it is not one.
+const MISSILES := {7: [0, 0, 0], 8: [3, 5, 7], 9: [8, 12, 16], 10: [0, 0, 0]}
 const FLIGHT := 480       # frames: longer than any missile flies, 768 ticks or 6 seconds, and its explosion lasts
 const POINT := 128.0 / 60.0 / 128.0     # seconds of recovery for each point of a delay (0x4b9318)
 
@@ -92,8 +119,13 @@ func _run() -> void:
 	cb = g.combat
 	var does := {learning = _learning, fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
-		costs = _costs, flame_arrow = _flame_arrow, one_target = _one_target, ring = _ring, fire_blast = _fire_blast,
-		quick_spell = _quick_spell, ctrl_click = _ctrl_click, indoors = _indoors}
+		costs = _costs, other_costs = _other_costs, flame_arrow = _flame_arrow,
+		magic_arrow_and_blades = _magic_arrow_and_blades, one_target = _one_target,
+		one_target_air_water = _one_target_air_water, one_target_others = _one_target_others,
+		mass_distortion = _mass_distortion, destroy_undead = _destroy_undead, dragon_breath = _dragon_breath,
+		ice_blast = _ice_blast, toxic_cloud = _toxic_cloud, ring = _ring, fire_blast = _fire_blast,
+		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
+		party_falls = _party_falls, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -231,19 +263,34 @@ func _sturdy() -> void:
 		m.hp = 5000
 
 
-## Zoltan, ready and with all his spell points, casts Fire's spell `spell` as a player does: C,
-## a click on the Fire page's tab, and two on the spell.
-func _cast_fire(spell: int) -> void:
-	var m: Dictionary = g.team.members[ZOLTAN - 1]
+## The school of `spell`: 0 Fire ... 8 Dark, eleven spells each.
+func _school(spell: int) -> int:
+	return (spell - 1) / 11
+
+
+## Who casts `spell` here: Serena those of Mind and Body, Zoltan the others.
+func _caster(spell: int) -> int:
+	return SERENA if _school(spell) in [5, 6] else ZOLTAN
+
+
+## The caster of `spell`, ready and with all its spell points, casts it as a player does: C,
+## a click on the tab of the spell's school, and two on the spell.
+func _cast(spell: int) -> void:
+	var m: Dictionary = g.team.members[_caster(spell) - 1]
 	m.sp = m.full_sp
 	m.recovery = 0.0
-	g.team.choose(ZOLTAN)
+	g.team.choose(_caster(spell))
 	g.sounds.heard.clear()
 	g.last_message = ""
 	g._unhandled_input(_key(KEY_C, false))
-	_click_book(FIRE_TAB)
-	_click_book(FIRE_AT[spell])
-	_click_book(FIRE_AT[spell])
+	_click_book(TAB + TAB_STEP * _school(spell))
+	_click_book(SPELLS[spell][1])
+	_click_book(SPELLS[spell][1])
+
+
+## One missile is in the air: `object`, at `speed` metres a second.
+func _one_flies(object: int, speed: float) -> bool:
+	return cb.missiles.size() == 1 and int(cb.missiles[0].object) == object and absf(cb.missiles[0].velocity.length() - speed) < 0.01
 
 
 ## Wait until the missiles of the cast are gone and their explosions shown; the objects
@@ -273,7 +320,7 @@ func _fireball() -> void:
 	gob.hp = 500        # it lives through it, to be pushed
 	var was: Vector3 = gob.place
 	var from: Vector3 = g.player.global_position
-	_cast_fire(6)
+	_cast(6)
 	var flying: bool = cb.missiles.size() == 1 and int(cb.missiles[0].object) == 1050
 	var speed: float = cb.missiles[0].velocity.length() if flying else 0.0
 	await _frames(6)
@@ -318,7 +365,7 @@ func _weak_caster() -> void:
 		g.player.reset_physics_interpolation()
 		await _frames(3)
 		cb.rng.seed = 21
-		_cast_fire(6)
+		_cast(6)
 		await _until_quiet(FLIGHT)
 		done.append(500 - int(gob.hp))
 	_check("Weak, Zoltan's Fireball does the %s half the damage of the same roll (%d, then %d)" % [gob.title, done[0], done[1]],
@@ -380,7 +427,7 @@ func _ragdoll() -> void:
 		return
 	gob.hp = 1
 	var gold := int(g.party.get("Gold", 0))
-	_cast_fire(6)
+	_cast(6)
 	await _until_quiet(FLIGHT)
 	var thrown: bool = gob.ragdoll != null and gob.trunk != null and not herd.alive(gob)
 	var start: Vector3 = gob.trunk.global_position if thrown else Vector3.ZERO
@@ -460,7 +507,7 @@ func _party_in_blast() -> void:
 		m.hp = 200      # they live through it, so what it takes shows
 	t.members[3].hp = 1     # but the fourth falls
 	var cast: float = g.time
-	_cast_fire(6)
+	_cast(6)
 	await _until_quiet(FLIGHT)
 	var hurt: Array = t.members.slice(0, 3).map(func(m: Dictionary) -> int: return 200 - int(m.hp))
 	_check("a Fireball that bursts 2 m from the party hurts every member too (%s)" % [hurt],
@@ -491,7 +538,7 @@ func _meteors() -> void:
 		return
 	gob.hp = 5000
 	var hp: int = gob.hp
-	_cast_fire(9)
+	_cast(9)
 	var count: int = cb.missiles.filter(func(mi) -> bool: return int(mi.object) == 1080).size()
 	var high: float = cb.missiles.map(func(mi) -> float: return mi.at.y - gob.place.y).min() if count > 0 else 0.0
 	var falling := false
@@ -520,7 +567,7 @@ func _meteors() -> void:
 	g.player.camera.rotation.x = 1.4
 	await _frames(3)
 	var nobody: bool = cb.picked() == null
-	_cast_fire(9)
+	_cast(9)
 	var ahead: Vector3 = -g.player.global_transform.basis.z
 	var first: Vector3 = cb.missiles[0].at - g.player.global_position if not cb.missiles.is_empty() else Vector3.ZERO
 	_check("cast at nobody they fall 20.48 m before the party (%.2f m, %.2f m aside)" % [first.dot(ahead), (first - ahead * first.dot(ahead)).x],
@@ -567,8 +614,7 @@ func _spirit_arrow() -> void:
 		not g.spellbook.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT
 		and int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0))
 	_check("object 5000 flies, at 40 m/s, with the spell's sound 14000 (%s)" % [g.sounds.heard],
-		cb.missiles.size() == 1 and int(cb.missiles[0].object) == 5000
-		and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01 and g.sounds.heard.has(14000))
+		_one_flies(5000, 40.0) and g.sounds.heard.has(14000))
 	await _until_quiet(FLIGHT)
 	# What it does to the Goblin, over many casts: AC 6, no resistance.  Roderick's Accuracy
 	# 15 and Spirit Magic 1 hit it with 22 of 38 rolls from this near.
@@ -671,21 +717,22 @@ func _refusals() -> void:
 		not g.spellbook.visible and int(zoltan.sp) == 22 and zoltan.recovery == 0.0 and g.last_message.begins_with("Torch Light"))
 
 
-## The sound of Fire's `spell` when it is cast; the next one is its missile's where it stops.
+## The sound of `spell` when it is cast; the next one is its missile's where it stops.
 func _sound(spell: int) -> int:
-	return 10000 + 10 * (spell - 1)
+	return 10000 + 1000 * _school(spell) + 10 * ((spell - 1) % 11)
 
 
-## What `spell` costs Zoltan at `mastery`, and how many missiles it sends.
+## What `spell` costs its caster at `mastery`, and how many missiles it sends.
 func _cost(spell: int, mastery: int) -> void:
 	_learn(mastery)
-	_cast_fire(spell)
-	var m: Dictionary = g.team.members[ZOLTAN - 1]
-	var costs: Array = FIRE_COSTS[spell][mastery]
-	_check("%s at %s costs %d spell points and a recovery of %.0f, with %d missiles and sound %d" % [FIRE_NAMES[spell],
+	_cast(spell)
+	var m: Dictionary = g.team.members[_caster(spell) - 1]
+	var costs: Array = SPELLS[spell][2][mastery]
+	var sends: int = MISSILES.get(spell, [1, 1, 1])[mastery]
+	_check("%s at %s costs %d spell points and a recovery of %.0f, with %d missiles and sound %d" % [SPELLS[spell][0],
 		MASTERIES[mastery], m.full_sp - m.sp, m.recovery / POINT, cb.missiles.size(), _sound(spell)],
 		int(m.full_sp) - int(m.sp) == costs[0] and is_equal_approx(m.recovery / POINT, costs[1])
-		and cb.missiles.size() == FIRE_MISSILES[spell][mastery] and g.sounds.heard.has(_sound(spell)))
+		and cb.missiles.size() == sends and g.sounds.heard.has(_sound(spell)))
 
 
 ## What each of Fire's attack spells costs at each mastery, and that Inferno is refused
@@ -701,17 +748,44 @@ func _costs() -> void:
 	_ready_party()
 
 
+## What each spell of one missile outside Fire costs at each mastery, and from how high it
+## leaves: half of the party's 1.75 m for four of them (0x42322d), a third for the others.
+func _other_costs() -> void:
+	_ready_party()
+	for spell in [13, 18, 20, 24, 28, 30, 32, 35, 37, 39, 44, 58, 65, 70, 76, 82, 90, 97]:
+		var high := 0.875 if spell in [30, 39, 76, 90] else 0.5833
+		var from: Array = []
+		for mastery in 3:
+			_cost(spell, mastery)
+			from += cb.missiles.map(func(mi) -> float: return mi.at.y - g.player.global_position.y)
+			cb.clear()
+		_check("%s leaves from %.2f m above the party's feet (%s)" % [SPELLS[spell][0], high, from],
+			from.size() == 3 and from.all(func(h: float) -> bool: return absf(h - high) < 0.001))
+	_ready_party()
+
+
 ## Zoltan's `spell` is refused with `line` and the sound of a failed spell, and costs nothing.
 func _refused(spell: int, line: String) -> void:
-	_cast_fire(spell)
+	_cast(spell)
 	var m: Dictionary = g.team.members[ZOLTAN - 1]
-	_check("%s is refused (%s) with sound 209, and costs neither spell points nor recovery" % [FIRE_NAMES[spell], g.last_message],
+	_check("%s is refused (%s) with sound 209, and costs neither spell points nor recovery" % [SPELLS[spell][0], g.last_message],
 		g.last_message == line and g.sounds.heard.has(209) and not g.sounds.heard.has(_sound(spell))
 		and cb.missiles.is_empty() and cb.bursts.is_empty() and int(m.sp) == int(m.full_sp) and m.recovery == 0.0)
 
 
-## Flame Arrow must roll to hit, as Spirit Arrow does, and does 1-8 whatever the skill.
+## Flame Arrow, Magic Arrow and Blades must roll to hit, as Spirit Arrow does.  The two
+## arrows do the same whatever the skill.
 func _flame_arrow() -> void:
+	await _rolls_to_hit([[2, 1010, 35, 1, 8, "fire"]])
+
+
+func _magic_arrow_and_blades() -> void:
+	await _rolls_to_hit([[35, 4010, 35, 3, 8, "phys"], [39, 4050, 30, 10, 50, "phys"]])
+
+
+## Each spell of `rows` is one missile that must roll to hit and is gone where it stops:
+## [spell, object, metres a second, what it does at skill 10: least, most; its kind of damage].
+func _rolls_to_hit(rows: Array) -> void:
 	_ready_party()
 	_learn(2)
 	var gob = await _place_target(8.0)
@@ -720,51 +794,80 @@ func _flame_arrow() -> void:
 	_sturdy()
 	var kind: Dictionary = herd.kind(gob)
 	var keep := kind.duplicate(true)
-	# Zoltan's Accuracy 13 adds nothing and his skill 50: 65 of 90 rolls hit armour class 60.
-	kind.ac = 60
-	kind.resist.fire = 0
+	for r in kind.resist:
+		kind.resist[r] = 0
 	var was: Vector3 = gob.place
-	var hits: Array = []
-	var misses := 0
-	var flew := true
-	for i in 40:
-		gob.place = was
-		gob.hp = 5000
-		_cast_fire(2)
-		flew = flew and cb.missiles.size() == 1 and int(cb.missiles[0].object) == 1010 and absf(cb.missiles[0].velocity.length() - 35.0) < 0.01
-		flew = (await _until_quiet(FLIGHT)).is_empty() and flew and g.sounds.heard.has(10011)
-		if gob.hp < 5000:
-			hits.append(5000 - int(gob.hp))
-		else:
-			misses += 1
-	_check("Flame Arrow is object 1010 at 35 m/s, and is gone where it stops with sound 10011 and no explosion", flew)
-	_check("of 40 at armour class 60, %d hit and %d miss (65 in 90 should hit)" % [hits.size(), misses], hits.size() >= 20 and misses >= 3)
-	_check("a hit does 1-8 at skill 10 (%s)" % [hits], hits.min() >= 1 and hits.max() <= 8 and hits.max() > 4)
-	kind.ac = 0
-	await _spares(2, gob, was)
+	for row in rows:
+		var name: String = SPELLS[row[0]][0]
+		# Zoltan's Accuracy 13 adds nothing and his skill 50: 65 of 90 rolls hit armour class 60.
+		kind.ac = 60
+		var hits: Array = []
+		var misses := 0
+		var flew := true
+		for i in 40:
+			gob.place = was
+			gob.hp = 5000
+			_cast(row[0])
+			flew = flew and _one_flies(row[1], row[2])
+			flew = (await _until_quiet(FLIGHT)).is_empty() and flew and g.sounds.heard.has(_sound(row[0]) + 1)
+			if gob.hp < 5000:
+				hits.append(5000 - int(gob.hp))
+			else:
+				misses += 1
+		_check("%s is object %d at %d m/s, and is gone where it stops with sound %d and no explosion" % [name, row[1], row[2], _sound(row[0]) + 1], flew)
+		_check("of 40 at armour class 60, %d hit and %d miss (65 in 90 should hit)" % [hits.size(), misses], hits.size() >= 20 and misses >= 3)
+		var mean: float = hits.reduce(func(a: int, b: int) -> int: return a + b, 0) / maxf(hits.size(), 1.0)
+		var middle: float = (row[3] + row[4]) / 2.0
+		# (That is three standard deviations of the average of twenty hits.)
+		_check("a hit does %d-%d at skill 10 (%s, %.1f on average)" % [row[3], row[4], hits, mean],
+			not hits.is_empty() and hits.min() >= row[3] and hits.max() <= row[4] and absf(mean - middle) <= maxf(middle * 0.1, 1.2))
+		kind.ac = 0
+		await _spares(row[0], gob, was, row[5])
 	kind.merge(keep, true)
 	_ready_party()
 
 
-## Fire's `spell` hurts `gob`, at `place`, but once it is immune to Fire the same casts do
-## nothing to it.
-func _spares(spell: int, gob: RefCounted, place: Vector3) -> void:
+## `spell` hurts `gob`, at `place`, but once it is immune to the spell's `damage_kind` the
+## same casts do nothing to it.
+func _spares(spell: int, gob: RefCounted, place: Vector3, damage_kind := "fire") -> void:
 	var resist: Dictionary = herd.kind(gob).resist
 	var lost: Array = []
-	for fire in [0, 200, 200]:
-		resist.fire = fire
+	for much in [0, 200, 200]:
+		resist[damage_kind] = much
 		gob.place = place
 		gob.hp = 5000
-		_cast_fire(spell)
+		_cast(spell)
 		await _until_quiet(600)
 		lost.append(5000 - int(gob.hp))
-	_check("%s does nothing to a creature immune to Fire (%d before it was, then %d and %d)" % [FIRE_NAMES[spell], lost[0], lost[1], lost[2]],
+	_check("%s does nothing to a creature immune to its kind, %s (%d before it was, then %d and %d)" % [SPELLS[spell][0], damage_kind, lost[0], lost[1], lost[2]],
 		lost[0] > 0 and lost[1] == 0 and lost[2] == 0)
+	resist[damage_kind] = 0
 
 
 ## Fire Bolt and Incinerate: one missile that always hits, and hurts the one creature it
 ## stops on.  And neither they nor a Fireball or a meteor hurt a creature immune to Fire.
 func _one_target() -> void:
+	await _hit_one([[4, 1030, 40, 10, 40, 25.0, true, "fire"], [11, 1100, 40, 25, 165, 95.0, false, "fire"]], [6, 9])
+
+
+## The spells of the other schools that do as Fire Bolt does, with the damage of 0x47f0a0.
+func _one_target_air_water() -> void:
+	await _hit_one([[13, 2010, 40, 2, 6, 4.0, true, "elec"], [18, 2060, 40, 10, 80, 45.0, true, "elec"],
+		[20, 2080, 40, 20, 110, 65.0, true, "phys"], [24, 3010, 40, 2, 6, 4.0, true, "cold"],
+		[28, 3050, 40, 10, 70, 40.0, true, "cold"], [30, 3070, 40, 9, 89, 49.0, true, "poison"]])
+
+
+func _one_target_others() -> void:
+	await _hit_one([[37, 4030, 40, 15, 35, 25.0, true, "phys"], [58, 6020, 40, 15, 25, 20.0, true, "magic"],
+		[65, 6090, 40, 22, 132, 77.0, true, "magic"], [70, 7030, 40, 18, 28, 23.0, false, "magic"],
+		[76, 7090, 40, 40, 80, 60.0, false, "magic"], [90, 9010, 10, 35, 125, 80.0, true, "poison"]])
+
+
+## Each spell of `rows` is one missile that always hits, and hurts the one creature it stops
+## on: [spell, object, metres a second, what it does at skill 10: least, most, on average;
+## its explosion shows; its kind of damage].  Those and the spells `too` do nothing to a
+## creature that is immune to their kind.
+func _hit_one(rows: Array, too: Array = []) -> void:
 	_ready_party()
 	_learn(2)
 	var gob = await _place_target(8.0)
@@ -774,11 +877,11 @@ func _one_target() -> void:
 	var kind: Dictionary = herd.kind(gob)
 	var keep := kind.duplicate(true)
 	kind.ac = 200
-	kind.resist.fire = 0
+	for r in kind.resist:
+		kind.resist[r] = 0
 	var was: Vector3 = gob.place
 	var ahead: Vector3 = -g.player.global_transform.basis.z
-	# [spell, object, what it does at skill 10: least, most, on average, its explosion shows]
-	for row in [[4, 1030, 10, 40, 25.0, true], [11, 1100, 25, 165, 95.0, false]]:
+	for row in rows:
 		var did: Array = []
 		var flew := true
 		var shown := true
@@ -788,23 +891,361 @@ func _one_target() -> void:
 			gob.hp = 5000
 			beside.place = was + ahead * 1.5
 			beside.hp = 5000
-			_cast_fire(row[0])
-			flew = flew and cb.missiles.size() == 1 and int(cb.missiles[0].object) == row[1] and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01
+			_cast(row[0])
+			flew = flew and _one_flies(row[1], row[2])
 			var booms := await _until_quiet(FLIGHT)
-			shown = shown and booms.size() == int(row[5]) and (booms.is_empty() or booms[0].distance_to(herd.middle(gob)) < 1.5)
+			shown = shown and booms.size() == int(row[6]) and (booms.is_empty() or booms[0].distance_to(herd.middle(gob)) < 1.5)
 			did.append(5000 - int(gob.hp))
 		var mean: float = did.reduce(func(a: int, b: int) -> int: return a + b, 0) / 12.0
-		_check("%s is object %d at 40 m/s; where it stops it %s, with sound %d" % [FIRE_NAMES[row[0]], row[1],
-			"turns into its explosion" if row[5] else "is gone without an explosion", _sound(row[0]) + 1],
+		_check("%s is object %d at %d m/s; where it stops it %s, with sound %d" % [SPELLS[row[0]][0], row[1], row[2],
+			"turns into its explosion" if row[6] else "is gone without an explosion", _sound(row[0]) + 1],
 			flew and shown and g.sounds.heard.has(_sound(row[0]) + 1))
-		_check("it always hits, armour class 200 or not, and does %d-%d at skill 10 (%s, %.1f on average)" % [row[2], row[3], did, mean],
-			did.min() >= row[2] and did.max() <= row[3] and absf(mean - row[4]) < row[4] * 0.15)
+		# (Fifteen in a hundred is at least three standard deviations of the average of twelve casts.)
+		_check("it always hits, armour class 200 or not, and does %d-%d at skill 10 (%s, %.1f on average)" % [row[3], row[4], did, mean],
+			did.min() >= row[3] and did.max() <= row[4] and absf(mean - row[5]) <= maxf(row[5] * 0.15, 1.3))
 		_check("the creature behind it and the party are unhurt", beside.hp == 5000
 			and g.team.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 5000))
-	for spell in [4, 6, 9, 11]:
+	for row in rows:
+		await _spares(row[0], gob, was, row[7])
+	for spell in too:
 		await _spares(spell, gob, was)
 	kind.merge(keep, true)
 	_ready_party()
+
+
+## Mass Distortion takes a share of the hit points a creature has now: at skill 10 45 in a
+## hundred (0x47f37d).
+func _mass_distortion() -> void:
+	_ready_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var kind: Dictionary = herd.kind(gob)
+	var keep := kind.duplicate(true)
+	kind.ac = 200
+	kind.resist.magic = 0
+	_sturdy()
+	var was: Vector3 = gob.place
+	var left: Array = []
+	for i in 3:
+		gob.place = was
+		_cast(44)
+		if i == 0:
+			_check("Mass Distortion is object 4100 at 40 m/s", _one_flies(4100, 40.0))
+		var booms := await _until_quiet(FLIGHT)
+		left.append([int(gob.hp), booms.size()])
+	_check("three casts take 45 in a hundred of the hit points the creature has left each time: 5000 to 2750, 1513 and 833, with an explosion each (%s)" % [left],
+		left == [[2750, 1], [1513, 1], [833, 1]] and g.sounds.heard.has(_sound(44) + 1))
+	await _spares(44, gob, was, "magic")
+	kind.merge(keep, true)
+	_ready_party()
+
+
+## Destroy Undead hurts Ghosts, Liches and Skeletons of every tier and nobody else
+## (0x45cf61), and no resistance lowers it (0x4318f3).  It shows its explosion on anyone.
+func _destroy_undead() -> void:
+	_ready_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	_sturdy()
+	var was: Vector3 = gob.place
+	var own: Dictionary = gob.kind
+	var did: Array = []
+	var shown := true
+	# Undead, one after the other, in the Goblin's place, immune to Magic.
+	for name in ["ghosta", "ghostb", "ghostc", "licha", "lichb", "lichc", "skeletona", "skeletonb", "skeletonc"]:
+		gob.kind = g.world.creatures[name].duplicate(true)
+		gob.kind.ac = 200
+		gob.kind.resist.magic = 200
+		for i in 2:
+			gob.place = was
+			gob.hp = 5000
+			_cast(82)
+			shown = shown and _one_flies(8040, 40.0)
+			shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(82) + 1)
+			did.append(5000 - int(gob.hp))
+	var mean: float = did.reduce(func(a: int, b: int) -> int: return a + b, 0) / float(did.size())
+	_check("Destroy Undead does 26-176 at skill 10 to each Ghost, Lich and Skeleton, immune to Magic or not (%s, %.1f on average)" % [did, mean],
+		did.min() >= 26 and did.max() <= 176 and absf(mean - 101.0) < 15.0)
+	var spared: Array = []
+	for name in ["goblina", "elemearthb", "elemfireb"]:
+		gob.kind = g.world.creatures[name].duplicate(true)
+		gob.kind.resist.magic = 0
+		gob.place = was
+		gob.hp = 5000
+		_cast(82)
+		shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(82) + 1)
+		spared.append([gob.kind.name, 5000 - int(gob.hp)])
+	_check("it does nothing to one that is not undead (%s)" % [spared], spared.all(func(each: Array) -> bool: return each[1] == 0))
+	_check("it is object 8040 at 40 m/s and turns into its explosion on either, with sound %d" % (_sound(82) + 1), shown)
+	gob.kind = own
+	_ready_party()
+
+
+## Dragon Breath bursts as a Fireball does (0x45d4dd): it hurts everyone near, the party too.
+func _dragon_breath() -> void:
+	_ready_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var beside: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and herd.kind(c) == herd.kind(gob))[0]
+	var kind: Dictionary = herd.kind(gob)
+	var keep := kind.duplicate(true)
+	kind.ac = 200
+	kind.resist.poison = 0
+	var was: Vector3 = gob.place
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	var did: Array = [[], []]
+	var shown := true
+	_sturdy()
+	for i in 12:
+		gob.place = was
+		gob.hp = 5000
+		beside.place = was + ahead * 1.5
+		beside.hp = 5000
+		_cast(97)
+		shown = shown and _one_flies(9080, 40.0)
+		shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(97) + 1)
+		did[0].append(5000 - int(gob.hp))
+		did[1].append(5000 - int(beside.hp))
+	var all: Array = did[0] + did[1]
+	var mean: float = all.reduce(func(a: int, b: int) -> int: return a + b, 0) / 24.0
+	_check("Dragon Breath is object 9080 at 40 m/s, and turns into its explosion with sound %d" % (_sound(97) + 1), shown)
+	_check("it does 10-250 at skill 10 to the Goblin and to the one behind it (%s, %.1f on average)" % [did, mean],
+		all.min() >= 10 and all.max() <= 250 and absf(mean - 130.0) < 19.5)
+	_check("the party, 8 m off, is unhurt", g.team.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 5000))
+	await _spares(97, gob, was, "poison")
+	g.player.global_position = g.level.on_ground(was - ahead * 2.0)
+	await _frames(3)
+	_sturdy()
+	_cast(97)
+	await _until_quiet(FLIGHT)
+	var lost: Array = g.team.members.map(func(m: Dictionary) -> int: return 5000 - int(m.hp))
+	_check("bursting 2 m from the party it hurts every member (%s)" % [lost], lost.all(func(l: int) -> bool: return l > 0 and l <= 250))
+	kind.merge(keep, true)
+	_ready_party()
+
+
+## Wait until the cast's one missile has broken into others; those, as they leave: {from,
+## turn (degrees to the left of `ahead`), speed, up (of its speed), object}.
+func _shards(ahead: Vector3) -> Array:
+	for i in FLIGHT:
+		if cb.missiles.is_empty() or int(cb.missiles[0].object) == 3092:
+			break
+		await process_frame
+	return cb.missiles.map(func(mi) -> Dictionary:
+		var v: Vector3 = mi.velocity
+		return {from = mi.at, turn = fposmod(rad_to_deg(ahead.signed_angle_to(Vector3(v.x, 0.0, v.z), Vector3.UP)), 360.0),
+			speed = v.length(), up = v.y, object = int(mi.object)})
+
+
+## Ice Blast's missile does no hit of its own (0x45caa9): where it stops it breaks into seven
+## shards, at every 45 degrees from its flight but straight on, that leave level at 10 m/s
+## and fall.  Each does 22-32 at skill 10 to the one it stops on (0x45cb71).  The two to
+## either side of its flight have the middle of a creature it met before them, and stop on
+## it at once (0x45ef1e); the others leave it.
+func _ice_blast() -> void:
+	_ready_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var beside: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and herd.kind(c) == herd.kind(gob))[0]
+	var kind: Dictionary = herd.kind(gob)
+	var keep := kind.duplicate(true)
+	kind.ac = 200
+	kind.resist.cold = 0
+	var was: Vector3 = gob.place
+	var ahead: Vector3 = (was - g.player.global_position) * Vector3(1.0, 0.0, 1.0)
+	ahead = ahead.normalized()
+	# Someone 2 m to the side of where it breaks, on the side with nothing in the way.
+	var side := ahead.cross(Vector3.UP)
+	var high := Vector3(0.0, 0.8, 0.0)
+	var there: Vector3 = was
+	for way in [side, -side]:
+		there = g.level.on_ground(was - ahead * 0.5 + way * 2.0)
+		if absf(there.y - was.y) < 0.5 and g.level.sees(was - ahead * 0.5 + high, there + high):
+			break
+	_sturdy()
+	beside.place = there
+	_cast(32)
+	_check("Ice Blast is object 3090 at 40 m/s, with sound 12090", _one_flies(3090, 40.0) and g.sounds.heard.has(12090))
+	var shards := await _shards(ahead)
+	var turns: Array = shards.map(func(each: Dictionary) -> int: return roundi(each.turn))
+	turns.sort()
+	_check("where it stops it breaks into seven shards, at every 45 degrees but straight on (%s), with sound 12091" % [turns],
+		turns == [45, 90, 135, 180, 225, 270, 315] and g.sounds.heard.has(12091))
+	_check("they leave level at 10 m/s, from the Goblin's edge, which the missile itself does not hurt (%s)" % [shards.slice(0, 1)],
+		shards.size() == 7 and gob.hp == 5000 and shards.all(func(each: Dictionary) -> bool:
+			return each.object == 3092 and absf(each.speed - 10.0) < 0.05 and absf(each.up) < 0.2 and each.from.distance_to(herd.middle(gob)) < 1.0))
+	await _snap("spells_ice_blast")
+	var fell := 0.0
+	for i in FLIGHT:
+		if cb.missiles.is_empty() and cb.bursts.is_empty():
+			break
+		beside.place = there        # it does not walk off before the shard is there
+		for mi in cb.missiles:
+			fell = minf(fell, mi.velocity.y)
+		await process_frame
+	var lost := [5000 - int(gob.hp), 5000 - int(beside.hp)]
+	_check("they fall on their way (%.1f m/s), and the one 2 m to the side is hurt by one: 22-32 (%d)" % [fell, lost[1]],
+		fell < -0.9 and lost[1] >= 22 and lost[1] <= 32)
+	_check("the Goblin it stopped on is hurt by two of them: 44-64 (%d); the party is not" % lost[0], lost[0] >= 44 and lost[0] <= 64
+		and g.team.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 5000))
+	var two: Array = []
+	for i in 8:
+		gob.place = was
+		gob.hp = 5000
+		_cast(32)
+		await _until_quiet(FLIGHT)
+		two.append(5000 - int(gob.hp))
+	var mean: float = two.reduce(func(a: int, b: int) -> int: return a + b, 0) / 16.0
+	_check("a shard does 27 on average (%s by two each time, %.1f)" % [two, mean], absf(mean - 27.0) <= 1.2)
+	await _spares(32, gob, was, "cold")
+	# Cast at the ground it breaks there, and each shard turns into its explosion, 3091.
+	g.player.camera.rotation.x = deg_to_rad(-80.0)
+	await _frames(3)
+	var nobody: bool = cb.picked() == null
+	_cast(32)
+	shards = await _shards(ahead)
+	var booms := await _until_quiet(FLIGHT)
+	_check("on the ground it breaks as well: %d shards, and %d explosions where they stop" % [shards.size(), booms.size()],
+		nobody and shards.size() == 7 and booms.size() == 7)
+	kind.merge(keep, true)
+	_ready_party()
+
+
+## A Dragon Breath that bursts by the party fells everyone, and an Ice Blast stops in the same
+## moment: the party wakes in New Sorpigal and no missile is left, none of its shards either.
+func _party_falls() -> void:
+	_ready_party()
+	_learn(2)
+	for m in g.team.members:
+		m.hp = 1
+	var from: Vector3 = g.player.global_position + Vector3(0.0, 1.5, 0.0)
+	for spell in [97, 32]:
+		cb.launch(int(g.spells.entry(spell).object), from, from + Vector3.DOWN, {member = ZOLTAN, spell = spell, skill = 60, mastery = 2})
+	var fell := false
+	for i in 30:
+		await process_frame
+		if g.last_message.begins_with("Once again you"):
+			fell = true
+			break
+	_check("a burst fells the party as an Ice Blast stops: it wakes, and nothing flies on (%d missiles; %s)" % [cb.missiles.size(), g.last_message],
+		fell and cb.missiles.is_empty())
+	cb.clear()
+
+
+## Toxic Cloud meets nothing but creatures (0x45cffe).  Outdoors the ground does not stop it.
+func _toxic_cloud() -> void:
+	_ready_party()
+	_learn(2)
+	# Down into the ground where no model, whose faces would turn it, reaches below it.
+	var clear := false
+	for turn in 16:
+		g.player.rotation.y = turn * TAU / 16.0
+		g.player.camera.rotation.x = deg_to_rad(-70.0)
+		var way: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-70.0), turn * TAU / 16.0, 0.0)) * Vector3.FORWARD
+		var from: Vector3 = cb.party_shoots_from(0.5)
+		clear = g.level.ray(from, from + way * 62.0, true).is_empty() and not g.level.ray(from, from + way * 3.0).is_empty()
+		if clear:
+			break
+	_check("New Sorpigal has ground with nothing under it", clear)
+	await _frames(30)
+	var nobody: bool = cb.picked() == null
+	_cast(90)
+	await _frames(90)
+	var at: Vector3 = cb.missiles[0].at if not cb.missiles.is_empty() else Vector3.INF
+	var under: float = g.level.on_ground(Vector3(at.x, g.player.global_position.y, at.z)).y - at.y if at != Vector3.INF else 0.0
+	var booms := await _until_quiet(FLIGHT)
+	_check("Toxic Cloud cast at the ground outdoors flies on through it (%.1f m under it after 1.5 s), and is gone after its 60 m without an explosion (%d)" % [under, booms.size()],
+		nobody and under > 5.0 and booms.is_empty())
+	# A level floor of a model, unlike one indoors, makes it slide (0x46296e).
+	var middle: Vector3 = g.player.global_position
+	var slides := false
+	for i in 1600:
+		var x := middle + Vector3(i % 40 - 20, 0.0, i / 40 - 20) * 3.0
+		var floor_at: Dictionary = g.level.ray(x + Vector3(0.0, 40.0, 0.0), x - Vector3(0.0, 5.0, 0.0), true)
+		if floor_at.is_empty() or floor_at.normal.y < 0.9999:
+			continue
+		var ahead: Dictionary = g.level.ray(floor_at.position + Vector3(0.8, 1.0, 0.0), floor_at.position + Vector3(0.8, -1.0, 0.0), true)
+		if ahead.is_empty() or absf(ahead.position.y - floor_at.position.y) > 0.01:
+			continue
+		g.player.global_position = floor_at.position
+		g.player.rotation = Vector3(0.0, -PI / 2.0, 0.0)
+		g.player.camera.rotation.x = deg_to_rad(-60.0)
+		g.player.reset_physics_interpolation()
+		await _frames(20)
+		if g.player.global_position.distance_to(floor_at.position) > 0.1 or cb.picked() != null:
+			continue
+		_cast(90)
+		var before: Vector3 = cb.missiles[0].velocity
+		await _frames(12)
+		var after: Vector3 = cb.missiles[0].velocity
+		slides = _check("cast at a model's level floor outdoors it slides along it (%s, then %s)" % [before, after], before.y < -8.0
+			and after.y == 0.0 and absf(after.length() - 0.8926 * Vector2(before.x, before.z).length()) < 0.02)
+		break
+	if not slides:
+		_check("New Sorpigal has a model with a level floor to stand on", false)
+	cb.clear()
+	g.player.camera.rotation.x = 0.0
+	_ready_party()
+
+
+## Indoors it bounces off walls (0x463491).  A level floor does not turn it: it meets the
+## floor again and again (0x46344a), each time with 0.893 of its speed (0x463761), and under
+## 0.2 m/s it lies still.  When its time is over it shows its explosion where it is, with
+## sound 8, and hurts nobody.
+func _toxic_cloud_indoors() -> void:
+	for c in herd.all:      # nobody is in its way
+		c.place.y -= 500.0
+	var half := Vector3(0.0, 0.875, 0.0)
+	var spot: Vector3 = g.player.global_position
+	var wall := {}
+	for turn in 32:
+		var way := Vector3(sin(turn * TAU / 32.0), 0.0, cos(turn * TAU / 32.0))
+		wall = g.level.ray(spot + half, spot + half + way * 12.0)
+		if not wall.is_empty() and absf(wall.normal.y) < 0.01 and absf(wall.normal.dot(way)) > 0.3 and absf(wall.normal.dot(way)) < 0.95 \
+				and wall.position.distance_to(spot) > 1.5:
+			g.player.rotation = Vector3(0.0, atan2(-way.x, -way.z), 0.0)
+			break
+		wall = {}
+	if not _check("Goblinwatch has a wall to cast at aslant", not wall.is_empty()):
+		return
+	for row in [["a wall", 0.0], ["the floor", -40.0]]:
+		g.player.camera.rotation = Vector3(deg_to_rad(row[1]), 0.0, 0.0)
+		await _frames(10)
+		_sturdy()
+		_cast(90)
+		var before: Vector3 = cb.missiles[0].velocity if not cb.missiles.is_empty() else Vector3.ZERO
+		var after := before
+		for i in FLIGHT:
+			if cb.missiles.is_empty() or not cb.missiles[0].velocity.is_equal_approx(before):
+				break
+			await process_frame
+		if not cb.missiles.is_empty():
+			after = cb.missiles[0].velocity
+		if row[1] == 0.0:
+			var n: Vector3 = wall.normal
+			_check("cast at a wall it bounces off, as steeply as it came, and flies at 8.93 m/s (%s, then %s)" % [before, after],
+				absf(before.length() - 10.0) < 0.01 and absf(after.length() - 8.926) < 0.01 and before.dot(n) < 0.0
+				and absf(after.dot(n) + 0.8926 * before.dot(n)) < 0.02)
+		else:
+			_check("cast at the floor it goes on as it came, slower (%s, then %s)" % [before, after],
+				before.y < -5.0 and after.distance_to(before * 0.8926) < 0.02)
+			var touched: Vector3 = cb.missiles[0].at if not cb.missiles.is_empty() else Vector3.INF
+			await _frames(150)
+			var lies: bool = cb.missiles.size() == 1 and cb.missiles[0].velocity == Vector3.ZERO
+			_check("and by 2.5 s later it lies still, %.2f m on" % (touched.distance_to(cb.missiles[0].at) if lies else -1.0),
+				lies and touched.distance_to(cb.missiles[0].at) < 1.0)
+		var booms := await _until_quiet(FLIGHT)
+		_check("when its time is over it turns into its explosion there, with sound 8 (%d)" % booms.size(),
+			booms.size() == 1 and g.sounds.heard.has(8) and not g.sounds.heard.has(_sound(90) + 1))
+	g.player.camera.rotation = Vector3.ZERO
 
 
 ## Ring of Fire strikes everyone within 512 units of the party at Normal and 1024 from
@@ -828,7 +1269,7 @@ func _ring() -> void:
 		behind.place = g.level.on_ground(party - ahead * 3.5)
 		near.place = g.level.on_ground(party + ahead * 7.0)
 		far.place = g.level.on_ground(party + ahead * 13.0)
-		_cast_fire(7)
+		_cast(7)
 		var lost := [behind, near, far].map(func(c) -> int: return 5000 - int(c.hp))
 		var hurt: Array = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.hp < 5000)
 		var at: Array = cb.bursts.map(func(b) -> Vector3: return b.node.position)
@@ -864,7 +1305,7 @@ func _fire_blast() -> void:
 		_sturdy()
 		g.player.rotation.y = turn + deg_to_rad(4.0)        # the Goblin is in view, but not where the party looks
 		g.player.camera.rotation.x = level_with
-		_cast_fire(8)
+		_cast(8)
 		var fan: Array = []
 		var flew := true
 		for mi in cb.missiles:
@@ -884,7 +1325,7 @@ func _fire_blast() -> void:
 	for i in 12:
 		gob.place = was
 		gob.hp = 5000
-		_cast_fire(8)
+		_cast(8)
 		await _until_quiet(FLIGHT)
 		did.append(5000 - int(gob.hp))
 	var mean: float = did.reduce(func(a: int, b: int) -> int: return a + b, 0) / 12.0
@@ -892,7 +1333,7 @@ func _fire_blast() -> void:
 		did.min() >= 14 and did.max() <= 34 and absf(mean - 24.0) < 3.0)
 	# Cast at the ground, so that none of them flies its 50 m past everything and is gone.
 	g.player.camera.rotation.x = deg_to_rad(-30.0)
-	_cast_fire(8)
+	_cast(8)
 	var booms := await _until_quiet(FLIGHT)
 	g.player.camera.rotation.x = level_with
 	_check("each turns into its explosion where it stops, with sound 10071 (%d)" % booms.size(), booms.size() == 7 and g.sounds.heard.has(10071))
@@ -999,7 +1440,7 @@ func _quick_spell() -> void:
 	_set_quick(RODERICK, SPIRIT_ARROW_AT)
 	_learn(2)
 	_set_quick(RODERICK, BLESS_AT)
-	_set_quick(ZOLTAN, FIRE_AT[6], FIRE_TAB)
+	_set_quick(ZOLTAN, SPELLS[6][1], TAB)
 	var learnt: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
 	_learn(-1)
 	var back: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
@@ -1018,6 +1459,45 @@ func _quick_spell() -> void:
 	var zoltan: Dictionary = g.team.members[ZOLTAN - 1]
 	_check("F with a quick spell the viewer does not have yet says so and costs nothing (%s)" % g.last_message,
 		int(zoltan.quick) == 1 and int(zoltan.sp) == 22 and zoltan.recovery == 0.0 and g.last_message.begins_with("Torch Light"))
+	_ready_party()
+
+
+## The attack spells of the other schools as quick spells, each set in the Spellbook: F and
+## Ctrl+click on the Goblin cast it, for its points and recovery as a Master, and its missile
+## flies at the Goblin.
+func _quick_attack_spells() -> void:
+	_ready_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var objects := {13: 2010, 18: 2060, 20: 2080, 24: 3010, 28: 3050, 30: 3070, 32: 3090, 35: 4010, 37: 4030, 39: 4050,
+		44: 4100, 58: 6020, 65: 6090, 70: 7030, 76: 7090, 82: 8040, 90: 9010, 97: 9080}
+	var wrong: Array = []
+	for spell in objects:
+		var n := _caster(spell)
+		var m: Dictionary = g.team.members[n - 1]
+		_set_quick(n, SPELLS[spell][1], TAB + TAB_STEP * _school(spell))
+		for way in ["F", "Ctrl+click"]:
+			g.set_mouse_look(way == "F")
+			if way == "F":
+				_press_f(n, int(m.full_sp))
+			else:
+				m.sp = m.full_sp
+				m.recovery = 0.0
+				g.team.choose(n)
+				_click_with_ctrl(_seen_at(gob))
+			var takes: Array = SPELLS[spell][2][2]
+			var flies: bool = cb.missiles.size() == 1 and int(cb.missiles[0].object) == objects[spell] \
+				and cb.missiles[0].velocity.normalized().dot((herd.middle(gob) - cb.missiles[0].start).normalized()) > 0.9999
+			if not flies or int(m.sp) != int(m.full_sp) - takes[0] or not is_equal_approx(m.recovery / POINT, takes[1]):
+				wrong.append("%s with %s: %d missiles, %d points, recovery %.0f" % [SPELLS[spell][0], way, cb.missiles.size(),
+					int(m.full_sp) - int(m.sp), m.recovery / POINT])
+			cb.clear()
+	_check("F and Ctrl+click cast each of the %d attack spells of the other schools as a quick spell at the Goblin (not: %s)" % [
+		objects.size(), wrong], wrong.is_empty())
+	g.set_mouse_look(true)
+	_learn(-1)
 	_ready_party()
 
 
@@ -1102,10 +1582,11 @@ func _indoors() -> void:
 	_learn(2)
 	_refused(9, "Can't cast Meteor Shower indoors!")
 	_sturdy()
-	_cast_fire(6)
+	_cast(6)
 	_check("indoors a Fireball still flies", cb.missiles.size() == 1)
 	await _until_quiet(FLIGHT)
 	await _inferno()
+	await _toxic_cloud_indoors()
 
 
 ## Inferno, indoors only: everyone in view, for 12 + the skill, and not who is behind the

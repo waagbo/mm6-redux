@@ -404,12 +404,16 @@ func aimed(from: Vector3, to: Vector3) -> Creature:
 	return best
 
 
-## How far along the segment from..to (0 to 1) it enters creature `c`'s cylinder, or -1.
+## How far along the segment from..to (0 to 1) it enters creature `c`'s cylinder, or -1.  It
+## enters only one whose middle is still before it, by a unit (0x45ef1e): what flies off
+## from a creature's edge does not meet it.
 func enters(c: Creature, from: Vector3, to: Vector3) -> float:
 	var along := to - from
 	var flat := Vector2(along.x, along.z)
 	var r := clampf(float(c.rec.radius) * 0.6, 0.3, 0.8)
 	var rel := Vector2(from.x - c.place.x, from.z - c.place.z)
+	if rel.dot(flat) > -0.01 * flat.length():
+		return -1.0
 	var t := 0.0
 	if rel.length_squared() > r * r:        # outside it: where the line enters the circle
 		var a := flat.length_squared()
