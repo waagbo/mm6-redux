@@ -28,6 +28,9 @@ const SPIRIT_ARROW := 45
 const BUILT := [FLAME_ARROW, FIRE_BOLT, FIREBALL, RING_OF_FIRE, FIRE_BLAST, METEOR_SHOWER, INFERNO, INCINERATE, SPIRIT_ARROW]
 const ROLLED := [FLAME_ARROW, SPIRIT_ARROW]     # their missiles must roll to hit, as an arrow (0x431867)
 const BURST := [FIREBALL, METEOR_SHOWER]        # their missiles hurt everyone near where they stop (0x45d584, 0x45ca3d)
+# The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
+const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 37, 39, 41, 42, 43, 44, 45, 58,
+	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
 const RING_REACH := [5.12, 10.24, 10.24]    # metres from the party Ring of Fire reaches, by mastery (512 and 1024 units, 0x42398e)
 const INFERNO_REACH := 40.96        # metres Inferno reaches (4096 units, 0x424142)
 const BLASTS := [3, 5, 7]           # Fire Blast's missiles by mastery (0x423b4f),
@@ -75,12 +78,22 @@ func quick_or_attack() -> void:
 		member_casts(n, spell)
 
 
-## Member `n` casts `spell` (0x422580).  One who cannot act yet does not.  At its mastery
+## Ctrl+click on a living creature (0x420b2d): the selected member casts its quick spell at
+## it, if that is one of the spells AIMED at a creature; it never attacks.  `at` as for
+## combat.gd's picked().
+func quick_at(at = null) -> void:
+	var n: int = game.team.selected
+	if n > 0 and AIMED.has(int(game.team.members[n - 1].quick)):
+		member_casts(n, int(game.team.members[n - 1].quick), at)
+
+
+## Member `n` casts `spell` (0x422580) at the creature aimed at (`at` as for combat.gd's
+## picked()) or else the nearest one in view.  One who cannot act yet does not.  At its mastery
 ## of the spell's school the spell costs spell points and recovery (0x422be5, 0x422bec);
 ## with too few points nothing is cast, and the status bar says so (0x422c37).  The
 ## recovery is the table's as it stands: Speed does not shorten it (0x425ce9).  True if it
 ## was cast.
-func member_casts(n: int, spell: int) -> bool:
+func member_casts(n: int, spell: int, at = null) -> bool:
 	var team: RefCounted = game.team
 	var s := entry(spell)
 	if s.is_empty() or not team.is_ready(n):
@@ -98,7 +111,7 @@ func member_casts(n: int, spell: int) -> bool:
 		return false
 	m.sp = int(m.sp) - int(takes[0])
 	team.recover(n, float(takes[1]))
-	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}, spell, game.combat.picked())
+	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}, spell, game.combat.picked(at))
 	return true
 
 

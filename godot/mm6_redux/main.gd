@@ -1203,6 +1203,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and framed and not house.visible \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
 		return
+	if _ctrl_clicks(event) and not house.visible:
+		# On a living creature it casts the quick spell and nothing else (0x420b2d); on
+		# anything else it is an ordinary click, whichever button Godot says it was.
+		var at = null if mouse_look else event.position
+		var who = creature(at, combat.PICK)
+		if who != null and level.herd.alive(who):
+			spells.quick_at(at)
+			return
+		event = event.duplicate()
+		event.button_index = MOUSE_BUTTON_LEFT
 	player.handle_input(event)
 	# The right button held on a creature shows its box, as in the game (0x41161b).
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and info != null:
@@ -1249,6 +1259,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
+
+
+## The mouse button goes down with Ctrl held.  Godot hands a Mac's Ctrl+click over as the
+## right button's.
+func _ctrl_clicks(event: InputEvent) -> bool:
+	return event is InputEventMouseButton and event.pressed and event.ctrl_pressed and (event.button_index == MOUSE_BUTTON_LEFT
+		or (event.button_index == MOUSE_BUTTON_RIGHT and OS.get_name() == "macOS"))
 
 
 ## The viewer's own keys, which the game does not have, all with Shift: true if `key`

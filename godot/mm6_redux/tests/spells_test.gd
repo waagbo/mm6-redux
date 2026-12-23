@@ -20,12 +20,14 @@ extends SceneTree
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
-	"costs", "flame_arrow", "one_target", "ring", "fire_blast", "quick_spell", "indoors"]
+	"costs", "flame_arrow", "one_target", "ring", "fire_blast", "quick_spell", "ctrl_click",
+	"indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const ALEXIS := 2           # the Archer: Wizard Eye, and a bow
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const QUICK_TAB := Vector2(328.0, 340.0)    # the middle of the Set Quick Spell tab (301, 332, 55 x 17; MM6.exe 0x40ce30)
+const WIZARD_EYE_AT := Vector2(248.0, 62.0)    # the middle of its picture on the Air page (0x4bc75c, 0x4bc90c)
 const MASTERIES := ["Normal", "Expert", "Master"]
 const FIRE_TAB := Vector2(435.0, 30.0)      # the middle of the first tab (410, 13, 50 x 34)
 # The middle of each spell's picture on the Fire page (100 x 60; MM6.exe 0x4bc75c, 0x4bc90c).
@@ -85,7 +87,7 @@ func _run() -> void:
 	var does := {learning = _learning, fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
 		costs = _costs, flame_arrow = _flame_arrow, one_target = _one_target, ring = _ring, fire_blast = _fire_blast,
-		quick_spell = _quick_spell, indoors = _indoors}
+		quick_spell = _quick_spell, ctrl_click = _ctrl_click, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -976,6 +978,71 @@ func _quick_spell() -> void:
 	var zoltan: Dictionary = g.team.members[ZOLTAN - 1]
 	_check("F with a quick spell the viewer does not have yet says so and costs nothing (%s)" % g.last_message,
 		int(zoltan.quick) == 1 and int(zoltan.sp) == 22 and zoltan.recovery == 0.0 and g.last_message.begins_with("Torch Light"))
+	_ready_party()
+
+
+## Click the left button with Ctrl held at a window position, as the window hands it over.
+func _click_with_ctrl(at: Vector2) -> void:
+	g.sounds.heard.clear()
+	g.last_message = ""
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.ctrl_pressed = true
+	click.pressed = true
+	click.position = at
+	g._unhandled_input(click)
+
+
+## Where in the window the middle of creature `c` is seen.
+func _seen_at(c: RefCounted) -> Vector2:
+	return g.view_rect().position + g.player.camera.unproject_position(herd.middle(c)) / Vector2(g._world.size) * g.view_rect().size
+
+
+## Ctrl+click (0x420b2d) casts the quick spell at the creature clicked, and never attacks.
+func _ctrl_click() -> void:
+	_ready_party()
+	_learn(-1)
+	var near = await _place_target(8.0)
+	if near == null:
+		return
+	_sturdy()
+	var other: RefCounted = herd.all.filter(func(c) -> bool: return c != near and herd.alive(c) and herd.kind(c) == herd.kind(near))[0]
+	var party: Vector3 = g.player.global_position
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	near.place = g.level.on_ground(party + ahead * 3.0)
+	other.place = g.level.on_ground(party + ahead.rotated(Vector3.UP, 0.4) * 5.0)
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	_set_quick(RODERICK, SPIRIT_ARROW_AT)
+	m.sp = 7
+	g.set_mouse_look(false)     # the free pointer: the click is on a creature the party does not look at
+	_click_with_ctrl(_seen_at(other))
+	var to: Vector3 = (herd.middle(other) - cb.party_shoots_from()).normalized()
+	_check("Ctrl+click casts Roderick's Spirit Arrow at the creature clicked, not at the nearest one (%d missiles, %d points, recovery %.0f)" % [
+		cb.missiles.size(), m.sp, m.recovery / POINT],
+		cb.missiles.size() == 1 and int(cb.missiles[0].object) == 5000 and cb.missiles[0].velocity.normalized().dot(to) > 0.9999
+		and int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0) and not g.mouse_look)
+	await _until_quiet(120)
+	m.sp = 0
+	m.recovery = 0.0
+	g.team.choose(RODERICK)
+	_click_with_ctrl(_seen_at(near))
+	_check("with too few points it is refused (%s), and he does not attack" % g.last_message,
+		g.last_message == "Not enough spell points" and m.recovery == 0.0 and cb.missiles.is_empty() and g.sounds.heard.is_empty())
+	# Alexis's quick spell, Wizard Eye, is for no creature, and Serena has none.
+	_set_quick(ALEXIS, WIZARD_EYE_AT)
+	for who in [[ALEXIS, 12, "Wizard Eye"], [3, 0, "no quick spell"]]:
+		var each: Dictionary = g.team.members[who[0] - 1]
+		each.recovery = 0.0
+		var had := int(each.sp)
+		g.team.choose(who[0])
+		_click_with_ctrl(_seen_at(near))
+		_check("with %s set Ctrl+click on a creature does nothing" % who[2], int(each.quick) == who[1] and int(each.sp) == had
+			and each.recovery == 0.0 and cb.missiles.is_empty() and g.last_message == "" and g.sounds.heard.is_empty() and near.hp == 5000)
+	# On anything else it is an ordinary click: with the free pointer, one that turns mouse look on.
+	g.player.camera.rotation.x = 1.4
+	_click_with_ctrl(g.view_rect().get_center())
+	_check("on the sky it is an ordinary click", g.mouse_look and cb.missiles.is_empty())
+	g.set_mouse_look(true)
 	_ready_party()
 
 
