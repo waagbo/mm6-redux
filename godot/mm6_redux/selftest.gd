@@ -1932,7 +1932,7 @@ func _scripts_on_members(_o: Control) -> void:
 	var clock: float = g.time
 	var food := int(g.party.get("Food", 0))
 	# Whom ForPlayer chooses: one, All, the selected one (Alexis), one at random.
-	for gift in [["Add", "SP", 5], ["Set", "MightBonus", 10]]:
+	for gift in [["Add", "SP", 5], ["Set", "MightBonus", 10], ["Add", "FireResistance", 7]]:
 		var what := "%s %s %d" % gift
 		var got: Array = [3, 5, 4].map(func(who: int) -> Array: return _gets(who, gift))
 		_check("%s for Player4, for All and for the selected Alexis: they have it and nobody else (%s)" % [what, got],
@@ -2022,6 +2022,41 @@ func _scripts_on_members(_o: Control) -> void:
 	_check("the selected Alexis drinks from New Sorpigal's fountain of Might (oute3 event 150) once: Might 24, nobody else's changes (%s)" % [drunk],
 		drunk == ["+10 Might temporary.", "Refreshing!"] and _is(1, "CurrentMight", 24) and [0, 2, 3].all(func(who: int) -> bool: return _is(who, "MightBonus", 0)))
 	g.clear_message()
+	# Resistances, level, armour class and age.
+	t.setup(g.world.get("party", []))
+	var kinds := ["Fire", "Electricity", "Cold", "Poison", "Magic"]
+	var hardens: Array = [{"op": "ForPlayer", "who": 2}]
+	for k in 5:
+		hardens.append({"op": "Add", "var": kinds[k] + "Resistance", "value": k + 1})
+		hardens.append({"op": "Set", "var": kinds[k] + "ResistanceBonus", "value": k + 11})
+	_script(hardens)
+	var serena: Dictionary = t.members[2]
+	_check("each resistance and its bonus by its name, Serena's alone (%s, %s)" % [serena.resistances, serena.bonus.resistances],
+		str(serena.resistances) == "[1, 2, 3, 4, 5]" and str(serena.bonus.resistances) == "[11, 12, 13, 14, 15]" and range(5).all(func(k: int) -> bool:
+			return _is(2, kinds[k] + "Resistance", k + 1) and _is(2, kinds[k] + "ResistanceBonus", k + 11) and _is(0, kinds[k] + "Resistance", 0)))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "BaseLevel", "value": 5}, {"op": "Set", "var": "LevelBonus", "value": 10},
+		{"op": "Set", "var": "ACBonus", "value": 40}, {"op": "Set", "var": "AC", "value": 3}])
+	var roderick: Dictionary = t.members[0]
+	_check("level 5 and 10 more give Roderick 73 full hit points and 21 full spell points, armour class 40 more 54 (%d, %d, %d); AC itself cannot be set" % [
+		roderick.full_hp, roderick.full_sp, roderick.ac], int(roderick.full_hp) == 73 and int(roderick.full_sp) == 21 and int(roderick.ac) == 54
+		and _is(0, "BaseLevel", 5) and _is(0, "LevelBonus", 10) and _is(0, "ACBonus", 40) and _is(0, "AC", 54))
+	t.setup(g.world.get("party", []))
+	var young: bool = _asks(0, "Age", 21) and not _asks(0, "Age", 27)       # born 1139-1144, the year is 1165
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "Age", "value": 50}, {"op": "Subtract", "var": "Age", "value": 10}])
+	var old: String = t.describe(1)[1]
+	_check("40 years older, Roderick's statistics are those of the band from 50 to 99 (%s): 25 full hit points and 10 full spell points (%d, %d)" % [
+		old, t.members[0].full_hp, t.members[0].full_sp], young and _asks(0, "Age", 61) and not _asks(0, "Age", 67)
+		and old == "Might 12, Intellect 7, Personality 22, Endurance 11, Accuracy 15, Speed 13, Luck 6"
+		and int(t.members[0].full_hp) == 25 and int(t.members[0].full_sp) == 10)
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "Age", "value": 0}])
+	_check("Set Age 0 makes him as old as he is", not _asks(0, "Age", 27) and int(t.members[0].full_hp) == 31)
+	if g.sounds != null:
+		g.sounds.heard.clear()
+		_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "Age", "value": 0}, {"op": "Add", "var": "HasFullHP", "value": 0}, {"op": "Set", "var": "AC", "value": 1}])
+		var silent: bool = g.sounds.heard.is_empty()
+		_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "HP", "value": 1}, {"op": "Add", "var": "SP", "value": 1}, {"op": "Set", "var": "LuckBonus", "value": 1},
+			{"op": "Add", "var": "BaseLevel", "value": 1}, {"op": "Add", "var": "ColdResistance", "value": 1}])
+		_check("each of them chimes, but age, armour class and the full points do not", silent and g.sounds.heard == [Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST])
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food

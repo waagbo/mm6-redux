@@ -194,6 +194,8 @@ func change(n: int, v: String, how: int, value: int, now: float) -> void:
 		"HasFullSP":
 			if how >= 0:
 				m.sp = int(m.full_sp)
+		"AC":           # worked out: nothing sets it
+			pass
 		_:
 			Member.write(m, rules, v, how, value)
 			refresh(n)
