@@ -47,7 +47,8 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 
 ## {name, cls, portrait, faces (picture by expression), and the record: cls_number, stats, bonus,
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
-## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp,
+## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); quick (its quick
+## spell's number, 0 for none; member + 0x152f), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
 ## not held)}
 var members: Array = []
@@ -75,6 +76,7 @@ func setup(party: Array) -> void:
 		m.recovery = 0.0
 		m.conditions = _no_conditions()
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
+		m.quick = 0
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)

@@ -20,10 +20,12 @@ extends SceneTree
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
-	"costs", "flame_arrow", "one_target", "ring", "fire_blast", "indoors"]
+	"costs", "flame_arrow", "one_target", "ring", "fire_blast", "quick_spell", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
+const ALEXIS := 2           # the Archer: Wizard Eye, and a bow
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
+const QUICK_TAB := Vector2(328.0, 340.0)    # the middle of the Set Quick Spell tab (301, 332, 55 x 17; MM6.exe 0x40ce30)
 const MASTERIES := ["Normal", "Expert", "Master"]
 const FIRE_TAB := Vector2(435.0, 30.0)      # the middle of the first tab (410, 13, 50 x 34)
 # The middle of each spell's picture on the Fire page (100 x 60; MM6.exe 0x4bc75c, 0x4bc90c).
@@ -82,7 +84,8 @@ func _run() -> void:
 	cb = g.combat
 	var does := {learning = _learning, fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
-		costs = _costs, flame_arrow = _flame_arrow, one_target = _one_target, ring = _ring, fire_blast = _fire_blast, indoors = _indoors}
+		costs = _costs, flame_arrow = _flame_arrow, one_target = _one_target, ring = _ring, fire_blast = _fire_blast,
+		quick_spell = _quick_spell, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -886,6 +889,94 @@ func _cast_with(points: int) -> void:
 	g._unhandled_input(_key(KEY_C, false))
 	_click_book(SPIRIT_ARROW_AT)
 	_click_book(SPIRIT_ARROW_AT)
+
+
+## Member `n`, ready and with `points` spell points, presses F; what was heard and said
+## before is forgotten.
+func _press_f(n: int, points: int) -> void:
+	var m: Dictionary = g.team.members[n - 1]
+	m.sp = points
+	m.recovery = 0.0
+	g.team.choose(n)
+	g.sounds.heard.clear()
+	g.last_message = ""
+	g._unhandled_input(_key(KEY_F, false))
+
+
+## Member `n` opens the Spellbook, selects the spell at `at` on its page and clicks the Set
+## Quick Spell tab.
+func _set_quick(n: int, at: Vector2) -> void:
+	g.team.members[n - 1].recovery = 0.0
+	g.team.choose(n)
+	g.sounds.heard.clear()
+	g._unhandled_input(_key(KEY_C, false))
+	_click_book(at)
+	_click_book(QUICK_TAB)
+
+
+## The quick spell (0x42ca8d, 0x42b167): Roderick sets Spirit Arrow in the Spellbook, and F
+## casts it until his points are gone; then F is his attack.
+func _quick_spell() -> void:
+	_ready_party()
+	_learn(-1)
+	var gob = await _place_target(3.0)
+	if gob == null:
+		return
+	gob.hp = 5000
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	m.sp = 7
+	_check("nobody starts with a quick spell", g.team.members.all(func(each: Dictionary) -> bool: return int(each.get("quick", -1)) == 0))
+	_set_quick(RODERICK, SPIRIT_ARROW_AT)
+	_check("the Set Quick Spell tab makes the selected Spirit Arrow Roderick's quick spell and closes the book; nothing is cast",
+		int(m.get("quick", -1)) == 45 and not g.spellbook.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT
+		and int(m.sp) == 7 and m.recovery == 0.0 and cb.missiles.is_empty())
+	_press_f(RODERICK, 7)
+	_check("F casts it: 7 spell points to %d, recovery of %.0f, and object 5000 flies" % [m.sp, m.recovery / POINT],
+		int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0) and cb.missiles.size() == 1
+		and int(cb.missiles[0].object) == 5000 and g.sounds.heard.has(14000))
+	await _until_quiet(120)
+	var was: Vector3 = gob.place
+	for i in 6:
+		gob.place = was
+		_press_f(RODERICK, int(m.sp))
+		await _until_quiet(120)
+	_check("after seven casts his 7 points are gone (%d)" % m.sp, int(m.sp) == 0 and g.sounds.heard.has(14000))
+	# With too few points, as with no quick spell, F is the member's attack: what Q does.
+	for who in [[RODERICK, "too few points for his quick spell", 0, 120.0, 0], [ALEXIS, "no quick spell", 7, 100.0, 1]]:
+		var each: Dictionary = g.team.members[who[0] - 1]
+		var did: Array = []
+		if who[0] == ALEXIS:        # from too far for a blow: a shot
+			gob = await _place_target(8.0)
+			if gob == null:
+				return
+			gob.hp = 5000
+			was = gob.place
+		for key in [KEY_F, KEY_Q]:
+			gob.place = was
+			each.sp = who[2]
+			each.recovery = 0.0
+			g.team.choose(who[0])
+			g.sounds.heard.clear()
+			g.last_message = ""
+			g._unhandled_input(_key(key, false))
+			did.append([cb.missiles.map(func(mi) -> int: return int(mi.object)), each.recovery / POINT, int(each.sp), g.sounds.heard[0]])
+			await _until_quiet(120)
+		_check("with %s F is %s's attack, as Q (missiles, recovery, points, sound: %s and %s)" % [who[1], each.name, did[0], did[1]],
+			did[0] == did[1] and is_equal_approx(did[0][1], who[3]) and did[0][0] == ([500] if who[4] else []) and did[0][2] == who[2])
+	# While the member recovers F does nothing.
+	m.sp = 7
+	g.team.selected = RODERICK
+	m.recovery = 1.0
+	g.sounds.heard.clear()
+	g._unhandled_input(_key(KEY_F, false))
+	_check("while he recovers F does nothing", int(m.sp) == 7 and m.recovery == 1.0 and cb.missiles.is_empty() and g.sounds.heard.is_empty())
+	# A spell the viewer does not have yet can be set all the same: Zoltan's Torch Light.
+	_set_quick(ZOLTAN, Vector2(248.0, 62.0))
+	_press_f(ZOLTAN, 22)
+	var zoltan: Dictionary = g.team.members[ZOLTAN - 1]
+	_check("F with a quick spell the viewer does not have yet says so and costs nothing (%s)" % g.last_message,
+		int(zoltan.quick) == 1 and int(zoltan.sp) == 22 and zoltan.recovery == 0.0 and g.last_message.begins_with("Torch Light"))
+	_ready_party()
 
 
 func _indoors() -> void:

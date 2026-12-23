@@ -1235,6 +1235,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				team.cycle()
 			KEY_Q:      # the game's A, which strafes here
 				combat.attack()
+			KEY_F:      # the game's S, which walks back here
+				spells.quick_or_attack()
 			KEY_M:
 				if book != null:
 					open_book()

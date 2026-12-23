@@ -15,7 +15,7 @@ extends "res://book_page.gd"
 
 const Member := preload("res://member.gd")
 const DIR := "res://assets/ui/spellbook/"
-const QUICK := Vector2(301.0, 332.0)                # the Set Quick Spell tab beside it
+const QUICK := Rect2(301.0, 332.0, 55.0, 17.0)      # the Set Quick Spell tab beside it, its picture and its box (0x40ce30)
 const SPELL_BOX := Vector2(100.0, 60.0)             # a spell's box, from its picture's corner (0x40ce7e)
 const TAB := Rect2(410.0, 13.0, 50.0, 34.0)         # the box of the first school's tab; the next ones are
 const TAB_STEP := 35.0                              # this much lower each (0x40ceef)
@@ -116,8 +116,9 @@ func _of_school(s: int) -> int:
 
 # ---- the mouse and the keys ------------------------------------------------------------------
 
-## "spell:<number>", "tab:<school>", "exit" or "".  Where boxes overlap the first made has
-## it, as in the game (0x41f25e): a spell's, known or not, before a tab's.
+## "spell:<number>", "tab:<school>", "quick" (the Set Quick Spell tab), "exit" or "".  Where
+## boxes overlap the first made has it, as in the game (0x41f25e): a spell's, known or not,
+## before a tab's.
 func thing_at(p: Vector2) -> String:
 	var each: int = schools[school].places.size() - 1
 	for s in range(school * each + 1, school * each + each + 1):
@@ -126,6 +127,8 @@ func thing_at(p: Vector2) -> String:
 	for k in tabs():
 		if Rect2(TAB.position + Vector2(0.0, TAB_STEP * k), TAB.size).has_point(p):
 			return "tab:%d" % k
+	if QUICK.has_point(p):
+		return "quick"
 	return super(p)
 
 
@@ -137,6 +140,8 @@ func press(p: Vector2) -> bool:
 			turn_to(n)
 		"spell":
 			choose(n)
+		"quick":
+			set_quick()
 		_:
 			return super(p)
 	return true
@@ -161,6 +166,13 @@ func choose(s: int) -> void:
 		return
 	close()
 	game.spells.member_casts(member, s)
+
+
+## The Set Quick Spell tab (0x42cac9): the selected spell is the member's quick spell from
+## now on, and the book closes.
+func set_quick() -> void:
+	_record().quick = selected
+	close()
 
 
 ## Tab turns to the member's next page, after the last the first (0x42cb53).  Every other
@@ -194,7 +206,7 @@ func hint() -> String:
 func _draw() -> void:
 	if game == null or _font == null or not visible:
 		return
-	draw_book([["pagemask", VIEW.position], ["tabspell", QUICK]])
+	draw_book([["pagemask", VIEW.position], ["tabspell", QUICK.position]])
 	var page: Dictionary = schools[school]
 	put("%s000" % page.pic, page.places[0].picture)
 	for s in known():

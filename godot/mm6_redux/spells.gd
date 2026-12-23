@@ -53,6 +53,28 @@ func entry(spell: int) -> Dictionary:
 
 # ---- casting ---------------------------------------------------------------------------------
 
+## What `spell` costs member `m` at its mastery of the spell's school, [spell points,
+## recovery], by the game's table (0x422be5, 0x422bec).
+func cost(m: Dictionary, spell: int) -> Array:
+	var s := entry(spell)
+	var mastery := int(m.skills[Member.FIRE + int(s.school)][1])
+	return [int(s.points[mastery]), float(s.recovery[mastery])]
+
+
+## F, the game's S (0x42b167): the selected member casts its quick spell; with none, or with
+## too few spell points for it, the member attacks, as with Q.
+func quick_or_attack() -> void:
+	var n: int = game.team.selected
+	if n == 0:
+		return
+	var m: Dictionary = game.team.members[n - 1]
+	var spell := int(m.quick)
+	if spell == 0 or int(m.sp) < int(cost(m, spell)[0]):
+		game.combat.attack()
+	else:
+		member_casts(n, spell)
+
+
 ## Member `n` casts `spell` (0x422580).  One who cannot act yet does not.  At its mastery
 ## of the spell's school the spell costs spell points and recovery (0x422be5, 0x422bec);
 ## with too few points nothing is cast, and the status bar says so (0x422c37).  The
@@ -68,14 +90,14 @@ func member_casts(n: int, spell: int) -> bool:
 		return false
 	var m: Dictionary = team.members[n - 1]
 	var skill: Array = m.skills[Member.FIRE + int(s.school)]
-	var cost := int(s.points[skill[1]])
-	if int(m.sp) < cost:
+	var takes := cost(m, spell)
+	if int(m.sp) < int(takes[0]):
 		game.say(_text("too_few"), game.combat.SAID)
 		return false
 	if not _allowed(spell):
 		return false
-	m.sp = int(m.sp) - cost
-	team.recover(n, float(s.recovery[skill[1]]))
+	m.sp = int(m.sp) - int(takes[0])
+	team.recover(n, float(takes[1]))
 	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}, spell, game.combat.picked())
 	return true
 
