@@ -31,7 +31,7 @@ const DROP_OUT := 1.0       # ... this far out from the mesh's edge
 const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
-const DAWNS := 7            # Wait until Dawn this many times at most for a route: a week (wait_for())
+const WAIT_DAYS := 7        # days the party waits at most for a building to open or a route to leave (wait_for())
 const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
 const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
 const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
@@ -763,9 +763,12 @@ func step_on(event: int, what: String) -> bool:
 
 # ---- buildings, people, travel ------------------------------------------------------------------
 
-## Walk to building `house` of this map and go in.
+## Walk to building `house` of this map and go in.  Where the game says at the door that the
+## building is shut, the party waits as a player would until it opens (wait_for()), and uses
+## the door again, once.
 func enter_house(house: int) -> bool:
-	var name := str(g.world.houses.get(str(house), {}).get("name", house))
+	var h: Dictionary = g.world.houses.get(str(house), {})
+	var name := str(h.get("name", house))
 	var keys: Array = []
 	var things: Array = []      # a ship at its dock is a decoration, not a face
 	for id in g.level.info.events:
@@ -774,16 +777,24 @@ func enter_house(house: int) -> bool:
 				keys.append_array(faces_with(int(id)))
 				if not things_with(int(id)).is_empty():
 					things.append(int(id))
-	if keys.is_empty() and not things.is_empty():
-		if not await use_thing(things[0], "the door of %s" % name):
+	for attempt in 2:
+		g.last_message = ""
+		if keys.is_empty() and not things.is_empty():
+			if not await use_thing(things[0], "the door of %s" % name):
+				return false
+		else:
+			var key := await reach_face(keys, "the door of %s" % name)
+			if key == "" or not await use_face(key, "the door of %s" % name):
+				return false
+		if g.house.visible and g.house.house_id == house:
+			return true
+		if attempt > 0 or g.last_message != g.house.hours_line(h):
+			break
+		note("%s is shut at %s: \"%s\"" % [name, g.time_of_day(), g.last_message])
+		if not await wait_for(house):
 			return false
-	else:
-		var key := await reach_face(keys, "the door of %s" % name)
-		if key == "" or not await use_face(key, "the door of %s" % name):
-			return false
-	if not (g.house.visible and g.house.house_id == house):
-		return fail("using the door of %s did not open it" % name)
-	return true
+	return fail("using the door of %s did not open it at %s%s" % [name, g.time_of_day(),
+		": \"%s\"" % g.last_message if g.last_message != "" else ""])
 
 
 ## In an open building: talk to `npc` and choose the topic that runs dialogue event `topic`.
@@ -836,7 +847,7 @@ func sail(map: String) -> bool:
 	if not g.runs_today(route):
 		note("%s does not go to %s on %s" % [h.name, g.world.maps.get(map, map), g.date()])
 		await leave_house()
-		if not await wait_for(route) or not await enter_house(house):
+		if not await wait_for(house, route) or not await enter_house(house):
 			return false
 	var line := -1
 	for i in g.house.lines.size():
@@ -850,32 +861,54 @@ func sail(map: String) -> bool:
 	return await arrive(map)
 
 
-## Wait on the game's Rest screen until `route` leaves, as a player would: press R, then
-## click Wait until Dawn where the game has it until the route runs at 5:00, then Exit Rest.
-## Where the game will not open the screen (a hostile creature near, or not on the ground:
-## its words in the status bar), the party walks off into the open and presses R again,
-## once.  A second 3:00 without a rest makes everyone Weak and eats a food, so while one has
-## gone by the party rests first (rest_up()): twice, when the first rest itself passes 3:00.
-## The date waited to goes into `waits`.
-func wait_for(route: Dictionary) -> bool:
+## Wait on the game's Rest screen until building `house` lets the party in and, where one is
+## given, its `route` leaves, as a player would: press R, click the waits where the game has
+## them (_next_wait()), then Exit Rest.  Where the game will not open the screen (a hostile
+## creature near, or not on the ground: its words in the status bar), the party walks off into
+## the open and presses R again, once.  A second 3:00 without a rest makes everyone Weak and
+## eats a food, so once one has gone by the party rests before a wait that passes the next
+## (rest_up()): twice, when the first rest itself passes 3:00.  The date waited to goes into
+## `waits`.
+func wait_for(house: int, route := {}) -> bool:
 	if not await open_rest_screen():
 		return false
-	var from: int = g.day()
-	var dawns := 0
-	while not g.runs_today(route) and dawns < DAWNS:
-		if g.team.days_without_rest > 0:
+	var h: Dictionary = g.world.houses[str(house)]
+	var from: float = g.time
+	while not (g.house.open_at(h, g.hour()) and (route.is_empty() or g.runs_today(route))):
+		if g.time - from > WAIT_DAYS * g.DAY:
+			return fail("%s has not opened%s in %d days of waiting" % [h.name,
+				"" if route.is_empty() else " on a day it goes to %s" % route.map, WAIT_DAYS])
+		var button := _next_wait(h, route)
+		if g.team.days_without_rest > 0 and _passes_count_hour(button):
 			if not await rest_up():
 				return false
-			continue
-		if not await click_rest_screen("dawn"):
+		elif not await click_rest_screen(button):
 			return false
-		dawns += 1
 	var to: String = g.date()
-	var days: int = g.day() - from
+	var days: int = g.day() - g.day(from)
+	var long := days if days > 0 else roundi((g.time - from) / 60.0)
 	await click_rest_screen("exit")
 	waits.append(to)
-	note("wait %d day%s, to %s" % [days, "" if days == 1 else "s", to])
+	note("wait %d %s%s, to %s" % [long, "day" if days > 0 else "hour", "" if long == 1 else "s", to])
 	return true
+
+
+## The wait a player clicks next to find building `h` open on a day `route` leaves (empty: on
+## any day): Wait until Dawn while the route does not leave today, or where the building
+## does not open before dawn; else Wait 1 Hour.
+func _next_wait(h: Dictionary, route: Dictionary) -> String:
+	if route.is_empty() or g.runs_today(route):
+		for hours in range(1, g.rest.hours_to_dawn(g.hour())):
+			if g.house.open_at(h, (g.hour() + hours) % 24):
+				return "hour"
+	return "dawn"
+
+
+## Whether the wait of `button` passes the hour at which the game counts a day without a rest
+## (main.gd COUNT_HOUR).
+func _passes_count_hour(button: String) -> bool:
+	var waited: int = g.rest.hours_to_dawn(g.hour()) if button == "dawn" else 1
+	return range(1, waited + 1).any(func(k: int) -> bool: return (g.hour() + k) % 24 == g.COUNT_HOUR)
 
 
 ## Rest & Heal 8 Hours on the open Rest screen, which closes it, and press R again.  Where
