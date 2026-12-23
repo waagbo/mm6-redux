@@ -219,12 +219,15 @@ SKY_SUNSET, SKY_STARS = "sky_sns1", "sky_nit1"
 # eleven spells (fire000, fire001 ... fire011).  MM6.exe keeps the first part of those names
 # in nine pointers, and where everything goes in four tables of int32 of twelve entries a
 # school, the emblem's and then the eleven spells': the names' x and y, the pictures' x and
-# y.  The words are lines of global.txt; the names on the page are in spell.fnt.
+# y.  The words are lines of global.txt; the names on the page are in spell.fnt.  The box
+# with a spell's description (0x40c580) says what spells.txt has of it: the description, what
+# it is at Normal, Expert and Master, and its spell points at each.
 SPELLBOOK_PICS = ("pagemask", "tabspell", "buttcast")
 SPELLBOOK_SCHOOLS = 0x4BC3D8
 SPELLBOOK_PLACES = (0x4BC3FC, 0x4BC5AC, 0x4BC75C, 0x4BC90C)
 SPELLBOOK_FONT = "spell"
-SPELLBOOK_TEXTS = dict(exit=79, select=486, cast=485)
+SPELLBOOK_TEXTS = dict(exit=79, select=486, cast=485, quick=483, quick_none=484, clear=584,
+                       normal=431, expert=433, master=432, cost=522)
 # The box a right click on a creature shows (docs/FORMATS.md, "the creature's box"): the
 # parchment and the pieces of its frame (loaded at 0x418227), the health bar's pieces,
 # the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
@@ -368,9 +371,9 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door close,
-#                   error, click, gold, a page turns (two), chest, a spell fails, harp, church bell, an encounter breaks a
-#                   rest, a book opens, it closes, teleport, a voice (the volume samples), quest
+SOUND_IDS = [6, 7, 27, 75, 200, 203, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door
+#                   close, error, click, gold, no quick spell, a page turns (two), chest, a spell fails, harp, church bell,
+#                   an encounter breaks a rest, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
 STEP_DEFAULT = 92                      # WalkDirt: ground the routine at 0x46e380 has no kind for
@@ -1349,9 +1352,11 @@ class Build:
 
     def spellbook(self, d, lines):
         """The Spellbook in ui/spellbook: its pictures, the font of the names, and in
-        spellbook.json its words and for each school the first part of its pictures' names,
+        spellbook.json its words; for each school the first part of its pictures' names,
         its own name and the places of its emblem and its eleven spells, each [name x, name y,
-        picture x, picture y], as MM6.exe has them.  The book is the Town Portal's (ui/book)."""
+        picture x, picture y], as MM6.exe has them; and `about` each spell by number what
+        spells.txt says of it, [description, Normal, Expert, Master], and the spell points it
+        names at each.  The book is the Town Portal's (ui/book)."""
         icons = self.ex / "images" / "icons"
         at = exe_reader(self.games_dir / "MM6.exe")
         tables = [struct.unpack("<108i", at(a, 432)) for a in SPELLBOOK_PLACES]
@@ -1365,8 +1370,10 @@ class Build:
         for name in pics:
             upscale(icons / f"{name}.png", d / "spellbook" / f"{name}.png", self.factor, False)
         self.font(SPELLBOOK_FONT, d)
+        listed = {int(r[0]): r for r in rows(self.ex / "tables" / "spells.csv") if len(r) > 11 and r[0].strip().isdigit()}
+        about = {str(s): dict(texts=[t.strip() for t in listed[s][8:12]], points=[int(p) for p in listed[s][5:8]]) for s in SPELLS}
         (d / "spellbook" / "spellbook.json").write_text(json.dumps(
-            dict(texts={k: lines.get(n, "") for k, n in SPELLBOOK_TEXTS.items()}, schools=schools), indent=1))
+            dict(texts={k: lines.get(n, "") for k, n in SPELLBOOK_TEXTS.items()}, schools=schools, about=about), indent=1))
         return len(pics)
 
     def calendar(self, d, lines):
@@ -1485,7 +1492,9 @@ class Build:
         upscale(pillar, d / "pillar.png", self.factor, False)
 
     def font(self, name, d):
-        """A font as an enlarged sheet with room around every letter, plus where each letter is."""
+        """A font as an enlarged sheet with room around every letter, plus where each letter is,
+        by its number in Unicode: the game's are those of Windows' code page 1252, as its texts
+        are, which has the curly quotes and the dashes from 128 to 159."""
         src = json.loads((self.ex / "fonts" / f"{name}.json").read_text())
         atlas = np.array(Image.open(self.ex / "fonts" / f"{name}.png").convert("RGBA"))
         h, glyphs = src["height"], src["glyphs"]
@@ -1495,7 +1504,8 @@ class Build:
         for i, g in enumerate(glyphs):
             x, y = (i % 16) * cw + GLYPH_GAP, (i // 16) * ch + GLYPH_GAP
             sheet[y:y + h, x:x + g["width"]] = atlas[g["y"]:g["y"] + h, g["x"]:g["x"] + g["width"]]
-            where[g["code"]] = [x, y, g["width"], g["left"], g["right"]]
+            code = bytes([g["code"]]).decode("cp1252", "ignore")
+            where[ord(code) if code else g["code"]] = [x, y, g["width"], g["left"], g["right"]]
         upscale(sheet, d / f"{name}.png", self.factor, False)
         (d / f"{name}.json").write_text(json.dumps(dict(height=h, glyphs=where), separators=(",", ":")))
 
