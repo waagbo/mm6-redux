@@ -95,9 +95,11 @@ def main():
     if not glb.exists():
         raise SystemExit(f"{glb} does not exist")
     skin = None
-    if a.tier != "a" and entry:
+    if entry and not a.glb:
         rigged = a.clip != "stand" and (a.models / f"{a.name}_rigged_skin_{a.tier}.jpg").exists()
         skin = a.models / f"{a.name}{'_rigged' if rigged else ''}_skin_{a.tier}.jpg"
+        if a.tier == "a" and not skin.exists():     # tier A may do with the model's own colours
+            skin = None
 
     if a.clip == "stand":
         frame = acts["stand"][0]["sprite"]
