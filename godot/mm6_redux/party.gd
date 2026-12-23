@@ -49,7 +49,7 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
 ## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
-## not held)}
+## not held), bits (what scripts note of it)}
 var members: Array = []
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
 var rules: Dictionary = {}
@@ -74,6 +74,7 @@ func setup(party: Array) -> void:
 		m.born = int(p.born) - _birth_roll.randi() % Member.BORN_ROLL     # the game rolls it (0x483e4d)
 		m.recovery = 0.0
 		m.conditions = _no_conditions()
+		m.bits = {}        # the PlayerBits scripts have set for it (member + 0x1530)
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		members.append(m)
 		refresh(members.size())
@@ -173,6 +174,8 @@ func passes(n: int, v: String, value: int) -> bool:
 			return int(m.hp) >= int(m.full_hp)
 		"HasFullSP":        # (0x4400c5)
 			return int(m.sp) >= int(m.full_sp)
+		"PlayerBit":        # (0x44016e)
+			return m.bits.has(value)
 	return Member.read(m, rules, v) >= value
 
 
@@ -196,6 +199,11 @@ func change(n: int, v: String, how: int, value: int, now: float) -> void:
 				m.sp = int(m.full_sp)
 		"AC":           # worked out: nothing sets it
 			pass
+		"PlayerBit":    # noted by Set and Add (0x440cdb, 0x4417e7), forgotten by Subtract (0x442656)
+			if how < 0:
+				m.bits.erase(value)
+			else:
+				m.bits[value] = true
 		_:
 			Member.write(m, rules, v, how, value)
 			refresh(n)

@@ -206,7 +206,7 @@ static func recorded(v: String) -> bool:
 ## True for the variables that are a member's own numbers, which party.gd reads and changes
 ## (passes(), change()).
 static func of_member(v: String) -> bool:
-	return recorded(v) or v in ["HP", "SP", "HasFullHP", "HasFullSP", "AC", "Age"]
+	return recorded(v) or v in ["HP", "SP", "HasFullHP", "HasFullSP", "AC", "Age", "PlayerBit"]
 
 
 ## True for the variables the game chimes for: the ones listed, and every statistic,

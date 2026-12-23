@@ -2070,6 +2070,14 @@ func _scripts_on_members(_o: Control) -> void:
 		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
 	g._unhandled_input(_viewer_key(KEY_K))
 	g.clear_message()
+	# What the game notes of one member, such as a fountain it has drunk from for good (0x44016e).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "PlayerBit", "value": 10}, {"op": "Add", "var": "PlayerBit", "value": 12}])
+	var noted: Array = [_asks(1, "PlayerBit", 10), _asks(1, "PlayerBit", 12), _asks(1, "PlayerBit", 3), _asks(0, "PlayerBit", 10)]
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Subtract", "var": "PlayerBit", "value": 10}])
+	noted.append(_asks(1, "PlayerBit", 10))
+	_check("PlayerBit 10 and 12 are noted of Alexis, not 3, and nothing of Roderick; Subtract forgets 10 (%s)" % [noted],
+		noted == [true, true, false, false, false])
 	# What ends the bonuses (0x484520): a rest as it begins ...
 	var r: Control = g.rest
 	if r == null:
