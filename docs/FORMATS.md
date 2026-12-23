@@ -1253,13 +1253,51 @@ The Spellbook (read from `MM6.exe` unless marked otherwise)
   the selected one, with its full name (0x42c9d1), and nothing for one the member does not
   know; for Set Quick Spell "Set %s as the Ready Spell" (483) with a spell selected, else
   484; for the emblem 584 (0x42c948).
-- Set Quick Spell (0x42ca8d) keeps the selected spell as the member's quick spell, with
-  the spell's sound, and closes the book; with nothing selected it plays 203. The emblem
-  clears the quick spell, with 203. The right button held on a spell shows a box with its
-  description (0x40c580).
+- Set Quick Spell (0x42ca8d; the tab at 0x42cac9) keeps the selected spell as the member's
+  quick spell and closes the book, with 231; the member speaks (0x488ca0, reaction 12). The
+  spell's own sound does not play: 0x488bf0 only reads it and the next one from `Audio.snd`
+  into a buffer of the member's (0x48e380), so that they are at hand. With nothing selected
+  it plays 203 `fizzle` and the book stays. The emblem (0x42ca93) clears the quick spell and
+  the selection, with 203.
+- The quick spell's key, S by default (0x42b167), does something only with no screen open and
+  a member selected. With a quick spell and points enough for it, by the table at 0x4bdd6e
+  at the member's mastery, it sends message 0x19, the cast (0x42c453: nothing while the
+  member recovers; then 0x422000, as from the book). With none or too few points it sends
+  0x17, the attack, as the A key does.
+- A click on a creature that is not dead, with Ctrl down (0x420b2d), sends 0x19 too, if the
+  selected member's quick spell is one of the 47 aimed at a creature (0x421f70, with a byte
+  for each of the spells 2 to 99 at 0x421f98, 0 for these): 2, 4, 6-11, 13, 15, 18, 20, 22,
+  24, 26, 28, 30, 32, 34, 35, 37, 39, 41-45, 58, 61-63, 65, 70, 76, 80-82, 86, 87, 90-93,
+  95-97 and 99. With any other, or none, nothing happens, however near the creature is;
+  with too few points the cast is refused with line 586. A dead creature is searched
+  before Ctrl is looked at.
 - A spell's record in memory is 28 bytes at 0x56abd0 + 28 x spell: its name, short name,
-  description and the texts for Normal, Expert and Master (`spells.txt`), and at + 0x18
-  what resists it.
+  description and the texts for Normal, Expert and Master (`spells.txt`), at + 0x18
+  what resists it, and at + 0x19 its spell points at Normal, Expert and Master.
+- The right button held on a spell the member knows (0x42ca07 notes the spell under the
+  mouse, 0x41185b draws) shows a box with its description (0x40c580), anew every frame, so
+  it follows the mouse from spell to spell:
+  - The box (0x40f710, as the creature's) is 460 wide at x 90, and 30 below the mouse, or at
+    y 30 with the mouse lower than y 250. One that would reach below the screen goes 30
+    above the mouse instead, but not above the screen (0x40fae0). It is 68 higher than its
+    text, 150 at least.
+  - The spell's picture from the page at 17, 17. Its name in `arrus.fnt`, RGB(255, 255, 155),
+    at y 12 in the middle of the 328 pixels from x 120.
+  - The text in `smallnum.fnt` from 120, 44, in those 328 pixels, lines 11 apart: the
+    description, an empty line, then "Normal", "Expert" and "Master" (`global.txt` 431,
+    433, 432), each with what it adds (the format at 0x4bcb5c): the colon 3 pixels and
+    the text 10 pixels right of the widest of the three words, further lines under the
+    text.
+  - In `comic.fnt`, in the middle of the 96 pixels from x 12: the school's name at y 75, and
+    under it "SP Cost" (522) and, 16 lower, the points at the member's mastery from the
+    record above, so 1 for Static Charge at Expert. "SP Cost" is 28 and the font's height
+    above the box's foot.
+- Text (0x442f50 breaks it, 0x4435f0 writes it from the left, 0x443b40 in the middle): a line
+  is narrower than its room, never as wide; it breaks at the last space, and two spaces stay
+  two. A tab with three digits moves on to that pixel of the line, where the lines that
+  follow start too. The space before a text's first letter is neither measured (0x442dd0)
+  nor drawn (0x443847, 0x4439a8); the one after its last letter counts. The letters are
+  those of Windows' code page 1252, curly quotes and dashes among them.
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,

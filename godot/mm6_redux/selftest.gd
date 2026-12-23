@@ -2387,6 +2387,7 @@ func _spellbook(o: Control) -> void:
 		not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT and heard.call([Sounds.BOOK_CLOSE]))
 	await _drawn(2)
 	await _quick_tab(o)
+	await _description(o)
 	# Zoltan's: Fire and Water, the first and the third tab.
 	var zoltan: Dictionary = g.team.members[3]
 	var his: float = zoltan.recovery
@@ -2475,6 +2476,62 @@ func _quick_tab(o: Control) -> void:
 	await _drawn(2)
 
 
+## The box the right button shows while it is held on a spell (0x40c580), on Roderick's Spirit
+## Arrow: where it opens, wide and in 4:3, and what is written where.  How high it is, where
+## its lines break and where centred words start was worked out by hand from the game's fonts.
+func _description(o: Control) -> void:
+	var b: Control = g.spellbook
+	var spell := Vector2(245.0, 57.0)
+	g._unhandled_input(_key(KEY_C))
+	_right_button(b, Vector2(245.0, 200.0), true)
+	_check("the right button on a spell he does not know shows nothing", b.description().is_empty())
+	_right_button(b, spell, true)
+	await _drawn(2)
+	var d: Dictionary = b.description()
+	_check("held on Spirit Arrow it shows a box 460 x 167 at 90, 30 below the mouse (%s), and selects nothing" % [d.get("box")],
+		d.get("box") == Rect2(90.0, 87.0, 460.0, 167.0) and b.selected == 0 and o.status == "Select Spirit Arrow")
+	if d.is_empty():
+		g._unhandled_input(_key(KEY_ESCAPE))
+		return
+	await _snap("00_spellbook_description")
+	var written: Array = d.lines.map(func(l: Dictionary) -> Array: return [l.words, l.at.x, l.at.y])
+	var about: Dictionary = b._about["45"]
+	_check("in it the spell's picture at 17, 17 and its name, in the middle of the text's width at y 12, in arrus.fnt, (255, 255, 155)",
+		d.picture == "sprt001" and d.picture_at == Vector2(17.0, 17.0) and written[0] == ["Spirit Arrow", 233.0, 12.0]
+		and d.lines[0].font == b._arrus and d.lines[0].ink == Color8(255, 255, 155))
+	var rows: Array = written.slice(1, 6)
+	_check("its description in five lines from 120, 44, each 11 below the one before, in smallnum.fnt, with nothing left out",
+		range(5).all(func(k: int) -> bool: return rows[k][1] == 120.0 and rows[k][2] == 44.0 + 11.0 * k and d.lines[1 + k].font == b._small)
+		and " ".join(rows.map(func(r: Array) -> String: return r[0])) == about.texts[0] and about.texts[0].length() > 150)
+	_check("after an empty line what Normal, Expert and Master add, the colons and the texts under each other (%s)" % [written.slice(6, 15)],
+		written.slice(6, 15) == [["Normal", 120.0, 110.0], [":", 169.0, 110.0], [about.texts[1], 176.0, 110.0],
+			["Expert", 120.0, 121.0], [":", 169.0, 121.0], [about.texts[2], 176.0, 121.0],
+			["Master", 120.0, 132.0], [":", 169.0, 132.0], [about.texts[3], 176.0, 132.0]])
+	_check("under the picture, in comic.fnt, the school's name at y 75 and at the foot what it costs, each in the middle of 96 pixels from 12 (%s)" % [written.slice(15)],
+		written.slice(15) == [["Spirit", 39.0, 75.0], ["SP Cost", 33.0, 120.0], ["1", 57.0, 136.0]] and d.lines[15].font == b._comic)
+	g.set_original_shape(true)
+	await _drawn(2)
+	_right_button(b, spell, true)
+	await _drawn(2)
+	_check("in 4:3 it is at the same place of the game's screen", b.description().box == d.box and b.origin == o.origin)
+	await _snap("00_spellbook_description_original")
+	g.set_original_shape(false)
+	await _drawn(2)
+	_right_button(b, spell, false)
+	_check("let go, it is gone", b.description().is_empty())
+	g._unhandled_input(_key(KEY_ESCAPE))
+	await _drawn(2)
+
+
+## The right button goes down or up at a point of a book's screen, as the window hands it over.
+func _right_button(c: Control, at: Vector2, down: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = down
+	click.position = c.origin + at * c.unit
+	c._gui_input(click)
+
+
 ## What the status bar says with the mouse at each of these points of the Spellbook's screen.
 func _status_over(o: Control, points: Array) -> Array:
 	var said: Array = []
@@ -2542,7 +2599,38 @@ func _every_spell(o: Control) -> void:
 	_check("Zoltan's Fire page is full (%s)" % [b.shown()], b.shown() == ["Torch Light", "Flame Arrow", "Protection from Fire", "Fire Bolt",
 		"Haste", "Fireball", "Ring of Fire", "Fire Blast", "Meteor Shower", "Inferno", "Incinerate"])
 	await _snap("00_spellbook_full")
+	# The description follows the mouse while the button is held (0x40c5b3, 0x40fae0).
+	var boxes: Array = []
+	_right_button(b, Vector2(248.0, 62.0), true)
+	for at in [Vector2(248.0, 62.0), Vector2(106.0, 284.0), Vector2(106.0, 250.0), Vector2(378.0, 287.0), Vector2(20.0, 340.0)]:
+		b.point(b.origin + at * b.unit)
+		boxes.append(b.description().get("box", Rect2()))
+	_check("held, the button shows each spell the mouse comes to, 30 below it, at y 30 with the mouse past y 250, at least 150 high, and nothing beside them (%s)" % [boxes],
+		boxes == [Rect2(90.0, 92.0, 460.0, 150.0), Rect2(90.0, 30.0, 460.0, 189.0), Rect2(), Rect2(90.0, 30.0, 460.0, 178.0), Rect2()])
+	b.point(b.origin + Vector2(106.0, 284.0) * b.unit)
+	await _drawn(2)
+	await _snap("00_spellbook_description_low")
+	_right_button(b, Vector2(106.0, 284.0), false)
 	g._unhandled_input(_key(KEY_ESCAPE))
+	# One that would reach below the screen goes above the mouse, or to the top (Cure Disease);
+	# and the points are those of spells.txt, though Static Charge takes 2 at Expert.
+	g.team.choose(1)
+	g._unhandled_input(_key(KEY_C))
+	_click_page(b, Vector2(435.0, 240.0))
+	_right_button(b, Vector2(365.0, 235.0), true)
+	var high: Rect2 = b.description().get("box", Rect2())
+	_right_button(b, Vector2(365.0, 235.0), false)
+	g._unhandled_input(_key(KEY_ESCAPE))
+	g.team.members[1].skills[13] = [10, 1]
+	g.team.choose(2)
+	g._unhandled_input(_key(KEY_C))
+	_click_page(b, Vector2(435.0, 65.0))
+	_right_button(b, Vector2(378.0, 61.0), true)
+	var charge: Array = b.description().get("lines", []).map(func(l: Dictionary) -> String: return l.words)
+	_right_button(b, Vector2(378.0, 61.0), false)
+	g._unhandled_input(_key(KEY_ESCAPE))
+	_check("a box too high for the room under the mouse opens at the top of the screen (%s), and the points are spells.txt's (%s)" % [high, charge.slice(-3)],
+		high == Rect2(90.0, 0.0, 460.0, 222.0) and charge.slice(-3) == ["Air", "SP Cost", "1"])
 	await _party_list("00_party_list_full", 12)
 	g.show_party()
 	_check("in it stands how many spells of each school each knows, not their names, and the schools of one mastery together",

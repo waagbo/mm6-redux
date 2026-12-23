@@ -1083,7 +1083,7 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · F quick spell · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
 		"on" if any_day else "off", "held" if daylight_held else "by the clock", "on" if starry else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", team.rules.masteries[team.learned] if team.learned >= 0 else "off",

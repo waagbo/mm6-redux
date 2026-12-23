@@ -8,7 +8,9 @@ extends SceneTree
 ## searched; a Meteor Shower drops 16 meteors that fall through creatures and burst on the
 ## ground; what each of Fire's eight attack spells costs at each mastery, what flies, whom
 ## it hurts and how much, and where the game refuses it.  And Roderick's own Spirit Arrow,
-## what it does, and what stops it; and a creature's fire bolt that hits the ground.
+## what it does, and what stops it; the same as his quick spell, set in the Spellbook, which
+## F casts until his points are gone and Ctrl+click casts at a creature; and a creature's
+## fire bolt that hits the ground.
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##

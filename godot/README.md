@@ -59,8 +59,10 @@ step afterwards only redoes what changed.
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
 | E / left click | use what the crosshair (with E, also the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
-| Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); let go, it closes |
+| Ctrl + click | on a living creature: the selected member casts its quick spell at it, if that is a spell aimed at a creature, and never attacks; on anything else as a click without Ctrl |
+| Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); on a spell in the Spellbook: what it does; let go, it closes |
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
+| F | the selected member casts its quick spell (the game's S, which walks back here); with none, or too few spell points for it, it attacks, as with Q |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
 | M | the book of the Town Portal spell: click a town to go there; Esc, M or Exit closes it |
 | R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
@@ -166,6 +168,12 @@ The Spellbook
 - A click on a spell selects it (its name turns red), a second one closes the book and
   casts it. What the mouse is on is named in the status bar: "Select Spirit Arrow", then
   "Cast Spirit Arrow". A click on a tab, or the Tab key, turns the page.
+- The Set Quick Spell tab at its foot makes the selected spell the member's quick spell and
+  closes the book: its name is blue from then on, and F or Ctrl+click casts it. A click on
+  the school's emblem clears it. Nobody starts with one.
+- The right button held on a spell shows the game's box about it: its picture, name and
+  school, what it does and what Normal, Expert and Master add, and the spell points it
+  costs at the member's mastery, all as `spells.txt` has them.
 - The spells one can cast so far are Roderick's Spirit Arrow and Fire's eight attack
   spells (see "Spells" below), which nobody knows yet: press Shift+K to try them. For any
   other spell the status bar says that it is not part of the viewer yet; it costs nothing.
@@ -197,7 +205,8 @@ Spells
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
-  each press goes on from Normal to Expert to Master and back to what they had.
+  each press goes on from Normal to Expert to Master and back to what they had, their
+  quick spells too.
 - A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
   strikes; with none, a missile flies straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
@@ -566,10 +575,9 @@ Sound effects
   does not roll a second weapon in the off hand, a dagger at Master does not triple one
   blow in ten, and no weapon slays a kind of creature: nobody has those yet. Turn-based
   mode is not there.
-- The Spellbook: its Set Quick Spell tab and the school's emblem, which clears the quick
-  spell, do nothing yet, and a right click on a spell does not show its description.
-  Opening it does not stop the sounds that are playing, as the game does, and the frame's
-  button shows pressed for a tenth of a second, where the game shows it for a frame.
+- The Spellbook: opening it does not stop the sounds that are playing, as the game does,
+  and the frame's button shows pressed for a tenth of a second, where the game shows it
+  for a frame. A member whose quick spell is set says nothing (there are no voices).
   Dark spells are not free on the first day of a year, and a cursed caster casts as well
   as any.
 - An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
@@ -650,7 +658,8 @@ Sound effects
   each day of the month and the part of the day of each hour; its font `book` into
   `assets/ui`. The Spellbook's page, its nine schools' emblems, spells and tabs and the
   pressed Cast Spell button go into `assets/ui/spellbook`, with `spellbook.json`: its
-  lines of `global.txt`, and from `MM6.exe` the place of every picture and name; its font
+  lines of `global.txt`, from `MM6.exe` the place of every picture and name, and from
+  `spells.txt` what each spell does and costs, for the box about it; its font
   `spell` into `assets/ui`. What every spell is called, costs, shoots and sounds of is
   in `assets/world.json`, "spells". The Town Portal book's pictures go into `assets/ui/book`, with
   `portal.json`: its texts and its six towns, each with its click box, name, map, place and facing, read from `MM6.exe`. The
@@ -945,7 +954,11 @@ hold daylight, so that their pictures show the world. It opens the Spellbook
 frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
 spells each knows, what the status bar says over them, selecting a spell, turning the
 page with a tab and with the Tab key, the Exit tab and Esc; and it stays shut for a
-member who still recovers. Three presses of Shift+K must then give each member the tabs of
+member who still recovers. The Set Quick Spell tab and the emblem say what they do, and
+the quick spell's name changes its colour (`00_spellbook_quick.png`,
+`00_spellbook_quick_selected.png`); the right button shows a spell's box at the game's
+place, with its texts where the game writes them (`00_spellbook_description.png`,
+`00_spellbook_description_low.png`). Three presses of Shift+K must then give each member the tabs of
 its class's schools and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
 party's list on the picture in both shapes (`00_party_list_full.png`,
 `00_party_list_full_original.png`); a fourth must bring the starting records back. Outside those checks the creatures keep
@@ -1040,7 +1053,9 @@ Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's f
 turns into its explosion; and Roderick casts Spirit Arrow, which costs 1 spell point and a
 recovery of 90, hits and misses about as often as the game's roll does, does 1-6 with the
 game's line, nothing to a creature immune to Magic, and with no spell points left is
-refused with the game's line. `-- --only spirit_arrow,indoors` runs some of its parts
+refused with the game's line. Set as his quick spell it is what F casts until his points are
+gone, and then F is his attack, as it is for a member with no quick spell; Ctrl+click casts
+it at the creature clicked, and does nothing with a spell that is not aimed at one. `-- --only spirit_arrow,indoors` runs some of its parts
 (their names are in its PARTS), to run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 
