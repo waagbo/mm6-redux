@@ -881,16 +881,20 @@ func _fire_blast() -> void:
 		await _until_quiet(FLIGHT)
 	g.player.rotation.y = turn
 	var did: Array = []
-	var booms: Array = []
 	for i in 12:
 		gob.place = was
 		gob.hp = 5000
 		_cast_fire(8)
-		booms = await _until_quiet(FLIGHT)
+		await _until_quiet(FLIGHT)
 		did.append(5000 - int(gob.hp))
 	var mean: float = did.reduce(func(a: int, b: int) -> int: return a + b, 0) / 12.0
 	_check("the middle one does the Goblin 14-34 at skill 10 (%s, %.1f on average)" % [did, mean],
 		did.min() >= 14 and did.max() <= 34 and absf(mean - 24.0) < 3.0)
+	# Cast at the ground, so that none of them flies its 50 m past everything and is gone.
+	g.player.camera.rotation.x = deg_to_rad(-30.0)
+	_cast_fire(8)
+	var booms := await _until_quiet(FLIGHT)
+	g.player.camera.rotation.x = level_with
 	_check("each turns into its explosion where it stops, with sound 10071 (%d)" % booms.size(), booms.size() == 7 and g.sounds.heard.has(10071))
 	await _spares(8, gob, was)
 	kind.merge(keep, true)
@@ -1046,11 +1050,16 @@ func _ctrl_click() -> void:
 	var party: Vector3 = g.player.global_position
 	var ahead: Vector3 = -g.player.global_transform.basis.z
 	near.place = g.level.on_ground(party + ahead * 3.0)
-	other.place = g.level.on_ground(party + ahead.rotated(Vector3.UP, 0.4) * 5.0)
 	var m: Dictionary = g.team.members[RODERICK - 1]
 	_set_quick(RODERICK, SPIRIT_ARROW_AT)
 	m.sp = 7
 	g.set_mouse_look(false)     # the free pointer: the click is on a creature the party does not look at
+	# The other one beside it, where the missile and the mouse reach it: another Goblin of the
+	# camp, a dead one, a tree or a bank may be in the way on one side.
+	for side in [0.4, -0.4, 0.3, -0.3, 0.5, -0.5]:
+		other.place = g.level.on_ground(party + ahead.rotated(Vector3.UP, side) * 5.0)
+		if g.creature(_seen_at(other), cb.PICK) == other and _clears_ground(cb.party_shoots_from(), herd.middle(other)):
+			break
 	_click_with_ctrl(_seen_at(other))
 	var to: Vector3 = (herd.middle(other) - cb.party_shoots_from()).normalized()
 	_check("Ctrl+click casts Roderick's Spirit Arrow at the creature clicked, not at the nearest one (%d missiles, %d points, recovery %.0f)" % [
