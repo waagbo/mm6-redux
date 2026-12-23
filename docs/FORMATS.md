@@ -758,10 +758,31 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   with its next line, an `EnterHouse` for the throne room.
 - Not traced: the click boxes of the transition screen's two buttons (taken to be 75 x
   33 like the Exit button's; Y and N as keys are the viewer's), what the keepers of
-  temples, taverns, banks, guilds, town halls and training grounds offer, opening
-  hours, and the colours `FONTPAL` gives the fonts (the letters are taken as white
+  temples, taverns, banks, guilds, town halls and training grounds offer,
+  and the colours `FONTPAL` gives the fonts (the letters are taken as white
   with a black shadow). The "other exit" columns of `2DEvents.txt` hold words, not
   numbers, in every row the built maps use, so no room there has a way on.
+
+Opening hours (read from `MM6.exe`)
+- They are the columns Open and Closed of `2DEvents.txt`, two int16 at + 0x24 and + 0x26 of a
+  building's record (0x52d554 and 0x52d556 + 0x30 x number). Only 0x43c300 reads them, the
+  routine that opens a building, before anything of its screen (0x43c41b). Every script that
+  leads into a building goes through it (`EnterHouse`, 0x43e09d), the doors of coaches and
+  ships too. The transition screen of a `MoveToMap` (0x43a070) does not ask.
+- With last = Closed - 1: where last is after Open, the building lets the party in while Open
+  <= hour <= last. Any other one lets it in while hour >= Open or hour <= last: those open over
+  midnight, and those without hours, whose two cells are empty and read as 0, always.
+- The hours in the file: shops of weapons and armour, training grounds and the guilds of the
+  schools but Light and Dark 6 to 18; magic shops 8 to 16; general stores 5 to 22; stables and
+  ships 5 to 18; banks 9 to 17; town halls 10 to 14; taverns 5 to 2; temples 5 to 1; the
+  mercenaries' guilds 9 to 21, the thieves' 18 to 6, Light 10 to 14, Dark 22 to 2. Houses, throne
+  rooms, dungeons, the circus and the rest have none.
+- Shut, the screen does not open, there is no sound, and no time passes. The status bar shows
+  `global.txt` 414, "This place is open from %d%s to %d%s", for two seconds (0x43c4ec), cut to 450
+  pixels. An hour above 12 is written less 12 with line 473 ("pm"), any other as it is with 472
+  ("am"), so noon would be "12am"; no building has it. The selected member says speech 3
+  (0x43c546). The routine returns 0, and the script goes on with its next line (0x43e0a4).
+- Once in, the party is not shown out at closing time: the clock stands inside.
 
 Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
 - The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the

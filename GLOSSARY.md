@@ -156,7 +156,8 @@ _Avoid_: scroll (alone), one-shot
 ### Maps over time
 
 **Opening hours**:
-The hours of the day in which a building lets the party in.
+The hours of the day in which a building lets the party in. A building with none, such as a
+house, always does. Inside, the clock stands, so nobody is shown out at closing time.
 _Avoid_: shop hours, business hours
 
 **Timer**:

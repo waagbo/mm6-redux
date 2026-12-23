@@ -54,8 +54,10 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   quest itself (`await _quest_86()`), and it stops where that quest stops.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
-  waits for a route's day on the Rest screen, a dawn at a time. It cannot wait for a
-  quest bit:
+  waits for a route's day on the Rest screen, a dawn at a time. `houses[*].hours` gives a
+  building's opening hours (0 and 0: none). The bot waits at a shut door too, but the wait
+  takes game time: a quest from a town hall (10 to 14) that takes until the afternoon ends the
+  next day. It cannot wait for a quest bit:
   - Bit 178 is "has been in Free Haven", set when `outc2` loads (event 212). Royal Lines
     in Castle Ironfist needs it.
   - Bit 179 is the same for Silver Cove (`outd1` event 223). The Adventure from Mist
@@ -85,8 +87,10 @@ It can:
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
-  route leaves, Exit Rest, and back in. Where a hostile creature keeps the Rest screen
-  from opening at the door, it walks into the open, away from it, first;
+  route leaves, Exit Rest, and back in;
+- wait for a building to open, the same way, by the hour where that is sooner than dawn
+  (`wait_for()`). Where a hostile creature keeps the Rest screen from opening at the door,
+  it walks into the open, away from it, first;
 - walk from one outdoor map into the next over the edge between them
   (`cross_edge(map, along)`). Pick the crossing from the game's map picture
   (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the
@@ -120,8 +124,9 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
 
 ## Finding out why a scenario stops
 
-- The log names each step ("use the door of …", "travel to …", "wait 2 days") and ends
-  with `FAILED: …`. "cannot be reached" lists the events the bot used, in order.
+- The log names each step ("use the door of …", "travel to …", "wait 2 days", "wait 1
+  hour") and ends with `FAILED: …`. "cannot be reached" lists the events the bot used, in
+  order.
 - A map's events are in `extracted/scripts/<map>.json` (`records`: event, op, values),
   with their hints in `g.level.info.events`.
 - A short headless script helps. Load a map with `main.go(...)`, then print the party's

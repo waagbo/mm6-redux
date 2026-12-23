@@ -432,6 +432,10 @@ Buildings
   covered by the room's board with the building's name, the portraits of the keeper
   and of everybody who is there, and the Exit button. The frame is switched on while
   the screen is open, also when U has turned it off.
+- Buildings keep the game's opening hours (`docs/FORMATS.md`, "Opening hours"): shops,
+  guilds, stables and ships shut for the night, taverns past midnight, and the town halls
+  let nobody in but from 10 to 14. A shut one stays shut and the status bar gives its hours,
+  "This place is open from 10am to 2pm". Houses, throne rooms and dungeons are always open.
 - A click on a portrait turns to that person: the topics appear in the game's list,
   and the status bar names what the mouse is on in the game's words. Choosing a topic
   runs the game's dialogue script: the reply is written on the leather strip that
@@ -450,7 +454,7 @@ Buildings
   and the party arrives where the game puts it (by the stables or the dock), facing the
   game's way; a route within the map one is in only moves the party. Shift+C, a switch
   of the viewer's, lets every coach and ship leave on any day (the quest bits still
-  count); it works with a board open too, which then lists its routes again.
+  count, and at night the stables and docks are shut all the same); it works with a board open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
   while no building, menu, book, Rest screen or Calendar is open. Travel and walking on
@@ -641,8 +645,8 @@ Sound effects
   Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
-  own menus only the shops' lines are shown. Opening hours are ignored: every building
-  is always open. The shopkeepers' lines for a party that bought or
+  own menus only the shops' lines are shown. At the door of a shut building the selected
+  member says nothing (no voices). The shopkeepers' lines for a party that bought or
   sold something are never heard. The Exit, Yes and Cancel buttons do not show their
   pressed picture.
 - The list of maps (Shift+M) is the viewer's own plain panel over the darkened world, not
@@ -929,7 +933,9 @@ that every session shares, in this checkout and in any worktree of it (`tools/qu
 two runs at a time, one window at a time, and only while there is memory to spare and
 room on the disk. A run that takes far too long is stopped as hung.
 
-plays a fixed route through the maps (the key quest in the town hall, doors, a
+plays a fixed route through the maps (the town hall shut a minute before 10:00, with its
+hours in the status bar, `00_shut.png`; it, a tavern, a house and the dock tried at the hours they
+open and shut; the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
 Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
@@ -1216,11 +1222,13 @@ which
   to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
   where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the
-  game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
+  game's Rest screen until the route leaves, then Exit Rest, and goes back in. At the door of
+  a building that is shut it does the same until it opens, with Wait 1 Hour where that is
+  sooner than dawn, and uses the door again. Where the
   game will not open the screen there (a hostile creature near), it walks into the open,
   away from the creature, and tries once more. Every wait it notes is checked against the
   date the Rest screen showed as it closed. While a day without a rest is counted, as at
-  the start of a game, it clicks Rest & Heal before it waits on, so that no second one
+  the start of a game, it clicks Rest & Heal before a wait that passes 3:00, so that no second one
   makes the party Weak; when an encounter breaks the rest it walks
   away from the group that came, presses R and lies down again. A quest fails if its
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
