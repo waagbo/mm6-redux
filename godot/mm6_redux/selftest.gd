@@ -1169,13 +1169,17 @@ func _creature_info(_o: Control) -> void:
 	if goblins.is_empty():
 		_check("a Goblin to look at with the right button", false)
 		return
-	var c = goblins[0]
+	var c: RefCounted
 	var keep: Vector3 = g.player.global_position
 	var turn: Vector3 = g.player.rotation
-	_face(c, 4.0)
-	await _frames(2)
-	_turn(g.player.global_position + Vector3(0.0, g.player.EYE, 0.0), c.place + Vector3(0.0, 0.7, 0.0))
-	await _frames(2)
+	for goblin in goblins:      # one that nobody stands before: the Goblins and Shamans of the camp keep together
+		c = goblin
+		_face(c, 4.0)
+		await _frames(2)
+		_turn(g.player.global_position + Vector3(0.0, g.player.EYE, 0.0), c.place + Vector3(0.0, 0.7, 0.0))
+		await _frames(2)
+		if g.creature(null, g.SEEN) == c:
+			break
 	var right := InputEventMouseButton.new()
 	right.button_index = MOUSE_BUTTON_RIGHT
 	right.pressed = true
