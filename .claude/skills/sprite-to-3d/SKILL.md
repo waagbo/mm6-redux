@@ -163,6 +163,9 @@ own blurry views, in the same pose and proportions.
    `MONSTERS` in `tools/monster_skins.py`, run `.venv/bin/python tools/monster_skins.py <name>` (writes the
    three tier skins and the entry in `monsters.json`), and link every new file:
    `cd godot/mm6_redux/models && ln -s ../../../assets/models/<file> <file>`.
+   Look at all three tiers beside the sprite's (`clip_sheet.py <name> stand --tier b`). When a garment takes another's
+   colour in tier B or C, the texture lies too far from the sprite's palette: give the model a table of its materials
+   (`MATERIALS` in `monster_skins.py`, the Cleric).
 
 To redo a model, keep a copy of the old files in scratch, replace `<name>.glb`, and run
 `monster_skins.py` again. If the old model was rigged, its rig and clips belong to the old mesh
