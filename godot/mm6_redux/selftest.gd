@@ -55,6 +55,7 @@ func run(game: Node, out_dir: String) -> void:
 	var hall := _event_entering(89)
 	await _aim_at_event(hall, 3.0)
 	_check("crosshair finds the town hall door", hall != 0 and g.target() == hall)
+	await _opening_hours(hall)
 	g.use()
 	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
 	_check("the clerk is listed inside", g.house.residents().has(291))
@@ -3358,9 +3359,12 @@ func _sounds() -> void:
 	_check("what a map does while it is being entered is not heard", s.heard.is_empty() and g.party.Gold == gold)
 	g.clear_message()
 	var hall := _event_entering(89)
+	var clock: float = g.time
+	g.set_clock(_clock("10:00"))        # as the town hall opens
 	g.events.run(hall)
 	var entered: Array = s.heard.duplicate()
 	g.house.close()
+	g.set_clock(clock)
 	var greeting: Array = [31301] if s.has(31301) and g.house.available() else []      # the town hall's voice is number 13
 	_check("a building is entered and left with the game's two door sounds, and greets with its own voice (%s)" % str(s.heard),
 		hall != 0 and entered == [Sounds.ENTER] + greeting and s.heard == [Sounds.ENTER] + greeting + [Sounds.DOOR_CLOSE]
@@ -3566,6 +3570,63 @@ func _key(code: Key) -> InputEventKey:
 	e.physical_keycode = code
 	e.pressed = true
 	return e
+
+
+## Opening hours (docs/FORMATS.md, "Opening hours"), with the crosshair on the town hall's
+## door, event `hall`: a building lets the party in from its first hour to the end of the
+## one before its closing hour, a tavern past midnight, a house without hours always.  A
+## shut one says its hours in the status bar, and no time passes.  Shift+C, which lets coaches
+## and ships leave every day, does not open their buildings.  Ends at 10:00, as the town
+## hall opens, with the crosshair where it was.
+func _opening_hours(hall: int) -> void:
+	g.set_interface_visible(true)
+	g.set_frame(true)
+	g.set_clock(_clock("9:59"))
+	g.last_message = ""
+	if g.sounds != null:
+		g.sounds.heard.clear()
+	g.use()
+	_check("at 9:59 the town hall is shut, and no time passes at its door (%s)" % g.time_of_day(),
+		not g.house.visible and not g.player.frozen and g.time == _clock("9:59")
+		and (g.sounds == null or g.sounds.heard.is_empty()))
+	await _drawn(2)
+	_check("the status bar gives its hours in the game's words (%s)" % g.last_message,
+		g.last_message == "This place is open from 10am to 2pm"
+		and (g.overlay == null or g.overlay.status == g.last_message))
+	await _snap("00_shut")
+	g.set_frame(false)
+	g.set_interface_visible(false)
+	var tavern := _event_entering(92)           # A Lonely Knight, 5 to 2
+	var home := _event_entering(int(g.world.npcs["207"].house))     # Buford T. Allman's, which has no hours
+	var dock := _event_entering(57)             # the Odyssey, 5 to 18
+	var lets_in := {}
+	for door in [["hall", hall, ["0:00", "10:00", "13:59", "14:00", "23:00"]],
+			["tavern", tavern, ["1:59", "2:00", "4:59", "5:00", "12:00", "23:59", "0:00"]],
+			["home", home, ["3:00", "12:00"]], ["dock", dock, ["4:59", "5:00", "17:59", "18:00"]]]:
+		for at in door[2]:
+			lets_in["%s %s" % [door[0], at]] = _lets_in(door[1], at)
+	_check("the town hall opens at 10:00 and shuts at 14:00; a tavern is open past midnight, to 2:00; a house without hours is open at 3:00; the dock from 5:00 to 18:00 (%s)" % lets_in,
+		tavern != 0 and home != 0 and dock != 0
+		and lets_in == {"hall 0:00": false, "hall 10:00": true, "hall 13:59": true, "hall 14:00": false, "hall 23:00": false,
+			"tavern 1:59": true, "tavern 2:00": false, "tavern 4:59": false, "tavern 5:00": true, "tavern 12:00": true,
+			"tavern 23:59": true, "tavern 0:00": true, "home 3:00": true, "home 12:00": true,
+			"dock 4:59": false, "dock 5:00": true, "dock 17:59": true, "dock 18:00": false})
+	_lets_in(tavern, "3:00")
+	_check("the tavern gives its hours over midnight (%s)" % g.last_message, g.last_message == "This place is open from 5am to 2am")
+	g.any_day = true
+	_check("with Shift+C the dock is shut at 18:00 all the same", not _lets_in(dock, "18:00"))
+	g.any_day = false
+	g.clear_message()
+	g.set_clock(_clock("10:00"))
+
+
+## Whether the building that event `event` leads into lets the party in at `at` ("9:59").
+func _lets_in(event: int, at: String) -> bool:
+	g.set_clock(_clock(at))
+	g.events.run(event)
+	var inside: bool = g.house.visible
+	g.house.close(false)
+	return inside
 
 
 ## The game's screen inside a building, in the town hall: the room's video in the frame's
