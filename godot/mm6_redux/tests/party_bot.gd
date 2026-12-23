@@ -31,7 +31,7 @@ const DROP_OUT := 1.0       # ... this far out from the mesh's edge
 const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
-const WAIT_DAYS := 7        # days the party waits at most for a building to open or a route to leave (wait_for())
+const WAIT_DAYS := 7        # after so many days for a building to open or a route to leave, no other wait (wait_for())
 const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
 const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
 const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
@@ -874,7 +874,7 @@ func wait_for(house: int, route := {}) -> bool:
 		return false
 	var h: Dictionary = g.world.houses[str(house)]
 	var from: float = g.time
-	while not (g.house.open_at(h, g.hour()) and (route.is_empty() or g.runs_today(route))):
+	while not (g.house.open_at(h, g.hour()) and _leaves_today(route)):
 		if g.time - from > WAIT_DAYS * g.DAY:
 			return fail("%s has not opened%s in %d days of waiting" % [h.name,
 				"" if route.is_empty() else " on a day it goes to %s" % route.map, WAIT_DAYS])
@@ -886,10 +886,10 @@ func wait_for(house: int, route := {}) -> bool:
 			return false
 	var to: String = g.date()
 	var days: int = g.day() - g.day(from)
-	var long := days if days > 0 else roundi((g.time - from) / 60.0)
+	var count := days if days > 0 else roundi((g.time - from) / 60.0)
 	await click_rest_screen("exit")
 	waits.append(to)
-	note("wait %d %s%s, to %s" % [long, "day" if days > 0 else "hour", "" if long == 1 else "s", to])
+	note("wait %d %s%s, to %s" % [count, "day" if days > 0 else "hour", "" if count == 1 else "s", to])
 	return true
 
 
@@ -897,11 +897,16 @@ func wait_for(house: int, route := {}) -> bool:
 ## any day): Wait until Dawn while the route does not leave today, or where the building
 ## does not open before dawn; else Wait 1 Hour.
 func _next_wait(h: Dictionary, route: Dictionary) -> String:
-	if route.is_empty() or g.runs_today(route):
-		for hours in range(1, g.rest.hours_to_dawn(g.hour())):
-			if g.house.open_at(h, (g.hour() + hours) % 24):
+	if _leaves_today(route):
+		for ahead in range(1, g.rest.hours_to_dawn(g.hour())):
+			if g.house.open_at(h, (g.hour() + ahead) % 24):
 				return "hour"
 	return "dawn"
+
+
+## `route` leaves today; with none asked for (empty), any day will do.
+func _leaves_today(route: Dictionary) -> bool:
+	return route.is_empty() or g.runs_today(route)
 
 
 ## Whether the wait of `button` passes the hour at which the game counts a day without a rest

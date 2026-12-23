@@ -55,9 +55,9 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
   waits for a route's day on the Rest screen, a dawn at a time. `houses[*].hours` gives a
-  building's opening hours (0 and 0: none). The bot waits at a shut door too, but the wait
-  takes game time: a quest from a town hall (10 to 14) that takes until the afternoon ends the
-  next day. It cannot wait for a quest bit:
+  building's opening hours (0 and 0: none). The bot waits at a shut door too, but the
+  clock goes on while it waits: a quest from a town hall (10 to 14) that takes until the
+  afternoon ends the next day. It cannot wait for a quest bit:
   - Bit 178 is "has been in Free Haven", set when `outc2` loads (event 212). Royal Lines
     in Castle Ironfist needs it.
   - Bit 179 is the same for Silver Cove (`outd1` event 223). The Adventure from Mist

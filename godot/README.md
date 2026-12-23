@@ -433,9 +433,10 @@ Buildings
   and of everybody who is there, and the Exit button. The frame is switched on while
   the screen is open, also when U has turned it off.
 - Buildings keep the game's opening hours (`docs/FORMATS.md`, "Opening hours"): shops,
-  guilds, stables and ships shut for the night, taverns past midnight, and the town halls
-  let nobody in but from 10 to 14. A shut one stays shut and the status bar gives its hours,
-  "This place is open from 10am to 2pm". Houses, throne rooms and dungeons are always open.
+  most guilds, stables and ships shut for the night, taverns only from 2 to 5, the
+  thieves' and the Dark guilds by day, and the town halls let nobody in but from 10 to 14.
+  The door of a shut one does not open, and the status bar gives its hours, "This place is
+  open from 10am to 2pm". Houses, throne rooms and dungeons are always open.
 - A click on a portrait turns to that person: the topics appear in the game's list,
   and the status bar names what the mouse is on in the game's words. Choosing a topic
   runs the game's dialogue script: the reply is written on the leather strip that
@@ -454,7 +455,8 @@ Buildings
   and the party arrives where the game puts it (by the stables or the dock), facing the
   game's way; a route within the map one is in only moves the party. Shift+C, a switch
   of the viewer's, lets every coach and ship leave on any day (the quest bits still
-  count, and at night the stables and docks are shut all the same); it works with a board open too, which then lists its routes again.
+  count, and at night the stables and docks are shut all the same); it works with a board
+  open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
   while no building, menu, book, Rest screen or Calendar is open. Travel and walking on

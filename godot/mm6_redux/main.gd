@@ -374,9 +374,13 @@ func year() -> int:
 
 ## "9:00 am": the game's twelve hours, midnight and noon 12, and its halves of the day.
 func time_of_day() -> String:
-	var halves: Array = world.get("calendar", {}).get("halves", ["am", "pm"])
 	var h := hour()
-	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
+	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves()[0 if h < 12 else 1]]
+
+
+## The game's words for the halves of the day: "am" and "pm" (world.json's calendar).
+func halves() -> Array:
+	return world.get("calendar", {}).get("halves", ["am", "pm"])
 
 
 ## "Monday 1 January 1165, 9:00 am" in the game's words (world.json's calendar).

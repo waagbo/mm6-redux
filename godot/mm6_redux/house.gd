@@ -152,11 +152,10 @@ static func open_at(h: Dictionary, hour: int) -> bool:
 ## "This place is open from 10am to 2pm": what the game says at the door of building `h`
 ## when it is shut (0x43c476).  Only an hour past 12 counts as pm.
 func hours_line(h: Dictionary) -> String:
-	var halves: Array = game.world.get("calendar", {}).get("halves", ["am", "pm"])
 	var words: Array = []
 	for hour in h.get("hours", [0, 0]):
 		var late := int(hour) > 12
-		words.append_array([int(hour) - 12 if late else int(hour), halves[1 if late else 0]])
+		words.append_array([int(hour) - 12 if late else int(hour), game.halves()[1 if late else 0]])
 	return String(_texts.get("hours", "This place is open from %d%s to %d%s")) % words
 
 
