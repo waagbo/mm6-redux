@@ -175,9 +175,10 @@ The Spellbook
 - The right button held on a spell shows the game's box about it: its picture, name and
   school, what it does and what Normal, Expert and Master add, and the spell points it
   costs at the member's mastery, all as `spells.txt` has them.
-- The spells one can cast so far are Roderick's Spirit Arrow and Fire's eight attack
-  spells (see "Spells" below), which nobody knows yet: press Shift+K to try them. For any
-  other spell the status bar says that it is not part of the viewer yet; it costs nothing.
+- The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells
+  and eighteen of the other schools (see "Spells" below), which nobody knows yet: press
+  Shift+K to try them. For any other spell the status bar says that it is not part of the
+  viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
   Speed). With too few points nothing is cast and the status bar says "Not enough spell
@@ -203,6 +204,39 @@ Spells
   | Inferno | everyone in view within 41 m; indoors only | 12 + the skill |
   | Incinerate | one missile | 15 + 1-15 for each point |
 
+- The attack spells of the other schools that are one missile at one creature, by the same
+  rules. All but Magic Arrow and Blades always hit, and the creature's resistance to the
+  spell's kind takes from what they do:
+
+  | Spell | School | Damage | Its kind |
+  |---|---|---|---|
+  | Static Charge | Air | 2-6 | Electricity |
+  | Lightning Bolt | Air | 1-8 for each point of skill | Electricity |
+  | Implosion | Air | 10 + 1-10 for each point | Physical |
+  | Cold Beam | Water | 2-6 | Cold |
+  | Ice Bolt | Water | 1-7 for each point | Cold |
+  | Acid Burst | Water | 9 + 0-8 for each point | Poison |
+  | Ice Blast | Water | 12 + 1-2 for each point, each shard | Cold |
+  | Magic Arrow | Earth | 3-8 | Physical |
+  | Deadly Swarm | Earth | 5 + 1-3 for each point | Physical |
+  | Blades | Earth | 1-5 for each point | Physical |
+  | Mass Distortion | Earth | 25% of the hit points it has left, and 2% for each point | Magic |
+  | Mind Blast | Mind | 5 + 1-2 for each point | Magic |
+  | Psychic Shock | Mind | 12 + 1-12 for each point | Magic |
+  | Harm | Body | 8 + 1-2 for each point | Magic |
+  | Flying Fist | Body | 30 + 1-5 for each point | Magic |
+  | Destroy Undead | Light | 16 + 1-16 for each point | nothing resists it |
+  | Toxic Cloud | Dark | 25 + 1-10 for each point | Poison |
+  | Dragon Breath | Dark | 1-25 for each point | Poison |
+
+- Ice Blast hurts nobody itself: where it stops it breaks into seven shards, which fly off
+  level at 10 m/s and fall. Two of them hit the creature it stopped on.
+- Destroy Undead only hurts Ghosts, Liches and Skeletons.
+- Toxic Cloud drifts at 10 m/s, a quarter of the others' speed. Only a creature stops it: it
+  flies through the ground, bounces off walls and slides along floors, and loses a tenth of
+  its speed each time. After six seconds it is gone: with an explosion that hurts nobody if
+  walls have kept it within 50 m of where it started, else without one.
+- Dragon Breath bursts as a Fireball does, and hurts the party too.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
@@ -211,7 +245,7 @@ Spells
 - A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
   strikes; with none, a missile flies straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
-- A Fireball or a meteor bursts: it hurts every creature within 5.12 m plus its own size
+- A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus its own size
   that sees it, and every member of the party who is not dead if the party is within 5.44
   m: stand back. A wall shields from it, the ground does not. The other spells never hurt
   the party.
@@ -560,8 +594,8 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells nine can be cast: Spirit Arrow and Fire's eight attack spells. There
-  are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+- Of the 99 spells 27 can be cast: Spirit Arrow, Fire's eight attack spells and eighteen
+  attack spells of the other schools. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
   picks its spell makes its first attack), and their special attacks (curses, poison,
   sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
@@ -1054,11 +1088,15 @@ Headless, it makes no sound.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the nine spells that are built from the Spellbook, with C and clicks, in New Sorpigal
-and Goblinwatch (about a minute) and fails unless Shift+K teaches everyone what it should;
-each of Fire's attack spells costs its spell points and recovery at each mastery, sends its
+casts the 27 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+and Goblinwatch (about two minutes) and fails unless Shift+K teaches everyone what it should;
+each of the attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
-immune to Fire; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
+immune to its kind; Magic Arrow and Blades roll to hit; Mass Distortion takes its share of
+the hit points a creature has left; Destroy Undead hurts Ghosts, Liches and
+Skeletons that are immune to Magic, and nobody else; Ice Blast breaks into seven shards on a creature and on the ground;
+Toxic Cloud flies through the ground, bounces off a wall of Goblinwatch, slides along its
+floor and hurts nobody where it ends; Dragon Breath hurts the party near its burst; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
@@ -1070,7 +1108,8 @@ recovery of 90, hits and misses about as often as the game's roll does, does 1-6
 game's line, nothing to a creature immune to Magic, and with no spell points left is
 refused with the game's line. Set as his quick spell it is what F casts until his points are
 gone, and then F is his attack, as it is for a member with no quick spell; Ctrl+click casts
-it at the creature clicked, and does nothing with a spell that is not aimed at one. `-- --only spirit_arrow,indoors` runs some of its parts
+it at the creature clicked, and does nothing with a spell that is not aimed at one; and F
+and Ctrl+click cast each of the eighteen spells of the other schools as a quick spell. `-- --only spirit_arrow,indoors` runs some of its parts
 (their names are in its PARTS), to run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 

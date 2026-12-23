@@ -490,8 +490,13 @@ The screen frame (the game draws at 640x480)
     missile.
   - Objects fly at their speed in units a second (0x4626b2). One without the object list's
     flag 0x20 falls as well: its upward speed loses 5 units a second every tick (0x4625b2),
-    640 units a second each second. Of the missiles only the meteor (flags 340) falls; the
-    Fireball (372) and the creatures' missiles (116) do not.
+    640 units a second each second. Of the missiles only the meteor (flags 340) and Ice
+    Blast's shards fall; the Fireball (372) and the creatures' missiles (116) do not.
+    Outdoors those that do not fall skip the test against the ground (0x4624d0): only
+    models, actors and the end of their time stop them. The viewer stops them at the
+    ground too, but for Toxic Cloud's.
+  - A missile meets an actor only if the actor's middle lies ahead of it by 1 unit or more
+    along its way (0x45ef1e), so one that starts within an actor can still meet it.
   - Where a missile stops (0x45c670, switch on its object at 0x45c7a1) it becomes the next
     object of the list, its number + 1 (0x45c88a, 0x45c996, 0x45d4dd), when that is an
     explosion, which lasts as long as its pictures: the creatures' missiles 520-580 do so
@@ -541,12 +546,36 @@ The screen frame (the game draws at 640x480)
   - Hired people add 2, 3 or 4 to the skill (0x422b64), items half of it.
   - One missile at one creature (0x4230e1: spells 2, 4, 6, 11, 13, 18, 20, 24, 28, 32, 34,
     35, 37, 44, 45, 58, 65, 70, 82, 97, 99): the points are taken and the spell's object
-    leaves from a third of the party's height towards the target.
+    leaves from a third of the party's height towards the target. Acid Burst (30), Blades
+    (39), Flying Fist (76) and Toxic Cloud (90) are the same from half of it (0x42322d).
   - Where that missile stops: Flame Arrow's (object 1010) as Spirit Arrow's, below; Fire
     Bolt's (1030), Incinerate's (1100) and each of Fire Blast's (1070) at 0x45d91b: it does
     its hit to the actor it stopped on (0x432240), which these spells do not roll for,
     becomes the object + 1, if the list has it (Incinerate's 1101 it does not: it is gone),
-    and the spell's sound + 1 plays.
+    and the spell's sound + 1 plays. The same case is that of Static Charge (2010),
+    Lightning Bolt (2060), Implosion (2080), Cold Beam (3010), Ice Bolt (3050), Acid Burst
+    (3070), Deadly Swarm (4030), Blades (4050), Mass Distortion (4100), Mind Blast (6020),
+    Psychic Shock (6090), Harm (7030) and Flying Fist (7090); the list has no 4051, 7031 or
+    7091. Magic Arrow's (4010) is Spirit Arrow's (0x45cd5d), Dragon Breath's (9080) the
+    Fireball's (0x45d4dd).
+  - Ice Blast's (3090, 0x45caa6) becomes the shard 3092 where it stops, on whatever it is, and
+    hurts nobody itself. Seven copies of the shard leave from there, level, at 1000 units a
+    second, their yaw the missile's + k x 256 (45 degrees) for k = 1 to 7, so none goes on
+    the way it came; the missile is gone, with the spell's sound + 1. A shard falls, and
+    where it stops (0x45cb71) it does the spell's hit to an actor, becomes 3091 and plays the
+    sound + 1. The two shards 45 degrees off the way still have the actor the missile stopped
+    on ahead of them, and hit it at once.
+  - Destroy Undead's (8040, 0x45cf5c) does its hit only to an actor whose (kind - 1) / 3 is
+    24, 31 or 51 (the Ghosts 73-75, the Liches 94-96, the Skeletons 154-156), and no
+    resistance lowers it (0x4318f3); it becomes 8041 and sounds on any other too.
+  - Toxic Cloud's (9010, 0x45cffe) flies at 1000 units a second. A hit on the ground (type
+    0), a decoration (5) or a face (6) is ignored: the case returns 1 and the mover goes on,
+    which outdoors lets it through the ground and throws it back from a face, v + 2 x
+    max(|v . n|, speed / 8) x n (0x4629b4, indoors 0x463491); on a level floor (polygon type
+    3) its upward speed becomes 0 and it slides. After each contact its speed is x 58500 /
+    65536. On an actor it does its hit, becomes 9011 and plays the sound + 1. At the end of
+    its time (type 2, 0x45d01a), if it is then within 5020 units of its start, it becomes 9011
+    with sound 8 and hurts nobody; further off it is just gone.
   - Ring of Fire (7, 0x42398e): the actors within 512 units of the party at Normal, 1024 at
     Expert and Master (0x45c0d0: at most 99, not dying, dead or removed, by the quick
     measure 0x445420 from the party's feet to theirs, seen or not).
@@ -563,6 +592,16 @@ The screen frame (the game draws at 640x480)
     for each point of skill Fire Bolt rand() % 4 + 1 (0x47f0df); Ring of Fire 6 + skill
     (0x47f131); Fire Blast 4 + rand() % 3 + 1 a point (0x47f13f); Inferno 12 + skill
     (0x47f173); Incinerate 15 + rand() % 15 + 1 a point (0x47f181).
+  - The damage of the other schools' attack spells (0x47f0a0), whatever the skill: Static
+    Charge 2-6 (0x47f1a7), Cold Beam two dice of 1-3 (0x47f21f), Magic Arrow 3-8 (0x47f2de);
+    with one die for each point of skill: Lightning Bolt 1-8 (0x47f1ce), Implosion 10 + 1-10
+    (0x47f1f9), Ice Bolt 1-7 (0x47f269), Acid Burst 9 + 0-8 (0x47f290: rand() % 9 with no 1
+    added), Ice Blast 12 + 1-2 for each shard (0x47f2b4), Deadly Swarm 5 + 1-3 (0x47f2f7),
+    Blades 1-5 (0x47f31d), Mind Blast 5 + 1-2 (0x47f3bb), Psychic Shock 12 + 1-12
+    (0x47f3e5), Harm 8 + 1-2 (0x47f40b), Flying Fist 30 + 1-5 (0x47f435), Destroy Undead 16
+    + 1-16 (0x47f45b), Toxic Cloud 25 + 1-10 (0x47f4b9), Dragon Breath 1-25 (0x47f52d); and
+    Mass Distortion 25 + 2 x skill hundredths of the hit points the actor has left
+    (0x47f37d).
   - A spell that is refused where the party is (Meteor Shower, Inferno) says its line for two
     seconds with sound 209 (0x4297cc), and takes no points and no recovery.
   - At the end (0x425ce9) the member recovers for the table's points of delay x 2.1333
