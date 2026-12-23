@@ -2070,6 +2070,16 @@ func _scripts_on_members(_o: Control) -> void:
 		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
 	g._unhandled_input(_viewer_key(KEY_K))
 	g.clear_message()
+	# Set and Add of a skill, by hand from 0x440fa1 and 0x441d89: Alexis's Perception, 1 at first.
+	t.setup(g.world.get("party", []))
+	var perception: Array = []
+	for change in [["Set", 4], ["Set", 70], ["Set", 1], ["Set", 138]]:
+		perception.append(_skill_after(change))
+	_check("Set Skill26 4 joins the level's bits and 1, 5; 70 is Expert 6; 1 joins its 6 and takes the mastery, 7; 138 is Master 10 (%s)" % [perception],
+		perception == ["Normal 5", "Expert 6", "Normal 7", "Master 10"] and _is(0, "Skill26", 0))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Skill7", "value": 1}])
+	_check("Set Skill7 1 for All, as in the sci-fi map's event 61, gives everyone the Blaster at 1",
+		range(4).all(func(who: int) -> bool: return _is(who, "Skill7", 1)))
 	# What the game notes of one member, such as a fountain it has drunk from for good (0x44016e).
 	t.setup(g.world.get("party", []))
 	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "PlayerBit", "value": 10}, {"op": "Add", "var": "PlayerBit", "value": 12}])
@@ -2142,6 +2152,13 @@ func _asks(who: int, variable: String, value: int) -> bool:
 	_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": variable, "value": value, "jump": 3},
 		{"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 1}])
 	return int(g.level.vars.get("MapVar99", 0)) == 1
+
+
+## Alexis's Perception after a script's `change` of it, [op, value].
+func _skill_after(change: Array) -> String:
+	_script([{"op": "ForPlayer", "who": 1}, {"op": change[0], "var": "Skill26", "value": change[1]}])
+	var s: Array = g.team.members[1].skills[26]
+	return "%s %d" % [["Normal", "Expert", "Master"][s[1]], s[0]]
 
 
 ## Every member's spell points.
