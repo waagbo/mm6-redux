@@ -27,6 +27,7 @@ const LEVEL := 14
 const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
+const HANDFUL := 5          # describe() names up to this many spells; more it counts by school
 const GOOD := 17            # the worst condition (0x482d30) of a member without any (party.gd has their numbers)
 ## Masteries, the top two bits of a skill byte.
 enum Mastery {NORMAL, EXPERT, MASTER}
@@ -40,6 +41,8 @@ enum Group {CLUB, STAFF, SWORD, DAGGER, AXE, SPEAR, BOW, MACE, BLASTER, SHIELD, 
 const BLASTERS := [64, 65]  # items: with one in the hand, a shot is worked out as a blow (0x47e82c)
 # Skills, by their place in the record.
 const FIRE := 12            # the first of the nine schools of magic, Fire ... Dark
+const SCHOOLS := 9          # schools of magic, with
+const SCHOOL_SPELLS := 11   # spells each: the first of school k (0 Fire ... 8 Dark) is 11k + 1
 const BODYBUILDING := 24
 const MEDITATION := 25
 const BORN_ROLL := 6        # the birth year is the build's less rand() % this (0x483e4d)
@@ -288,6 +291,15 @@ static func spell_bonus(_m: Dictionary, _k: int) -> int:
 	return 0
 
 
+## Member `m` learns every spell of the schools its class can learn (the build's table from
+## MM6.exe, 0x4c2694), each school at skill `skill` with `mastery`.
+static func learn_schools(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:
+	m.spells = []
+	for school in r.schools[int(m.cls_number) / 3]:
+		m.skills[FIRE + int(school)] = [skill, mastery]
+		m.spells.append_array(range(int(school) * SCHOOL_SPELLS + 1, (int(school) + 1) * SCHOOL_SPELLS + 1))
+
+
 ## The item member `m` wears in body slot `slot`, as party_rules lists it; {} for none.
 static func worn(m: Dictionary, r: Dictionary, slot: int) -> Dictionary:
 	var n = m.worn.get(str(slot))
@@ -330,17 +342,39 @@ static func _swing(m: Dictionary, r: Dictionary) -> int:
 	return int(r.swing[Group.CLUB if hand.is_empty() else int(hand.group)])
 
 
+## The spells member `m` knows, for the party's list: their names, or how many of each school
+## if they are more than a HANDFUL.
+static func _knows(m: Dictionary, r: Dictionary) -> String:
+	if m.spells.is_empty():
+		return "no spells"
+	if m.spells.size() <= HANDFUL:
+		return ", ".join(m.spells.map(func(n) -> String: return String(r.spells.get(str(int(n)), str(n)))))
+	var counts: Array = []
+	for school in SCHOOLS:
+		var known: int = m.spells.filter(func(n) -> bool: return (int(n) - 1) / SCHOOL_SPELLS == school).size()
+		if known > 0:
+			counts.append("%d %s" % [known, r.skills[FIRE + school]])
+	return ", ".join(counts) + " spells"
+
+
 ## Member `m`'s record in lines for the party's list (Shift+Tab): class, level and the
-## spells it knows, the worked-out stats, and the skills with their mastery.
+## spells it knows, the worked-out stats, and the skills with their mastery.  With more than a
+## HANDFUL of spells, schools of the same skill and mastery stand together: "Fire/Air Expert 4".
 static func describe(m: Dictionary, r: Dictionary) -> Array:
 	var stats: Array = []
 	for k in 7:
 		stats.append("%s %d" % [r.stats[k], stat(m, r, k)])
 	var skills: Array = []
+	var before := 0             # the skill before this one that the member has
 	for k in m.skills.size():
 		var s: Array = m.skills[k]
-		if int(s[0]) > 0:
-			skills.append("%s %s %d" % [r.skills[k], r.masteries[int(s[1])], int(s[0])])
-	var spells: Array = m.spells.map(func(n) -> String: return String(r.spells.get(str(int(n)), str(n))))
-	return ["%s, %s, level %d. Knows %s" % [m.name, m.cls, level(m, r), ", ".join(spells) if not spells.is_empty() else "no spells"],
+		if int(s[0]) == 0:
+			continue
+		var at := " %s %d" % [r.masteries[int(s[1])], int(s[0])]
+		if m.spells.size() > HANDFUL and before >= FIRE and k < FIRE + SCHOOLS and m.skills[before] == s:
+			skills[-1] = skills[-1].trim_suffix(at) + "/" + r.skills[k] + at
+		else:
+			skills.append(r.skills[k] + at)
+		before = k
+	return ["%s, %s, level %d. Knows %s" % [m.name, m.cls, level(m, r), _knows(m, r)],
 		", ".join(stats), ", ".join(skills)]

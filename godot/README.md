@@ -79,15 +79,14 @@ The viewer's own keys, which the game does not have, all go with Shift:
 |---|---|
 | Shift+M | list of the built maps, to jump straight to the start of one; Esc or Shift+M closes it |
 | Shift+C | coaches and ships leave every day / on the days of their timetable (also with a stable's or dock's board open) |
-| Shift+F | fly through walls; Space goes up, X down (with Shift held for speed, X also casts the Fireball below) |
+| Shift+F | fly through walls; Space goes up, X down |
 | Shift+R | back to where you entered the map |
 | Shift+Tab | the date and hour, gold, food, each member's stats, skills and spells, what you carry, open quests |
 | Shift+H | hide the text |
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
-| Shift+X | the party casts Fireball at the creature in the crosshair (see "Spells") |
-| Shift+Z | the party casts Meteor Shower there (outdoors only, as in the game) |
+| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 10 and Normal, with 200 spell points more; again for Expert, for Master, and for what they knew before |
 | Shift+T | the high resolution textures / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
@@ -165,9 +164,9 @@ The Spellbook
 - A click on a spell selects it (its name turns red), a second one closes the book and
   casts it. What the mouse is on is named in the status bar: "Select Spirit Arrow", then
   "Cast Spirit Arrow". A click on a tab, or the Tab key, turns the page.
-- The spells one can cast so far are Roderick's Spirit Arrow, and Fireball and Meteor
-  Shower, which nobody knows yet (the viewer's own keys below cast them). For any other
-  spell the status bar says that it is not part of the viewer yet; it costs nothing.
+- The spells one can cast so far are Roderick's Spirit Arrow and Fire's eight attack
+  spells (see "Spells" below), which nobody knows yet: press Shift+K to try them. For any
+  other spell the status bar says that it is not part of the viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
   Speed). With too few points nothing is cast and the status bar says "Not enough spell
@@ -177,23 +176,40 @@ The Spellbook
   attack for a shot and 5 for each point of Spirit Magic, so it can miss; a hit does 1-6
   less the creature's Magic resistance.
 
-Spells (the viewer's own keys)
-- Shift+X casts Fireball and Shift+Z Meteor Shower. The selected member casts (or the
-  first who can act), as a Master of Fire Magic at skill 10, without spell points or
-  recovery: that is the viewer's own, the game's Zoltan has Fire Magic at 1. The target is
-  the creature in the crosshair, or else the nearest one in view, as for Q; with none, the
-  Fireball flies straight ahead and the meteors fall where the crosshair meets the world.
-- From the cast on everything is the game's (`docs/FORMATS.md`, "Spells"): the missiles
-  (the Fireball flies straight at 40 m/s; a meteor starts 25 to 35 m above the target at
-  10 m/s and falls faster on its way, 16 of them for a Master, through creatures to the
-  ground), the explosion with its pictures, light and sounds, and what it does. An
-  explosion hurts every creature within 5.12 m plus its own size that sees it (Fireball
-  1-6 for each point of skill, a meteor 8 plus the skill, less fire resistance), and every
-  member of the party who is not dead if the party is within 5.44 m: stand back.
+Spells
+- Fire's eight attack spells, by the game's rules (`docs/FORMATS.md`, "Spells"), with its
+  missiles, explosions, lights and sounds. All but Flame Arrow always hit, and the
+  creature's Fire resistance takes from what they do:
+
+  | Spell | What it does | Damage |
+  |---|---|---|
+  | Flame Arrow | one missile, which must roll to hit as Spirit Arrow does | 1-8 |
+  | Fire Bolt | one missile | 1-4 for each point of skill |
+  | Fireball | one missile that bursts | 1-6 for each point |
+  | Ring of Fire | everyone within 5 m of the party, 10 m from Expert, seen or not | 6 + the skill |
+  | Fire Blast | 3, 5 or 7 missiles by mastery, fanned over 60 degrees about the way the party looks | 4 + 1-3 for each point, each |
+  | Meteor Shower | 8, 12 or 16 meteors; outdoors only | 8 + the skill, each |
+  | Inferno | everyone in view within 41 m; indoors only | 12 + the skill |
+  | Incinerate | one missile | 15 + 1-15 for each point |
+
+- Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
+  Magic at 1 and Torch Light. It gives every member all spells of the schools its class
+  can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
+  each press goes on from Normal to Expert to Master and back to what they had.
+- A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
+  strikes; with none, a missile flies straight ahead and the meteors fall 20 m before the
+  party. They start 25 to 35 m above their target and fall through creatures to the ground.
+- A Fireball or a meteor bursts: it hurts every creature within 5.12 m plus its own size
+  that sees it, and every member of the party who is not dead if the party is within 5.44
+  m: stand back. A wall shields from it, the ground does not. The other spells never hurt
+  the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
   their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
   over the ground, stop at walls and fall off ledges.
-- Indoors Meteor Shower only says the game's "Can't cast Meteor Shower indoors!".
+- Meteor Shower indoors and Inferno outdoors only get the game's line ("Can't cast Inferno
+  outdoors!") and the sound of a failed spell, and cost nothing.
+- Not the game's: Inferno strikes a creature whose middle can be seen; the game takes each
+  that has a pixel in the picture.
 - Not the game's: a model creature an explosion kills falls as a ragdoll instead of
   playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
   trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
@@ -501,11 +517,10 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells three can be cast: Spirit Arrow, and with the viewer's own keys
-  Fireball and Meteor Shower (Shift+X, Shift+Z). There are no items in hand and no
-  statistics screen. Creatures
-  cast no spells (one whose roll picks its spell makes its first attack), and their
-  special attacks (curses, poison, sleep, weakness, broken items) do nothing. Of the
+- Of the 99 spells nine can be cast: Spirit Arrow and Fire's eight attack spells. There
+  are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+  picks its spell makes its first attack), and their special attacks (curses, poison,
+  sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
   blows, arrows and spells on creatures do half, and a sleeper cannot act until a blow
   or the end of the rest wakes it (when nobody else can act, the first sleeper wakes).
@@ -530,8 +545,8 @@ Sound effects
   spell, do nothing yet, and a right click on a spell does not show its description.
   Opening it does not stop the sounds that are playing, as the game does, and the frame's
   button shows pressed for a tenth of a second, where the game shows it for a frame.
-  Dark spells are not free on the first day of a year, and a cursed or weak caster casts
-  as well as any: there are no such conditions yet.
+  Dark spells are not free on the first day of a year, and a cursed caster casts as well
+  as any.
 - An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
   25.6 m: in the game the distance does not count for the party (`docs/FORMATS.md`,
   "the missile of Spirit Arrow").
@@ -889,7 +904,10 @@ close it. It opens the Spellbook (`00_spellbook.png`, `00_spellbook_original.png
 frame's Cast Spell button, on Roderick and on Zoltan: the tabs at the game's places, the
 spells each knows, what the status bar says over them, selecting a spell, turning the
 page with a tab and with the Tab key, the Exit tab and Esc; and it stays shut for a
-member who still recovers. Outside those checks the creatures keep
+member who still recovers. Three presses of Shift+K must then give each member the tabs of
+its class's schools and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
+party's list on the picture in both shapes (`00_party_list_full.png`,
+`00_party_list_full_original.png`); a fourth must bring the starting records back. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
@@ -967,20 +985,23 @@ Headless, it makes no sound.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the viewer's three spells in New Sorpigal (about 40 s) and fails unless a Fireball flies at
+casts the nine spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+and Goblinwatch (about a minute) and fails unless Shift+K teaches everyone what it should;
+each of Fire's attack spells costs its spell points and recovery at each mastery, sends its
+missiles, hurts whom it should and nobody else, does its damage, and none to a creature
+immune to Fire; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
 party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
 the time of the burst; a Weak caster's Fireball does a creature half the same roll;
 Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's fire bolt
-turns into its explosion; Roderick casts Spirit Arrow from the Spellbook (C and two
-clicks), which costs 1 spell point and a recovery of 90, hits and misses about as often as
-the game's roll does, does 1-6 with the game's line, nothing to a creature immune to Magic,
-and with no spell points left is refused with the game's line; and indoors Meteor Shower
-only says the game's line. `-- --only spirit_arrow,indoors` runs some of its parts (their
-names are in its PARTS), to run them side by side. With a window instead of `--headless` and `-- --pictures <dir>` it
-saves pictures of the fireball, the ragdoll and the meteors.
+turns into its explosion; and Roderick casts Spirit Arrow, which costs 1 spell point and a
+recovery of 90, hits and misses about as often as the game's roll does, does 1-6 with the
+game's line, nothing to a creature immune to Magic, and with no spell points left is
+refused with the game's line. `-- --only spirit_arrow,indoors` runs some of its parts
+(their names are in its PARTS), to run them side by side. With a window instead of
+`--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 
 ## Quests
 

@@ -312,8 +312,13 @@ The screen frame (the game draws at 640x480)
     points (+0x157a).
   - A new member (0x483d90, for its class) is level 1 with 251-350 experience, born in
     1144 - rand() % 6, with its class's skills at level 1 (31 bytes by class / 3 at
-    0x4c2694, 1 for a skill it has; a Paladin Sword and Spirit, an Archer Bow and Air, a
-    Cleric Mace and Body, a Sorcerer Dagger and Fire) and the first spell of each of
+    0x4c2694: 1 for a skill it has, 2 for one it can choose when it is made (0x4841de), 3
+    for one it can only learn later, 0 for one no teacher offers it (0x49c86b, 0x49ca88);
+    of the schools of magic a Cleric can learn Spirit, Mind, Body, Light and Dark, a
+    Sorcerer Fire, Air, Water, Earth, Light and Dark, a Paladin Spirit, Mind and Body, an
+    Archer Fire, Air, Water and Earth, a Druid all but Light and Dark, a Knight none; a
+    Paladin starts with Sword and Spirit, an Archer Bow and Air, a Cleric Mace and Body, a
+    Sorcerer Dagger and Fire) and the first spell of each of
     their schools. The Quick Start (0x485540, then 0x485769-0x485eb1) sets the stats:
     Roderick 17 5 15 15 15 13 6 (Might, Intellect, Personality, Endurance, Accuracy,
     Speed, Luck), Alexis 14 15 5 15 17 13 6, Serena 11 7 17 15 13 11 12, Zoltan 11 17 7 15
@@ -464,8 +469,8 @@ The screen frame (the game draws at 640x480)
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
-- Spells, read from `MM6.exe`: Fireball and Meteor Shower (the viewer casts them with
-  Shift+X and Shift+Z), spells' missiles, and what missiles do when they stop:
+- Spells, read from `MM6.exe`: Fireball and Meteor Shower, spells' missiles, and what
+  missiles do when they stop:
   - A spell's missile is the object in the table of int32 by spell number at 0x4bdbd4
     (read at 0x43ec3d): Fireball (6) 1050, Meteor Shower (9) 1080. Its sound is the int16
     at 0x4c28e0 + 2 x spell, played when it is cast (0x43f99c: 10050, 10080); the next
@@ -488,7 +493,9 @@ The screen frame (the game draws at 640x480)
     place (0x4080c0); an attack from an object then hits every member who is not dead,
     stoned or eradicated (conditions 14-16 at member + 0x1380 + 8 x n), each with its own
     roll. Every actor that can be hit (0x409170) whose middle (z + height / 2) is within
-    reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473):
+    reach + its radius, and that sees the place from z + 50, is hurt (0x430e50 -> 0x431473;
+    the sight test 0x4080c0 looks at a dungeon's faces, or outdoors at the faces of the
+    models near the line (the list 0x629880), never at the ground, which shields nobody):
     the spell's damage (0x47f0a0: Fireball rand() % 6 + 1 for each point of skill,
     0x47f10a; a meteor 8 + skill, 0x47f165), halved if the caster is Weak (0x4318d4), less the
     actor's resistance to the spell's kind (0x481a60, 0x421dc0). The status bar says
@@ -502,7 +509,10 @@ The screen frame (the game draws at 640x480)
     Normal, Expert or Master; indoors (0x6107d4 = 1) nothing is cast (global.txt 491 is
     "Can't cast Meteor Shower indoors!"). All start straight above the target, 2500 units
     higher plus rand() % 1000, at the meteor's speed (1000); the first is aimed at the
-    target, each of the others at a spot rand() % 1024 - 512 beside it in x and y.
+    target, each of the others at a spot rand() % 1024 - 512 beside it in x and y. A
+    member's (0x423d39) is the same; its target is the creature's feet, or with no target
+    the point 2048 units before the party, by its yaw alone, at the height of its feet
+    (0x423ddd).
 - Spells, read from `MM6.exe`: a member's cast (0x422510 puts it in a queue, 0x422580 works it):
   - The target is the creature under the mouse if it can be hit, else the nearest one in
     view within 5120 units (0x42a430), as for an attack; with none the missile goes
@@ -521,6 +531,29 @@ The screen frame (the game draws at 640x480)
   - One missile at one creature (0x4230e1: spells 2, 4, 6, 11, 13, 18, 20, 24, 28, 32, 34,
     35, 37, 44, 45, 58, 65, 70, 82, 97, 99): the points are taken and the spell's object
     leaves from a third of the party's height towards the target.
+  - Where that missile stops: Flame Arrow's (object 1010) as Spirit Arrow's, below; Fire
+    Bolt's (1030), Incinerate's (1100) and each of Fire Blast's (1070) at 0x45d91b: it does
+    its hit to the actor it stopped on (0x432240), which these spells do not roll for,
+    becomes the object + 1, if the list has it (Incinerate's 1101 it does not: it is gone),
+    and the spell's sound + 1 plays.
+  - Ring of Fire (7, 0x42398e): the actors within 512 units of the party at Normal, 1024 at
+    Expert and Master (0x45c0d0: at most 99, not dying, dead or removed, by the quick
+    measure 0x445420 from the party's feet to theirs, seen or not).
+  - Inferno (10, 0x424142): outdoors nothing (`global.txt` 492); else the actors with a
+    pixel in the picture that is no further than 4096 units (0x45be00, of the same states,
+    looking at every second pixel of the pick buffer).
+  - Both show the spell's object + 1 at each such actor, 0.8 of its height above its feet
+    (the double -0.8 at 0x4b9408), and do it the spell's damage at once (0x430e50) with a
+    push of 0. The party is not hurt. With nobody there the spell is cast all the same.
+  - Fire Blast (8, 0x423b4f): 3, 5 or 7 missiles by mastery from a third of the party's
+    height, at its pitch and its yaw + a, a from -170 to 170 in steps of 341 / (missiles -
+    1), in 2048ths of a turn (341 is 60 degrees). The target is not read.
+  - The damage (0x47f0a0), for each actor or missile: Flame Arrow rand() % 8 + 1 (0x47f0c3);
+    for each point of skill Fire Bolt rand() % 4 + 1 (0x47f0df); Ring of Fire 6 + skill
+    (0x47f131); Fire Blast 4 + rand() % 3 + 1 a point (0x47f13f); Inferno 12 + skill
+    (0x47f173); Incinerate 15 + rand() % 15 + 1 a point (0x47f181).
+  - A spell that is refused where the party is (Meteor Shower, Inferno) says its line for two
+    seconds with sound 209 (0x4297cc), and takes no points and no recovery.
   - At the end (0x425ce9) the member recovers for the table's points of delay x 2.1333
     ticks; Speed does not shorten it, as it does an attack's. Then the spell's sound.
 - Spells, read from `MM6.exe`: the missile of Spirit Arrow, object 5000: 4000 units a

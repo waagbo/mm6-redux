@@ -1128,14 +1128,15 @@ func ray(from: Vector3, to: Vector3) -> Dictionary:
 
 
 ## True if nothing solid of the map stands between two places: the line of sight creatures
-## and the party need to shoot and to be hit (MM6.exe 0x4080c0 looks at the map's faces).
-func sees(from: Vector3, to: Vector3) -> bool:
-	return _ray(from, to, L_WORLD).is_empty()
+## and the party need to shoot and to be hit.  MM6.exe's (0x4080c0) looks at the faces of a
+## dungeon or of an outdoor map's models and never at the ground: `past_ground` does so too.
+func sees(from: Vector3, to: Vector3, past_ground := false) -> bool:
+	return _ray(from, to, L_WORLD, past_ground).is_empty()
 
 
-func _ray(from: Vector3, to: Vector3, mask: int) -> Dictionary:
+func _ray(from: Vector3, to: Vector3, mask: int, past_ground := false) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
-	q.exclude = [_board_solids.get_rid()]
+	q.exclude = [_board_solids.get_rid(), _terrain.get_rid()] if past_ground else [_board_solids.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
 

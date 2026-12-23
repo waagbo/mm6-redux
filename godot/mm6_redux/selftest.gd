@@ -910,19 +910,7 @@ func _screen_frame() -> void:
 	var missing := wanted.filter(func(w: String) -> bool: return not listed.contains(w))
 	_check("Shift+Tab lists each member's record: stats, skills with mastery, the spells it knows%s" % (
 		"" if missing.is_empty() else " (missing: %s)" % "; ".join(missing)), missing.is_empty())
-	var keep_shape: bool = g.original_shape
-	for shape in [false, true]:
-		g.set_original_shape(shape)
-		g.show_party()
-		await _drawn(3)
-		var list: Rect2 = g._message.get_global_rect()
-		var picture := Rect2(Vector2.ZERO, g._view.size)
-		_check("%s, the whole list is on the picture (%s in %s, letters of %d) and the keys' text makes way for it" % [
-			"in 4:3" if shape else "on the wide screen", list, picture.size, g._message.get_theme_font_size("font_size")],
-			g._message.visible and picture.encloses(list) and not (g._hud.visible and list.intersects(g._hud.get_global_rect())))
-		await _snap("00_party_list_original" if shape else "00_party_list")
-	g.set_original_shape(keep_shape)
-	g.clear_message()
+	await _party_list("00_party_list", 12)
 	_check("once it is gone the keys' text is back", g._hud.visible and not g._message.visible)
 	var was: int = o.zoom[false]
 	o.step_zoom(1)
@@ -946,6 +934,7 @@ func _screen_frame() -> void:
 	await _days_without_rest(o)
 	await _calendar(o)
 	await _spellbook(o)
+	await _every_spell(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -1273,7 +1262,7 @@ func _on_foot() -> void:
 	var home_y := -keep.z * 100.0
 	# North: asked about the Misty Islands; no.
 	_stand_at(home_x, 22600.0)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var asked: bool = h.visible and h.asking() and h.way.get("map", "") == "oute2"
 	var question: String = h._question() if asked else ""
 	var at_border: float = -g.player.global_position.z * 100.0
@@ -1287,14 +1276,14 @@ func _on_foot() -> void:
 		not h.visible and g.level.map == "oute3" and absf(-g.player.global_position.z * 100.0 - 22528.0) < 2.0)
 	# East: no map there, the party only stops.
 	_stand_at(22600.0, home_y)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var east: float = g.player.global_position.x * 100.0
 	_check("east of New Sorpigal is the edge of the world: nothing is asked, the party stops at the border (%.0f)" % east,
 		not h.visible and g.level.map == "oute3" and absf(east - 22528.0) < 2.0)
 	# West: yes, to Castle Ironfist.
 	_stand_at(-22600.0, home_y)
 	g.player.rotation = Vector3(0.0, PI / 2.0, 0.0)       # facing west
-	await _frames(3)
+	await _drawn(3)
 	var west: bool = h.visible and h.asking() and h.way.get("map", "") == "outd3"
 	await _snap("00_on_foot")
 	var day: int = g.day()
@@ -1329,7 +1318,7 @@ func _on_foot() -> void:
 	t.set_since(2, t.WEAK, g.time - 60.0)
 	t.members[0].hp = 3
 	_stand_at(22600.0, home_y)
-	await _frames(3)
+	await _drawn(3)      # the border is looked at once a drawn frame
 	var east_again: bool = h.visible and h.asking() and h.way.get("map", "") == "oute3"
 	day = g.day()
 	g._unhandled_input(_key(KEY_Y))
@@ -2157,6 +2146,82 @@ func _spellbook(o: Control) -> void:
 	await _frames(5)
 
 
+## Shift+Tab's list of the party, on the wide screen and in 4:3: all of it is on the picture,
+## in letters of at least `least`.  Saves pictures `name` and `name`_original.
+func _party_list(name: String, least: int) -> void:
+	var keep_shape: bool = g.original_shape
+	for shape in [false, true]:
+		g.set_original_shape(shape)
+		g._unhandled_input(_viewer_key(KEY_TAB))
+		await _drawn(3)
+		var list: Rect2 = g._message.get_global_rect()
+		var picture := Rect2(Vector2.ZERO, g._view.size)
+		var letters: int = g._message.get_theme_font_size("font_size")
+		_check("%s, the whole list is on the picture (%s in %s, letters of %d) and the keys' text makes way for it" % [
+			"in 4:3" if shape else "on the wide screen", list, picture.size, letters],
+			g._message.visible and picture.encloses(list) and letters >= least
+			and not (g._hud.visible and list.intersects(g._hud.get_global_rect())))
+		await _snap(name + "_original" if shape else name)
+	g.set_original_shape(keep_shape)
+	g.clear_message()
+
+
+## A key of the viewer's own: `code` with Shift.
+func _viewer_key(code: Key) -> InputEventKey:
+	var e := _key(code)
+	e.shift_pressed = true
+	return e
+
+
+## Shift+K, the viewer's own, for trying spells: after three presses everyone knows every
+## spell of the schools their class can learn, at Master 10.  Each has a tab for each of
+## those schools, Zoltan's Fire page is full, and the party's list still fits; the fourth
+## press brings back the records they had.  (What each press gives is
+## tests/spells_test.gd's.)
+func _every_spell(o: Control) -> void:
+	var b: Control = g.spellbook
+	if b == null:
+		return
+	var keep: Array = g.team.members.map(func(m: Dictionary) -> Dictionary: return m.duplicate(true))
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+	await _drawn(2)
+	_check("three presses of Shift+K teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
+		o.status == "Everyone knows every spell of their schools, at Master 10")
+	var tabs: Array = []
+	for n in range(1, 5):
+		g.team.members[n - 1].recovery = 0.0
+		g.team.choose(n)
+		g._unhandled_input(_key(KEY_C))
+		tabs.append(b.tabs() if b.visible and b.member == n else [])
+		if n < 4:
+			g._unhandled_input(_key(KEY_ESCAPE))
+	_check("the Paladin has a tab for Spirit, Mind and Body, the Archer for Fire to Earth, the Cleric for Spirit to Dark, the Sorcerer for Fire to Earth, Light and Dark (%s)" % [tabs],
+		tabs == [[4, 5, 6], [0, 1, 2, 3], [4, 5, 6, 7, 8], [0, 1, 2, 3, 7, 8]])
+	_click_page(b, Vector2(435.0, 30.0))
+	await _drawn(2)
+	_check("Zoltan's Fire page is full (%s)" % [b.shown()], b.shown() == ["Torch Light", "Flame Arrow", "Protection from Fire", "Fire Bolt",
+		"Haste", "Fireball", "Ring of Fire", "Fire Blast", "Meteor Shower", "Inferno", "Incinerate"])
+	await _snap("00_spellbook_full")
+	g._unhandled_input(_key(KEY_ESCAPE))
+	await _party_list("00_party_list_full", 12)
+	g.show_party()
+	_check("in it stands how many spells of each school each knows, not their names, and the schools of one mastery together",
+		g.last_message.contains("Zoltan, Sorcerer, level 1. Knows 11 Fire, 11 Air, 11 Water, 11 Earth, 11 Light, 11 Dark spells")
+		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Master 10, Meditation Normal 1")
+		and not g.last_message.contains("Incinerate"))
+	g.clear_message()
+	g._unhandled_input(_viewer_key(KEY_K))
+	_check("the fourth press brings back the records they had", range(4).all(func(n: int) -> bool:
+		return ["skills", "spells", "bonus", "full_sp", "sp"].all(func(k: String) -> bool: return g.team.members[n][k] == keep[n][k])))
+	for n in 4:
+		g.team.members[n].recovery = keep[n].recovery
+		g.team.members[n].erase("page")
+	g.team.choose(1)
+	g.clear_message()
+	await _frames(5)
+
+
 ## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.
 func _click_rest(r: Control, name: String) -> void:
 	var click := InputEventMouseButton.new()
@@ -2934,21 +2999,18 @@ func _viewer_keys() -> void:
 	var music: bool = g.music_on
 	var texts: bool = g._texts.visible
 	g.say("", 0.1)
-	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_TAB]:
+	for code in [KEY_F, KEY_U, KEY_B, KEY_P, KEY_O, KEY_H, KEY_K, KEY_TAB]:
 		g._unhandled_input(_key(code))
 	_check("the viewer's keys without Shift do nothing", not g.player.flying and g.framed == framed and not g.any_day
-		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == "")
-	var shifted := func(code: Key) -> InputEventKey:
-		var e := _key(code)
-		e.shift_pressed = true
-		return e
-	g._unhandled_input(shifted.call(KEY_F))
+		and g.Level.hd_textures == textures and g.music_on == music and not g.original_shape and g._texts.visible == texts and g.last_message == ""
+		and g.team.learned < 0)
+	g._unhandled_input(_viewer_key(KEY_F))
 	var flew: bool = g.player.flying
-	g._unhandled_input(shifted.call(KEY_F))
-	g._unhandled_input(shifted.call(KEY_U))
+	g._unhandled_input(_viewer_key(KEY_F))
+	g._unhandled_input(_viewer_key(KEY_U))
 	var unframed: bool = g.framed != framed
-	g._unhandled_input(shifted.call(KEY_U))
-	g._unhandled_input(shifted.call(KEY_TAB))
+	g._unhandled_input(_viewer_key(KEY_U))
+	g._unhandled_input(_viewer_key(KEY_TAB))
 	_check("with Shift they work: F flies and lands, U switches the frame, Tab gives the date and the party's gold",
 		flew and not g.player.flying and unframed and g.framed == framed and g.last_message.begins_with(g.date() + "\nGold"))
 	g.clear_message()
