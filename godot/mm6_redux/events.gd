@@ -199,7 +199,8 @@ static func condition(v: String) -> int:
 ## True for the numbers of the member record that scripts change: a statistic, a resistance,
 ## the level and the armour class, each with its Bonus, and a skill.
 static func recorded(v: String) -> bool:
-	return v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") or v.begins_with("Current")
+	return v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") or v.begins_with("Current") \
+		or (v.begins_with("Skill") and v != "SkillPoints")
 
 
 ## True for the variables that are a member's own numbers, which party.gd reads and changes
@@ -211,8 +212,7 @@ static func of_member(v: String) -> bool:
 ## True for the variables the game chimes for: the ones listed, and every statistic,
 ## resistance, skill and condition of a character.
 static func chimes(v: String) -> bool:
-	return v in CHIMING or v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") \
-		or v.begins_with("Current") or v.begins_with("Condition") or (v.begins_with("Skill") and v != "SkillPoints")
+	return v in CHIMING or recorded(v) or v.begins_with("Condition")
 
 
 ## how: 0 = set, 1 = add, -1 = subtract.

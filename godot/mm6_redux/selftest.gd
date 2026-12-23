@@ -2057,6 +2057,19 @@ func _scripts_on_members(_o: Control) -> void:
 		_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "HP", "value": 1}, {"op": "Add", "var": "SP", "value": 1}, {"op": "Set", "var": "LuckBonus", "value": 1},
 			{"op": "Add", "var": "BaseLevel", "value": 1}, {"op": "Add", "var": "ColdResistance", "value": 1}])
 		_check("each of them chimes, but age, armour class and the full points do not", silent and g.sounds.heard == [Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST])
+	# Skills: the whole byte, the level with 64 more for Expert and 128 for Master.
+	t.setup(g.world.get("party", []))
+	_check("Compare Skill26 asks for Perception: Alexis has it at 1, Roderick not at all", _is(1, "Skill26", 1) and _is(0, "Skill26", 0) and _asks(5, "Skill26", 1))
+	var fire: Array = []
+	for press in 3:         # Shift+K: Zoltan's Fire at 10, Normal, Expert and Master
+		g._unhandled_input(_viewer_key(KEY_K))
+		fire.append([10, 74, 138].map(func(value: int) -> bool: return _is(3, "Skill12", value)))
+	_check("Expert counts 64 more and Master 128: 10, 74 and 138 for Fire at 10", fire == [[true, false, false], [false, true, false], [false, false, true]])
+	_script([{"op": "ForPlayer", "who": 3}, {"op": "Subtract", "var": "Skill12", "value": 4}])
+	_check("Subtract Skill12 4 leaves Zoltan Fire at 6, Master still (%s)" % t.describe(4)[2],
+		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
+	g._unhandled_input(_viewer_key(KEY_K))
+	g.clear_message()
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food

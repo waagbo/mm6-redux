@@ -313,7 +313,7 @@ static func _place(m: Dictionary, r: Dictionary, v: String) -> Array:
 
 ## What a script's Compare reads of member `m` for the variable `v` (the switch at 0x43fe68):
 ## hit points, spell points, and armour class, age and a Current statistic as they are worked
-## out; else the base or the bonus alone.
+## out; a skill's whole byte; else the base or the bonus alone.
 static func read(m: Dictionary, r: Dictionary, v: String) -> int:
 	match v:
 		"HP":
@@ -326,6 +326,8 @@ static func read(m: Dictionary, r: Dictionary, v: String) -> int:
 			return int(m.age)
 	if v.begins_with("Current"):
 		return stat(m, r, r.stats.find(v.trim_prefix("Current")))
+	if v.begins_with("Skill"):
+		return _skill_byte(m.skills[int(v.trim_prefix("Skill"))])
 	var at := _place(m, r, v)
 	return int(at[0][at[1]])
 
@@ -334,12 +336,27 @@ static func read(m: Dictionary, r: Dictionary, v: String) -> int:
 ## member `m` (the switches at 0x440834, 0x441303 and 0x44212f).  Set keeps the low byte of
 ## the value and Add stops at 255; the age's bonus takes any (0x440b69).
 static func write(m: Dictionary, r: Dictionary, v: String, how: int, value: int) -> void:
+	if v.begins_with("Skill"):
+		_write_skill(m, int(v.trim_prefix("Skill")), how, value)
+		return
 	var at := _place(m, r, v)
 	var sum := int(at[0][at[1]]) + how * value
 	if v == "Age":
 		at[0][at[1]] = value if how == 0 else sum
 	else:
 		at[0][at[1]] = value & 0xff if how == 0 else mini(sum, 255)
+
+
+## Subtract takes `value` from the byte of skill `k` (0x44291f).
+static func _write_skill(m: Dictionary, k: int, how: int, value: int) -> void:
+	if how < 0:
+		var byte := (_skill_byte(m.skills[k]) - value) & 0xff
+		m.skills[k] = [byte & 0x3f, Mastery.MASTER if byte & 0x80 else byte >> 6]
+
+
+## A skill as the record's byte: the level, with 64 for Expert and 128 for Master.
+static func _skill_byte(s: Array) -> int:
+	return int(s[0]) + (int(s[1]) << 6)
 
 
 ## Member `m` learns every spell of the schools its class can learn (the build's table from
