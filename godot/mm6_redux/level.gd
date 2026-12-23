@@ -100,6 +100,7 @@ var _water: ShaderMaterial
 var _model_relief := {}   # material of a 3D model -> its relief map, "models/<model>" (tools/model_bump.py)
 var _solid: StaticBody3D
 var _terrain: StaticBody3D
+var _sea: StaticBody3D       # the floor of the sea, a plane under the whole map: ground, as _terrain
 var _ghost: StaticBody3D
 var _kept = null            # the creatures this map had when the player last left it
 var _kept_hd := false     # which ground they stood on then
@@ -121,6 +122,7 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		ground = Terrain.open(map)
 	_solid = _body("Solid", L_WORLD)
 	_terrain = _body("Terrain", L_WORLD | L_TERRAIN)
+	_sea = _body("Sea", L_WORLD)
 	_ghost = _body("Ghost", L_GHOST)
 	vars = saved.get("vars", {}).duplicate()
 	swapped = saved.get("swapped", {}).duplicate()
@@ -443,7 +445,7 @@ func _static() -> void:
 	var cs2 := CollisionShape3D.new()
 	cs2.name = "OceanFloor"
 	cs2.shape = bed
-	_solid.add_child(cs2)
+	_sea.add_child(cs2)
 
 
 # ---- faces that can change ------------------------------------------------------------
@@ -1231,9 +1233,9 @@ func floor_at(x: float, z: float) -> Vector3:
 
 ## A ray against the map itself; trees and other solid sprites do not count.
 ## What solid thing of the map (walls, ground, models; not trees and the like) the segment
-## from..to meets first, or {}.  For missiles.
-func ray(from: Vector3, to: Vector3) -> Dictionary:
-	return _ray(from, to, L_WORLD)
+## from..to meets first, or {}.  For missiles; one the ground does not stop is `past_ground`.
+func ray(from: Vector3, to: Vector3, past_ground := false) -> Dictionary:
+	return _ray(from, to, L_WORLD, past_ground)
 
 
 ## True if nothing solid of the map stands between two places: the line of sight creatures
@@ -1245,7 +1247,9 @@ func sees(from: Vector3, to: Vector3, past_ground := false) -> bool:
 
 func _ray(from: Vector3, to: Vector3, mask: int, past_ground := false) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, to, mask)
-	q.exclude = [_board_solids.get_rid(), _terrain.get_rid()] if past_ground else [_board_solids.get_rid()]
+	q.exclude = [_board_solids.get_rid()]
+	if past_ground:
+		q.exclude += [_terrain.get_rid(), _sea.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(q)
 
 

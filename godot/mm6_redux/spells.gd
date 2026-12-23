@@ -6,8 +6,9 @@ extends RefCounted
 ## stop, are the fighting's (combat.gd); it asks here for a spell's damage.  The spells'
 ## names, costs, recovery, missiles and sounds are the game's (world.json "spells").
 ##
-## Built are Fire's eight attack spells and Spirit Arrow.  A member who chooses another is
-## told so, and keeps its spell points.
+## Built are the spells of the table BUILT: Fire's eight attack spells, Spirit Arrow, and the
+## other schools' eighteen that send one missile at one creature.  A member who chooses
+## another is told so, and keeps its spell points.
 ##
 ## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56),
 ## and Dark spells are not free on the first day of a year (0x422c11).
@@ -25,10 +26,18 @@ const SKILL := -1           # as many dice as the caster has points of skill
 # The spells that are built, by the game's numbers, with what each does:
 #   damage   [add, dice, least, most] (0x47f0a0): `add`, and what each of the dice gives,
 #            `least` to `most`, for each creature or missile anew;
+#   share    instead of dice, [a, b]: a + b x the skill hundredths of the hit points the
+#            creature has left (0x47f37d);
 #   cast     Cast.MISSILE if it is not said;
+#   half_up  its missile starts at half of the party's height (0x42322d), not a third;
 #   rolls    its missile must roll to hit, as an arrow (0x431867);
 #   bursts   its missile hurts everyone near where it stops (0x45d584, 0x45ca3d);
-#   falls    its missile passes through creatures (0x45c984).
+#   shards   its missile hurts nobody, but breaks where it stops into shards, this object,
+#            that do the damage (0x45caa6);
+#   undead   it hurts the UNDEAD alone (0x45cf61), and no resistance lowers it (0x4318f3);
+#   falls    its missile passes through creatures (0x45c984);
+#   roams    nothing but a creature stops its missile: the ground lets it through, and it
+#            bounces off everything else (0x45cffe).
 const BUILT := {
 	2: {damage = [0, 1, 1, 8], rolls = true},                               # Flame Arrow (0x47f0c3)
 	4: {damage = [0, SKILL, 1, 4]},                                         # Fire Bolt (0x47f0df)
@@ -38,8 +47,27 @@ const BUILT := {
 	METEOR_SHOWER: {damage = [8, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, falls = true},      # (0x47f165)
 	INFERNO: {damage = [12, SKILL, 1, 1], cast = Cast.IN_VIEW},             # (0x47f173)
 	11: {damage = [15, SKILL, 1, 15]},                                      # Incinerate (0x47f181)
+	13: {damage = [0, 1, 2, 6]},                                            # Static Charge (0x47f1a7)
+	18: {damage = [0, SKILL, 1, 8]},                                        # Lightning Bolt (0x47f1ce)
+	20: {damage = [10, SKILL, 1, 10]},                                      # Implosion (0x47f1f9)
+	24: {damage = [0, 2, 1, 3]},                                            # Cold Beam (0x47f21f)
+	28: {damage = [0, SKILL, 1, 7]},                                        # Ice Bolt (0x47f269)
+	30: {damage = [9, SKILL, 0, 8], half_up = true},                        # Acid Burst (0x47f290)
+	32: {damage = [12, SKILL, 1, 2], shards = 3092},                        # Ice Blast (0x47f2b4)
+	35: {damage = [0, 1, 3, 8], rolls = true},                              # Magic Arrow (0x47f2de)
+	37: {damage = [5, SKILL, 1, 3]},                                        # Deadly Swarm (0x47f2f7)
+	39: {damage = [0, SKILL, 1, 5], rolls = true, half_up = true},          # Blades (0x47f31d)
+	44: {share = [25, 2]},                                                  # Mass Distortion (0x47f37d)
 	45: {damage = [0, 1, 1, 6], rolls = true},                              # Spirit Arrow (0x47f3a4)
+	58: {damage = [5, SKILL, 1, 2]},                                        # Mind Blast (0x47f3bb)
+	65: {damage = [12, SKILL, 1, 12]},                                      # Psychic Shock (0x47f3e5)
+	70: {damage = [8, SKILL, 1, 2]},                                        # Harm (0x47f40b)
+	76: {damage = [30, SKILL, 1, 5], half_up = true},                       # Flying Fist (0x47f435)
+	82: {damage = [16, SKILL, 1, 16], undead = true},                       # Destroy Undead (0x47f45b)
+	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
+	97: {damage = [0, SKILL, 1, 25], bursts = true},                        # Dragon Breath (0x47f52d)
 }
+const UNDEAD := [24, 31, 51]        # Ghosts, Liches and Skeletons: (a kind's number - 1) / 3, for all three tiers
 # The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
 const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 37, 39, 41, 42, 43, 44, 45, 58,
 	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
@@ -169,7 +197,7 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		Cast.IN_VIEW:
 			combat.strike(combat.in_view(INFERNO_REACH), int(s.object), what)
 		_:
-			combat.launch(int(s.object), combat.party_shoots_from(),
+			combat.launch(int(s.object), combat.party_shoots_from(0.5 if does(spell, "half_up") else combat.SHOT_HIGH),
 				game.level.herd.middle(target) if target != null else combat.straight_ahead(), what)
 	game.sound(int(s.sound))
 
@@ -207,13 +235,23 @@ func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
 
 # ---- what a spell does ----------------------------------------------------------------------
 
-## True if BUILT says `what` of `spell`: "rolls", "bursts", "falls".
+## True if BUILT says `what` of `spell`: "half_up", "rolls", "bursts", "undead", "falls", "roams".
 static func does(spell: int, what: String) -> bool:
 	return BUILT.get(spell, {}).get(what, false)
 
 
-## A spell's damage (0x47f0a0) by its caster's skill, for each creature or missile anew.
-func damage(spell: int, skill: int) -> int:
+## False if `spell` does nothing to a creature of `kind` (creatures.gd): one that is for the
+## undead alone (0x45cf61), to anyone else.
+static func concerns(spell: int, kind: Dictionary) -> bool:
+	return not does(spell, "undead") or UNDEAD.has((int(kind.get("id", 0)) - 1) / 3)
+
+
+## A spell's damage (0x47f0a0) by its caster's skill, for each creature or missile anew, to
+## one with `hp` hit points left.
+func damage(spell: int, skill: int, hp: int) -> int:
+	if BUILT[spell].has("share"):
+		var share: Array = BUILT[spell].share
+		return hp * (share[0] + share[1] * skill) / 100
 	var d: Array = BUILT[spell].damage
 	var dice: int = skill if d[1] == SKILL else d[1]
 	if d[2] == d[3]:        # always the same: the game does not roll for it

@@ -374,8 +374,8 @@ def rows(path):
 # ---- sound effects ---------------------------------------------------------------------------
 # What the viewer plays, by the numbers of the game's sound table (DSOUNDS).  Which sound
 # belongs to which action was read from MM6.exe; docs/FORMATS.md has the addresses.
-SOUND_IDS = [6, 7, 27, 75, 200, 203, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door
-#                   close, error, click, gold, no quick spell, a page turns (two), chest, a spell fails, harp, church bell,
+SOUND_IDS = [6, 7, 8, 27, 75, 200, 203, 204, 205, 208, 209, 217, 218, 227, 230, 231, 232, 5044, 20001]    # enter, door
+#                   close, an explosion, error, click, gold, no quick spell, a page turns (two), chest, a spell fails, harp, church bell,
 #                   an encounter breaks a rest, a book opens, it closes, teleport, a voice (the volume samples), quest
 STEP_WALK = range(88, 105)             # WalkBadlands .. WalkWoodPlanking; the Run sounds are 39 lower
 STEP_RUN_LESS = 39
