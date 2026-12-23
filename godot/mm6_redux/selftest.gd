@@ -2386,6 +2386,7 @@ func _spellbook(o: Control) -> void:
 	_check("the Exit tab closes it with the book's sound, and the world goes on",
 		not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT and heard.call([Sounds.BOOK_CLOSE]))
 	await _drawn(2)
+	await _quick_tab(o)
 	# Zoltan's: Fire and Water, the first and the third tab.
 	var zoltan: Dictionary = g.team.members[3]
 	var his: float = zoltan.recovery
@@ -2430,6 +2431,58 @@ func _spellbook(o: Control) -> void:
 	g.team.choose(1)
 	g.clear_message()
 	await _frames(5)
+
+
+## Setting a quick spell in the Spellbook, Roderick's Spirit Arrow: the Set Quick Spell tab and
+## the school's emblem, what the status bar says over them, and the colours of the name.
+func _quick_tab(o: Control) -> void:
+	var b: Control = g.spellbook
+	var roderick: Dictionary = g.team.members[0]
+	var spell := Vector2(245.0, 57.0)
+	var tab: Vector2 = b.QUICK.get_center()
+	g._unhandled_input(_key(KEY_C))
+	# The tab is 55 x 17 at 301, 332, the emblem of the Spirit page 126 x 82 at 48, 18: the first
+	# and the last pixel of each, and the ones beside them.
+	var said: Array = await _status_over(o, [Vector2(301.0, 332.0), Vector2(355.0, 348.0), Vector2(300.0, 332.0), Vector2(356.0, 348.0),
+		Vector2(48.0, 18.0), Vector2(173.0, 99.0), Vector2(47.0, 18.0), Vector2(174.0, 99.0)])
+	var none := "Select a spell then click here to set a QuickSpell"
+	var clear := "Click here to remove your Quick Spell"
+	_check("over the Set Quick Spell tab, with nothing selected, and over the school's emblem the status bar says what they do (%s)" % [said],
+		said == [none, none, "", "", clear, clear, "", ""])
+	var black: bool = b.ink(45) == Color8(0, 0, 0)
+	_click_page(b, spell)
+	var red: bool = b.ink(45) == Color8(255, 15, 15)
+	said = await _status_over(o, [tab])
+	_check("with Spirit Arrow selected the tab would set it (%s)" % [said], said == ["Set Spirit Arrow as the Ready Spell"])
+	_click_page(b, tab)
+	g._unhandled_input(_key(KEY_C))
+	_check("the tab closed the book; opened again, the quick spell's name is blue (black before, red while it was selected)",
+		int(roderick.quick) == 45 and b.visible and b.selected == 0 and black and red and b.ink(45) == Color8(15, 15, 255))
+	await _drawn(2)
+	await _snap("00_spellbook_quick")
+	g.set_original_shape(true)
+	await _drawn(2)
+	await _snap("00_spellbook_quick_original")
+	g.set_original_shape(false)
+	_click_page(b, spell)
+	_check("selected as well it is (235, 15, 255)", b.ink(45) == Color8(235, 15, 255))
+	await _drawn(2)
+	await _snap("00_spellbook_quick_selected")
+	_click_page(b, Vector2(111.0, 59.0))
+	_check("a click on the emblem clears it, and nothing is selected: the name is black again",
+		int(roderick.quick) == 0 and b.visible and b.ink(45) == Color8(0, 0, 0))
+	g._unhandled_input(_key(KEY_ESCAPE))
+	await _drawn(2)
+
+
+## What the status bar says with the mouse at each of these points of the Spellbook's screen.
+func _status_over(o: Control, points: Array) -> Array:
+	var said: Array = []
+	for at in points:
+		g.spellbook.point(g.spellbook.origin + at * g.spellbook.unit)
+		await _drawn(2)
+		said.append(o.status)
+	return said
 
 
 ## Shift+Tab's list of the party, on the wide screen and in 4:3: all of it is on the picture,

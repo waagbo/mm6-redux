@@ -17,6 +17,7 @@ const Member := preload("res://member.gd")
 const DIR := "res://assets/ui/spellbook/"
 const QUICK := Rect2(301.0, 332.0, 55.0, 17.0)      # the Set Quick Spell tab beside it, its picture and its box (0x40ce30)
 const SPELL_BOX := Vector2(100.0, 60.0)             # a spell's box, from its picture's corner (0x40ce7e)
+const EMBLEM_BOX := Vector2(126.0, 82.0)            # the school's emblem's, from its picture's corner (0x40ce30)
 const TAB := Rect2(410.0, 13.0, 50.0, 34.0)         # the box of the first school's tab; the next ones are
 const TAB_STEP := 35.0                              # this much lower each (0x40ceef)
 const TAB_OPEN := 414.0                             # x of the open page's tab picture,
@@ -28,7 +29,9 @@ const LINE_LESS := 5.0      # the lines of a name are this much less apart than 
 const LOW_LINE_LESS := 7.0  # those of the lowest row of the page this much
 const LOW_ROW := 9          # which is the spells of a school from this one on
 const INK := Color8(0, 0, 0)            # a spell's name,
-const INK_SELECTED := Color8(255, 15, 15)       # and the selected one's
+const INK_SELECTED := Color8(255, 15, 15)       # the selected one's, the member's quick spell's,
+const INK_QUICK := Color8(15, 15, 255)          # and one's that is both
+const INK_BOTH := Color8(235, 15, 255)
 
 var member := 0             # whose book is open, 1-4
 var school := 0             # the open page: 0 Fire ... 8 Dark
@@ -116,9 +119,9 @@ func _of_school(s: int) -> int:
 
 # ---- the mouse and the keys ------------------------------------------------------------------
 
-## "spell:<number>", "tab:<school>", "quick" (the Set Quick Spell tab), "exit" or "".  Where
-## boxes overlap the first made has it, as in the game (0x41f25e): a spell's, known or not,
-## before a tab's.
+## "spell:<number>", "tab:<school>", "quick" (the Set Quick Spell tab), "clear" (the school's
+## emblem), "exit" or "".  Where boxes overlap the first made has it, as in the game
+## (0x41f25e): a spell's, known or not, before a tab's.
 func thing_at(p: Vector2) -> String:
 	var each: int = schools[school].places.size() - 1
 	for s in range(school * each + 1, school * each + each + 1):
@@ -129,6 +132,8 @@ func thing_at(p: Vector2) -> String:
 			return "tab:%d" % k
 	if QUICK.has_point(p):
 		return "quick"
+	if Rect2(schools[school].places[0].picture, EMBLEM_BOX).has_point(p):
+		return "clear"
 	return super(p)
 
 
@@ -142,6 +147,8 @@ func press(p: Vector2) -> bool:
 			choose(n)
 		"quick":
 			set_quick()
+		"clear":
+			clear_quick()
 		_:
 			return super(p)
 	return true
@@ -169,10 +176,23 @@ func choose(s: int) -> void:
 
 
 ## The Set Quick Spell tab (0x42cac9): the selected spell is the member's quick spell from
-## now on, and the book closes.
+## now on, and the book closes.  With nothing selected it stays open, with the sound of a
+## click that does nothing.  (The game does not play the spell's sound here: 0x488bf0 only
+## loads it.  It has the member speak, reaction 12; the viewer has no voices.)
 func set_quick() -> void:
+	if selected == 0:
+		game.sound(Sounds.FIZZLE)
+		return
 	_record().quick = selected
 	close()
+
+
+## A click on the school's emblem (0x42ca93): the member has no quick spell any more, and
+## nothing is selected.
+func clear_quick() -> void:
+	_record().quick = 0
+	selected = 0
+	game.sound(Sounds.FIZZLE)
 
 
 ## Tab turns to the member's next page, after the last the first (0x42cb53).  Every other
@@ -186,7 +206,9 @@ func key(event: InputEventKey) -> bool:
 	return true
 
 
-## A spell is named "Select ..." or, once selected, "Cast ..." (0x42c9d1).
+## A spell is named "Select ..." or, once selected, "Cast ..." (0x42c9d1); the Set Quick
+## Spell tab says which spell it would set, or that one must be selected first, and the
+## emblem that it clears the quick spell (0x42c948).
 func hint() -> String:
 	var n := int(hover.get_slice(":", 1))
 	match hover.get_slice(":", 0):
@@ -194,10 +216,21 @@ func hint() -> String:
 			return schools[n].name
 		"spell":
 			return String(texts.cast if n == selected else texts.select) % game.spells.entry(n).name
+		"quick":
+			return String(texts.quick) % game.spells.entry(selected).name if selected != 0 else texts.quick_none
+		"clear":
+			return texts.clear
 	return super()
 
 
 # ---- drawing -----------------------------------------------------------------------------------
+
+## The colour of spell `s`'s name (0x40df28).
+func ink(s: int) -> Color:
+	if s == int(_record().quick):
+		return INK_BOTH if s == selected else INK_QUICK
+	return INK_SELECTED if s == selected else INK
+
 
 ## In the game's order (0x40ddc0): the book, its page, the two tabs at the foot, the
 ## frame's corners over them; the school's emblem, the picture and the name of each spell
@@ -214,7 +247,7 @@ func _draw() -> void:
 		var n := _of_school(s)
 		put("%s%03d" % [page.pic, n], place.picture)
 		_font.draw_centred(self, _font.wrap(String(game.spells.entry(s).name), NAME_ROOM), place.name.x + NAME_SHIFT.x, NAME_ROOM,
-			place.name.y + NAME_SHIFT.y, INK_SELECTED if s == selected else INK, _font.height - (LINE_LESS if n < LOW_ROW else LOW_LINE_LESS))
+			place.name.y + NAME_SHIFT.y, ink(s), _font.height - (LINE_LESS if n < LOW_ROW else LOW_LINE_LESS))
 	for k in tabs():
 		var y: float = TAB.position.y + TAB_STEP * k
 		put("tab%db" % (k + 1) if k == school else "tab%da" % (k + 1), Vector2(TAB_OPEN if k == school else TAB_SHUT, y))

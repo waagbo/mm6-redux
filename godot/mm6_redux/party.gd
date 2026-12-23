@@ -103,12 +103,12 @@ func age_to(y: int) -> void:
 ## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
 ## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
 ## Master, with LEARNED_SP more spell points and all of them full.  The fourth time each has
-## the skills, spells and spell points it had before again.
+## the skills, spells, quick spell and spell points it had before again.
 func learn_next() -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
-			m.own = {skills = m.skills, spells = m.spells, sp = m.sp}
+			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
 		if learned < Member.Mastery.MASTER:
@@ -117,6 +117,7 @@ func learn_next() -> void:
 			m.sp = int(m.full_sp)
 		else:
 			m.spells = m.own.spells
+			m.quick = m.own.quick
 			m.sp = m.own.sp
 			m.erase("own")
 			m.bonus.sp -= LEARNED_SP

@@ -17,6 +17,7 @@ const DOOR_CLOSE := 7       # leaving one; and leaving the game
 const ERROR := 27           # a rest that is refused on the Rest screen
 const CLICK := 75           # a button of the screen frame, and of the Rest screen
 const GOLD := 200           # the party finds gold
+const FIZZLE := 203         # a member's quick spell is cleared, or there is none to set
 const PAGE_TURNS := [204, 205]      # a page of the Spellbook turns, one of the two
 const CHEST := 208          # a chest opens
 const SPELL_FAILS := 209    # a spell the game does not let be cast here

@@ -28,6 +28,8 @@ const ALEXIS := 2           # the Archer: Wizard Eye, and a bow
 const SPIRIT_ARROW_AT := Vector2(245.0, 57.0)      # the middle of its picture on the Spirit page (195, 27, 100 x 60; MM6.exe 0x4bc75c)
 const QUICK_TAB := Vector2(328.0, 340.0)    # the middle of the Set Quick Spell tab (301, 332, 55 x 17; MM6.exe 0x40ce30)
 const WIZARD_EYE_AT := Vector2(248.0, 62.0)    # the middle of its picture on the Air page (0x4bc75c, 0x4bc90c)
+const BLESS_AT := Vector2(378.0, 62.0)      # the middle of its picture on the Spirit page (0x4bc75c, 0x4bc90c)
+const EMBLEM := Vector2(111.0, 59.0)        # the middle of the Spirit page's emblem (48, 18, 126 x 82; 0x40ce30)
 const MASTERIES := ["Normal", "Expert", "Master"]
 const FIRE_TAB := Vector2(435.0, 30.0)      # the middle of the first tab (410, 13, 50 x 34)
 # The middle of each spell's picture on the Fire page (100 x 60; MM6.exe 0x4bc75c, 0x4bc90c).
@@ -965,6 +967,33 @@ func _quick_spell() -> void:
 			await _until_quiet(120)
 		_check("with %s F is %s's attack, as Q (missiles, recovery, points, sound: %s and %s)" % [who[1], each.name, did[0], did[1]],
 			did[0] == did[1] and is_equal_approx(did[0][1], who[3]) and did[0][0] == ([500] if who[4] else []) and did[0][2] == who[2])
+	# The school's emblem clears it (0x42ca93), and the tab with nothing selected sets none.
+	m.recovery = 0.0
+	g.team.choose(RODERICK)
+	g._unhandled_input(_key(KEY_C, false))
+	_click_book(SPIRIT_ARROW_AT)
+	g.sounds.heard.clear()
+	_click_book(EMBLEM)
+	var cleared: bool = int(m.quick) == 0 and g.spellbook.visible and g.spellbook.selected == 0 and g.sounds.heard == [203]
+	_click_book(QUICK_TAB)
+	_check("the emblem clears Roderick's quick spell and the selection, with sound 203; the tab then sets nothing, with 203 too, and the book stays (%s)" % [g.sounds.heard],
+		cleared and int(m.quick) == 0 and g.spellbook.visible and g.sounds.heard == [203, 203])
+	g._unhandled_input(_key(KEY_ESCAPE, false))
+	# Shift+K's fourth press brings back the quick spell each had, and takes one learnt from it.
+	_set_quick(RODERICK, SPIRIT_ARROW_AT)
+	_learn(2)
+	_set_quick(RODERICK, BLESS_AT)
+	g.team.members[ZOLTAN - 1].recovery = 0.0
+	g.team.choose(ZOLTAN)
+	g._unhandled_input(_key(KEY_C, false))
+	_click_book(FIRE_TAB)
+	_click_book(FIRE_AT[6])
+	_click_book(QUICK_TAB)
+	var learnt: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
+	_learn(-1)
+	var back: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
+	_check("Bless and Fireball, learnt from Shift+K, can be quick spells (%s) until its fourth press brings back Spirit Arrow and none (%s)" % [learnt, back],
+		learnt == [46, 0, 0, 6] and back == [45, 0, 0, 0])
 	# While the member recovers F does nothing.
 	m.sp = 7
 	g.team.selected = RODERICK
