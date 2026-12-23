@@ -2070,6 +2070,46 @@ func _scripts_on_members(_o: Control) -> void:
 		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
 	g._unhandled_input(_viewer_key(KEY_K))
 	g.clear_message()
+	# What ends the bonuses (0x484520): a rest as it begins ...
+	var r: Control = g.rest
+	if r == null:
+		return
+	g.party.Food = 20
+	t.setup(g.world.get("party", []))
+	var ages := _ages()
+	_script(_blessed())
+	var high := _hit_points()
+	g._unhandled_input(_key(KEY_R))
+	_seed_rest(r, false)
+	_click_rest(r, "rest")
+	_check("a rest as it begins takes the bonuses away, but not the age's, and leaves the base: Roderick's BaseMight 19 (full hit points %s before)" % [high],
+		r.state == r.RESTING and high == [46, 46, 34, 34] and _unblessed() and _is(0, "BaseMight", 19)
+		and _hit_points() == [31, 31, 24, 24] and _ages() == ages.map(func(years: int) -> int: return years + 5))
+	await _rest_screen_idle(r)
+	# ... and each day from the fourth without one.
+	t.setup(g.world.get("party", []))
+	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	ages = _ages()
+	_script(_blessed())
+	g._unhandled_input(_key(KEY_R))
+	for day in 3:
+		await _wait_until_dawn(r)
+	var third: bool = range(4).all(func(who: int) -> bool: return _is(who, "MightBonus", 10))
+	t.rng.seed = 4
+	await _wait_until_dawn(r)
+	r.close()
+	_check("the third day without a rest leaves the bonuses, the fourth ends them, but not the age's (%d days)" % t.days_without_rest,
+		third and t.days_without_rest == 4 and _unblessed() and _ages() == ages.map(func(years: int) -> int: return years + 5))
+	# Shift+K's 200 spell points stay until its fourth press.
+	t.setup(g.world.get("party", []))
+	g._unhandled_input(_viewer_key(KEY_K))
+	_script(_blessed())
+	t.rest_and_heal()
+	var learnt := _spell_points()
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+	_check("Shift+K's 200 spell points outlast a rest (%s) and go with its fourth press" % [learnt],
+		learnt == [207, 207, 222, 222] and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food
@@ -2109,6 +2149,25 @@ func _is(who: int, variable: String, value: int) -> bool:
 ## The dice of every member's blow, [count, sides, add].
 func _blows() -> Array:
 	return g.team.members.map(func(m: Dictionary) -> Array: return m.melee.dice.map(func(v) -> int: return int(v)))
+
+
+## A script that gives everyone bonuses, 5 years, 2 Might for good and all their hit points.
+func _blessed() -> Array:
+	return [{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "MightBonus", "value": 10}, {"op": "Set", "var": "LevelBonus", "value": 5},
+		{"op": "Set", "var": "ACBonus", "value": 20}, {"op": "Set", "var": "MagicResistanceBonus", "value": 15}, {"op": "Add", "var": "Age", "value": 5},
+		{"op": "Add", "var": "BaseMight", "value": 2}, {"op": "Add", "var": "HP", "value": 100}]
+
+
+## The bonuses of _blessed() are gone from everyone.
+func _unblessed() -> bool:
+	return range(4).all(func(who: int) -> bool: return ["MightBonus", "LevelBonus", "ACBonus", "MagicResistanceBonus"].all(
+		func(v: String) -> bool: return _is(who, v, 0)))
+
+
+## Every member's age, as a script's Compare finds it.
+func _ages() -> Array:
+	return range(4).map(func(who: int) -> int:
+		return range(10, 120).filter(func(years: int) -> bool: return _asks(who, "Age", years)).max())
 
 
 ## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.

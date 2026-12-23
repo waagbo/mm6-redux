@@ -368,14 +368,27 @@ func beyond_rest(n: int) -> bool:
 	return has(n, DEAD) or has(n, STONED) or has(n, ERADICATED)
 
 
+## What for a time raised member `n`'s numbers ends: every bonus of its record but the age's
+## (0x484520).  The spell points Shift+K adds stay while it is on.
+func end_bonuses(n: int) -> void:
+	var bonus: Dictionary = members[n - 1].bonus
+	for k in bonus:
+		if bonus[k] is Array:
+			bonus[k].fill(0)
+		elif k != "age":
+			bonus[k] = LEARNED_SP if k == "sp" and learned >= 0 else 0
+	refresh(n)
+
+
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
-## member who is not Dead, Stoned or Eradicated loses Unconscious, Drunk, Asleep, Afraid
-## and Weak, and has its full hit points and spell points.  (The game then keeps back part
-## of the points of a member who is poisoned, diseased or insane; here it gets them all.)
-## The days without a rest are counted from here again (0x485113).
+## member's bonuses end, and each who is not Dead, Stoned or Eradicated loses Unconscious,
+## Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
+## then keeps back part of the points of a member who is poisoned, diseased or insane; here it
+## gets them all.)  The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
 	days_without_rest = 0
 	for n in range(1, members.size() + 1):
+		end_bonuses(n)
 		if beyond_rest(n):
 			continue
 		var m: Dictionary = members[n - 1]
@@ -388,9 +401,10 @@ func rest_and_heal() -> void:
 ## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when).  The
 ## first since the party rested or travelled changes nothing.  From the second on everyone
 ## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
-## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on each
-## living member may die, 5 times in 100 for each day, without hit points or spell points,
-## or else go Insane, 10 times in 100 for each (0x48830c).  Returns the food left.
+## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on every
+## member's bonuses end (0x488317), and each living one may die, 5 times in 100 for each day,
+## without hit points or spell points, or else go Insane, 10 times in 100 for each (0x48830c).
+## Returns the food left.
 func day_passes(now: float, food: int) -> int:
 	days_without_rest += 1
 	if days_without_rest < 2:
@@ -402,6 +416,7 @@ func day_passes(now: float, food: int) -> int:
 			m.hp = int(m.hp) / (days_without_rest + 1) + 1
 	if days_without_rest > 3:
 		for n in range(1, members.size() + 1):
+			end_bonuses(n)
 			if beyond_rest(n):
 				continue
 			if rng.randi() % 100 < 5 * days_without_rest:
