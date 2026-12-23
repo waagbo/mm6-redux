@@ -69,7 +69,8 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
    done
    ```
 
-   Then do SKILL.md's step 5.
+   The import says nothing when it did not run (the queue refuses below 3 GB of free disk) or kept the old settings:
+   the imported clip must have 80 keys a second and one more, 61 in 0.75 s. Then do SKILL.md's step 5.
 
 ## Cloth and a staff
 
@@ -90,7 +91,7 @@ What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
   vertices are painted wrong, in which colours, and the right one; run `mend.py <name>` once on the installed model,
   before `monster_skins.py` and the last build. It writes over the model: keep the download.
 - **Bones.** Each piece hangs on two chains, left and right, from the bone it is fastened to (`EXTRA_BONES`). Weigh it by
-  height along the chain, and from the left chain to the right over some width (`hang`).
+  height along the chain, and from the left chain to the right over some width (`weigh`).
 - **Hanging.** `p.drape` lets a chain hang down, or lean out behind, and pushes it clear of `p.balls`: balls along the
   limbs under it, and on the skin of cloth that lies under it. A limb is not round: where its skin stands out past the
   balls (calf, heel) give it one more line, or for the thigh's front balls on its skin (`skins`). Those are for the cloth
@@ -98,10 +99,17 @@ What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
   its second joint wants a small `fold`, so that it leans out from the belt as a whole. Hang the inner cloth first, then
   the outer over both. The build then smooths the chains from pose to pose (`flow`), always outwards, so that cloth
   neither jumps nor sinks in.
+- **Falling in cloth.** `SETTLE` lets the lowest skin down to the ground, and a hem is skin. A tunic longer than his hips
+  are high carried the Cleric 50 cm up as he knelt, then dropped him, and no check saw it: something was always at 0%.
+  Print, key by key, the hips' height and the lowest skin that is not cloth. Before the staff and the cloth put the body
+  down by its own skin (`p.stand`), let the legs trail instead of kneeling, and turn the pelvis with the thighs, so that
+  the hem trails along the floor. A cape pressed closer to a body on its face digs its side edges in and lifts him too.
 - **A staff** is one with the hand (share 1). `p.grip` puts the fist in a place with the staff pointing a way, and finds
   the arm that bends the wrist least. When the staff points along the forearm no arm does it well: the Cleric's wrist
   turned 150 degrees in the first attack. Print the wrist's angle for each frame, and above about 80 move the fist or the
-  elbow; the sprite shows where they are. For a staff that stands on the floor, write down where its foot is and where the
+  elbow; the sprite shows where they are. Print also how far the hand turns from key to key: as the staff swings in line
+  with the forearm the solve may spin the fist round it (32 degrees a key as he levelled it). One more pose on the way
+  there, with an elbow of its own, halved that. For a staff that stands on the floor, write down where its foot is and where the
   fist is over the ground, and work out the lean from its length (`leaning`): the foot then stays put while the body moves.
 
 ## A body that is not humanoid

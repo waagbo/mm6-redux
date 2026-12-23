@@ -27,7 +27,8 @@ RIM = 12        # texels round a wrong patch that are painted with it: its colou
 
 
 def welded(glb, corners, texture):
-    """The model as build.py's Skin has it: places on y 0, edges and colours of the vertices welded over the seams."""
+    """The model as build.py's Skin has it, places on y 0, edges and colours of the vertices welded over the seams; only
+    the colours are coarser, one texel for each triangle."""
     p, uv = glb.attr("POSITION").astype(float), glb.attr("TEXCOORD_0")
     p[:, 1] -= p[:, 1].min()
     _, first, weld = np.unique(np.round(p * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)

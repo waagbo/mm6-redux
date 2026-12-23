@@ -251,6 +251,11 @@ class Pose:
         """The height of the lowest skin that those bones lead."""
         return min(float((self.world(b)[1, :3] @ self.sk.skin[b].T).min() + self.world(b)[1, 3]) for b in bones)
 
+    def stand(self, *bones):
+        """Put the whole body on the ground by the lowest skin that those bones lead: for a fall, whose height the legs
+        decide. Then place what a hand holds and hang the cloth, which must not be what he stands on."""
+        self.local.setdefault(self.sk.root, np.eye(4))[1, 3] -= self.lowest_skin(*bones)
+
     # ---- the body
 
     def body(self, shift=(0, 0, 0), bow=0.0, twist=0.0, tilt=0.0, spine=(0, 0, 0), neck=(0, 0, 0), hips=None):
@@ -348,6 +353,17 @@ class Pose:
             self.leg(s, self.on_ball(s, ball, float(pitch), float(yaw)), pitch=float(pitch), yaw=float(yaw),
                      toes=min(0.0, float(pitch)) if off[1] < 0.02 else float(pitch) * 0.6)
 
+    # ---- limbs in the air
+
+    def legs(self, u, table):
+        """Legs that stand on nothing, as the falling and the dead have them. table: side -> [(share, the way of the
+        thigh, of the shin, of the toes, and of the foot's upper side)]."""
+        for s, rows in table.items():
+            thigh, shin, toes, top = (through(u, [(r[0], unit(r[k])) for r in rows]) for k in (1, 2, 3, 4))
+            self.point(s + "UpLeg", s + "Leg", thigh)
+            self.point(s + "Leg", s + "Foot", shin)
+            self.hold(s + "Foot", frame(toes, top) @ frame(Z, Y).T)
+
     # ---- arms
 
     def arm(self, side, upper, fore, out, out_rest, give=0.6):
@@ -373,13 +389,13 @@ class Pose:
 
     # ---- a held staff
 
-    def grip(self, side, fist, along, pole, held, roll=0.4):
+    def grip(self, side, fist, along, pole, held):
         """Bring a fist to a place with the staff in it pointing `along`. held is (the middle of the grip, the way the
         staff points) in the rest pose; pole is the way the elbow points.
 
         Where the hand sits round the staff is free: it goes where the wrist bends least and the forearm rolls least
-        away from how the arm carries it (`roll` weighs that against the wrist). The forearm takes over the hand's
-        roll, so the wrist only bends. Both grow past any arm's measure when the staff points along the forearm: then
+        away from how the arm carries it, which counts less. The forearm takes over the hand's roll, so the wrist only
+        bends. Both grow past any arm's measure when the staff points along the forearm: then
         give the fist another place or the elbow another way."""
         up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
         head, (middle, staff) = self.sk.head, held
@@ -401,7 +417,7 @@ class Pose:
             wrist = between(turned @ fore_rest, fore)
             arm = between(carried @ upper_rest, upper) @ carried
             rolled = angle((between(arm @ fore_rest, fore) @ arm).T @ wrist @ turned)
-            return angle(wrist) ** 2 + roll * rolled ** 2, turned, upper, fore, wrist @ turned
+            return angle(wrist) ** 2 + 0.4 * rolled ** 2, turned, upper, fore, wrist @ turned
 
         best = min(range(-180, 180, 10), key=lambda t: reached(t)[0])
         low_end, high_end = best - 10.0, best + 10.0
@@ -439,8 +455,7 @@ class Pose:
             wide.extend([radius] * len(at))
         return np.array(posed), np.array(rest), np.array(wide)
 
-    def drape(self, bones, balls, side=1, lean=0.0, sway=0.0, bend=35.0, fold=40.0, clear=-0.004,
-              points=140):
+    def drape(self, bones, balls, side=1, lean=0.0, sway=0.0, bend=35.0, fold=40.0, clear=-0.004):
         """Let a chain of cloth bones hang. side: +1 for cloth behind what it covers (a cape), -1 for cloth before it (an
         apron). It hangs straight down, or `lean` degrees out from that (a number, or one for each bone), and `sway`
         degrees to the creature's left; what it would pass through pushes it farther out, bone by bone. `bend` is the
@@ -448,7 +463,7 @@ class Pose:
         does when its wearer crouches, or that is pushed out by more than `fold` degrees against the bone above, as by a
         raised heel, leans out as a whole: its lowest bone alone would stick out as a tail and dig its edges in.
 
-        What is pushed clear is the skin the bones lead (`points` of it for each), judged along the front-to-back line
+        What is pushed clear is the skin the bones lead (140 points or so for each), judged along the front-to-back line
         of the bone the chain hangs on. Skin that at rest is already nearer than the balls' radii may stay so. `clear` is
         how much farther off than at rest the cloth has to stay, from a hand's breadth below its root on down: at the
         root itself it cannot give way."""
@@ -474,7 +489,7 @@ class Pose:
             return np.where(high > 0, deep, -np.inf).max(1)
 
         skins = [self.sk.skin.get(b, self.sk.tail[b][None]) for b in bones]
-        skins = [s[::max(1, len(s) // points)] for s in skins]
+        skins = [s[::max(1, len(s) // 140)] for s in skins]
         root = head[bones[0]][1]
         allowed = [np.maximum(depth(s, at_rest), 0) + np.interp(root - s[:, 1], [0.05, 0.15], [0.004, -clear]) for s in skins]
         turned = lambda out: rot(Z, sway) @ rot(X, side * out)
@@ -523,13 +538,13 @@ class Pose:
             self.hold(bone, parent @ rot(Z, sway) @ rot(X, side * out))
 
 
-def flow(poses, loop, reach=4):
+def flow(poses, loop):
     """Make the cloth that drape() hung in the poses of a clip move as cloth does. Each pose hangs it alone, and what
     touches it now at the hem and now farther up makes it jump from one to the next. Here each bone goes as far out as
-    the farthest that it needs within `reach` poses to either side, and gets there smoothly: never less far out than a
+    the farthest that it needs within four poses to either side, and gets there smoothly: never less far out than a
     pose asked for, so still clear of what pushed it. loop: the last pose is the first again; otherwise the first and
     the last stay as they are."""
-    n = len(poses) - 1
+    n, reach = len(poses) - 1, 4
 
     def near(k):
         """The poses within reach of pose k."""
@@ -542,7 +557,8 @@ def flow(poses, loop, reach=4):
         for k, pose in enumerate(poses):
             wide = len(near(k)) // 2
             share = np.cos(math.pi / 2 * np.arange(-wide, wide + 1) / (wide + 1)) ** 2
-            pose.hang(bones, side, pose.hung[bones][1], share @ most[near(k)] / share.sum())
+            smoothed = share @ most[near(k)] / share.sum()          # beside an end, that end would pull it in
+            pose.hang(bones, side, pose.hung[bones][1], np.maximum(smoothed, far[k]))
 
 
 def swung(k, front, back, speed):

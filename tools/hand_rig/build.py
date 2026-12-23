@@ -14,7 +14,7 @@ Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_r
   centre lines, and each limb's skin shared among its own bones, never another limb's. Where it leaves the trunk, the
   two blend.
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
-  triangles that join them are taken out of the rigged mesh, and the hole left in each is closed.
+  triangles that join them are taken out of the rigged mesh, and the hole left in each is closed, but where the file wants it open.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
 - Cloth that a pose hung (Pose.drape) is smoothed over the clip afterwards, always outwards (posing.flow).
@@ -349,7 +349,8 @@ def closed(ring, at, there):
 
 
 def cut(obj, skin, weld):
-    """Take out the triangles that join what the creature's file parts, and close the hole left on each side."""
+    """Take out the triangles that join what the creature's file parts, and close the hole left on each side,
+    where it is not to stay bare."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()

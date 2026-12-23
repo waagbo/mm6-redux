@@ -10,7 +10,8 @@ A model whose colours drifted too far from the sprite's for that is dyed by mate
     python tools/monster_skins.py                 # every monster in MONSTERS
     python tools/monster_skins.py goblin rat
 
-Writes <name>_skin_a.jpg (the texture as embedded, or brightened to the sprite's for a model in TONE), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
+Writes <name>_skin_a.jpg (the texture as embedded, brightened to the sprite's for a model in TONE, or dyed for one in
+MATERIALS), _skin_b.jpg, _skin_c.jpg and monsters.json to assets/models.
 A flyer's entry there also says how high it hovers ("hover"), once this has run for it since that was added: the
 checks and tools/hand_rig find its ground by that.
 """
@@ -268,16 +269,17 @@ def main():
                 for k, t in enumerate(info):
                     dye(tex, at, MATERIALS[name], k).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
                     print(f"{source.name} {t['tier']} {t['name']}: {len(MATERIALS[name])} materials dyed")
-            elif name in TONE:
-                src, _, cnt = colour_pairs(sprites, index, info[0]["palette"], info[0]["palette"])
-                tex = match_tone(tex, src, cnt)
-                tex.save(a.models / f"{stem}a.jpg", quality=93, subsampling=0)
             else:
-                (a.models / f"{stem}a.jpg").write_bytes(raw)
-            for t in info[1:] if name not in MATERIALS else ():
-                src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
-                recolour(tex, src, dst, cnt, CHROMA.get(name, 1.0)).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
-                print(f"{source.name} {t['tier']} {t['name']}: {len(src)} palette colours")
+                if name in TONE:
+                    src, _, cnt = colour_pairs(sprites, index, info[0]["palette"], info[0]["palette"])
+                    tex = match_tone(tex, src, cnt)
+                    tex.save(a.models / f"{stem}a.jpg", quality=93, subsampling=0)
+                else:
+                    (a.models / f"{stem}a.jpg").write_bytes(raw)
+                for t in info[1:]:
+                    src, dst, cnt = colour_pairs(sprites, index, info[0]["palette"], t["palette"])
+                    recolour(tex, src, dst, cnt, CHROMA.get(name, 1.0)).save(a.models / f"{stem}{t['tier'].lower()}.jpg", quality=93, subsampling=0)
+                    print(f"{source.name} {t['tier']} {t['name']}: {len(src)} palette colours")
             for t in info:
                 t[key] = f"{stem}{t['tier'].lower()}.jpg"
         files = {k: f"{name}_{k}.glb" for k in ("rigged", "walking", "running", "attack", "flinch", "fidget", "death") if (a.models / f"{name}_{k}.glb").exists()}
