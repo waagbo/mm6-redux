@@ -1,10 +1,12 @@
 """Posing a hand-built skeleton: turns, limbs that reach, planted feet and clips as tables of moments, for a
-humanoid (Pose.body, leg, arm; gait), for a body on jointed legs (JointedLeg; Pose.planted, lying, bend; crawl) and
-for one with wings, a neck and a tail (Pose.wing, curl; looped for the beat).
+humanoid (Pose.body, leg, feet, arm; gait; grip for a staff; drape for a cape, and flow), for a body on jointed legs
+(JointedLeg; Pose.planted, lying, bend; crawl) and for one with wings, a neck and a tail (Pose.wing, curl; looped for
+the beat).
 
 Plain numpy, no Blender. Everything is in glTF axes and in the model's own units, with its feet at y 0 (a flyer
-hovers, so its ground is lower: build.ground): x the creature's left, y up, z its front. A pose is kept as each bone's turn away from the rest pose, so a
-direction or a place written in a creature's file is read off the rest pose's renders and the sprite's frames.
+hovers, so its ground is lower: build.ground): x the creature's left, y up, z its front. A pose is kept as each
+bone's turn away from the rest pose, so a direction or a place written in a creature's file is read off the rest
+pose's renders and the sprite's frames.
 """
 import math
 
@@ -214,6 +216,7 @@ class Pose:
     def __init__(self, skeleton):
         self.sk = skeleton
         self.local = {}
+        self.hung = {}                              # chain of cloth bones -> how drape() hung it
 
     def world(self, bone):
         m = np.eye(4)
@@ -336,6 +339,15 @@ class Pose:
         return np.asarray(ball, float) + rot(Y, yaw) @ rot(X, pitch) @ (
             self.sk.head[side + "Foot"] - self.sk.head[side + "ToeBase"])
 
+    def feet(self, u, table):
+        """Both feet at share u of a clip in which they step. table: side -> [(share, how far the ball of the foot is
+        from its rest place, heel lift, yaw)]."""
+        for s, rows in table.items():
+            off, pitch, yaw = (through(u, [(r[0], r[k]) for r in rows]) for k in (1, 2, 3))
+            ball = self.sk.head[s + "ToeBase"] + off
+            self.leg(s, self.on_ball(s, ball, float(pitch), float(yaw)), pitch=float(pitch), yaw=float(yaw),
+                     toes=min(0.0, float(pitch)) if off[1] < 0.02 else float(pitch) * 0.6)
+
     # ---- arms
 
     def arm(self, side, upper, fore, out, out_rest, give=0.6):
@@ -358,6 +370,179 @@ class Pose:
         best = min(np.arange(best - 9, best + 9.1, 1.0), key=wrung)
         self.hold(up, rot(axis, best) @ base)
         self.hold(low, R)
+
+    # ---- a held staff
+
+    def grip(self, side, fist, along, pole, held, roll=0.4):
+        """Bring a fist to a place with the staff in it pointing `along`. held is (the middle of the grip, the way the
+        staff points) in the rest pose; pole is the way the elbow points.
+
+        Where the hand sits round the staff is free: it goes where the wrist bends least and the forearm rolls least
+        away from how the arm carries it (`roll` weighs that against the wrist). The forearm takes over the hand's
+        roll, so the wrist only bends. Both grow past any arm's measure when the staff points along the forearm: then
+        give the fist another place or the elbow another way."""
+        up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
+        head, (middle, staff) = self.sk.head, held
+        upper_rest, fore_rest = head[low] - head[up], head[hand] - head[low]
+        a, b = np.linalg.norm(upper_rest), np.linalg.norm(fore_rest)
+        shoulder, fist, along = self.joint(up), np.asarray(fist, float), unit(along)
+        carried, straight = self.R(self.sk.parent[up]), between(staff, along)
+
+        def reached(about):
+            """(How bad, the turn of the hand, the way of the upper arm, of the forearm and the forearm's turn)."""
+            turned = rot(along, about) @ straight
+            to = fist - turned @ (middle - head[hand]) - shoulder
+            d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.998))
+            u = unit(to)
+            v = unit(np.asarray(pole, float) - np.dot(pole, u) * u)
+            c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
+            upper = c * u + math.sqrt(1 - c * c) * v
+            fore = unit(d * u - a * upper)
+            wrist = between(turned @ fore_rest, fore)
+            arm = between(carried @ upper_rest, upper) @ carried
+            rolled = angle((between(arm @ fore_rest, fore) @ arm).T @ wrist @ turned)
+            return angle(wrist) ** 2 + roll * rolled ** 2, turned, upper, fore, wrist @ turned
+
+        best = min(range(-180, 180, 10), key=lambda t: reached(t)[0])
+        low_end, high_end = best - 10.0, best + 10.0
+        for _ in range(20):
+            third = (high_end - low_end) / 3
+            if reached(low_end + third)[0] < reached(high_end - third)[0]:
+                high_end -= third
+            else:
+                low_end += third
+        _, turned, upper, fore, forearm = reached((low_end + high_end) / 2)
+        self.arm(side, upper, fore, forearm @ staff, staff)
+        self.hold(hand, turned)
+
+    # ---- cloth
+
+    def balls(self, *limbs, skins=()):
+        """What cloth lies on, as balls, for drape(). limbs: (joint, joint, radius at the first, at the second), balls
+        along the line between two joints, the first a bone's; skins: (bone, radius, how many), balls on the skin that a
+        bone leads, for what is no round limb (other cloth). Returns their middles in the world as posed, their
+        middles at rest and their radii."""
+        posed, rest, wide = [], [], []
+        for a, b, ra, rb in limbs:
+            steps = np.linspace(0, 1, max(2, 1 + round(np.linalg.norm(self.sk.joints[b] - self.sk.joints[a]) / 0.035)))
+            ends = [self.joint(n) if n in self.sk.head else (self.world(o) @ np.append(self.sk.joints[n], 1))[:3]
+                    for n, o in ((a, a), (b, a))]
+            for k in steps:
+                posed.append(ends[0] + (ends[1] - ends[0]) * k)
+                rest.append(self.sk.joints[a] + (self.sk.joints[b] - self.sk.joints[a]) * k)
+                wide.append(ra + (rb - ra) * k)
+        for bone, radius, many in skins:
+            at, m = self.sk.skin[bone], self.world(bone)
+            at = at[::max(1, len(at) // many)]
+            posed.extend(at @ m[:3, :3].T + m[:3, 3])
+            rest.extend(at)
+            wide.extend([radius] * len(at))
+        return np.array(posed), np.array(rest), np.array(wide)
+
+    def drape(self, bones, balls, side=1, lean=0.0, sway=0.0, bend=35.0, fold=40.0, clear=-0.004,
+              points=140):
+        """Let a chain of cloth bones hang. side: +1 for cloth behind what it covers (a cape), -1 for cloth before it (an
+        apron). It hangs straight down, or `lean` degrees out from that (a number, or one for each bone), and `sway`
+        degrees to the creature's left; what it would pass through pushes it farther out, bone by bone. `bend` is the
+        most by which a bone turns from the one above it before that. Cloth that would reach below the ground, as a cape
+        does when its wearer crouches, or that is pushed out by more than `fold` degrees against the bone above, as by a
+        raised heel, leans out as a whole: its lowest bone alone would stick out as a tail and dig its edges in.
+
+        What is pushed clear is the skin the bones lead (`points` of it for each), judged along the front-to-back line
+        of the bone the chain hangs on. Skin that at rest is already nearer than the balls' radii may stay so. `clear` is
+        how much farther off than at rest the cloth has to stay, from a hand's breadth below its root on down: at the
+        root itself it cannot give way."""
+        head, parent = self.sk.head, self.sk.parent[bones[0]]
+        world = self.world(parent)
+        back = np.linalg.inv(world)
+        middles, at_rest, wide = balls
+        middles = middles @ back[:3, :3].T + back[:3, 3]
+        down = back[:3, :3] @ -Y
+        plumb = side * math.degrees(math.atan2(-down[2], -down[1])) if math.hypot(down[1], down[2]) > 0.2 else 0.0
+        plumb = plumb + 360 if plumb < -180 else plumb
+        lean = np.broadcast_to(np.asarray(lean, float), (len(bones),))
+
+        def depth(at, mid):
+            """How far each point is on the wrong side of the balls."""
+            low, top = at[:, :2].min(0), at[:, :2].max(0)
+            by = ((mid[:, :2] > low - wide[:, None]) & (mid[:, :2] < top + wide[:, None])).all(1)
+            if not by.any():
+                return np.full(len(at), -np.inf)
+            off = at[:, None, :2] - mid[None, by, :2]
+            high = wide[by] ** 2 - (off ** 2).sum(-1)
+            deep = side * (at[:, None, 2] - mid[None, by, 2]) + np.sqrt(np.maximum(high, 0))
+            return np.where(high > 0, deep, -np.inf).max(1)
+
+        skins = [self.sk.skin.get(b, self.sk.tail[b][None]) for b in bones]
+        skins = [s[::max(1, len(s) // points)] for s in skins]
+        root = head[bones[0]][1]
+        allowed = [np.maximum(depth(s, at_rest), 0) + np.interp(root - s[:, 1], [0.05, 0.15], [0.004, -clear]) for s in skins]
+        turned = lambda out: rot(Z, sway) @ rot(X, side * out)
+
+        def hung(more):
+            """(Each bone's angle, how bad that is: 0 is good) with the chain leaning out `more` degrees farther."""
+            joint, before, angles, bad = head[bones[0]], 0.0, [], 0.0
+            for bone, skin, free, own in zip(bones, skins, allowed, lean):
+                placed = lambda out: joint + (skin - head[bone]) @ turned(out).T
+                deep = lambda out: float((depth(placed(out), middles) - free).max())
+                start = out = float(np.clip(plumb + own + more, before - bend, before + bend))
+                if deep(start) > 0:
+                    tries, depths = np.arange(start, start + 91, 3.0), []
+                    while len(depths) < len(tries) and not (depths and depths[-1] <= 0):
+                        depths.append(deep(tries[len(depths)]))
+                    out = tries[int(np.argmin(depths))]
+                    if min(depths) <= 0:                    # between the last that fouls and the first that does not
+                        low, high = out - 3.0, out
+                        for _ in range(6):
+                            half = (low + high) / 2
+                            low, high = (half, high) if deep(half) > 0 else (low, half)
+                        out = high
+                under = -float((placed(out) @ world[1, :3]).min()) - world[1, 3]
+                bad = max(bad, under * 300, out - before - fold if angles else 0)
+                joint, before = joint + turned(out) @ (self.sk.tail[bone] - head[bone]), out
+                angles.append(out)
+            return angles, bad
+
+        angles, bad = hung(0.0)
+        if bad > 0:
+            tries = [(more, *hung(more)) for more in np.arange(4.0, 49.0, 4.0)]
+            more, angles, bad = next((t for t in tries if t[2] <= 0), min(tries, key=lambda t: t[2]))
+            if bad <= 0:
+                low, high = more - 4.0, more
+                for _ in range(5):
+                    half = (low + high) / 2
+                    low, high = (low, half) if hung(half)[1] <= 0 else (half, high)
+                angles = hung(high)[0]
+        self.hang(bones, side, sway, angles)
+
+    def hang(self, bones, side, sway, angles):
+        """Turn a chain of cloth bones to those angles, in degrees out from the line of the bone it hangs on."""
+        parent = self.R(self.sk.parent[bones[0]])
+        self.hung[tuple(bones)] = side, sway, np.array(angles, float)
+        for bone, out in zip(bones, angles):
+            self.hold(bone, parent @ rot(Z, sway) @ rot(X, side * out))
+
+
+def flow(poses, loop, reach=4):
+    """Make the cloth that drape() hung in the poses of a clip move as cloth does. Each pose hangs it alone, and what
+    touches it now at the hem and now farther up makes it jump from one to the next. Here each bone goes as far out as
+    the farthest that it needs within `reach` poses to either side, and gets there smoothly: never less far out than a
+    pose asked for, so still clear of what pushed it. loop: the last pose is the first again; otherwise the first and
+    the last stay as they are."""
+    n = len(poses) - 1
+
+    def near(k):
+        """The poses within reach of pose k."""
+        wide = reach if loop else min(reach, k, n - k)
+        return [j % n if loop else j for j in range(k - wide, k + wide + 1)]
+
+    for bones, (side, *_) in poses[0].hung.items():
+        far = np.array([p.hung[bones][2] for p in poses])
+        most = np.array([far[near(k)].max(0) for k in range(n + 1)])
+        for k, pose in enumerate(poses):
+            wide = len(near(k)) // 2
+            share = np.cos(math.pi / 2 * np.arange(-wide, wide + 1) / (wide + 1)) ** 2
+            pose.hang(bones, side, pose.hung[bones][1], share @ most[near(k)] / share.sum())
 
 
 def swung(k, front, back, speed):

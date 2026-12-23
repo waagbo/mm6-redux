@@ -132,15 +132,6 @@ def arms(p, u, table):
         p.arm(s, a, b, c, REST_ARM[s][2])
 
 
-def feet(p, u, table):
-    """table: side -> [(share, how far the ball of the foot is from its rest place, heel lift, yaw)]."""
-    for s, rows in table.items():
-        off, pitch, yaw = (through(u, [(r[0], r[k]) for r in rows]) for k in (1, 2, 3))
-        ball = REST[s + "ToeBase"] + off
-        p.leg(s, p.on_ball(s, ball, float(pitch), float(yaw)), pitch=float(pitch), yaw=float(yaw),
-              toes=min(0.0, float(pitch)) if off[1] < 0.02 else float(pitch) * 0.6)
-
-
 # ------------------------------------------------------------------ the clips
 # A sprite frame of six lasts a sixth of the clip; its pose is met in the middle of it: 0.08, 0.25, 0.42, ...
 
@@ -191,7 +182,7 @@ def attack(p, u):
            twist=twist, bow=float(curve(u, (0, 0), (0.25, -3), (0.42, 5), (0.57, 9), (0.75, 6), (1, 0))), spine=spine,
            neck=(-spine[0] * 0.7, -(twist + spine[1]) * 0.75, 0))
     none = (None, None, None)
-    feet(p, u, {
+    p.feet(u, {
         "Right": [(0, (0, 0, 0), 0, 0), (0.09, (-0.02, 0.04, -0.05), 22, -4), (0.25, (0.0, 0.17, -0.32), 52, -30),
                   (0.37, (0.06, 0.12, 0.20), 8, 10), (0.46, (0.25, 0.0, 0.42), 0, 34), (0.87, (0.25, 0.0, 0.42), 0, 34),
                   (0.94, (0.10, 0.05, 0.16), 14, 12), (1, (0, 0, 0), 0, 0)],
@@ -227,7 +218,7 @@ def flinch(p, u):
            neck=curve(u, (0, (0, 0, 0)), (0.08, (-26, -22, 8)), (0.25, (-22, -10, 6)), (0.42, (4, 0, 6)),
                       (0.58, (20, 0, 0)), (0.75, (6, 4, 0)), (1, (0, 0, 0))))
     none = (None, None, None)
-    feet(p, u, {
+    p.feet(u, {
         "Right": [(0, (0, 0, 0), 0, 0), (0.08, (-0.04, 0.03, 0.03), 4, -14), (0.25, (-0.07, 0.13, 0.08), -4, -22),
                   (0.42, (-0.06, 0.04, 0.04), 2, -18), (0.52, (-0.03, 0, 0), 0, -10), (0.85, (-0.02, 0, 0), 0, -4),
                   (1, (0, 0, 0), 0, 0)],
@@ -252,7 +243,7 @@ def fidget(p, u):
     k = math.sin(math.pi * u) ** 2
     s = math.sin(2 * math.pi * u)
     p.body(shift=(0.006 * k, -0.003 * k, 0), spine=(-1.6 * k, 1.5 * s * k, 0), neck=(1.5 * k, 5 * s * k, 0))
-    feet(p, u, {side: [(0, (0, 0, 0), 0, 0)] for side in SIDES})
+    p.feet(u, {side: [(0, (0, 0, 0), 0, 0)] for side in SIDES})
     p.turn("LeftArm", rot(X, -1.2 * k))
     p.turn("RightArm", rot(Z, -1.6 * k))
     p.turn("RightForeArm", rot(X, -3 * k))
