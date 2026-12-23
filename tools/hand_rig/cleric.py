@@ -63,15 +63,10 @@ CALF_WIDE = [0.059, 0.0627, 0.0705, 0.0773, 0.078, 0.0738, 0.0685], [0.065, 0.06
 
 
 def off_calf(x, y, z):
-    """How far each place is outside the nearest calf's ellipse, and the place on the ellipse that is nearest."""
-    far = []
-    for side in SIDES:
-        middle = [np.interp(y, CALF, at) for at in CALF_AT[side]]
-        round_it = np.hypot(*((v - m) / np.interp(y, CALF, half) for v, m, half in zip((x, z), middle, CALF_WIDE)))
-        far.append((round_it, *(m + (v - m) / round_it for v, m in zip((x, z), middle))))
-    left = far[0][0] < far[1][0]
-    around, on_x, on_z = (np.where(left, a, b) for a, b in zip(*far))
-    return 0.077 * (around - 1), np.stack([on_x, y, on_z], 1)
+    """How far each place is outside the nearest calf's ellipse."""
+    around = [np.hypot(*((v - np.interp(y, CALF, at)) / np.interp(y, CALF, half)
+                         for v, at, half in zip((x, z), CALF_AT[side], CALF_WIDE))) for side in SIDES]
+    return 0.077 * (np.minimum(*around) - 1)
 
 
 def sort(s):
@@ -89,7 +84,7 @@ def sort(s):
 
     # behind the calves: the skin that lies on their ellipses is a calf, one piece for each leg, and nothing else is
     behind = between(0.22, 0.49) & (z < -0.05)
-    outside, _ = off_calf(x, y, z)
+    outside = off_calf(x, y, z)
     calf = np.zeros(len(x), bool)
     on_it = behind & (outside < np.interp(y, [0.28, 0.34, 0.43, 0.48], [0.002, 0.006, 0.006, 0.003]))
     for piece in sorted(surface.parts(on_it), key=len)[-2:]:
@@ -128,17 +123,18 @@ def sort(s):
     sure = {"cape": cape & ~staff & ~hand & ~calf,
             "legs": calf | inner_knee | legs & ~behind & ~fused & ~(beside & green),
             "front": front, "back": back & ~calf, "staff": staff, "body": body}
-    far = np.stack([surface.distance(np.flatnonzero(where), every) for where in sure.values()])
+    far = {name: surface.distance(np.flatnonzero(where), every) for name, where in sure.items()}
     cloth = (behind & ~calf & (z < -0.10) & (on_it | (outside > 0.006))              # it stands off a calf
              | between(0.18, 0.60) & (leg > 0.018) & ~calf & ~inner_knee
              | between(0.10, 0.23) & (z < np.interp(y, [0.10, 0.15, 0.20], [-0.175, -0.168, -0.158])))
-    far[1, cloth] = np.inf
-    far[3, between(0.38, 0.455) & (x > -0.04) & (x < 0.06)] = np.inf        # the cape, just below the tunic's corner
-    nearest = far.argmin(0)
+    far["legs"][cloth] = np.inf
+    far["back"][between(0.38, 0.455) & (x > -0.04) & (x < 0.06)] = np.inf      # the cape, just below the tunic's corner
+    nearest = np.stack(list(far.values())).argmin(0)
     return {name: nearest == k for k, name in enumerate(sure)}
 
 
-HOSE, TUNIC, CAPE = (132, 134, 74), (51, 82, 49), (126, 58, 28)     # their colours in the model's texture
+HOSE, TUNIC, CAPE = (132, 134, 74), (51, 82, 49), (126, 58, 28)     # their colours in the model's texture, as MATERIALS
+                                                                    # in tools/monster_skins.py has them
 
 
 def mend(s):
@@ -154,7 +150,7 @@ def mend(s):
             ((x > 0.08) & (x < 0.152) & (y > 1.41) & (y < 1.50) & (z < 0), (TUNIC,), CAPE)]     # its hem, too far up
 
 
-def hang(s, where, cloth, top, blend, seam):
+def weigh(s, where, cloth, top, blend, seam):
     """Give a piece of cloth to its two chains of bones: from `top` on down, one bone handing over to the next over
     `blend`, and the left chain to the right one over `seam`."""
     y = s.at[:, 1]
@@ -197,11 +193,11 @@ def skin(s):
     s.part(cape & (y < 1.33), ~cape & (y < 1.33), bare=fold)
     s.give(cape & (y < 1.45), "Spine2")
 
-    hang(s, cape, "Cape", 1.33, 0.14, 0.28)
+    weigh(s, cape, "Cape", 1.33, 0.14, 0.28)
     for where, cloth, before in ((front | (y >= 0.88) & (y < 1.0) & (z > 0.05) & (middle < 0.21), "Front", 1),
                                  (back | (y >= 0.88) & (y < 1.0) & (z < -0.09) & (middle < 0.18) & ~cape, "Back", -1)):
         s.give(where, "Hips", smooth((1.0 - y) / 0.10))
-        hang(s, where, cloth, 0.90, 0.12, 0.16)
+        weigh(s, where, cloth, 0.90, 0.12, 0.16)
 
     # behind the shoulders the collar's cape stays on the back when an arm moves
     collar = (s.colour[:, 0] > 1.25 * s.colour[:, 1]) & (x < 0.30) & (y > 1.25) & (y < 1.56)
@@ -251,9 +247,9 @@ def free_arm(p, u, rows):
     p.point("RightForeArm", "RightHand", fore)
 
 
-def cloth(p, lean=0.0, sway=0.0, flow=0.0, lying=0.0, arms=False):
+def cloth(p, lean=0.0, sway=0.0, tunic=0.0, lying=0.0, arms=False):
     """Hang the tunic over the legs and the cape over both. lean, sway: how far the cape flies out behind and to his
-    left; flow: how far the tunic does; lying (0 to 1): how far he lies on his face, the cloth then along the body;
+    left; tunic: how far the tunic does; lying (0 to 1): how far he lies on his face, the cloth then along the body;
     arms: whether the right arm swings so far back that it pushes the cape."""
     limbs = [(a, b, ra, rb) for s in SIDES for a, b, ra, rb in (
         (s + "UpLeg", s + "Leg", 0.092, 0.086), (s + "Leg", s + "Calf", 0.086, 0.078),
@@ -262,8 +258,8 @@ def cloth(p, lean=0.0, sway=0.0, flow=0.0, lying=0.0, arms=False):
     under = p.balls(*limbs)
     before = p.balls(*limbs, skins=[(s + "UpLeg", 0.012, 200) for s in SIDES])      # in front the thigh is not round
     for s in SIDES:
-        p.drape(CHAINS[s, "Front"], before, side=-1, lean=-flow, bend=40 * (1 - lying), fold=12, clear=0.004)
-        p.drape(CHAINS[s, "Back"], under, side=1, lean=flow, bend=40 * (1 - lying), clear=0.004)
+        p.drape(CHAINS[s, "Front"], before, side=-1, lean=-tunic, bend=40 * (1 - lying), fold=12, clear=0.004)
+        p.drape(CHAINS[s, "Back"], under, side=1, lean=tunic, bend=40 * (1 - lying), clear=0.004)
     thick = 0.03 - 0.015 * lying                            # the back of the tunic lies between the legs and the cape
     over = p.balls(*[(a, b, ra + thick, rb + thick) for a, b, ra, rb in limbs], ("Spine2", "Hips", 0.14, 0.15),
                    *[("RightArm", "RightForeArm", 0.07, 0.06), ("RightForeArm", "RightHand", 0.06, 0.05)] * arms,
@@ -312,7 +308,7 @@ def running(p, u):
            (-0.02, 0.98, 0.18 + 0.04 * swing), ELBOW, HELD)
     p.turn("RightArm", rot(X, -24 * swing - 2) @ rot(Z, -10))
     p.turn("RightForeArm", rot(X, -48 - 16 * swing))
-    cloth(p, lean=[20, 24, 26, 28], flow=4, arms=True)
+    cloth(p, lean=[20, 24, 26, 28], tunic=4, arms=True)
 
 
 def attack(p, u):
@@ -334,8 +330,8 @@ def attack(p, u):
                  (0.52, (0.16, 0, 0.08), 0, 14), (0.62, (0.10, 0.03, 0.05), 10, 8), (0.75, (0.03, 0.01, 0.01), 6, 3),
                  (0.88, (0, 0, 0), 0, 0), (1, (0, 0, 0), 0, 0)]})
     staff(p, u, [(0, GRIP, Y, None), (0.083, (0.53, 1.33, 0.25), (0, 0.985, 0.17), None),
-                 (0.12, (0.50, 1.32, 0.26), (-0.03, 0.93, 0.36), None),
-                 (0.25, (0.13, 1.14, 0.34), (-0.52, 0.03, 0.855), (0.8, -0.35, 0.4)),
+                 (0.15, (0.38, 1.235, 0.39), (0.07, 0.663, 0.745), (0.83, -0.10, -0.55)),
+                 (0.25, (0.13, 1.14, 0.34), (-0.52, 0.03, 0.855), (0.82, -0.18, 0.585)),
                  (0.42, (0.18, 1.16, 0.36), (-0.42, 0.17, 0.89), (0.9, -0.4, 0.1)),
                  (0.58, (0.29, 1.21, 0.36), (-0.18, 0.50, 0.85), (0.78, -0.49, -0.39)),
                  (0.75, (0.35, 1.245, 0.34), (-0.04, 0.69, 0.72), None),
@@ -391,56 +387,52 @@ def fidget(p, u):
 
 
 def death(p, u):
-    # struck but standing (1), the right foot off the ground behind him (2), tipping over to his left (3), sinking on
-    # to his knees (4), falling on his face (5); dead on his belly, head towards the party, the staff's arm out
-    lying = float(curve(u, (0, 0), (0.60, 0), (0.92, 1), (1, 1)))
-    p.body(shift=curve(u, (0, (0, 0, 0)), (0.10, (0, -0.01, 0)), (0.30, (0.0, -0.03, 0.0)),
-                       (0.50, (0.015, -0.05, 0.04)),
-                       (0.70, (0.03, -0.36, 0.12)), (0.88, (0.03, -0.64, 0.27)), (0.97, (0, -0.83, 0.35)),
-                       (1, (0, -0.83, 0.35))),
-           bow=float(curve(u, (0, 0), (0.30, 3), (0.50, 8), (0.70, 28), (0.88, 70), (0.97, 90), (1, 90))),
-           tilt=float(curve(u, (0, 0), (0.10, -2), (0.30, -10), (0.50, -30), (0.70, -28), (0.88, -8), (0.97, 0),
+    # struck but standing (1), the right foot off the ground behind him (2), tipping over to his left (3), sinking with
+    # his legs trailing behind (4), diving on his face (5); dead on his belly, head towards the party, the staff's arm
+    # out. The legs trail because the tunic is longer than his hips are high from (4) on: on his knees he stood on it
+    lying = float(curve(u, (0, 0), (0.52, 0), (0.74, 1), (1, 1)))
+    p.body(shift=curve(u, (0, (0, 0, 0)), (0.30, (0, 0, 0)), (0.50, (0.015, 0, 0.04)), (0.70, (0.03, 0, 0.12)),
+                       (0.90, (0.03, 0, 0.27)), (0.98, (0, 0, 0.35)), (1, (0, 0, 0.35))),
+           bow=float(curve(u, (0, 0), (0.30, 3), (0.50, 8), (0.70, 26), (0.80, 49), (0.90, 71), (0.98, 90), (1, 90))),
+           tilt=float(curve(u, (0, 0), (0.10, -2), (0.30, -10), (0.50, -30), (0.70, -28), (0.90, -8), (0.98, 0),
                             (1, 0))),
-           spine=curve(u, (0, (0, 0, 0)), (0.10, (4, 6, 0)), (0.30, (8, 8, -4)), (0.50, (8, 6, -4)), (0.70, (16, 0, 0)),
-                       (0.88, (8, 0, 0)), (0.97, (0, 0, 0)), (1, (0, 0, 0))),
-           neck=curve(u, (0, (0, 0, 0)), (0.10, (2, 6, 0)), (0.30, (-4, 6, 0)), (0.50, (-8, 0, 0)), (0.70, (-22, 0, 0)),
-                      (0.88, (-16, 16, 0)), (0.97, (-6, 40, 0)), (1, (-6, 40, 0))))
+           spine=curve(u, (0, (0, 0, 0)), (0.10, (4, 6, 0)), (0.30, (8, 8, -4)), (0.50, (8, 6, -4)), (0.70, (8, 0, 0)),
+                       (0.90, (-12, 0, 0)), (0.98, (0, 0, 0)), (1, (0, 0, 0))),
+           neck=curve(u, (0, (0, 0, 0)), (0.10, (2, 6, 0)), (0.30, (-4, 6, 0)), (0.50, (-8, 0, 0)), (0.70, (-14, 0, 0)),
+                      (0.90, (-16, 16, 0)), (0.98, (-6, 40, 0)), (1, (-6, 40, 0))))
     rest = {s: (REST[s + "Leg"] - REST[s + "UpLeg"], REST[s + "Foot"] - REST[s + "Leg"], Z, Y) for s in SIDES}
     flat = (0, -0.35, -0.94), (0, -0.94, 0.35)                      # the foot of the dead: toes behind, sole up
-    legs = {
+    p.legs(u, {
         "Left": [(0, *rest["Left"]), (0.10, *rest["Left"]),
                  (0.30, (-0.02, -0.99, 0.06), (-0.03, -0.99, -0.12), (0.05, 0, 1), Y),
-                 (0.50, (-0.26, -0.94, 0.20), (-0.25, -0.95, -0.18), (0.0, -0.1, 1), (-0.1, 1, 0.1)),
-                 (0.70, (-0.05, -0.62, 0.78), (-0.10, -0.72, -0.68), (0, -0.75, 0.66), (0, 0.66, 0.75)),
-                 (0.88, (0.08, -0.68, -0.30), (0.05, -0.12, -0.99), *flat),
-                 (0.97, (0.10, 0.05, -1), (0.08, -0.15, -1), *flat),
-                 (1, (0.10, 0.05, -1), (0.08, -0.15, -1), *flat)],
+                 (0.50, (-0.26, -0.96, 0.05), (-0.25, -0.95, -0.18), (0.0, -0.1, 1), (-0.1, 1, 0.1)),
+                 (0.70, (-0.08, -0.80, -0.60), (-0.10, -0.46, -0.89), (0, -0.85, 0.53), (0, 0.53, 0.85)),
+                 (0.80, (0.0, -0.60, -0.80), (-0.02, -0.48, -0.88), (0, -0.80, -0.60), (0, -0.60, 0.80)),
+                 (0.90, (0.08, -0.35, -0.93), (0.05, -0.42, -0.90), *flat),
+                 (0.98, (0.10, 0.05, -1), (0.08, -0.28, -1), *flat),
+                 (1, (0.10, 0.05, -1), (0.08, -0.28, -1), *flat)],
         "Right": [(0, *rest["Right"]),
-                  (0.10, (-0.12, -0.99, 0.05), (-0.06, -0.96, -0.25), (0, -0.25, 0.97), (0, 0.97, 0.25)),
+                  (0.10, (-0.12, -0.96, 0.25), (-0.06, -0.89, -0.45), (0, -0.25, 0.97), (0, 0.97, 0.25)),
                   (0.30, (-0.10, -0.97, 0.15), (-0.08, -0.55, -0.83), (-0.1, -0.85, 0.5), (0, 0.5, 0.85)),
-                  (0.50, (-0.50, -0.80, 0.30), (-0.38, -0.60, -0.70), (-0.2, -0.8, 0.5), (0, 0.5, 0.8)),
-                  (0.70, (-0.30, -0.80, 0.50), (-0.15, -0.35, -0.92), (0, -0.95, -0.2), (0, -0.2, 0.95)),
-                  (0.88, (-0.15, -0.70, 0.05), (-0.05, -0.10, -0.99), *flat),
-                  (0.97, (-0.12, 0.05, -1), (-0.10, -0.15, -1), *flat),
-                  (1, (-0.12, 0.05, -1), (-0.10, -0.15, -1), *flat)]}
-    for s, rows in legs.items():
-        thigh, shin, toes, top = (through(u, [(r[0], unit(r[k])) for r in rows]) for k in (1, 2, 3, 4))
-        p.point(s + "UpLeg", s + "Leg", thigh)
-        p.point(s + "Leg", s + "Foot", shin)
-        p.hold(s + "Foot", frame(toes, top) @ frame(Z, Y).T)
+                  (0.50, (-0.50, -0.80, 0.10), (-0.38, -0.60, -0.70), (-0.2, -0.8, 0.5), (0, 0.5, 0.8)),
+                  (0.70, (-0.30, -0.72, -0.62), (-0.15, -0.25, -0.95), (0, -0.95, -0.2), (0, -0.2, 0.95)),
+                  (0.90, (-0.15, -0.38, -0.91), (-0.05, -0.30, -0.95), *flat),
+                  (0.98, (-0.12, 0.05, -1), (-0.10, -0.28, -1), *flat),
+                  (1, (-0.12, 0.05, -1), (-0.10, -0.28, -1), *flat)]})
+    p.stand(*(b for b in p.sk.skin if not b.startswith("Left") or b.endswith(("Leg", "Foot", "Base"))))
     staff(p, u, [(0, GRIP, Y, None), (0.10, (0.36, 1.33, 0.25), (-0.10, 0.99, 0), None),
-                 (0.30, (0.32, 1.28, 0.25), (0.12, 0.99, 0), None),
-                 (0.50, (0.42, 1.22, 0.24), (0.46, 0.87, 0.12), None),
-                 (0.70, (0.50, 0.90, 0.40), (0.22, 0.72, 0.66), None),
-                 (0.88, (0.47, 0.42, 0.75), (0.12, 0.30, 0.95), (0.3, 0.5, -0.8)),
-                 (0.97, (0.47, 0.05, 0.95), (0.08, 0.02, 1), (0.3, 0.6, -0.7)),
-                 (1, (0.47, 0.05, 0.95), (0.08, 0.02, 1), (0.3, 0.6, -0.7))])
-    dead = (-0.85, -0.05, 0.25), (-0.55, -0.08, 0.83)
+                 (0.30, (0.32, 1.30, 0.25), (0.12, 0.99, 0), None),
+                 (0.50, (0.42, 1.26, 0.24), (0.46, 0.87, 0.12), None),
+                 (0.70, (0.48, 0.98, 0.42), (0.28, 0.73, 0.62), None),
+                 (0.90, (0.50, 0.56, 0.75), (0.16, 0.38, 0.91), (0.3, 0.5, -0.8)),
+                 (0.98, (0.47, 0.05, 0.95), (0.08, 0.02, 1), (0.7, 0.1, -0.7)),
+                 (1, (0.47, 0.05, 0.95), (0.08, 0.02, 1), (0.7, 0.1, -0.7))])
+    dead = (-0.85, -0.19, 0.25), (-0.55, -0.20, 0.83)
     free_arm(p, u, [(0, None, None), (0.10, (-0.35, -0.90, 0.20), (0.60, -0.30, 0.70)),
                     (0.30, (-0.45, -0.85, 0.25), (0.45, -0.35, 0.80)),
                     (0.50, (-0.70, -0.65, 0.25), (-0.30, -0.45, 0.80)),
                     (0.70, (-0.80, -0.50, 0.30), (-0.50, -0.50, 0.70)),
-                    (0.88, (-0.86, -0.30, 0.35), (-0.50, -0.45, 0.74)), (0.97, *dead), (1, *dead)])
+                    (0.90, (-0.86, -0.30, 0.35), (-0.50, -0.45, 0.74)), (0.98, *dead), (1, *dead)])
     cloth(p, lean=float(curve(u, (0, 0), (0.30, 6), (0.50, 14), (0.70, 20), (0.95, 0), (1, 0))),
           sway=float(curve(u, (0, 0), (0.30, -6), (0.50, -22), (0.70, -12), (0.95, 0), (1, 0))), lying=lying)
 
