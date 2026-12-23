@@ -571,7 +571,7 @@ func _draw() -> void:
 		_run(_pic.leather, said.tall, Vector2(VIEW.position.x, top))
 		_run(_pic.endcap, _pic.endcap.get_height() / _k, Vector2(VIEW.position.x, top - 5.0))
 		for i in said.rows.size():
-			said.font.draw(self, said.rows[i], Vector2(STRIP_TEXT, top + 2.0 + i * said.font.step()))
+			said.font.draw(self, said.rows[i], Vector2(STRIP_TEXT, top + 2.0 + i * said.font.step()), Color.WHITE, i == 0)
 	# ---- the portraits and the lines under them
 	if not way.is_empty():
 		var pic: String = WAYS[clampi(int(way.get("icon", 0)), 0, WAYS.size() - 1)]

@@ -72,6 +72,12 @@ spells it knows, resistances, conditions and the items it wears. Hit points, arm
 class and the rest are worked out from it.
 _Avoid_: character record, character sheet, stats (for the whole record)
 
+**Bonus**:
+What is added to one of a member's numbers for a time, kept beside the base: a fountain's
++10 Might. The next rest or trip ends it, all but the age's. The game also calls what a
+stat's value gives in a fight its bonus: say "Might bonus" for that.
+_Avoid_: buff, boost, temporary stat
+
 **Condition**:
 A state of one member that the game keeps with the time it began: Weak, Asleep,
 Unconscious, Dead and the game's others. The worst one shows on the member's face.

@@ -7,17 +7,18 @@ extends Control
 ## resistances or damage.  It is laid out in pixels of the game's 640x480 screen, at the
 ## frame's scale.
 
+const GameFont := preload("res://font.gd")
+const Parchment := preload("res://parchment.gd")
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)     # the frame's opening, for a window without the frame
 const BOX := Vector2(256.0, 256.0)
 const TOP := 40.0               # the box's top on the screen
 const BESIDE := 30.0            # how far right of the pointer it opens, left of the middle;
 const OTHER_SIDE := 286.0       # how far left of it, right of the middle (0x411620)
-const CORNER := 32.0            # the frame's corners, and its edges (cut to the box)
-const EDGE := 10.0
 const NAME_AT := 12.0           # the name's top, centred, in the comic font (0x41d0c5)
 const NAME_COLOUR := Color8(255, 255, 155)
 const BAR_AT := 32.0            # the health bar's top: as wide as the full hit points, within limits
+const BAR_HIGH := 10.0
 const BAR_LEAST := 25.0
 const BAR_MOST := 200.0
 const FILL_DOWN := 2.0          # the coloured bar lies this far into its background
@@ -39,9 +40,10 @@ var unit := 1.0                 # window pixels per pixel of the game's screen
 var doing := "stand"            # what the picture shows: stand, attack or fidget
 var rng := RandomNumberGenerator.new()
 
+var _box: RefCounted            # the parchment in its frame (parchment.gd)
 var _pic := {}
-var _font := {}                 # the comic font of the name
-var _small := {}                # the small font of the hit points line
+var _font: RefCounted           # the comic font of the name
+var _small: RefCounted          # the small font of the hit points line
 var _texts := {}
 var _k := 4.0                   # how much the build enlarged the pictures
 var _origin := Vector2.ZERO     # where the game's screen starts in the window, and how wide it is laid out
@@ -54,7 +56,7 @@ var _pointer := Vector2.ZERO    # where the pointer was when the box opened
 
 ## False for a build made before the box was part of it.
 static func available() -> bool:
-	return ResourceLoader.exists("res://assets/ui/info/parchment.png") and FileAccess.file_exists("res://assets/ui/comic.json")
+	return Parchment.available() and FileAccess.file_exists("res://assets/ui/comic.json")
 
 
 func setup(g: Node) -> void:
@@ -63,21 +65,13 @@ func setup(g: Node) -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	for n in ["parchment", "cornr_ul", "cornr_ur", "cornr_ll", "cornr_lr", "edge_top", "edge_btm", "edge_lf", "edge_rt",
-			"mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr"]:
+	_box = Parchment.new()
+	for n in ["mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr"]:
 		_pic[n] = load("res://assets/ui/info/%s.png" % n)
-	_k = _pic.parchment.get_width() / BOX.x
-	_font = _load_font("comic")
-	_small = _load_font("smallnum")
+	_k = _box.k
+	_font = GameFont.new("comic", _k)
+	_small = GameFont.new("smallnum", _k)
 	_texts = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/info/texts.json"))
-
-
-func _load_font(n: String) -> Dictionary:
-	var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
-	var glyphs := {}
-	for code in src.glyphs:
-		glyphs[int(code)] = src.glyphs[code]
-	return {tex = load("res://assets/ui/%s.png" % n), height = float(src.height), glyphs = glyphs}
 
 
 ## Take the scale of the game's screen: the frame's, or without it one that fits the window.
@@ -202,7 +196,7 @@ func _draw() -> void:
 	if who == null:
 		return
 	draw_set_transform(at, 0.0, Vector2(unit, unit))
-	_frame()
+	_box.draw(self, Rect2(Vector2.ZERO, BOX))
 	# The creature, at its own size, its middle on the box's, cut off inside the frame.
 	var f := picture()
 	if not f.is_empty():
@@ -214,37 +208,16 @@ func _draw() -> void:
 		var top := PICTURE_AT + float(who.kind.get("lower", 0))
 		_cut(tex, Rect2(Vector2((BOX.x - size.x) / 2.0, top).round(), size), INNER)
 	var said := lines()
-	_centred(_font, said[0], BOX.x, NAME_AT, NAME_COLOUR)
+	_font.draw_centred(self, PackedStringArray([said[0]]), 0.0, BOX.x, NAME_AT, NAME_COLOUR)
 	var b := bar()
 	var left := roundf((BOX.x - b.wide) / 2.0)
-	_part(_pic.mhp_bg, Rect2(0.0, 0.0, b.wide, EDGE), Vector2(left, BAR_AT))
+	_box.part(self, _pic.mhp_bg, Rect2(0.0, 0.0, b.wide, BAR_HIGH), Vector2(left, BAR_AT))
 	if b.fill > 0.0:
-		_part(_pic[b.colour], Rect2(0.0, 0.0, b.fill, 6.0), Vector2(left, BAR_AT + FILL_DOWN))
-	_part(_pic.mhp_capl, Rect2(0.0, 0.0, CAP, EDGE), Vector2(left - CAP, BAR_AT))
-	_part(_pic.mhp_capr, Rect2(0.0, 0.0, CAP, EDGE), Vector2(left + b.wide, BAR_AT))
+		_box.part(self, _pic[b.colour], Rect2(0.0, 0.0, b.fill, 6.0), Vector2(left, BAR_AT + FILL_DOWN))
+	_box.part(self, _pic.mhp_capl, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left - CAP, BAR_AT))
+	_box.part(self, _pic.mhp_capr, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left + b.wide, BAR_AT))
 	if said.size() > 1:
-		_centred(_small, said[1], BOX.x, BOX.y - _small.height - 12.0, Color.WHITE)
-
-
-## The parchment and its frame (0x40f710): corners, then the edges between them, cut.
-func _frame() -> void:
-	_part(_pic.parchment, Rect2(Vector2.ZERO, BOX), Vector2.ZERO)
-	var far := BOX - Vector2(CORNER, CORNER)
-	_part(_pic.cornr_ul, Rect2(0.0, 0.0, CORNER, CORNER), Vector2.ZERO)
-	_part(_pic.cornr_ll, Rect2(0.0, 0.0, CORNER, CORNER), Vector2(0.0, far.y))
-	_part(_pic.cornr_ur, Rect2(0.0, 0.0, CORNER, CORNER), Vector2(far.x, 0.0))
-	_part(_pic.cornr_lr, Rect2(0.0, 0.0, CORNER, CORNER), far)
-	var along := BOX.x - 2.0 * CORNER
-	_part(_pic.edge_top, Rect2(0.0, 0.0, along, EDGE), Vector2(CORNER, 0.0))
-	_part(_pic.edge_btm, Rect2(0.0, 0.0, along, EDGE), Vector2(CORNER, BOX.y - EDGE))
-	var down := BOX.y - 2.0 * CORNER
-	_part(_pic.edge_lf, Rect2(0.0, 0.0, EDGE, down), Vector2(0.0, CORNER))
-	_part(_pic.edge_rt, Rect2(0.0, 0.0, EDGE, down), Vector2(BOX.x - EDGE, CORNER))
-
-
-## A part of one of the box's pictures (in the game's pixels), put at a place in the box.
-func _part(tex: Texture2D, part: Rect2, to: Vector2) -> void:
-	draw_texture_rect_region(tex, Rect2(to, part.size), Rect2(part.position * _k, part.size * _k))
+		_small.draw_centred(self, PackedStringArray([said[1]]), 0.0, BOX.x, BOX.y - _small.height - 12.0)
 
 
 ## A picture drawn in `place`, only where it is inside `inside`.
@@ -254,27 +227,3 @@ func _cut(tex: Texture2D, place: Rect2, inside: Rect2) -> void:
 		return
 	var k := Vector2(tex.get_width(), tex.get_height()) / place.size
 	draw_texture_rect_region(tex, shown, Rect2((shown.position - place.position) * k, shown.size * k))
-
-
-func _text_width(font: Dictionary, s: String) -> float:
-	var w := 0.0
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g != null:
-			w += g[2] + g[3] + g[4]
-	return w
-
-
-func _centred(font: Dictionary, s: String, across: float, y: float, colour: Color) -> void:
-	var x := roundf((across - _text_width(font, s)) / 2.0)
-	var h: float = font.height
-	var k := _k
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g == null:
-			continue
-		x += g[3]
-		# one pixel more on every side: the enlarged letter's soft edge
-		draw_texture_rect_region(font.tex, Rect2(x - 1.0, y - 1.0, g[2] + 2.0, h + 2.0),
-			Rect2((g[0] - 1.0) * k, (g[1] - 1.0) * k, (g[2] + 2.0) * k, (h + 2.0) * k), colour)
-		x += g[2] + g[4]

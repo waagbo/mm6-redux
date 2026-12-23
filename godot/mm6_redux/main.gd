@@ -1083,7 +1083,7 @@ func _process(delta: float) -> void:
 		_look_wait = LOOK_ROUND
 		team.look(level.herd, player.global_position)
 	var p: Vector3 = player.global_position
-	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
+	_hud.text = "%s\nWASD move · arrows turn · Alt: mouse look (%s) · E or click: use · Q attack · F quick spell · C: spells · 1-4 Tab: who acts · M: Town Portal · R: rest · T: calendar · Shift run · Space jump · + - map · F11 fullscreen · Esc %s\nViewer keys, with Shift: M maps · C coaches and ships every day (%s) · L daylight (%s) · N sunsets and stars (%s) · F fly%s · T textures (%s) · G terrain (%s) · B relief · P music (%s) · U frame · O 4:3 / wide · R restart · Tab party · H hide text · K every spell (%s)\ngame x %d  y %d  z %d" % [
 		level.info.title, "on" if mouse_look else "off", "menu" if menu != null else "free mouse",
 		"on" if any_day else "off", "held" if daylight_held else "by the clock", "on" if starry else "off", " (on)" if player.flying else "", "high resolution" if Level.hd_textures else "original", "high resolution" if level.ground != null else "original",
 		"on" if music_on else "off", team.rules.masteries[team.learned] if team.learned >= 0 else "off",
@@ -1203,6 +1203,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and framed and not house.visible \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
 		return
+	if _ctrl_clicks(event) and not house.visible:
+		# On a living creature it casts the quick spell and nothing else (0x420b2d); on
+		# anything else it is an ordinary click, whichever button Godot says it was.
+		var at = null if mouse_look else event.position
+		var who = creature(at, combat.PICK)
+		if who != null and level.herd.alive(who):
+			spells.quick_at(at)
+			return
+		event = event.duplicate()
+		event.button_index = MOUSE_BUTTON_LEFT
 	player.handle_input(event)
 	# The right button held on a creature shows its box, as in the game (0x41161b).
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and info != null:
@@ -1235,6 +1245,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				team.cycle()
 			KEY_Q:      # the game's A, which strafes here
 				combat.attack()
+			KEY_F:      # the game's S, which walks back here
+				spells.quick_or_attack()
 			KEY_M:
 				if book != null:
 					open_book()
@@ -1247,6 +1259,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
+
+
+## The mouse button goes down with Ctrl held.  Godot hands a Mac's Ctrl+click over as the
+## right button's.
+func _ctrl_clicks(event: InputEvent) -> bool:
+	return event is InputEventMouseButton and event.pressed and event.ctrl_pressed and (event.button_index == MOUSE_BUTTON_LEFT
+		or (event.button_index == MOUSE_BUTTON_RIGHT and OS.get_name() == "macOS"))
 
 
 ## The viewer's own keys, which the game does not have, all with Shift: true if `key`

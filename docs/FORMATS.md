@@ -164,7 +164,8 @@ face normals match the stored ones across about 126,000 polygons.
 
 Inferred, so check before relying on them:
 
-- Which resistance and which of Speed / Accuracy each script variable means. Skill and condition numbers are not named.
+- Condition numbers in the script listings are not named, nor are skills: `Skill0`-`Skill30` are the skills in
+  `skilldes.txt`'s order ("The member record", below).
 - Most actor fields (the extractor decodes only name, HP, level, AC, XP, size and position; the ones under "Creatures
   that wander" were read off the code that uses them), most object fields, DSOUNDS type and flags,
   and DLV/DDM time data.
@@ -312,7 +313,8 @@ The screen frame (the game draws at 640x480)
     2 the bow, 3 armour, 4 helm, 5 belt, 6 cloak, 7 gauntlets, 8 boots, 9 amulet, 10-15
     rings; +0x152e the Spellbook's page; bytes added to a blow's attack (+0x1570), its
     damage (+0x1572), a shot's attack (+0x1574), full hit points (+0x1578) and full spell
-    points (+0x157a).
+    points (+0x157a); the bits scripts note (`PlayerBit` n is bit 7 - n % 8 of the byte
+    +0x1530 + n / 8).
   - A new member (0x483d90, for its class) is level 1 with 251-350 experience, born in
     1144 - rand() % 6, with its class's skills at level 1 (31 bytes by class / 3 at
     0x4c2694: 1 for a skill it has, 2 for one it can choose when it is made (0x4841de), 3
@@ -342,12 +344,12 @@ The screen frame (the game draws at 640x480)
   - A stat (0x47d960 Might, 0x47daa0 Intellect, 0x47dbe0 Personality, 0x47dd20
     Endurance, 0x47de60 Accuracy, 0x47dfa0 Speed, 0x47e0e0 Luck) = base x its share by
     age / 100 x its share by the worst condition / 100 + active spells (0x483800) +
-    items (0x482e80) + its bonus. The age is the clock's year less the year of birth,
-    plus the age bonus (0x4828a0). The share by age (0x482d80) is by the band the age is
-    in (int32 at 0x4c2834: below 50, 100, 150, older), 4 bytes a stat at 0x4c2844: Might
-    and Endurance 100 75 40 10, Intellect and Personality 100 150 100 10, Accuracy and
-    Speed 100 100 40 10, Luck always 100. The share by condition is 18 bytes a stat at
-    0x4c27b4, by the worst condition (0x482d30: the order at 0x4c276c, 17 for Good): 100
+    items (0x482e80) + its bonus. The age is the clock's year less the year of birth
+    (0x4828a0), plus the age bonus (0x482920). The share by age (0x482d80) is by the band
+    the age is in (int32 at 0x4c2834: below 50, 100, 150, older), 4 bytes a stat at
+    0x4c2844: Might and Endurance 100 75 40 10, Intellect and Personality 100 150 100 10,
+    Accuracy and Speed 100 100 40 10, Luck always 100. The share by condition is 18 bytes a
+    stat at 0x4c27b4, by the worst condition (0x482d30: the order at 0x4c276c, 17 for Good): 100
     for Good, Unconscious and Dead; Afraid gives Might and Speed 120, Intellect and
     Personality 50; Insane Might 200 and Intellect 10; poison and disease 75 down to 10.
     Luck also gets 5, 20 or 10 with three kinds of hired people (0x467f30, professions
@@ -390,7 +392,11 @@ The screen frame (the game draws at 640x480)
     one. A blow on a member stuns it for 20 less the bonus of its worked-out Endurance
     (0x431df7). A resistance (0x47f670, by the damage kind: Magic, Fire, Electricity,
     Cold, Poison) = base + bonus + the party's active spell + items, 20 more with one kind
-    of hired person (profession 37).
+    of hired person (profession 37); to Energy (6) it is 0. The routine then halves the
+    damage up to four times, each time rand() % (resistance + the bonus of the worked-out
+    Luck + 30) >= 30, so Luck alone helps against Energy. Physical damage (0) it leaves
+    alone, and unlike a creature no member is immune. The kind is the Type of the
+    creature's attack (0x431d85), or of the spell that burst on the party (0x43219c).
   - The viewer keeps the record as the build exports it (`world.json` "party", the tables
     in "party_rules"; the known spells as a list of their numbers, the resistances in the
     order of `stats.txt`: Fire, Electricity, Cold, Poison, Magic) and works out the stats,
@@ -410,7 +416,9 @@ The screen frame (the game draws at 640x480)
     peaceful ones too. Within 407.2 of its rim it strikes (0x430e50); further, with a bow
     it shoots an arrow (object 500, spell 100, from a third of the party's height); with
     neither it passes. Then it recovers, and the selection moves to the next member who
-    is ready and has not acted this round (0x487780, one flag a member at 0x970cfc).
+    is ready and has not acted this round (0x487780, one flag a member at 0x970cfc); when
+    every ready one has, to the one with the highest Speed bonus (the field at +0x26, not
+    the worked-out Speed), the first of those who tie (0x487895).
   - To hit (0x421cb0): rand() % (AC + 2 x attack + 30) >= AC + 15, from range class 2
     (a missile shot from 1024 units or more) 1.5 x that, from class 3 (2560 or more) 2
     x (the viewer's arrows do so, but in the game the party's have no such classes: see
@@ -983,11 +991,11 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
     numbers: it clears the bonuses of the member record ("The member record": the words
     of the stats, armour class and level at +0x16 to +0x34 but not the age's, those of
     the resistances at +0x1256 to +0x1266, the bytes +0x1570 to +0x157b), and the dwords
-    +0x38 to +0x58 and +0x1368 to +0x1378 (not identified). The viewer gives no such
-    bonus yet, so it ends none, here or at a rest. Then, if the member is not
-    Dead, Stoned or Eradicated: rand() % 100 < 5 x days makes it Dead, with 0 hit points
-    and spell points; if not, a second rand() % 100 < 10 x days makes it Insane, unless
-    it is.
+    +0x38 to +0x58 and +0x1368 to +0x1378 (not identified). The viewer ends every bonus
+    but the age's here, at a rest and on a trip, and leaves the 200 spell points of its
+    own Shift+K. Then, if the member is not Dead, Stoned or Eradicated: rand() % 100 <
+    5 x days makes it Dead, with 0 hit points and spell points; if not, a second rand() %
+    100 < 10 x days makes it Insane, unless it is.
   - The same daily code takes the party's reputation (0x908d48) times 0.99 (the
     double at 0x4b9550), held to -1500 to 1500, and clears the dwords 0x90e7d8 and
     0x90e814, a dword in each 60-byte record from 0x6aef5c (as many as the dword
@@ -1030,6 +1038,60 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
     which is Subtract. Also a failed search of `GLOBAL.EVT` event 442 leaves the member
     Dead (439's Weak), and the cauldron of `d19` a member who is not Cursed. Only
     `icons.lod` holds the scripts. The viewer does as the code says.
+
+What scripts read and change of a member (read from `MM6.exe`; the viewer's `events.gd`,
+`party.gd` and `member.gd`)
+- The switches on the variable are 0x43fe68 for Compare, 0x440834 Set, 0x441303 Add and
+  0x44212f Subtract; the first jumps through the bytes at 0x440634 (by variable - 1), the
+  others through 0x4411c0, 0x441ff0 (by variable - 1) and 0x442ae4 (by variable - 3). They
+  act on the members ForPlayer chose ("Conditions", above), and a Compare is true when it
+  is for one of them. The numbers are the member record's; the variables' own are in
+  `tools/mm6/evt.py`, whose names for Speed, Accuracy and the resistances these switches
+  prove: 0x24 `BaseSpeed` is +0x24, 0x25 `BaseAccuracy` +0x28, and 0x2e-0x32 are Fire
+  +0x1254, Electricity +0x125c, Cold +0x1258, Poison +0x1260 and Magic +0x1264.
+
+  | Variable | Compare: at least the value | Set | Add | Subtract |
+  |---|---|---|---|---|
+  | HP | the hit points | the value | up to the full ones | a blow of the value, of no kind (0x47fee0) |
+  | SP | the spell points | the value | up to the full ones | down to 0 |
+  | HasFullHP, HasFullSP | full or more, whatever the value | fills them | fills them | nothing |
+  | BaseMight ... BaseLuck, a resistance | the base | the value | up to 255 | the value less |
+  | MightBonus ... LuckBonus, a resistance's Bonus | the bonus | the value | up to 255 | the value less |
+  | CurrentMight ... CurrentLuck | the statistic as worked out (0x47d960 and on) | the bonus, as MightBonus ... | the same | the same |
+  | BaseLevel, LevelBonus, ACBonus | the base or the bonus | the value | up to 255 | the value's low byte less |
+  | AC | the armour class as worked out (0x482700) | nothing | nothing | nothing |
+  | Age | the age as worked out (0x482920) | the age bonus | adds to it | takes from it |
+  | Skill0 ... Skill30 | the whole byte, so that Expert counts 64 more and Master 128 | up to 63: no mastery, the level's bits or the value's; above: the value as the level, its top bits joined to the mastery's | up to 63: as Set; above: the level 60, the mastery kept | the value from the byte |
+  | PlayerBit | the member has that bit (+0x1530; 0x44016e) | sets it | sets it | clears it |
+
+- Set keeps only the low byte of the value, but for hit points, spell points and age. A
+  bonus can be below 0. Hit points above the full ones, as when a bonus has ended, stay.
+- Set and Add of a skill test the value against 63 (0x440fa1, 0x441d89). Up to 63 both do
+  the same: the mastery goes, and the value's bits join the level's (`(byte & 0x3f) |
+  value`). Above 63 Set replaces the level and the value's top two bits join the mastery's
+  (`(byte & 0xc0) | value`), and Add adds the value's low byte to the level up to 60, which
+  is then always 60, and keeps the mastery. The authors probably meant a value up to 63 for
+  the level and a higher one for the mastery, and swapped the two masks; the viewer does as
+  the code does. The one script that writes a skill is event 61 of `sci-fi`, Set Skill7
+  (Blaster) 1 for All, which gives a member without the skill level 1, Normal, either way.
+- Some of the scripts that raise a statistic or a resistance for good ask a PlayerBit first
+  and set it, so each helps every member once: `outb1` 103 and 105, `outb2` 101 and 102,
+  `outb3` 100, 101 and 103, `outc1` 106 and 107, `d18` 91 and `t7` 75. The others have
+  other limits, such as a base below 15 and a count kept by the map (`oute3` 110).
+- Add HasFullHP and HasFullSP also clear the member's bonus to its full hit points
+  (+0x1578, +0x1579) or spell points (+0x157a, +0x157b): 0x44153f, 0x4415a4. Nothing in
+  the viewer gives that bonus but Shift+K, whose 200 spell points stay.
+- `Skill28` (Thievery) has no case in any of the four: Compare is false and the rest do
+  nothing. No script asks for it.
+- Set of hit points below 1 leaves the member as it is; the clock's routine makes it
+  Unconscious at the next frame (0x4887ca). No script does this, and the viewer does not.
+- `MightAtLeastBase` ... `LuckAtLeastBase` (0xce-0xd4) are for Compare alone (0x440408 and
+  on). No script asks for them, and the viewer does not know them.
+- Sound 20001 plays with every Set, Add and Subtract of them but those of the age, the
+  armour class and the full points, which are silent.
+- What ends the bonuses, but not the age's, is 0x484520, called from two places only: a
+  rest as it begins and every trip (0x484d83, "Resting and waiting"), and each day from the
+  fourth without a rest (0x488317, "Days without rest").
 
 Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b348)
 - The frame's Rest button is a tent: `BUTTCAMP`, box 525, 399, 30 x 61 (made at
@@ -1253,13 +1315,51 @@ The Spellbook (read from `MM6.exe` unless marked otherwise)
   the selected one, with its full name (0x42c9d1), and nothing for one the member does not
   know; for Set Quick Spell "Set %s as the Ready Spell" (483) with a spell selected, else
   484; for the emblem 584 (0x42c948).
-- Set Quick Spell (0x42ca8d) keeps the selected spell as the member's quick spell, with
-  the spell's sound, and closes the book; with nothing selected it plays 203. The emblem
-  clears the quick spell, with 203. The right button held on a spell shows a box with its
-  description (0x40c580).
+- Set Quick Spell (0x42ca8d; the tab at 0x42cac9) keeps the selected spell as the member's
+  quick spell and closes the book, with 231; the member speaks (0x488ca0, reaction 12). The
+  spell's own sound does not play: 0x488bf0 only reads it and the next one from `Audio.snd`
+  into a buffer of the member's (0x48e380), so that they are at hand. With nothing selected
+  it plays 203 `fizzle` and the book stays. The emblem (0x42ca93) clears the quick spell and
+  the selection, with 203.
+- The quick spell's key, S by default (0x42b167), does something only with no screen open and
+  a member selected. With a quick spell and points enough for it, by the table at 0x4bdd6e
+  at the member's mastery, it sends message 0x19, the cast (0x42c453: nothing while the
+  member recovers; then 0x422000, as from the book). With none or too few points it sends
+  0x17, the attack, as the A key does.
+- A click on a creature that is not dead, with Ctrl down (0x420b2d), sends 0x19 too, if the
+  selected member's quick spell is one of the 47 aimed at a creature (0x421f70, with a byte
+  for each of the spells 2 to 99 at 0x421f98, 0 for these): 2, 4, 6-11, 13, 15, 18, 20, 22,
+  24, 26, 28, 30, 32, 34, 35, 37, 39, 41-45, 58, 61-63, 65, 70, 76, 80-82, 86, 87, 90-93,
+  95-97 and 99. With any other, or none, nothing happens, however near the creature is;
+  with too few points the cast is refused with line 586. A dead creature is searched
+  before Ctrl is looked at.
 - A spell's record in memory is 28 bytes at 0x56abd0 + 28 x spell: its name, short name,
-  description and the texts for Normal, Expert and Master (`spells.txt`), and at + 0x18
-  what resists it.
+  description and the texts for Normal, Expert and Master (`spells.txt`), at + 0x18
+  what resists it, and at + 0x19 its spell points at Normal, Expert and Master.
+- The right button held on a spell the member knows (0x42ca07 notes the spell under the
+  mouse, 0x41185b draws) shows a box with its description (0x40c580), anew every frame, so
+  it follows the mouse from spell to spell:
+  - The box (0x40f710, as the creature's) is 460 wide at x 90, and 30 below the mouse, or at
+    y 30 with the mouse lower than y 250. One that would reach below the screen goes 30
+    above the mouse instead, but not above the screen (0x40fae0). It is 68 higher than its
+    text, 150 at least.
+  - The spell's picture from the page at 17, 17. Its name in `arrus.fnt`, RGB(255, 255, 155),
+    at y 12 in the middle of the 328 pixels from x 120.
+  - The text in `smallnum.fnt` from 120, 44, in those 328 pixels, lines 11 apart: the
+    description, an empty line, then "Normal", "Expert" and "Master" (`global.txt` 431,
+    433, 432), each with what it adds (the format at 0x4bcb5c): the colon 3 pixels and
+    the text 10 pixels right of the widest of the three words, further lines under the
+    text.
+  - In `comic.fnt`, in the middle of the 96 pixels from x 12: the school's name at y 75, and
+    under it "SP Cost" (522) and, 16 lower, the points at the member's mastery from the
+    record above, so 1 for Static Charge at Expert. "SP Cost" is 28 and the font's height
+    above the box's foot.
+- Text (0x442f50 breaks it, 0x4435f0 writes it from the left, 0x443b40 in the middle): a line
+  is narrower than its room, never as wide; it breaks at the last space, and two spaces stay
+  two. A tab with three digits moves on to that pixel of the line, where the lines that
+  follow start too. The space before a text's first letter is neither measured (0x442dd0)
+  nor drawn (0x443847, 0x4439a8); the one after its last letter counts. The letters are
+  those of Windows' code page 1252, curly quotes and dashes among them.
 
 Sound effects (read from `MM6.exe` unless marked otherwise)
 - The sounds in `Audio.snd` are WAV files in Microsoft IMA ADPCM (format 17, 22050 Hz,

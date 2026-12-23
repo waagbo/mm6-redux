@@ -47,9 +47,10 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 
 ## {name, cls, portrait, faces (picture by expression), and the record: cls_number, stats, bonus,
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
-## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); hp, sp,
+## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); quick (its quick
+## spell's number, 0 for none; member + 0x152f), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
-## not held)}
+## not held), bits (what scripts note of it)}
 var members: Array = []
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
 var rules: Dictionary = {}
@@ -74,7 +75,9 @@ func setup(party: Array) -> void:
 		m.born = int(p.born) - _birth_roll.randi() % Member.BORN_ROLL     # the game rolls it (0x483e4d)
 		m.recovery = 0.0
 		m.conditions = _no_conditions()
+		m.bits = {}        # the PlayerBits scripts have set for it (member + 0x1530)
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
+		m.quick = 0
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)
@@ -101,12 +104,12 @@ func age_to(y: int) -> void:
 ## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
 ## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
 ## Master, with LEARNED_SP more spell points and all of them full.  The fourth time each has
-## the skills, spells and spell points it had before again.
+## the skills, spells, quick spell and spell points it had before again.
 func learn_next() -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
-			m.own = {skills = m.skills, spells = m.spells, sp = m.sp}
+			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
 		if learned < Member.Mastery.MASTER:
@@ -115,6 +118,7 @@ func learn_next() -> void:
 			m.sp = int(m.full_sp)
 		else:
 			m.spells = m.own.spells
+			m.quick = m.own.quick
 			m.sp = m.own.sp
 			m.erase("own")
 			m.bonus.sp -= LEARNED_SP
@@ -162,6 +166,50 @@ func end(n: int, c: int) -> void:
 func cure(n: int) -> void:
 	members[n - 1].conditions = _no_conditions()
 	refresh(n)
+
+
+## Whether a script's Compare of variable `v` with `value` is true for member `n` (the switch
+## at 0x43fe68).
+func passes(n: int, v: String, value: int) -> bool:
+	var m: Dictionary = members[n - 1]
+	match v:
+		"HasFullHP":        # full or more, whatever the value (0x44009b)
+			return int(m.hp) >= int(m.full_hp)
+		"HasFullSP":        # (0x4400c5)
+			return int(m.sp) >= int(m.full_sp)
+		"PlayerBit":        # (0x44016e)
+			return m.bits.has(value)
+	return Member.read(m, rules, v) >= value
+
+
+## A script's Set (`how` 0), Add (1) or Subtract (-1) of variable `v` with `value` on member
+## `n`, at the clock's time `now` (the switches at 0x440834, 0x441303 and 0x44212f).
+func change(n: int, v: String, how: int, value: int, now: float) -> void:
+	var m: Dictionary = members[n - 1]
+	match v:
+		"HP":           # up to the full ones (0x441508); Subtract is a blow of no kind, which no resistance lowers (0x442518)
+			if how < 0:
+				hurt(n, value, now)
+			else:
+				m.hp = value if how == 0 else mini(int(m.hp) + value, int(m.full_hp))
+		"SP":           # up to the full ones (0x441564), down to 0 (0x442525)
+			m.sp = value if how == 0 else mini(int(m.sp) + value, int(m.full_sp)) if how > 0 else maxi(int(m.sp) - value, 0)
+		"HasFullHP":    # filled by Set and Add, whatever the value (0x440aff, 0x44153f); Subtract does nothing
+			if how >= 0:
+				m.hp = int(m.full_hp)
+		"HasFullSP":    # the same (0x440b25, 0x4415a4)
+			if how >= 0:
+				m.sp = int(m.full_sp)
+		"AC":           # worked out (0x482700): nothing sets it
+			pass
+		"PlayerBit":    # noted by Set and Add (0x440cdb, 0x4417e7), forgotten by Subtract (0x442656)
+			if how < 0:
+				m.bits.erase(value)
+			else:
+				m.bits[value] = true
+		_:
+			Member.write(m, rules, v, how, value)
+			refresh(n)
 
 
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
@@ -230,7 +278,9 @@ func recover(n: int, delay: float) -> void:
 
 
 ## Who is selected next (0x487780): the first ready member who has not had a turn this
-## round; when all have, a new round starts.  Nobody ready: 0.
+## round; when all have, a new round starts.  Nobody new: of the ready ones the one with the
+## highest Speed bonus, not Speed itself, the first of those who tie (0x487895).  Nobody
+## ready: 0.
 func next_up() -> int:
 	for k in members.size():
 		if not able(k + 1):
@@ -244,12 +294,14 @@ func next_up() -> int:
 	if not _acted.slice(0, members.size()).has(false):
 		_acted = [false, false, false, false]
 	if pick == 0:
-		# Nobody new: the readiest of the rest.  The game takes the one with the highest
-		# Speed bonus field, which is 0 for everyone here, so the first.
 		for k in members.size():
-			if is_ready(k + 1):
-				return k + 1
+			if is_ready(k + 1) and (pick == 0 or _speed_bonus(k + 1) > _speed_bonus(pick)):
+				pick = k + 1
 	return pick
+
+
+func _speed_bonus(n: int) -> int:
+	return int(members[n - 1].bonus.stats[Member.SPEED])
 
 
 ## Damage to member `n`, a blow at the clock's time `now` (DoDamage 0x47fee0).  It wakes
@@ -331,14 +383,27 @@ func beyond_rest(n: int) -> bool:
 	return has(n, DEAD) or has(n, STONED) or has(n, ERADICATED)
 
 
+## What for a time raised member `n`'s numbers ends: every bonus of its record but the age's
+## (0x484520).  The spell points Shift+K adds stay while it is on.
+func end_bonuses(n: int) -> void:
+	var bonus: Dictionary = members[n - 1].bonus
+	for k in bonus:
+		if bonus[k] is Array:
+			bonus[k].fill(0)
+		elif k != "age":
+			bonus[k] = LEARNED_SP if k == "sp" and learned >= 0 else 0
+	refresh(n)
+
+
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
-## member who is not Dead, Stoned or Eradicated loses Unconscious, Drunk, Asleep, Afraid
-## and Weak, and has its full hit points and spell points.  (The game then keeps back part
-## of the points of a member who is poisoned, diseased or insane; here it gets them all.)
-## The days without a rest are counted from here again (0x485113).
+## member's bonuses end, and each who is not Dead, Stoned or Eradicated loses Unconscious,
+## Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
+## then keeps back part of the points of a member who is poisoned, diseased or insane; here it
+## gets them all.)  The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
 	days_without_rest = 0
 	for n in range(1, members.size() + 1):
+		end_bonuses(n)
 		if beyond_rest(n):
 			continue
 		var m: Dictionary = members[n - 1]
@@ -351,9 +416,10 @@ func rest_and_heal() -> void:
 ## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when).  The
 ## first since the party rested or travelled changes nothing.  From the second on everyone
 ## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
-## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on each
-## living member may die, 5 times in 100 for each day, without hit points or spell points,
-## or else go Insane, 10 times in 100 for each (0x48830c).  Returns the food left.
+## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on every
+## member's bonuses end (0x488317), and each living one may die, 5 times in 100 for each day,
+## without hit points or spell points, or else go Insane, 10 times in 100 for each (0x48830c).
+## Returns the food left.
 func day_passes(now: float, food: int) -> int:
 	days_without_rest += 1
 	if days_without_rest < 2:
@@ -365,6 +431,7 @@ func day_passes(now: float, food: int) -> int:
 			m.hp = int(m.hp) / (days_without_rest + 1) + 1
 	if days_without_rest > 3:
 		for n in range(1, members.size() + 1):
+			end_bonuses(n)
 			if beyond_rest(n):
 				continue
 			if rng.randi() % 100 < 5 * days_without_rest:

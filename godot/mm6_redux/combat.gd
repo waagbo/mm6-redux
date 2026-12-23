@@ -25,8 +25,8 @@ const PARTY_HEIGHT := 1.75  # metres: the party's arrows start at a third of it 
 const PARTY_BODY := 0.5     # metres from the party's middle line a missile must come to hit it (the viewer's own)
 const MISSILE_START := 0.75 # share of a creature's height its missiles start at (0x401ed3)
 const ROLLS := [1.0, 1.0, 1.5, 2.0]     # the roll to hit is this many times harder by range class (0x421cb0)
-# What a resistance is called by the damage kind of an attack's Type column (0x447937):
-# Physical, Magic, Fire, Electricity, Cold, Poison; Energy has none.
+# What a creature's resistance is called by the damage kind of an attack's Type column
+# (0x447937): Physical, Magic, Fire, Electricity, Cold, Poison; Energy has none.
 const RESIST := {ph = "phys", m = "magic", f = "fire", el = "elec", c = "cold", p = "poison"}
 const IMMUNE := 200         # a resistance this high takes all damage away (0x421dc0)
 # Where a party that is all down wakes up (0x453ec1): New Sorpigal, facing north.
@@ -200,20 +200,41 @@ func _hurt(n: int, c: RefCounted, damage: int, push: Variant = null, spell := ""
 			game.say(_text("hit") % [name, c.title, damage], SAID)
 
 
-## A creature's resistance to an attack's Type ("Phys", "Fire", ...): its kind's column.
-static func resistance(kind: Dictionary, type: String) -> int:
+## The damage kind an attack's or a spell's Type ("Phys", "Fire", ...) names, as in RESIST;
+## "" for Energy.
+static func _damage_kind(type: String) -> String:
 	var t := type.strip_edges().to_lower()
 	for start in ["ph", "el", "p", "f", "c", "m"]:      # the game's order of tests: "ph" before "p", "el" before "e"
 		if t.begins_with(start):
-			return int(kind.get("resist", {}).get(RESIST[start], 0))
-	return 0
+			return RESIST[start]
+	return ""
 
 
-## What a resistance leaves of the damage (0x421dc0): none from IMMUNE up; else it is
-## halved up to four times, each time a roll below resistance + 30 reaches 30.
+## A creature's resistance to an attack's Type: its kind's column.
+static func resistance(kind: Dictionary, type: String) -> int:
+	return int(kind.get("resist", {}).get(_damage_kind(type), 0))
+
+
+## What a creature's resistance leaves of the damage (0x421dc0): none from IMMUNE up; else
+## it is halved (_halved).
 func resisted(damage: int, res: int) -> int:
-	if res >= IMMUNE:
-		return 0
+	return 0 if res >= IMMUNE else _halved(damage, res)
+
+
+## What member `n` takes of `damage` of an attack's or a spell's Type (0x47f670): all of it
+## if it is physical; else it is halved (_halved) by the member's resistance to its kind,
+## none to Energy, and its Luck bonus together.  Nothing makes a member immune.
+func _on_member(n: int, damage: int, type: String) -> int:
+	var by := _damage_kind(type)
+	if by == RESIST.ph:
+		return damage
+	var m: Dictionary = game.team.members[n - 1]
+	var r: Dictionary = game.team.rules
+	return _halved(damage, Member.resistance(m, r, by) + Member.bonus(r, Member.stat(m, r, Member.LUCK)))
+
+
+## The damage halved up to four times, each time a roll below `res` + 30 reaches 30.
+func _halved(damage: int, res: int) -> int:
 	for k in 4:
 		if rng.randi() % (res + 30) < 30:
 			break
@@ -267,9 +288,9 @@ func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
 	var m: Dictionary = team.members[n - 1]
 	if rolls and rng.randi() % (int(m.ac) + 2 * int(kind.get("level", 1)) + 10) + 1 <= int(m.ac) + 5:
 		return     # missed (0x421d50)
-	# The member's own resistance (0x47f670) leaves physical damage alone; the starting
-	# party has no other resistances to roll with.
-	team.hurt(n, creature_damage(kind, index), game.time)
+	var attacks: Array = kind.get("attacks", [])
+	var type := "" if attacks.is_empty() else String(attacks[mini(index, attacks.size() - 1)].type)
+	team.hurt(n, _on_member(n, creature_damage(kind, index), type), game.time)
 	if rolls:
 		team.stun(n)
 	var struck: Array = m.get("struck", [108])
@@ -486,7 +507,8 @@ func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
 ## 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
 ## radius and that sees the place, is hurt by the spell and pushed straight away from the
 ## place (_spell_hurts).  Every member of the party who is not dead takes the whole damage
-## too, Weak caster or not, if the party is within BLAST + BLAST_PARTY and sees it.
+## too, Weak caster or not, less what its own resistance takes away (_on_member), if the
+## party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
 	_explode(int(mi.object), at)
 	_play_stop(mi, at)
@@ -508,7 +530,8 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 		var m: Dictionary = team.members[n - 1]
 		if team.has(n, Party.DEAD):      # (0x430b50 also passes over the Stoned and Eradicated)
 			continue
-		team.hurt(n, game.spells.damage(int(mi.spell), int(mi.skill)), game.time)
+		var damage: int = game.spells.damage(int(mi.spell), int(mi.skill))
+		team.hurt(n, _on_member(n, damage, String(game.spells.entry(int(mi.spell)).resistance)), game.time)
 		if not struck:
 			struck = true
 			var sounds: Array = m.get("struck", [108])

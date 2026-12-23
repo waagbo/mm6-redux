@@ -74,7 +74,7 @@ static func work_out(m: Dictionary, r: Dictionary, worst: int, year: int) -> voi
 	m.struck = r.struck[0 if not body.is_empty() and int(body.group) in [Group.CHAIN, Group.PLATE] else 1]
 
 
-## Member `m`'s age in year `year` (0x4828a0): the year less its birth year, plus its age
+## Member `m`'s age in year `year` (0x482920): the year less its birth year, plus its age
 ## bonus.
 static func age(m: Dictionary, year: int) -> int:
 	return year - int(m.born) + int(m.bonus.age)
@@ -289,6 +289,102 @@ static func item_bonus(m: Dictionary, r: Dictionary, k: int) -> int:
 ## spell that raises it.  The viewer keeps no active spells yet.
 static func spell_bonus(_m: Dictionary, _k: int) -> int:
 	return 0
+
+
+## Member `m`'s resistance to damage of the kind `by`, by the name combat.gd gives it (0x47f670):
+## the base and the bonus; 0 to what nothing resists.  (Active spells, items and hired people
+## add to it too; the viewer keeps none of them yet.)
+static func resistance(m: Dictionary, r: Dictionary, by: String) -> int:
+	for k in r.resistances.size():
+		if by != "" and String(r.resistances[k]).to_lower().begins_with(by):
+			return int(m.resistances[k]) + int(m.bonus.resistances[k])
+	return 0
+
+
+## Where member `m` keeps the number that a script changes by the variable `v`, as [what holds
+## it, its place in that].  A Current statistic is changed through its bonus (0x440d7e: one
+## case for both).
+static func _place(m: Dictionary, r: Dictionary, v: String) -> Array:
+	match v:
+		"BaseLevel":
+			return [m, "level"]
+		"LevelBonus":
+			return [m.bonus, "level"]
+		"ACBonus":
+			return [m.bonus, "ac"]
+		"Age":
+			return [m.bonus, "age"]
+	var holder: Dictionary = m.bonus if v.ends_with("Bonus") or v.begins_with("Current") else m
+	var name := v.trim_prefix("Base").trim_prefix("Current").trim_suffix("Bonus")
+	if name.ends_with("Resistance"):
+		return [holder.resistances, r.resistances.find(name.trim_suffix("Resistance"))]
+	return [holder.stats, r.stats.find(name)]
+
+
+## What a script's Compare reads of member `m` for the variable `v` (the switch at 0x43fe68):
+## hit points, spell points, and armour class, age and a Current statistic as they are worked
+## out; a skill's whole byte; else the base or the bonus alone.
+static func read(m: Dictionary, r: Dictionary, v: String) -> int:
+	match v:
+		"HP":
+			return int(m.hp)
+		"SP":
+			return int(m.sp)
+		"AC":
+			return int(m.ac)
+		"Age":
+			return int(m.age)
+	if v.begins_with("Current"):
+		return stat(m, r, r.stats.find(v.trim_prefix("Current")))
+	if v.begins_with("Skill"):
+		return _skill_byte(m.skills[int(v.trim_prefix("Skill"))])
+	var at := _place(m, r, v)
+	return int(at[0][at[1]])
+
+
+## A script's Set (`how` 0), Add (1) or Subtract (-1) of the variable `v` on the record of
+## member `m` (the switches at 0x440834, 0x441303 and 0x44212f).  Set keeps the low byte of
+## the value and Add stops at 255; Subtract takes the low byte from a level and an armour class
+## (0x442541, 0x44254d, 0x442559); the age's bonus takes any (0x440b69).
+static func write(m: Dictionary, r: Dictionary, v: String, how: int, value: int) -> void:
+	if v.begins_with("Skill"):
+		_write_skill(m, int(v.trim_prefix("Skill")), how, value)
+		return
+	if how < 0 and v in ["BaseLevel", "LevelBonus", "ACBonus"]:
+		value &= 0xff
+	var at := _place(m, r, v)
+	var sum := int(at[0][at[1]]) + how * value
+	if v == "Age":
+		at[0][at[1]] = value if how == 0 else sum
+	else:
+		at[0][at[1]] = value & 0xff if how == 0 else mini(sum, 255)
+
+
+## A script's Set, Add or Subtract of skill `k` works on the record's byte.  Set and Add of a
+## value up to 63 do the same (0x440fb9, 0x441db8): the mastery goes, and the value's bits join
+## the level's.  Of a higher one Set replaces the level and joins the value's top bits to the
+## mastery's (0x440fae), and Add adds it to the level up to 60, so always 60, and keeps the
+## mastery (0x441d96).  The authors probably meant a value up to 63 for the level and a higher
+## one for the mastery, and swapped the two masks.  Subtract takes the value from the byte
+## (0x44291f).
+static func _write_skill(m: Dictionary, k: int, how: int, value: int) -> void:
+	var byte := _skill_byte(m.skills[k])
+	if how < 0:
+		byte -= value
+	elif value <= 0x3f:
+		byte = (byte & 0x3f) | value
+	elif how == 0:
+		byte = (byte & 0xc0) | value
+	else:
+		byte = (byte & 0xc0) | mini((byte & 0x3f) + (value & 0xff), 60)
+	byte &= 0xff
+	# Both mastery bits together, which no script of the game leaves, are kept as Master alone.
+	m.skills[k] = [byte & 0x3f, Mastery.MASTER if byte & 0x80 else byte >> 6]
+
+
+## A skill as the record's byte: the level, with 64 for Expert and 128 for Master.
+static func _skill_byte(s: Array) -> int:
+	return int(s[0]) + (int(s[1]) << 6)
 
 
 ## Member `m` learns every spell of the schools its class can learn (the build's table from
