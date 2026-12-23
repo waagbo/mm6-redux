@@ -307,7 +307,7 @@ func description() -> Dictionary:
 	var write := func(font: RefCounted, words: String, at: Vector2, tint := Color.WHITE, starts := false) -> void:
 		lines.append({font = font, words = words, at = at, ink = tint, starts = starts})
 	var centre := func(font: RefCounted, words: String, y: float, span: Rect2, tint := Color.WHITE) -> void:
-		write.call(font, words, Vector2(span.position.x + floorf((span.size.x - font.width(words)) / 2.0), y), tint, true)
+		write.call(font, words, Vector2(span.position.x + font.middle(words, span.size.x), y), tint, true)
 	centre.call(_arrus, String(game.spells.entry(s).name), ABOUT_NAME_Y, ABOUT_TEXT, ABOUT_INK)
 	var y := ABOUT_TEXT.position.y
 	for row in _small.wrap(says.texts[0], ABOUT_TEXT.size.x):

@@ -88,9 +88,13 @@ func draw(on: CanvasItem, s: String, at: Vector2, tint := Color.WHITE, starts :=
 		x += g[2] + g[4]
 
 
+## How far into `room` a line `s` in its middle starts (0x443bb3): never before it.
+func middle(s: String, room: float) -> float:
+	return maxf(floorf((room - width(s)) / 2.0), 0.0)
+
+
 ## Lines one under the other, each in the middle of the span from `x` that is `room` wide,
 ## `apart` from each other (step() if it is not given).
 func draw_centred(on: CanvasItem, lines: PackedStringArray, x: float, room: float, y: float, tint := Color.WHITE, apart := step()) -> void:
 	for i in lines.size():
-		var spare := maxf(floorf((room - width(lines[i])) / 2.0), 0.0)
-		draw(on, lines[i], Vector2(x + spare, y + i * apart), tint)
+		draw(on, lines[i], Vector2(x + middle(lines[i], room), y + i * apart), tint)

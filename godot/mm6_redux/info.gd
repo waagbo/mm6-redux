@@ -7,6 +7,7 @@ extends Control
 ## resistances or damage.  It is laid out in pixels of the game's 640x480 screen, at the
 ## frame's scale.
 
+const GameFont := preload("res://font.gd")
 const Parchment := preload("res://parchment.gd")
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)     # the frame's opening, for a window without the frame
@@ -41,8 +42,8 @@ var rng := RandomNumberGenerator.new()
 
 var _box: RefCounted            # the parchment in its frame (parchment.gd)
 var _pic := {}
-var _font := {}                 # the comic font of the name
-var _small := {}                # the small font of the hit points line
+var _font: RefCounted           # the comic font of the name
+var _small: RefCounted          # the small font of the hit points line
 var _texts := {}
 var _k := 4.0                   # how much the build enlarged the pictures
 var _origin := Vector2.ZERO     # where the game's screen starts in the window, and how wide it is laid out
@@ -68,17 +69,9 @@ func setup(g: Node) -> void:
 	for n in ["mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr"]:
 		_pic[n] = load("res://assets/ui/info/%s.png" % n)
 	_k = _box.k
-	_font = _load_font("comic")
-	_small = _load_font("smallnum")
+	_font = GameFont.new("comic", _k)
+	_small = GameFont.new("smallnum", _k)
 	_texts = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/info/texts.json"))
-
-
-func _load_font(n: String) -> Dictionary:
-	var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
-	var glyphs := {}
-	for code in src.glyphs:
-		glyphs[int(code)] = src.glyphs[code]
-	return {tex = load("res://assets/ui/%s.png" % n), height = float(src.height), glyphs = glyphs}
 
 
 ## Take the scale of the game's screen: the frame's, or without it one that fits the window.
@@ -215,7 +208,7 @@ func _draw() -> void:
 		var top := PICTURE_AT + float(who.kind.get("lower", 0))
 		_cut(tex, Rect2(Vector2((BOX.x - size.x) / 2.0, top).round(), size), INNER)
 	var said := lines()
-	_centred(_font, said[0], BOX.x, NAME_AT, NAME_COLOUR)
+	_font.draw_centred(self, PackedStringArray([said[0]]), 0.0, BOX.x, NAME_AT, NAME_COLOUR)
 	var b := bar()
 	var left := roundf((BOX.x - b.wide) / 2.0)
 	_box.part(self, _pic.mhp_bg, Rect2(0.0, 0.0, b.wide, BAR_HIGH), Vector2(left, BAR_AT))
@@ -224,7 +217,7 @@ func _draw() -> void:
 	_box.part(self, _pic.mhp_capl, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left - CAP, BAR_AT))
 	_box.part(self, _pic.mhp_capr, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left + b.wide, BAR_AT))
 	if said.size() > 1:
-		_centred(_small, said[1], BOX.x, BOX.y - _small.height - 12.0, Color.WHITE)
+		_small.draw_centred(self, PackedStringArray([said[1]]), 0.0, BOX.x, BOX.y - _small.height - 12.0)
 
 
 ## A picture drawn in `place`, only where it is inside `inside`.
@@ -234,27 +227,3 @@ func _cut(tex: Texture2D, place: Rect2, inside: Rect2) -> void:
 		return
 	var k := Vector2(tex.get_width(), tex.get_height()) / place.size
 	draw_texture_rect_region(tex, shown, Rect2((shown.position - place.position) * k, shown.size * k))
-
-
-func _text_width(font: Dictionary, s: String) -> float:
-	var w := 0.0
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g != null:
-			w += g[2] + g[3] + g[4]
-	return w
-
-
-func _centred(font: Dictionary, s: String, across: float, y: float, colour: Color) -> void:
-	var x := roundf((across - _text_width(font, s)) / 2.0)
-	var h: float = font.height
-	var k := _k
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g == null:
-			continue
-		x += g[3]
-		# one pixel more on every side: the enlarged letter's soft edge
-		draw_texture_rect_region(font.tex, Rect2(x - 1.0, y - 1.0, g[2] + 2.0, h + 2.0),
-			Rect2((g[0] - 1.0) * k, (g[1] - 1.0) * k, (g[2] + 2.0) * k, (h + 2.0) * k), colour)
-		x += g[2] + g[4]

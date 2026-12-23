@@ -56,12 +56,17 @@ func entry(spell: int) -> Dictionary:
 
 # ---- casting ---------------------------------------------------------------------------------
 
-## What `spell` costs member `m` at its mastery of the spell's school, [spell points,
-## recovery], by the game's table (0x422be5, 0x422bec).
-func cost(m: Dictionary, spell: int) -> Array:
+## The skill of member `m` in `spell`'s school, [level, mastery].
+func skill_for(m: Dictionary, spell: int) -> Array:
+	return m.skills[Member.FIRE + int(entry(spell).school)]
+
+
+## What `spell` costs member `m` at its mastery, {points, recovery}, by the game's table
+## (0x422be5, 0x422bec).
+func cost(m: Dictionary, spell: int) -> Dictionary:
 	var s := entry(spell)
-	var mastery := int(m.skills[Member.FIRE + int(s.school)][1])
-	return [int(s.points[mastery]), float(s.recovery[mastery])]
+	var mastery := int(skill_for(m, spell)[1])
+	return {points = int(s.points[mastery]), recovery = float(s.recovery[mastery])}
 
 
 ## F, the game's S (0x42b167): the selected member casts its quick spell; with none, or with
@@ -72,7 +77,7 @@ func quick_or_attack() -> void:
 		return
 	var m: Dictionary = game.team.members[n - 1]
 	var spell := int(m.quick)
-	if spell == 0 or int(m.sp) < int(cost(m, spell)[0]):
+	if spell == 0 or int(m.sp) < cost(m, spell).points:
 		game.combat.attack()
 	else:
 		member_casts(n, spell)
@@ -102,15 +107,15 @@ func member_casts(n: int, spell: int, at = null) -> bool:
 		game.say("%s is not part of the viewer yet." % s.name, game.combat.SAID)
 		return false
 	var m: Dictionary = team.members[n - 1]
-	var skill: Array = m.skills[Member.FIRE + int(s.school)]
+	var skill := skill_for(m, spell)
 	var takes := cost(m, spell)
-	if int(m.sp) < int(takes[0]):
+	if int(m.sp) < takes.points:
 		game.say(_text("too_few"), game.combat.SAID)
 		return false
 	if not _allowed(spell):
 		return false
-	m.sp = int(m.sp) - int(takes[0])
-	team.recover(n, float(takes[1]))
+	m.sp = int(m.sp) - takes.points
+	team.recover(n, takes.recovery)
 	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}, spell, game.combat.picked(at))
 	return true
 

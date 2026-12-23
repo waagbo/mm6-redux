@@ -41,6 +41,7 @@ const SPINE := Rect2(588.0, 263.0, 30.0, 87.0)      # the Calendar book's spine 
 const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
 const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
 const Party := preload("res://party.gd")
+const GameFont := preload("res://font.gd")
 const AT_EASE := 1          # the expression of a face without a condition (0x4849da, not traced)
 const DEAD_FACE := 98       # the gravestone's
 # A condition's expression (the jump table at 0x484cf0): Cursed 2, Weak 3, Asleep 4, Afraid
@@ -104,11 +105,7 @@ func setup(g: Node) -> void:
 				faces[int(e)] = load("res://assets/" + p.faces[e])
 		_faces.append(faces)
 	for n in ["lucida", "smallnum"]:
-		var src: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/ui/%s.json" % n))
-		var glyphs := {}
-		for code in src.glyphs:
-			glyphs[int(code)] = src.glyphs[code]
-		_fonts[n] = {tex = load("res://assets/ui/%s.png" % n), height = float(src.height), glyphs = glyphs}
+		_fonts[n] = GameFont.new(n, _k)
 
 
 ## Take the small map of the map that has just been entered.
@@ -241,18 +238,10 @@ func step_zoom(by: int) -> void:
 
 # ---- text in the game's fonts ---------------------------------------------------------------
 
-func text_width(font: Dictionary, s: String) -> float:
-	var w := 0.0
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g != null:
-			w += g[2] + g[3] + g[4]
-	return w
-
 
 ## True if `s` is one line that the status bar has room for.
 func fits(s: String) -> bool:
-	return not s.contains("\n") and text_width(_fonts.lucida, s) <= STATUS.size.x
+	return not s.contains("\n") and _fonts.lucida.width(s) <= STATUS.size.x
 
 
 ## `s` cut short, if need be, to what the status bar has room for.
@@ -265,22 +254,9 @@ func trimmed(s: String) -> String:
 	return s.strip_edges() + "..."
 
 
-func _write(font: Dictionary, s: String, at: Vector2) -> void:
-	var x := at.x
-	var h: float = font.height
-	for i in s.length():
-		var g = font.glyphs.get(s.unicode_at(i))
-		if g == null:
-			continue
-		x += g[3]
-		# one pixel more on every side: the enlarged letter's soft edge
-		draw_texture_rect_region(font.tex, Rect2(x - 1.0, at.y - 1.0, g[2] + 2.0, h + 2.0),
-			Rect2((g[0] - 1.0) * _k, (g[1] - 1.0) * _k, (g[2] + 2.0) * _k, (h + 2.0) * _k))
-		x += g[2] + g[4]
-
-
-func _centred(font: Dictionary, s: String, box: Rect2) -> void:
-	_write(font, s, Vector2(roundf(box.position.x + (box.size.x - text_width(font, s)) / 2.0), box.position.y))
+## `s` in the middle of `box`.
+func _centred(font: RefCounted, s: String, box: Rect2) -> void:
+	font.draw_centred(self, PackedStringArray([s]), box.position.x, box.size.x, box.position.y)
 
 
 # ---- drawing ---------------------------------------------------------------------------------
