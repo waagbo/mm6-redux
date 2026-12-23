@@ -935,6 +935,7 @@ func _screen_frame() -> void:
 	await _encounters(o)
 	await _weak_and_asleep(o)
 	await _days_without_rest(o)
+	await _scripts_on_members(o)
 	await _calendar(o)
 	await _sky_by_day(o)
 	await _light(o)
@@ -1918,6 +1919,286 @@ func _wait_until_dawn(r: Control) -> void:
 ## Every member's hit points.
 func _hit_points() -> Array:
 	return g.team.members.map(func(m: Dictionary) -> int: return int(m.hp))
+
+
+## Scripts reading and changing the members' own numbers (events.gd; docs/FORMATS.md, "What
+## scripts read and change of a member"), by scripts of its own for the members ForPlayer
+## chooses, and by one of New Sorpigal's.  The numbers are worked out by hand from the game's
+## rules for the Quick Start party: Roderick, Alexis, Serena and Zoltan with 31, 31, 24, 24
+## hit points and 7, 7, 22, 22 spell points.  Starts with a new party and ends with one, with
+## the clock and the food as they were.
+func _scripts_on_members(_o: Control) -> void:
+	var t: RefCounted = g.team
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	# Whom ForPlayer chooses: one, All, the selected one (Alexis), one at random.
+	for gift in [["Add", "SP", 5], ["Set", "MightBonus", 10], ["Add", "FireResistance", 7]]:
+		var what := "%s %s %d" % gift
+		var got: Array = [3, 5, 4].map(func(who: int) -> Array: return _gets(who, gift))
+		_check("%s for Player4, for All and for the selected Alexis: they have it and nobody else (%s)" % [what, got],
+			got == [[4], [1, 2, 3, 4], [2]])
+		var lucky := {}
+		for k in 60:
+			lucky[_gets(6, gift)] = true
+		_check("%s for Random: one member at a time, and in sixty times each of them (%s)" % [what, lucky.keys()],
+			lucky.size() == 4 and [1, 2, 3, 4].all(func(n: int) -> bool: return lucky.has([n])))
+	t.setup(g.world.get("party", []))
+	_check("Compare SP is true when one of the chosen has the points: 22 for Player4 and for All, not for Player1",
+		_asks(3, "SP", 22) and not _asks(3, "SP", 23) and _asks(5, "SP", 22) and not _asks(5, "SP", 23) and not _asks(0, "SP", 22))
+	# Spell points: up to the full ones, down to 0.
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "SP", "value": 3}])
+	var points: Array = [_spell_points()]
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "SP", "value": 10}])
+	points.append(_spell_points())
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Subtract", "var": "SP", "value": 12}])
+	points.append(_spell_points())
+	_check("Set SP 3, Add SP 10 up to the full ones, Subtract SP 12 down to 0 (%s)" % [points],
+		points == [[3, 3, 3, 3], [7, 7, 13, 13], [0, 0, 1, 1]])
+	# Hit points: Subtract is a blow (0x47fee0).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "HP", "value": 5},
+		{"op": "ForPlayer", "who": 1}, {"op": "Subtract", "var": "HP", "value": 31},
+		{"op": "ForPlayer", "who": 2}, {"op": "Subtract", "var": "HP", "value": 100}])
+	_check("Subtract HP hurts as a blow does: 5 leaves Roderick 26, 31 leave Alexis Unconscious, 100 leave Serena Dead (%s; %s)" % [
+		_hit_points(), ", ".join(_worst_of_each().map(func(c: int) -> String: return t.word(c)))],
+		_hit_points() == [26, 0, -76, 24] and _worst_of_each() == [t.GOOD, t.UNCONSCIOUS, t.DEAD, t.GOOD])
+	_check("Compare HP asks for the hit points, HasFullHP whether they are full, whatever the value: Roderick has 26 and not all of them, Zoltan all",
+		_asks(0, "HP", 26) and not _asks(0, "HP", 27) and not _asks(0, "HasFullHP", 0) and _asks(3, "HasFullHP", 99) and _asks(5, "HasFullHP", 0))
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "HP", "value": 20}])
+	var health: Array = [_hit_points()]
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "HP", "value": 6}])
+	health.append(_hit_points())
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "HasFullHP", "value": 0}])
+	health.append(_hit_points())
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "HasFullHP", "value": 0},
+		{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "HasFullHP", "value": 5}])
+	health.append(_hit_points())
+	_check("Set HP 20, Add HP 6 up to the full ones, Add and Set HasFullHP fill them, Subtract HasFullHP does nothing (%s)" % [health],
+		health == [[20, 20, 20, 20], [26, 26, 24, 24], [31, 26, 24, 24], [31, 31, 24, 24]])
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "SP", "value": 0}])
+	var drained: bool = _asks(5, "HasFullSP", 0)
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Add", "var": "HasFullSP", "value": 0}])
+	_check("Add HasFullSP fills Serena's spell points (%s), and Compare HasFullSP is true for her alone" % [_spell_points()],
+		_spell_points() == [0, 0, 22, 0] and not drained and _asks(2, "HasFullSP", 0) and not _asks(0, "HasFullSP", 0))
+	# Statistics: the base, the bonus, and both as worked out.
+	t.setup(g.world.get("party", []))
+	var blows: Array = _blows()
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "MightBonus", "value": 10}])
+	_check("Set MightBonus 10 for Roderick: his blow adds 5 instead of 2, nobody else's changes (dice %s, then %s)" % [blows, _blows()],
+		blows == [[3, 3, 2], [4, 2, 0], [2, 4, -1], [2, 2, -1]] and _blows() == [[3, 3, 5], [4, 2, 0], [2, 4, -1], [2, 2, -1]])
+	g.show_party()
+	_check("and the party's list says Might 27", g.last_message.contains("Might 27, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6"))
+	g.clear_message()
+	_check("Compare MightBonus asks for the bonus (10), BaseMight for the base (17), CurrentMight for the two together (27)",
+		_is(0, "MightBonus", 10) and _is(0, "BaseMight", 17) and _is(0, "CurrentMight", 27) and _asks(5, "CurrentMight", 27) and not _asks(1, "CurrentMight", 27))
+	var bonuses: Array = []
+	for change in [["Set", 266], ["Add", 300], ["Subtract", 270]]:
+		_script([{"op": "ForPlayer", "who": 0}, {"op": change[0], "var": "CurrentMight", "value": change[1]}])
+		bonuses.append(int(t.members[0].bonus.stats[0]))
+	_check("Set, Add and Subtract CurrentMight change the bonus: Set 266 keeps the low byte, 10; Add 300 stops at 255; Subtract 270 leaves -15 (%s) and Might 2" % [bonuses],
+		bonuses == [10, 255, -15] and _is(0, "CurrentMight", 2) and _is(0, "BaseMight", 17))
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "BaseMight", "value": 21}, {"op": "Set", "var": "BaseIntellect", "value": 22},
+		{"op": "Set", "var": "BasePersonality", "value": 23}, {"op": "Set", "var": "BaseEndurance", "value": 24}, {"op": "Set", "var": "BaseSpeed", "value": 25},
+		{"op": "Set", "var": "BaseAccuracy", "value": 26}, {"op": "Set", "var": "BaseLuck", "value": 27}])
+	_check("each statistic by its name (%s)" % t.describe(1)[1], t.describe(1)[1] == "Might 21, Intellect 22, Personality 23, Endurance 24, Accuracy 26, Speed 25, Luck 27")
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}] + ["Might", "Intellect", "Personality", "Endurance", "Speed", "Accuracy", "Luck"].map(
+		func(name: String) -> Dictionary: return {"op": "Add", "var": "Base" + name, "value": 20}))
+	var full: Array = t.members.map(func(m: Dictionary) -> Array: return [int(m.full_hp), int(m.full_sp), int(m.ac)])
+	_check("+20 to every statistic of everyone lifts the full hit points, the full spell points and the armour class (%s), not the points they have (%s, %s)" % [
+		full, _hit_points(), _spell_points()], full == [[49, 13, 20], [49, 13, 6], [36, 37, 6], [36, 37, 6]]
+		and _hit_points() == [31, 31, 24, 24] and _spell_points() == [7, 7, 22, 22])
+	# New Sorpigal's fountain of Might (event 150): once for a member until its bonus is gone.
+	t.setup(g.world.get("party", []))
+	t.choose(2)
+	g.events.run(150)
+	var drunk: Array = [g.last_message]
+	g.clear_message()
+	g.events.run(150)
+	drunk.append(g.last_message)
+	_check("the selected Alexis drinks from New Sorpigal's fountain of Might (oute3 event 150) once: Might 24, nobody else's changes (%s)" % [drunk],
+		drunk == ["+10 Might temporary.", "Refreshing!"] and _is(1, "CurrentMight", 24) and [0, 2, 3].all(func(who: int) -> bool: return _is(who, "MightBonus", 0)))
+	g.clear_message()
+	# Resistances, level, armour class and age.
+	t.setup(g.world.get("party", []))
+	var kinds := ["Fire", "Electricity", "Cold", "Poison", "Magic"]
+	var hardens: Array = [{"op": "ForPlayer", "who": 2}]
+	for k in 5:
+		hardens.append({"op": "Add", "var": kinds[k] + "Resistance", "value": k + 1})
+		hardens.append({"op": "Set", "var": kinds[k] + "ResistanceBonus", "value": k + 11})
+	_script(hardens)
+	var serena: Dictionary = t.members[2]
+	_check("each resistance and its bonus by its name, Serena's alone (%s, %s)" % [serena.resistances, serena.bonus.resistances],
+		str(serena.resistances) == "[1, 2, 3, 4, 5]" and str(serena.bonus.resistances) == "[11, 12, 13, 14, 15]" and range(5).all(func(k: int) -> bool:
+			return _is(2, kinds[k] + "Resistance", k + 1) and _is(2, kinds[k] + "ResistanceBonus", k + 11) and _is(0, kinds[k] + "Resistance", 0)))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "BaseLevel", "value": 5}, {"op": "Set", "var": "LevelBonus", "value": 10},
+		{"op": "Set", "var": "ACBonus", "value": 40}, {"op": "Set", "var": "AC", "value": 3}])
+	var roderick: Dictionary = t.members[0]
+	_check("level 5 and 10 more give Roderick 73 full hit points and 21 full spell points, armour class 40 more 54 (%d, %d, %d); AC itself cannot be set" % [
+		roderick.full_hp, roderick.full_sp, roderick.ac], int(roderick.full_hp) == 73 and int(roderick.full_sp) == 21 and int(roderick.ac) == 54
+		and _is(0, "BaseLevel", 5) and _is(0, "LevelBonus", 10) and _is(0, "ACBonus", 40) and _is(0, "AC", 54))
+	t.setup(g.world.get("party", []))
+	var young: bool = _asks(0, "Age", 21) and not _asks(0, "Age", 27)       # born 1139-1144, the year is 1165
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "Age", "value": 50}, {"op": "Subtract", "var": "Age", "value": 10}])
+	var old: String = t.describe(1)[1]
+	_check("40 years older, Roderick's statistics are those of the band from 50 to 99 (%s): 25 full hit points and 10 full spell points (%d, %d)" % [
+		old, t.members[0].full_hp, t.members[0].full_sp], young and _asks(0, "Age", 61) and not _asks(0, "Age", 67)
+		and old == "Might 12, Intellect 7, Personality 22, Endurance 11, Accuracy 15, Speed 13, Luck 6"
+		and int(t.members[0].full_hp) == 25 and int(t.members[0].full_sp) == 10)
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Set", "var": "Age", "value": 0}])
+	_check("Set Age 0 makes him as old as he is", not _asks(0, "Age", 27) and int(t.members[0].full_hp) == 31)
+	if g.sounds != null:
+		g.sounds.heard.clear()
+		_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "Age", "value": 0}, {"op": "Add", "var": "HasFullHP", "value": 0}, {"op": "Set", "var": "AC", "value": 1}])
+		var silent: bool = g.sounds.heard.is_empty()
+		_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "HP", "value": 1}, {"op": "Add", "var": "SP", "value": 1}, {"op": "Set", "var": "LuckBonus", "value": 1},
+			{"op": "Add", "var": "BaseLevel", "value": 1}, {"op": "Add", "var": "ColdResistance", "value": 1}])
+		_check("each of them chimes, but age, armour class and the full points do not", silent and g.sounds.heard == [Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST, Sounds.QUEST])
+	# Skills: the whole byte, the level with 64 more for Expert and 128 for Master.
+	t.setup(g.world.get("party", []))
+	_check("Compare Skill26 asks for Perception: Alexis has it at 1, Roderick not at all", _is(1, "Skill26", 1) and _is(0, "Skill26", 0) and _asks(5, "Skill26", 1))
+	var fire: Array = []
+	for press in 3:         # Shift+K: Zoltan's Fire at 10, Normal, Expert and Master
+		g._unhandled_input(_viewer_key(KEY_K))
+		fire.append([10, 74, 138].map(func(value: int) -> bool: return _is(3, "Skill12", value)))
+	_check("Expert counts 64 more and Master 128: 10, 74 and 138 for Fire at 10", fire == [[true, false, false], [false, true, false], [false, false, true]])
+	_script([{"op": "ForPlayer", "who": 3}, {"op": "Subtract", "var": "Skill12", "value": 4}])
+	_check("Subtract Skill12 4 leaves Zoltan Fire at 6, Master still (%s)" % t.describe(4)[2],
+		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
+	g._unhandled_input(_viewer_key(KEY_K))
+	g.clear_message()
+	# Set and Add of a skill, by hand from 0x440fa1 and 0x441d89: Alexis's Perception, 1 at first.
+	t.setup(g.world.get("party", []))
+	var perception: Array = []
+	for change in [["Set", 4], ["Set", 70], ["Set", 1], ["Set", 138]]:
+		perception.append(_skill_after(change))
+	_check("Set Skill26 4 joins the level's bits and 1, 5; 70 is Expert 6; 1 joins its 6 and takes the mastery, 7; 138 is Master 10 (%s)" % [perception],
+		perception == ["Normal 5", "Expert 6", "Normal 7", "Master 10"] and _is(0, "Skill26", 0))
+	t.setup(g.world.get("party", []))
+	perception.clear()
+	for change in [["Add", 1], ["Add", 64], ["Set", 70], ["Add", 64], ["Add", 2]]:
+		perception.append(_skill_after(change))
+	_check("Add Skill26 1 to 1 leaves 1, for it joins the bits; 64 makes it 60; of Expert 6 64 makes Expert 60, then 2 joins its 60 and takes the mastery, 62 (%s)" % [perception],
+		perception == ["Normal 1", "Normal 60", "Expert 6", "Expert 60", "Normal 62"])
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Skill7", "value": 1}])
+	_check("Set Skill7 1 for All, as in the sci-fi map's event 61, gives everyone the Blaster at 1",
+		range(4).all(func(who: int) -> bool: return _is(who, "Skill7", 1)))
+	# What the game notes of one member, such as a fountain it has drunk from for good (0x44016e).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "PlayerBit", "value": 10}, {"op": "Add", "var": "PlayerBit", "value": 12}])
+	var noted: Array = [_asks(1, "PlayerBit", 10), _asks(1, "PlayerBit", 12), _asks(1, "PlayerBit", 3), _asks(0, "PlayerBit", 10)]
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Subtract", "var": "PlayerBit", "value": 10}])
+	noted.append(_asks(1, "PlayerBit", 10))
+	_check("PlayerBit 10 and 12 are noted of Alexis, not 3, and nothing of Roderick; Subtract forgets 10 (%s)" % [noted],
+		noted == [true, true, false, false, false])
+	# What ends the bonuses (0x484520): a rest as it begins ...
+	var r: Control = g.rest
+	if r == null:
+		return
+	g.party.Food = 20
+	t.setup(g.world.get("party", []))
+	var ages := _ages()
+	_script(_blessed())
+	var high := _hit_points()
+	g._unhandled_input(_key(KEY_R))
+	_seed_rest(r, false)
+	_click_rest(r, "rest")
+	_check("a rest as it begins takes the bonuses away, but not the age's, and leaves the base: Roderick's BaseMight 19 (full hit points %s before)" % [high],
+		r.state == r.RESTING and high == [46, 46, 34, 34] and _unblessed() and _is(0, "BaseMight", 19)
+		and _hit_points() == [31, 31, 24, 24] and _ages() == ages.map(func(years: int) -> int: return years + 5))
+	await _rest_screen_idle(r)
+	# ... and each day from the fourth without one.
+	t.setup(g.world.get("party", []))
+	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	ages = _ages()
+	_script(_blessed())
+	g._unhandled_input(_key(KEY_R))
+	for day in 3:
+		await _wait_until_dawn(r)
+	var third: bool = range(4).all(func(who: int) -> bool: return _is(who, "MightBonus", 10))
+	t.rng.seed = 4
+	await _wait_until_dawn(r)
+	r.close()
+	_check("the third day without a rest leaves the bonuses, the fourth ends them, but not the age's (%d days)" % t.days_without_rest,
+		third and t.days_without_rest == 4 and _unblessed() and _ages() == ages.map(func(years: int) -> int: return years + 5))
+	# Shift+K's 200 spell points stay until its fourth press.
+	t.setup(g.world.get("party", []))
+	g._unhandled_input(_viewer_key(KEY_K))
+	_script(_blessed())
+	t.rest_and_heal()
+	var learnt := _spell_points()
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+	_check("Shift+K's 200 spell points outlast a rest (%s) and go with its fourth press" % [learnt],
+		learnt == [207, 207, 222, 222] and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
+	t.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.party.Food = food
+	g.clear_message()
+	await _frames(5)
+
+
+## The members (1-4) who have `gift`, [op, variable, value], after a script gave it to the ones
+## ForPlayer `who` chooses in a new party without spell points, Alexis being selected.
+func _gets(who: int, gift: Array) -> Array:
+	g.team.setup(g.world.get("party", []))
+	for m in g.team.members:
+		m.sp = 0
+	g.team.choose(2)
+	_script([{"op": "ForPlayer", "who": who}, {"op": gift[0], "var": gift[1], "value": gift[2]}])
+	return range(1, 5).filter(func(n: int) -> bool: return _asks(n - 1, gift[1], gift[2]))
+
+
+## A script's Compare of `variable` with `value` for the members ForPlayer `who` chooses.
+func _asks(who: int, variable: String, value: int) -> bool:
+	g.level.vars.erase("MapVar99")
+	_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": variable, "value": value, "jump": 3},
+		{"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 1}])
+	return int(g.level.vars.get("MapVar99", 0)) == 1
+
+
+## Alexis's Perception after a script's `change` of it, [op, value].
+func _skill_after(change: Array) -> String:
+	_script([{"op": "ForPlayer", "who": 1}, {"op": change[0], "var": "Skill26", "value": change[1]}])
+	var s: Array = g.team.members[1].skills[26]
+	return "%s %d" % [["Normal", "Expert", "Master"][s[1]], s[0]]
+
+
+## Every member's spell points.
+func _spell_points() -> Array:
+	return g.team.members.map(func(m: Dictionary) -> int: return int(m.sp))
+
+
+## `variable` is `value` for a script: Compare is true with it and false with one more.
+func _is(who: int, variable: String, value: int) -> bool:
+	return _asks(who, variable, value) and not _asks(who, variable, value + 1)
+
+
+## The dice of every member's blow, [count, sides, add].
+func _blows() -> Array:
+	return g.team.members.map(func(m: Dictionary) -> Array: return m.melee.dice.map(func(v) -> int: return int(v)))
+
+
+## A script that gives everyone bonuses, 5 years, 2 Might for good and all their hit points.
+func _blessed() -> Array:
+	return [{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "MightBonus", "value": 10}, {"op": "Set", "var": "LevelBonus", "value": 5},
+		{"op": "Set", "var": "ACBonus", "value": 20}, {"op": "Set", "var": "MagicResistanceBonus", "value": 15}, {"op": "Add", "var": "Age", "value": 5},
+		{"op": "Add", "var": "BaseMight", "value": 2}, {"op": "Add", "var": "HP", "value": 100}]
+
+
+## The bonuses of _blessed() are gone from everyone.
+func _unblessed() -> bool:
+	return range(4).all(func(who: int) -> bool: return ["MightBonus", "LevelBonus", "ACBonus", "MagicResistanceBonus"].all(
+		func(v: String) -> bool: return _is(who, v, 0)))
+
+
+## Every member's age, as a script's Compare finds it.
+func _ages() -> Array:
+	return range(4).map(func(who: int) -> int:
+		return range(10, 120).filter(func(years: int) -> bool: return _asks(who, "Age", years)).max())
 
 
 ## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.

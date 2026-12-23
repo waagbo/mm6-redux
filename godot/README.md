@@ -447,6 +447,12 @@ Buildings
 Outdoors
 - Decorations with an event can be used: fruit trees give food and change their picture,
   wells and fountains run their scripts, chests hand over their named items once.
+- What a script gives or takes goes to the members it chooses, mostly the selected one: hit
+  points, spell points, statistics, resistances, level, armour class, age and skills. The
+  fountain of Might in New Sorpigal makes the blows of the one who drinks harder, and
+  whether a sword in a stone gives way depends on the Might of the one who pulls. What is
+  only for a time ends with the next rest or trip, or on the fourth day without one; some
+  fountains that raise a statistic for good help each member once.
 
 Dungeons
 - Doors slide the way the map file says (direction, distance, speed), block you while
@@ -632,7 +638,7 @@ Sound effects
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
-  damage, summoned objects, sounds, random items, changes to statistics.
+  damage, summoned objects, sounds, random items.
 - Light radius is a guess from an undocumented field; walls do not block lamp light.
 - Nothing is saved between runs.
 
@@ -933,7 +939,13 @@ statistics. Then days without a rest, waited until dawn on the Rest screen: the 
 changing nothing, the second leaving everyone Weak from 3:00 (`00_rest_weak.png`) and
 eating a food, a rest starting the count again, without food the hit points falling to
 the game's numbers, a seeded fourth day killing one member and driving one Insane, and no
-day counted from the 28th to the 1st when Exit passes the wait at once. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
+day counted from the 28th to the 1st when Exit passes the wait at once. Scripts of its own
+then read and change the members' numbers, for one member, all, the selected one and one
+at random: hit points and spell points up to the full ones and down, a member knocked
+down, statistics, resistances, level, armour class, age and skills, each with what follows
+from it in the full points, the blows and the party's list; New Sorpigal's fountain of
+Might helps the selected member once; what a script notes of one member it does not find
+of another; and a rest and the fourth day without one end what was for a time. It opens the Calendar (`00_calendar.png`, `00_calendar_original.png`,
 `00_calendar_1166.png`) with T and with a click on the frame's spine, with the book's
 sound and the spine pressed, the clock standing, as wide as the opening and in 4:3; at
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October

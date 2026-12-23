@@ -170,6 +170,8 @@ func _test(o: Dictionary) -> bool:
 	if v == "MainCondition":
 		# The worst's number is at least the value, or there is none (0x440346).
 		return _chosen().any(func(n: int) -> bool: return team.worst(n) == team.GOOD or team.worst(n) >= value)
+	if of_member(v):
+		return _chosen().any(func(n: int) -> bool: return team.passes(n, v, value))
 	return int(game.party.get(v, 0)) >= value
 
 
@@ -194,11 +196,23 @@ static func condition(v: String) -> int:
 	return int(v.substr(9)) if v.begins_with("Condition") and v.substr(9).is_valid_int() else -1
 
 
+## True for the numbers of the member record that scripts change: a statistic, a resistance,
+## the level and the armour class, each with its Bonus, and a skill.
+static func recorded(v: String) -> bool:
+	return v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") or v.begins_with("Current") \
+		or (v.begins_with("Skill") and v != "SkillPoints")
+
+
+## True for the variables that are a member's own numbers, which party.gd reads and changes
+## (passes(), change()).
+static func of_member(v: String) -> bool:
+	return recorded(v) or v in ["HP", "SP", "HasFullHP", "HasFullSP", "AC", "Age", "PlayerBit"]
+
+
 ## True for the variables the game chimes for: the ones listed, and every statistic,
 ## resistance, skill and condition of a character.
 static func chimes(v: String) -> bool:
-	return v in CHIMING or v.ends_with("Bonus") or v.ends_with("Resistance") or v.begins_with("Base") \
-		or v.begins_with("Current") or v.begins_with("Condition") or (v.begins_with("Skill") and v != "SkillPoints")
+	return v in CHIMING or recorded(v) or v.begins_with("Condition")
 
 
 ## how: 0 = set, 1 = add, -1 = subtract.
@@ -258,6 +272,10 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 				game.team.end(n, condition(v))
 			else:
 				game.team.set_since(n, condition(v), game.time)
+		return
+	if of_member(v):
+		for n in _chosen():
+			game.team.change(n, v, how, value, game.time)
 		return
 	var before := int(game.party.get(v, 0))
 	game.party[v] = value if how == 0 else maxi(before + how * value, 0) if v in ["Gold", "Food"] else before + how * value
