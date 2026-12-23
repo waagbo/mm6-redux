@@ -405,8 +405,8 @@ func aimed(from: Vector3, to: Vector3) -> Creature:
 
 
 ## How far along the segment from..to (0 to 1) it enters creature `c`'s cylinder, or -1.  It
-## enters only one whose middle is still before it, by a unit (0x45ef1e): what leaves a
-## creature from its edge does not meet it.
+## enters only one whose middle is still before it, by a unit (0x45ef1e): what flies off
+## from a creature's edge does not meet it.
 func enters(c: Creature, from: Vector3, to: Vector3) -> float:
 	var along := to - from
 	var flat := Vector2(along.x, along.z)

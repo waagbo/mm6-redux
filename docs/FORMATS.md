@@ -554,9 +554,9 @@ The screen frame (the game draws at 640x480)
     becomes the object + 1, if the list has it (Incinerate's 1101 it does not: it is gone),
     and the spell's sound + 1 plays. The same case is that of Static Charge (2010),
     Lightning Bolt (2060), Implosion (2080), Cold Beam (3010), Ice Bolt (3050), Acid Burst
-    (3070), Deadly Swarm (4030), Blades (4050), Mass Distortion (4100), Mind Blast (6020),
-    Psychic Shock (6090), Harm (7030) and Flying Fist (7090); the list has no 4051, 7031 or
-    7091. Magic Arrow's (4010) is Spirit Arrow's (0x45cd5d), Dragon Breath's (9080) the
+    (3070), Deadly Swarm (4030), Blades (4050, which must roll, below), Mass Distortion
+    (4100), Mind Blast (6020), Psychic Shock (6090), Harm (7030) and Flying Fist (7090); the
+    list has no 4051, 7031 or 7091. Magic Arrow's (4010) is Spirit Arrow's (0x45cd5d), Dragon Breath's (9080) the
     Fireball's (0x45d4dd).
   - Ice Blast's (3090, 0x45caa6) becomes the shard 3092 where it stops, on whatever it is, and
     hurts nobody itself. Seven copies of the shard leave from there, level, at 1000 units a
@@ -565,15 +565,17 @@ The screen frame (the game draws at 640x480)
     where it stops (0x45cb71) it does the spell's hit to an actor, becomes 3091 and plays the
     sound + 1. The two shards 45 degrees off the way still have the actor the missile stopped
     on ahead of them, and hit it at once.
-  - Destroy Undead's (8040, 0x45cf5c) does its hit only to an actor whose (kind - 1) / 3 is
+  - Destroy Undead's (8040, 0x45cf5c) does its hit only to an actor whose (number - 1) / 3 is
     24, 31 or 51 (the Ghosts 73-75, the Liches 94-96, the Skeletons 154-156), and no
     resistance lowers it (0x4318f3); it becomes 8041 and sounds on any other too.
   - Toxic Cloud's (9010, 0x45cffe) flies at 1000 units a second. A hit on the ground (type
     0), a decoration (5) or a face (6) is ignored: the case returns 1 and the mover goes on,
     which outdoors lets it through the ground and throws it back from a face, v + 2 x
-    max(|v . n|, speed / 8) x n (0x4629b4, indoors 0x463491); on a level floor (polygon type
-    3) its upward speed becomes 0 and it slides. After each contact its speed is x 58500 /
-    65536. On an actor it does its hit, becomes 9011 and plays the sound + 1. At the end of
+    max(|v . n|, speed / 8) x n (0x4629b4, indoors 0x463491). A level floor (polygon type 3)
+    outdoors sets its upward speed to 0, so it slides (0x46296e); indoors it only puts it 1
+    unit above the floor (0x46344a), so it meets the floor again and again. On both it lies
+    still once it goes less than 20 units a second over the floor, and then meets no actor
+    any more (0x46315b). After each contact its speed is x 58500 / 65536. On an actor it does its hit, becomes 9011 and plays the sound + 1. At the end of
     its time (type 2, 0x45d01a), if it is then within 5020 units of its start, it becomes 9011
     with sound 8 and hurts nobody; further off it is just gone.
   - Ring of Fire (7, 0x42398e): the actors within 512 units of the party at Normal, 1024 at

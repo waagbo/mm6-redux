@@ -26,8 +26,7 @@ const Creatures := preload("res://creatures.gd")
 const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "quick_spell", "quick_attack_spells",
-	"ctrl_click",
-	"indoors"]
+	"ctrl_click", "party_falls", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -125,7 +124,8 @@ func _run() -> void:
 		one_target_air_water = _one_target_air_water, one_target_others = _one_target_others,
 		mass_distortion = _mass_distortion, destroy_undead = _destroy_undead, dragon_breath = _dragon_breath,
 		ice_blast = _ice_blast, toxic_cloud = _toxic_cloud, ring = _ring, fire_blast = _fire_blast,
-		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click, indoors = _indoors}
+		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
+		party_falls = _party_falls, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -286,6 +286,11 @@ func _cast(spell: int) -> void:
 	_click_book(TAB + TAB_STEP * _school(spell))
 	_click_book(SPELLS[spell][1])
 	_click_book(SPELLS[spell][1])
+
+
+## One missile is in the air: `object`, at `speed` metres a second.
+func _one_flies(object: int, speed: float) -> bool:
+	return cb.missiles.size() == 1 and int(cb.missiles[0].object) == object and absf(cb.missiles[0].velocity.length() - speed) < 0.01
 
 
 ## Wait until the missiles of the cast are gone and their explosions shown; the objects
@@ -609,8 +614,7 @@ func _spirit_arrow() -> void:
 		not g.spellbook.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT
 		and int(m.sp) == 6 and is_equal_approx(m.recovery / POINT, 90.0))
 	_check("object 5000 flies, at 40 m/s, with the spell's sound 14000 (%s)" % [g.sounds.heard],
-		cb.missiles.size() == 1 and int(cb.missiles[0].object) == 5000
-		and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01 and g.sounds.heard.has(14000))
+		_one_flies(5000, 40.0) and g.sounds.heard.has(14000))
 	await _until_quiet(FLIGHT)
 	# What it does to the Goblin, over many casts: AC 6, no resistance.  Roderick's Accuracy
 	# 15 and Spirit Magic 1 hit it with 22 of 38 rolls from this near.
@@ -804,7 +808,7 @@ func _rolls_to_hit(rows: Array) -> void:
 			gob.place = was
 			gob.hp = 5000
 			_cast(row[0])
-			flew = flew and cb.missiles.size() == 1 and int(cb.missiles[0].object) == row[1] and absf(cb.missiles[0].velocity.length() - row[2]) < 0.01
+			flew = flew and _one_flies(row[1], row[2])
 			flew = (await _until_quiet(FLIGHT)).is_empty() and flew and g.sounds.heard.has(_sound(row[0]) + 1)
 			if gob.hp < 5000:
 				hits.append(5000 - int(gob.hp))
@@ -812,29 +816,32 @@ func _rolls_to_hit(rows: Array) -> void:
 				misses += 1
 		_check("%s is object %d at %d m/s, and is gone where it stops with sound %d and no explosion" % [name, row[1], row[2], _sound(row[0]) + 1], flew)
 		_check("of 40 at armour class 60, %d hit and %d miss (65 in 90 should hit)" % [hits.size(), misses], hits.size() >= 20 and misses >= 3)
-		_check("a hit does %d-%d at skill 10 (%s)" % [row[3], row[4], hits],
-			not hits.is_empty() and hits.min() >= row[3] and hits.max() <= row[4] and hits.max() > (row[3] + row[4]) / 2)
+		var mean: float = hits.reduce(func(a: int, b: int) -> int: return a + b, 0) / maxf(hits.size(), 1.0)
+		var middle: float = (row[3] + row[4]) / 2.0
+		# (That is three standard deviations of the average of twenty hits.)
+		_check("a hit does %d-%d at skill 10 (%s, %.1f on average)" % [row[3], row[4], hits, mean],
+			not hits.is_empty() and hits.min() >= row[3] and hits.max() <= row[4] and absf(mean - middle) <= maxf(middle * 0.1, 1.2))
 		kind.ac = 0
 		await _spares(row[0], gob, was, row[5])
 	kind.merge(keep, true)
 	_ready_party()
 
 
-## `spell` hurts `gob`, at `place`, but once it is immune to the spell's `kind` of damage the
+## `spell` hurts `gob`, at `place`, but once it is immune to the spell's `damage_kind` the
 ## same casts do nothing to it.
-func _spares(spell: int, gob: RefCounted, place: Vector3, kind := "fire") -> void:
+func _spares(spell: int, gob: RefCounted, place: Vector3, damage_kind := "fire") -> void:
 	var resist: Dictionary = herd.kind(gob).resist
 	var lost: Array = []
 	for much in [0, 200, 200]:
-		resist[kind] = much
+		resist[damage_kind] = much
 		gob.place = place
 		gob.hp = 5000
 		_cast(spell)
 		await _until_quiet(600)
 		lost.append(5000 - int(gob.hp))
-	_check("%s does nothing to a creature immune to its kind, %s (%d before it was, then %d and %d)" % [SPELLS[spell][0], kind, lost[0], lost[1], lost[2]],
+	_check("%s does nothing to a creature immune to its kind, %s (%d before it was, then %d and %d)" % [SPELLS[spell][0], damage_kind, lost[0], lost[1], lost[2]],
 		lost[0] > 0 and lost[1] == 0 and lost[2] == 0)
-	resist[kind] = 0
+	resist[damage_kind] = 0
 
 
 ## Fire Bolt and Incinerate: one missile that always hits, and hurts the one creature it
@@ -885,7 +892,7 @@ func _hit_one(rows: Array, too: Array = []) -> void:
 			beside.place = was + ahead * 1.5
 			beside.hp = 5000
 			_cast(row[0])
-			flew = flew and cb.missiles.size() == 1 and int(cb.missiles[0].object) == row[1] and absf(cb.missiles[0].velocity.length() - row[2]) < 0.01
+			flew = flew and _one_flies(row[1], row[2])
 			var booms := await _until_quiet(FLIGHT)
 			shown = shown and booms.size() == int(row[6]) and (booms.is_empty() or booms[0].distance_to(herd.middle(gob)) < 1.5)
 			did.append(5000 - int(gob.hp))
@@ -895,7 +902,7 @@ func _hit_one(rows: Array, too: Array = []) -> void:
 			flew and shown and g.sounds.heard.has(_sound(row[0]) + 1))
 		# (Fifteen in a hundred is at least three standard deviations of the average of twelve casts.)
 		_check("it always hits, armour class 200 or not, and does %d-%d at skill 10 (%s, %.1f on average)" % [row[3], row[4], did, mean],
-			did.min() >= row[3] and did.max() <= row[4] and absf(mean - row[5]) <= maxf(row[5] * 0.15, 1.7))
+			did.min() >= row[3] and did.max() <= row[4] and absf(mean - row[5]) <= maxf(row[5] * 0.15, 1.3))
 		_check("the creature behind it and the party are unhurt", beside.hp == 5000
 			and g.team.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 5000))
 	for row in rows:
@@ -925,8 +932,7 @@ func _mass_distortion() -> void:
 		gob.place = was
 		_cast(44)
 		if i == 0:
-			_check("Mass Distortion is object 4100 at 40 m/s", cb.missiles.size() == 1 and int(cb.missiles[0].object) == 4100
-				and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01)
+			_check("Mass Distortion is object 4100 at 40 m/s", _one_flies(4100, 40.0))
 		var booms := await _until_quiet(FLIGHT)
 		left.append([int(gob.hp), booms.size()])
 	_check("three casts take 45 in a hundred of the hit points the creature has left each time: 5000 to 2750, 1513 and 833, with an explosion each (%s)" % [left],
@@ -958,7 +964,7 @@ func _destroy_undead() -> void:
 			gob.place = was
 			gob.hp = 5000
 			_cast(82)
-			shown = shown and cb.missiles.size() == 1 and int(cb.missiles[0].object) == 8040 and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01
+			shown = shown and _one_flies(8040, 40.0)
 			shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(82) + 1)
 			did.append(5000 - int(gob.hp))
 	var mean: float = did.reduce(func(a: int, b: int) -> int: return a + b, 0) / float(did.size())
@@ -1002,7 +1008,7 @@ func _dragon_breath() -> void:
 		beside.place = was + ahead * 1.5
 		beside.hp = 5000
 		_cast(97)
-		shown = shown and cb.missiles.size() == 1 and int(cb.missiles[0].object) == 9080 and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01
+		shown = shown and _one_flies(9080, 40.0)
 		shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(97) + 1)
 		did[0].append(5000 - int(gob.hp))
 		did[1].append(5000 - int(beside.hp))
@@ -1067,8 +1073,7 @@ func _ice_blast() -> void:
 	_sturdy()
 	beside.place = there
 	_cast(32)
-	_check("Ice Blast is object 3090 at 40 m/s, with sound 12090", cb.missiles.size() == 1 and int(cb.missiles[0].object) == 3090
-		and absf(cb.missiles[0].velocity.length() - 40.0) < 0.01 and g.sounds.heard.has(12090))
+	_check("Ice Blast is object 3090 at 40 m/s, with sound 12090", _one_flies(3090, 40.0) and g.sounds.heard.has(12090))
 	var shards := await _shards(ahead)
 	var turns: Array = shards.map(func(each: Dictionary) -> int: return roundi(each.turn))
 	turns.sort()
@@ -1078,15 +1083,28 @@ func _ice_blast() -> void:
 		shards.size() == 7 and gob.hp == 5000 and shards.all(func(each: Dictionary) -> bool:
 			return each.object == 3092 and absf(each.speed - 10.0) < 0.05 and absf(each.up) < 0.2 and each.from.distance_to(herd.middle(gob)) < 1.0))
 	await _snap("spells_ice_blast")
-	for i in 12:        # half of what the slowest has to go to the one at the side
+	var fell := 0.0
+	for i in FLIGHT:
+		if cb.missiles.is_empty() and cb.bursts.is_empty():
+			break
+		beside.place = there        # it does not walk off before the shard is there
+		for mi in cb.missiles:
+			fell = minf(fell, mi.velocity.y)
 		await process_frame
-	var fell: float = cb.missiles.map(func(mi) -> float: return mi.velocity.y).min() if not cb.missiles.is_empty() else 0.0
-	var booms := await _until_quiet(FLIGHT)
 	var lost := [5000 - int(gob.hp), 5000 - int(beside.hp)]
 	_check("they fall on their way (%.1f m/s), and the one 2 m to the side is hurt by one: 22-32 (%d)" % [fell, lost[1]],
 		fell < -0.9 and lost[1] >= 22 and lost[1] <= 32)
 	_check("the Goblin it stopped on is hurt by two of them: 44-64 (%d); the party is not" % lost[0], lost[0] >= 44 and lost[0] <= 64
 		and g.team.members.all(func(m: Dictionary) -> bool: return int(m.hp) == 5000))
+	var two: Array = []
+	for i in 8:
+		gob.place = was
+		gob.hp = 5000
+		_cast(32)
+		await _until_quiet(FLIGHT)
+		two.append(5000 - int(gob.hp))
+	var mean: float = two.reduce(func(a: int, b: int) -> int: return a + b, 0) / 16.0
+	_check("a shard does 27 on average (%s by two each time, %.1f)" % [two, mean], absf(mean - 27.0) <= 1.2)
 	await _spares(32, gob, was, "cold")
 	# Cast at the ground it breaks there, and each shard turns into its explosion, 3091.
 	g.player.camera.rotation.x = deg_to_rad(-80.0)
@@ -1094,11 +1112,32 @@ func _ice_blast() -> void:
 	var nobody: bool = cb.picked() == null
 	_cast(32)
 	shards = await _shards(ahead)
-	booms = await _until_quiet(FLIGHT)
+	var booms := await _until_quiet(FLIGHT)
 	_check("on the ground it breaks as well: %d shards, and %d explosions where they stop" % [shards.size(), booms.size()],
 		nobody and shards.size() == 7 and booms.size() == 7)
 	kind.merge(keep, true)
 	_ready_party()
+
+
+## A Dragon Breath that bursts by the party fells everyone, and an Ice Blast stops in the same
+## moment: the party wakes in New Sorpigal and no missile is left, none of its shards either.
+func _party_falls() -> void:
+	_ready_party()
+	_learn(2)
+	for m in g.team.members:
+		m.hp = 1
+	var from: Vector3 = g.player.global_position + Vector3(0.0, 1.5, 0.0)
+	for spell in [97, 32]:
+		cb.launch(int(g.spells.entry(spell).object), from, from + Vector3.DOWN, {member = ZOLTAN, spell = spell, skill = 60, mastery = 2})
+	var fell := false
+	for i in 30:
+		await process_frame
+		if g.last_message.begins_with("Once again you"):
+			fell = true
+			break
+	_check("a burst fells the party as an Ice Blast stops: it wakes, and nothing flies on (%d missiles; %s)" % [cb.missiles.size(), g.last_message],
+		fell and cb.missiles.is_empty())
+	cb.clear()
 
 
 ## Toxic Cloud meets nothing but creatures (0x45cffe).  Outdoors the ground does not stop it.
@@ -1125,13 +1164,42 @@ func _toxic_cloud() -> void:
 	var booms := await _until_quiet(FLIGHT)
 	_check("Toxic Cloud cast at the ground outdoors flies on through it (%.1f m under it after 1.5 s), and is gone after its 60 m without an explosion (%d)" % [under, booms.size()],
 		nobody and under > 5.0 and booms.is_empty())
+	# A level floor of a model, unlike one indoors, makes it slide (0x46296e).
+	var middle: Vector3 = g.player.global_position
+	var slides := false
+	for i in 1600:
+		var x := middle + Vector3(i % 40 - 20, 0.0, i / 40 - 20) * 3.0
+		var floor_at: Dictionary = g.level.ray(x + Vector3(0.0, 40.0, 0.0), x - Vector3(0.0, 5.0, 0.0), true)
+		if floor_at.is_empty() or floor_at.normal.y < 0.9999:
+			continue
+		var ahead: Dictionary = g.level.ray(floor_at.position + Vector3(0.8, 1.0, 0.0), floor_at.position + Vector3(0.8, -1.0, 0.0), true)
+		if ahead.is_empty() or absf(ahead.position.y - floor_at.position.y) > 0.01:
+			continue
+		g.player.global_position = floor_at.position
+		g.player.rotation = Vector3(0.0, -PI / 2.0, 0.0)
+		g.player.camera.rotation.x = deg_to_rad(-60.0)
+		g.player.reset_physics_interpolation()
+		await _frames(20)
+		if g.player.global_position.distance_to(floor_at.position) > 0.1 or cb.picked() != null:
+			continue
+		_cast(90)
+		var before: Vector3 = cb.missiles[0].velocity
+		await _frames(12)
+		var after: Vector3 = cb.missiles[0].velocity
+		slides = _check("cast at a model's level floor outdoors it slides along it (%s, then %s)" % [before, after], before.y < -8.0
+			and after.y == 0.0 and absf(after.length() - 0.8926 * Vector2(before.x, before.z).length()) < 0.02)
+		break
+	if not slides:
+		_check("New Sorpigal has a model with a level floor to stand on", false)
+	cb.clear()
 	g.player.camera.rotation.x = 0.0
 	_ready_party()
 
 
-## Indoors it bounces off walls and slides along floors, each time with 0.893 of its speed
-## (0x4634b1, 0x46348c, 0x463761), and when its time is over it shows its explosion where it
-## is, with sound 8, and hurts nobody.
+## Indoors it bounces off walls (0x463491).  A level floor does not turn it: it meets the
+## floor again and again (0x46344a), each time with 0.893 of its speed (0x463761), and under
+## 0.2 m/s it lies still.  When its time is over it shows its explosion where it is, with
+## sound 8, and hurts nobody.
 func _toxic_cloud_indoors() -> void:
 	for c in herd.all:      # nobody is in its way
 		c.place.y -= 500.0
@@ -1167,8 +1235,13 @@ func _toxic_cloud_indoors() -> void:
 				absf(before.length() - 10.0) < 0.01 and absf(after.length() - 8.926) < 0.01 and before.dot(n) < 0.0
 				and absf(after.dot(n) + 0.8926 * before.dot(n)) < 0.02)
 		else:
-			_check("cast at the floor it slides along it (%s, then %s)" % [before, after], before.y < -5.0 and after.y == 0.0
-				and absf(after.length() - 0.8926 * Vector2(before.x, before.z).length()) < 0.02)
+			_check("cast at the floor it goes on as it came, slower (%s, then %s)" % [before, after],
+				before.y < -5.0 and after.distance_to(before * 0.8926) < 0.02)
+			var touched: Vector3 = cb.missiles[0].at if not cb.missiles.is_empty() else Vector3.INF
+			await _frames(150)
+			var lies: bool = cb.missiles.size() == 1 and cb.missiles[0].velocity == Vector3.ZERO
+			_check("and by 2.5 s later it lies still, %.2f m on" % (touched.distance_to(cb.missiles[0].at) if lies else -1.0),
+				lies and touched.distance_to(cb.missiles[0].at) < 1.0)
 		var booms := await _until_quiet(FLIGHT)
 		_check("when its time is over it turns into its explosion there, with sound 8 (%d)" % booms.size(),
 			booms.size() == 1 and g.sounds.heard.has(8) and not g.sounds.heard.has(_sound(90) + 1))

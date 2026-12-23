@@ -141,6 +141,10 @@ A spell that lasts: it changes a member's or the whole party's numbers until the
 the clock when it ends.
 _Avoid_: buff, effect, enchantment (for a spell)
 
+**Shard**:
+One of the seven missiles that Ice Blast's breaks into where it stops.
+_Avoid_: splinter, fragment
+
 **Book of Learning**:
 An item that teaches a member one spell of a school it has.
 _Avoid_: spellbook (for the item), tome

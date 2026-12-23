@@ -67,7 +67,7 @@ const BUILT := {
 	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
 	97: {damage = [0, SKILL, 1, 25], bursts = true},                        # Dragon Breath (0x47f52d)
 }
-const UNDEAD := [24, 31, 51]        # Ghosts, Liches and Skeletons: (a kind's number - 1) / 3, for all three tiers
+const UNDEAD := [24, 31, 51]        # Ghosts, Liches and Skeletons: (a tier's number - 1) / 3
 # The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
 const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 37, 39, 41, 42, 43, 44, 45, 58,
 	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
@@ -238,6 +238,11 @@ func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
 ## True if BUILT says `what` of `spell`: "half_up", "rolls", "bursts", "undead", "falls", "roams".
 static func does(spell: int, what: String) -> bool:
 	return BUILT.get(spell, {}).get(what, false)
+
+
+## The object `spell`'s missile breaks into where it stops, or 0.
+static func shard(spell: int) -> int:
+	return BUILT.get(spell, {}).get("shards", 0)
 
 
 ## False if `spell` does nothing to a creature of `kind` (creatures.gd): one that is for the

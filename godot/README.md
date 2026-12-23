@@ -232,10 +232,11 @@ Spells
 - Ice Blast hurts nobody itself: where it stops it breaks into seven shards, which fly off
   level at 10 m/s and fall. Two of them hit the creature it stopped on.
 - Destroy Undead only hurts Ghosts, Liches and Skeletons.
-- Toxic Cloud drifts at 10 m/s, a quarter of the others' speed. Only a creature stops it: it
-  flies through the ground, bounces off walls and slides along floors, and loses a tenth of
-  its speed each time. After six seconds it is gone: with an explosion that hurts nobody if
-  walls have kept it within 50 m of where it started, else without one.
+- Toxic Cloud drifts at 10 m/s, a quarter of most others' speed. Only a creature stops it: it
+  flies through the ground and bounces off walls, and loses a tenth of its speed each time.
+  A level floor soon stops it indoors; outdoors, on a building, it slides along it. After
+  six seconds it is gone: with an explosion that hurts nobody if walls have kept it within
+  50 m of where it started, else without one.
 - Dragon Breath bursts as a Fireball does, and hurts the party too.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
@@ -245,15 +246,17 @@ Spells
 - A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
   strikes; with none, a missile flies straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
-- A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus its own size
-  that sees it, and every member of the party who is not dead if the party is within 5.44
-  m: stand back. A wall shields from it, the ground does not. The other spells never hurt
+- A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus
+  its own size that sees it, and every member of the party who is not dead if the party is
+  within 5.44 m: stand back. A wall shields from it, the ground does not. The other spells never hurt
   the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
   their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
   over the ground, stop at walls and fall off ledges.
 - Meteor Shower indoors and Inferno outdoors only get the game's line ("Can't cast Inferno
   outdoors!") and the sound of a failed spell, and cost nothing.
+- Not the game's: a missile that does not fall stops at the ground outdoors; the game's
+  flies on under it.
 - Not the game's: Inferno strikes a creature whose middle can be seen; the game takes each
   that has a pixel in the picture.
 - Not the game's: a model creature an explosion kills falls as a ragdoll instead of
@@ -1095,8 +1098,9 @@ missiles, hurts whom it should and nobody else, does its damage, and none to a c
 immune to its kind; Magic Arrow and Blades roll to hit; Mass Distortion takes its share of
 the hit points a creature has left; Destroy Undead hurts Ghosts, Liches and
 Skeletons that are immune to Magic, and nobody else; Ice Blast breaks into seven shards on a creature and on the ground;
-Toxic Cloud flies through the ground, bounces off a wall of Goblinwatch, slides along its
-floor and hurts nobody where it ends; Dragon Breath hurts the party near its burst; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
+Toxic Cloud flies through the ground, slides along a building's level floor, bounces off a wall
+of Goblinwatch, comes to lie on its floor and hurts nobody where it ends; Dragon Breath hurts the party near its burst, and no
+missile flies on once the party has fallen; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
