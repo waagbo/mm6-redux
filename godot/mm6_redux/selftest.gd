@@ -935,6 +935,7 @@ func _screen_frame() -> void:
 	await _encounters(o)
 	await _weak_and_asleep(o)
 	await _days_without_rest(o)
+	await _scripts_on_members(o)
 	await _calendar(o)
 	await _sky_by_day(o)
 	await _light(o)
@@ -1918,6 +1919,98 @@ func _wait_until_dawn(r: Control) -> void:
 ## Every member's hit points.
 func _hit_points() -> Array:
 	return g.team.members.map(func(m: Dictionary) -> int: return int(m.hp))
+
+
+## Scripts reading and changing the members' own numbers (events.gd; docs/FORMATS.md, "What
+## scripts read and change of a member"), by scripts of its own for the members ForPlayer
+## chooses, and by one of New Sorpigal's.  The numbers are worked out by hand from the game's
+## rules for the Quick Start party: Roderick, Alexis, Serena and Zoltan with 31, 31, 24, 24
+## hit points and 7, 7, 22, 22 spell points.  Starts with a new party and ends with one, with
+## the clock and the food as they were.
+func _scripts_on_members(_o: Control) -> void:
+	var t: RefCounted = g.team
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	# Whom ForPlayer chooses: one, All, the selected one (Alexis), one at random.
+	for gift in [["Add", "SP", 5]]:
+		var what := "%s %s %d" % gift
+		var got: Array = [3, 5, 4].map(func(who: int) -> Array: return _gets(who, gift))
+		_check("%s for Player4, for All and for the selected Alexis: they have it and nobody else (%s)" % [what, got],
+			got == [[4], [1, 2, 3, 4], [2]])
+		var lucky := {}
+		for k in 60:
+			lucky[_gets(6, gift)] = true
+		_check("%s for Random: one member at a time, and in sixty times each of them (%s)" % [what, lucky.keys()],
+			lucky.size() == 4 and [1, 2, 3, 4].all(func(n: int) -> bool: return lucky.has([n])))
+	t.setup(g.world.get("party", []))
+	_check("Compare SP is true when one of the chosen has the points: 22 for Player4 and for All, not for Player1",
+		_asks(3, "SP", 22) and not _asks(3, "SP", 23) and _asks(5, "SP", 22) and not _asks(5, "SP", 23) and not _asks(0, "SP", 22))
+	# Spell points: up to the full ones, down to 0.
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "SP", "value": 3}])
+	var points: Array = [_spell_points()]
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "SP", "value": 10}])
+	points.append(_spell_points())
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Subtract", "var": "SP", "value": 12}])
+	points.append(_spell_points())
+	_check("Set SP 3, Add SP 10 up to the full ones, Subtract SP 12 down to 0 (%s)" % [points],
+		points == [[3, 3, 3, 3], [7, 7, 13, 13], [0, 0, 1, 1]])
+	# Hit points: Subtract is a blow (0x47fee0).
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "HP", "value": 5},
+		{"op": "ForPlayer", "who": 1}, {"op": "Subtract", "var": "HP", "value": 31},
+		{"op": "ForPlayer", "who": 2}, {"op": "Subtract", "var": "HP", "value": 100}])
+	_check("Subtract HP hurts as a blow does: 5 leaves Roderick 26, 31 leave Alexis Unconscious, 100 leave Serena Dead (%s; %s)" % [
+		_hit_points(), ", ".join(_worst_of_each().map(func(c: int) -> String: return t.word(c)))],
+		_hit_points() == [26, 0, -76, 24] and _worst_of_each() == [t.GOOD, t.UNCONSCIOUS, t.DEAD, t.GOOD])
+	_check("Compare HP asks for the hit points, HasFullHP whether they are full, whatever the value: Roderick has 26 and not all of them, Zoltan all",
+		_asks(0, "HP", 26) and not _asks(0, "HP", 27) and not _asks(0, "HasFullHP", 0) and _asks(3, "HasFullHP", 99) and _asks(5, "HasFullHP", 0))
+	t.setup(g.world.get("party", []))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "HP", "value": 20}])
+	var health: Array = [_hit_points()]
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Add", "var": "HP", "value": 6}])
+	health.append(_hit_points())
+	_script([{"op": "ForPlayer", "who": 0}, {"op": "Add", "var": "HasFullHP", "value": 0}])
+	health.append(_hit_points())
+	_script([{"op": "ForPlayer", "who": 1}, {"op": "Set", "var": "HasFullHP", "value": 0},
+		{"op": "ForPlayer", "who": 0}, {"op": "Subtract", "var": "HasFullHP", "value": 5}])
+	health.append(_hit_points())
+	_check("Set HP 20, Add HP 6 up to the full ones, Add and Set HasFullHP fill them, Subtract HasFullHP does nothing (%s)" % [health],
+		health == [[20, 20, 20, 20], [26, 26, 24, 24], [31, 26, 24, 24], [31, 31, 24, 24]])
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "SP", "value": 0}])
+	var drained: bool = _asks(5, "HasFullSP", 0)
+	_script([{"op": "ForPlayer", "who": 2}, {"op": "Add", "var": "HasFullSP", "value": 0}])
+	_check("Add HasFullSP fills Serena's spell points (%s), and Compare HasFullSP is true for her alone" % [_spell_points()],
+		_spell_points() == [0, 0, 22, 0] and not drained and _asks(2, "HasFullSP", 0) and not _asks(0, "HasFullSP", 0))
+	t.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.party.Food = food
+	g.clear_message()
+	await _frames(5)
+
+
+## The members (1-4) who have `gift`, [op, variable, value], after a script gave it to the ones
+## ForPlayer `who` chooses in a new party without spell points, Alexis being selected.
+func _gets(who: int, gift: Array) -> Array:
+	g.team.setup(g.world.get("party", []))
+	for m in g.team.members:
+		m.sp = 0
+	g.team.choose(2)
+	_script([{"op": "ForPlayer", "who": who}, {"op": gift[0], "var": gift[1], "value": gift[2]}])
+	return range(1, 5).filter(func(n: int) -> bool: return _asks(n - 1, gift[1], gift[2]))
+
+
+## A script's Compare of `variable` with `value` for the members ForPlayer `who` chooses.
+func _asks(who: int, variable: String, value: int) -> bool:
+	g.level.vars.erase("MapVar99")
+	_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": variable, "value": value, "jump": 3},
+		{"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 1}])
+	return int(g.level.vars.get("MapVar99", 0)) == 1
+
+
+## Every member's spell points.
+func _spell_points() -> Array:
+	return g.team.members.map(func(m: Dictionary) -> int: return int(m.sp))
 
 
 ## Run `ops` (dictionaries without their steps) as a map's script, each op its own step.

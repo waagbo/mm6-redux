@@ -170,6 +170,8 @@ func _test(o: Dictionary) -> bool:
 	if v == "MainCondition":
 		# The worst's number is at least the value, or there is none (0x440346).
 		return _chosen().any(func(n: int) -> bool: return team.worst(n) == team.GOOD or team.worst(n) >= value)
+	if of_member(v):
+		return _chosen().any(func(n: int) -> bool: return team.passes(n, v, value))
 	return int(game.party.get(v, 0)) >= value
 
 
@@ -192,6 +194,12 @@ func _chosen() -> Array:
 ## 8 x n (0x440fc4).
 static func condition(v: String) -> int:
 	return int(v.substr(9)) if v.begins_with("Condition") and v.substr(9).is_valid_int() else -1
+
+
+## True for the variables that are a member's own numbers, which party.gd reads and changes
+## (passes(), change()).
+static func of_member(v: String) -> bool:
+	return v in ["HP", "SP", "HasFullHP", "HasFullSP"]
 
 
 ## True for the variables the game chimes for: the ones listed, and every statistic,
@@ -258,6 +266,10 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 				game.team.end(n, condition(v))
 			else:
 				game.team.set_since(n, condition(v), game.time)
+		return
+	if of_member(v):
+		for n in _chosen():
+			game.team.change(n, v, how, value, game.time)
 		return
 	var before := int(game.party.get(v, 0))
 	game.party[v] = value if how == 0 else maxi(before + how * value, 0) if v in ["Gold", "Food"] else before + how * value

@@ -164,6 +164,40 @@ func cure(n: int) -> void:
 	refresh(n)
 
 
+## Whether a script's Compare of variable `v` with `value` is true for member `n` (the switch
+## at 0x43fe68).
+func passes(n: int, v: String, value: int) -> bool:
+	var m: Dictionary = members[n - 1]
+	match v:
+		"HasFullHP":        # full or more, whatever the value (0x44009b)
+			return int(m.hp) >= int(m.full_hp)
+		"HasFullSP":        # (0x4400c5)
+			return int(m.sp) >= int(m.full_sp)
+		"HP":
+			return int(m.hp) >= value
+	return int(m.sp) >= value
+
+
+## A script's Set (`how` 0), Add (1) or Subtract (-1) of variable `v` with `value` on member
+## `n`, at the clock's time `now` (the switches at 0x440834, 0x441303 and 0x44212f).
+func change(n: int, v: String, how: int, value: int, now: float) -> void:
+	var m: Dictionary = members[n - 1]
+	match v:
+		"HP":           # Subtract is a blow of no kind, which no resistance lowers (0x442518)
+			if how < 0:
+				hurt(n, value, now)
+			else:
+				m.hp = value if how == 0 else mini(int(m.hp) + value, int(m.full_hp))
+		"SP":           # up to the full ones (0x441564), down to 0 (0x442525)
+			m.sp = value if how == 0 else mini(int(m.sp) + value, int(m.full_sp)) if how > 0 else maxi(int(m.sp) - value, 0)
+		"HasFullHP":    # filled by Set and Add, whatever the value (0x440aff, 0x44153f); Subtract does nothing
+			if how >= 0:
+				m.hp = int(m.full_hp)
+		"HasFullSP":
+			if how >= 0:
+				m.sp = int(m.full_sp)
+
+
 ## Member `n`'s worst condition, the one its face shows (0x484980, in the order of the
 ## table at 0x4c276c); GOOD if it has none.
 func worst(n: int) -> int:
