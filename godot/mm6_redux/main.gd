@@ -84,6 +84,7 @@ var testing := false        # the self-test is driving: leave the mouse alone
 var mouse_look := true      # Alt: the mouse turns the view (captured, crosshair); off, it is the game's free pointer
 var saved := {}             # map -> state it was left in
 var entry := {}             # where the player came into the current map
+const PASSING := 2.0            # seconds the game shows a script's line in the status bar (0x43d957)
 const MESSAGE_SIZE := 22        # a message over the world: the size of its letters,
 const MESSAGE_LEAST := 10       # the smallest they get to fit a long one,
 const MESSAGE_LIFT := 70.0      # how far above the bottom of the picture it stands,
@@ -105,6 +106,7 @@ var _cross: Label
 var _hint: Label
 var _message: Label
 var _message_time := 0.0
+var _in_passing := false    # the message is a timer's line: the next one takes its place
 var _changing := false
 var _look_wait := 0.0       # time to the next look round for the gems
 var _selftest: RefCounted
@@ -503,7 +505,8 @@ func toggle_any_day() -> void:
 
 
 ## Switch an outdoor map between the game's own ground and the high resolution one, staying
-## where one is.  The map is built again; its state is carried over as on any return to it.
+## where one is.  The map is built again; its state is carried over as on any return to it, and
+## its timers go on as if the party had never left.
 func switch_terrain() -> void:
 	if level.inside or not Level.Terrain.available(level.map):
 		say("%s has no high resolution terrain (tools/hd_terrain.py makes one)." % level.info.title)
@@ -519,7 +522,7 @@ func switch_terrain() -> void:
 	var timers: Array = level.timers
 	Level.hd_terrain = not Level.hd_terrain
 	enter(level.map, came_in)
-	level.timers = timers       # the party has not left the map: their days go on
+	level.timers = timers
 	if absf(above) < 3.0:       # near the ground: keep the same height above the new one
 		feet.y = level.ground_height(feet.x, feet.z) + maxf(above, 0.0) + 0.05
 	player.set_flying(flying)
@@ -647,14 +650,25 @@ func set_topic(npc: int, index: int, event: int) -> void:
 
 
 ## Text from a script: into the building panel when one is open, else onto the screen.
-## Lines that arrive while a message is still showing are added below it.
+## Lines that arrive while a message is still showing are added below it, but take the place
+## of a timer's line.
 func tell(text: String) -> void:
 	if house.visible:
 		house.say(text)
-	elif _message_time > 0.0 and _message.text != "":
+	elif _message_time > 0.0 and _message.text != "" and not _in_passing:
 		say(_message.text + "\n" + text)
 	else:
 		say(text)
+
+
+## A line of a script that a timer runs: in place of the message that shows, for two seconds,
+## as the game puts every StatusText in its status bar (0x43d855).  What takes more than a line
+## is not in the bar and stays: the contents of a chest, the party's list.
+func say_in_passing(text: String) -> void:
+	if _message_time > 0.0 and _message.text.contains("\n"):
+		return
+	say(text, PASSING)
+	_in_passing = true
 
 
 func show_party() -> void:
@@ -681,6 +695,7 @@ func clear_message() -> void:
 
 func say(text: String, seconds := 4.0) -> void:
 	last_message = text
+	_in_passing = false
 	_message.text = text
 	_message_time = seconds
 	_lay_message()
@@ -997,8 +1012,8 @@ func show_world(on: bool) -> void:
 ## show it (world.json, from the game's item and quest tables).
 ## The party of a new game, with one day without a rest counted: the game clears the hour it
 ## last saw with everything else, sets 9:00 and works out the date (0x48632f), so the clock
-## seems to have come past 3:00.  When it last looked at the timers it keeps, and that reads as
-## long ago, so the first look fires each one with an interval (0x43e8af).
+## seems to have come past 3:00.  It does not clear the time of its last look at the timers, and
+## that reads as long ago: the first look fires each one with an interval (0x43e8af).
 func _start_party() -> void:
 	team.rules = world.get("party_rules", {})
 	team.year = year()

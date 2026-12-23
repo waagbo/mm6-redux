@@ -8,6 +8,8 @@ const Creatures := preload("res://creatures.gd")
 ## Where New Sorpigal is seen from at each hour of the light, and towards what; y above the ground.
 const LIGHT_VIEW := [Vector3(-60.0, 1.7, 100.0), Vector3(-160.0, 12.0, 104.0)]
 
+const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
+
 var g: Node
 var dir: String
 var failed := 0
@@ -1854,7 +1856,7 @@ func _days_without_rest(o: Control) -> void:
 	var food := int(g.party.get("Food", 0))
 	t.setup(g.world.get("party", []))
 	g.party.Food = 2
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)       # Thursday 4 January 1165, 9:00 am
+	g.set_clock(THURSDAY)
 	g._unhandled_input(_key(KEY_R))
 	var fresh := _party_numbers()
 	await _wait_until_dawn(r)
@@ -2127,7 +2129,7 @@ func _scripts_on_members(_o: Control) -> void:
 	await _rest_screen_idle(r)
 	# ... and each day from the fourth without one.
 	t.setup(g.world.get("party", []))
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	ages = _ages()
 	_script(_blessed())
 	g._unhandled_input(_key(KEY_R))
@@ -2372,8 +2374,8 @@ func _calendar(o: Control) -> void:
 
 
 ## Timers (docs/FORMATS.md, "Timers"), by the scripts of the maps that have them, from Thursday
-## 4 January 1165, 9:00 am.  Ends at New Sorpigal's start marker, the maps as if none of it had
-## been and the clock as it was.
+## 4 January 1165 on.  Ends at New Sorpigal's start marker, with the clock as it was; what the
+## scripts of the maps had noted is forgotten.
 func _timers(_o: Control) -> void:
 	var clock: float = g.time
 	var food := int(g.party.get("Food", 0))
@@ -2382,6 +2384,7 @@ func _timers(_o: Control) -> void:
 	await _timer_at_noon()
 	await _timer_by_the_week()
 	await _refill_timer()
+	await _trap_on_a_timer()
 	g.set_clock(clock)
 	g.party.Food = food
 	g.team.setup(g.world.get("party", []))
@@ -2393,12 +2396,13 @@ func _timers(_o: Control) -> void:
 
 ## Dragoons' Keep (event 41, every 15 half minutes once MapVar2 is 1): it counts the time the
 ## Rest screen passed when the screen has closed, says its line in the status bar, and fires once
-## for a rest of eight hours, not 64 times.
+## for a rest of eight hours, not 64 times.  Its lines give way to each other and to what the
+## party does, but not the viewer's longer texts to them.
 func _timer_with_an_interval() -> void:
 	var r: Control = g.rest
 	if r == null:
 		return
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	g.enter("d10", {})
 	r.open()            # at once, whoever is near: the clock stands from the party's coming on
 	g.level.vars.MapVar2 = 1
@@ -2422,10 +2426,21 @@ func _timer_with_an_interval() -> void:
 		seen.append(g.last_message)
 	_check("a timer of 7 and a half minutes has not fired after 5, fires after 10 once the Rest screen has closed, with its line, and once for a rest of 8 hours (%s)" % [seen],
 		seen == [1, 1, "", 1, 2, "Rats!", 3, "Rats!"] and not g.level.vars.has("MapVar4") and g.time >= 3.0 * g.DAY + 17.0 * 60.0 + 10.0)
+	g.pass_time(6.5)
+	await _drawn(2)
+	var early: String = g.last_message
+	g.pass_time(1.0)
+	await _drawn(2)
+	_check("it fires again after 7 and a half minutes, not after 6 and a half, its line in place of the one before (%s, %s)" % [
+		early, g.last_message.replace("\n", " / ")], early == "Rats!" and g.last_message == "Are those footsteps?")
+	_script([{"op": "StatusText", "str": 0, "text": "Refreshing!"}])
+	_check("what the party does next is said in its place too (%s)" % g.last_message.replace("\n", " / "), g.last_message == "Refreshing!")
+	g.show_party()
+	var list: String = g.last_message
+	g.level.vars.MapVar4 = 0
 	g.pass_time(8.0)
 	await _drawn(2)
-	_check("its next line takes the place of the one before (%s)" % g.last_message.replace("\n", " / "),
-		g.last_message == "Are those footsteps?")
+	_check("but the party's list stays when it fires", int(g.level.vars.MapVar4) == 1 and g.last_message == list)
 
 
 ## Goblinwatch (event 65, each day at 0:00:01, puts MapVar13 back to 0).
@@ -2433,7 +2448,7 @@ func _timer_by_the_day() -> void:
 	var r: Control = g.rest
 	if r == null:
 		return
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	g.enter("d01", {})
 	g.level.vars.MapVar13 = 1
 	var seen: Array = []
@@ -2476,7 +2491,7 @@ func _timer_at_noon() -> void:
 ## Bootleg Bay (event 219, each week, puts MapVar9 back to 0).  Shift+G, which builds the map
 ## again with its other ground, does not start the week anew.
 func _timer_by_the_week() -> void:
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	g.enter("outd2", {})
 	g.level.vars.MapVar9 = 1
 	var seen: Array = []
@@ -2489,11 +2504,10 @@ func _timer_by_the_week() -> void:
 	_check("a timer of each week has not fired six days after the party came, nor a minute before seven, and then has, the ground switched in between (%s)" % [seen], seen == [1, 1, 0])
 
 
-## New Sorpigal's well of Luck (event 110): its eight drinks come from a refill timer.  The
-## dragon tower's (event 230, every 5 minutes) only casts a spell, which the viewer does not do,
-## and says nothing.  Ends in New Sorpigal, entered anew.
+## New Sorpigal's well of Luck (event 110): its eight drinks come from a refill timer.  Ends in
+## New Sorpigal, entered anew.
 func _refill_timer() -> void:
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	_first_visit()
 	await _until(3, "9:01")
 	var drinks := [_says(110)]
@@ -2506,13 +2520,18 @@ func _refill_timer() -> void:
 		g.pass_time(1.0)
 		await _drawn(2)
 		drinks.append(_says(110))
+	_check("the well of Luck is full on a first visit, and once drunk dry not after 23 hours away but after 24 (%s)" % [drinks],
+		drinks == ["+2 Luck permanent", "Refreshing!", "Refreshing!", "+2 Luck permanent"])
+
+
+## New Sorpigal's dragon tower (event 230, every 5 minutes) only casts a spell, which the viewer
+## does not do: nothing is said of it.
+func _trap_on_a_timer() -> void:
 	g.clear_message()
 	g.last_message = ""
 	g.pass_time(6.0)
 	await _drawn(2)
 	_check("a trap on a timer says nothing of itself (%s)" % g.last_message, g.last_message == "")
-	_check("the well of Luck is full on a first visit, and once drunk dry not after 23 hours away but after 24 (%s)" % [drinks],
-		drinks == ["+2 Luck permanent", "Refreshing!", "Refreshing!", "+2 Luck permanent"])
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.
@@ -2744,7 +2763,8 @@ func _sky_by_day(_o: Control) -> void:
 	await _frames(20)
 
 
-## New Sorpigal entered anew, but for its creatures and doors as if the party had never been there.
+## New Sorpigal entered anew: its sky, its timers and what its scripts have noted are those of a
+## first visit; its creatures and what else has changed on it stay.
 func _first_visit() -> void:
 	g.enter("d01", {})
 	for known in ["sky", "left", "vars"]:

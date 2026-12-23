@@ -789,7 +789,7 @@ Timers (read from `MM6.exe`)
   with yearly, monthly, weekly, hour, minute and second, a byte each, and an interval, a uint16
   in half game minutes (128 ticks, a second in the room). As a map loads (0x456a41), 0x439940
   goes through every line of its scripts and makes a timer of each of these two, wherever in the
-  script it stands: a well's refill line comes after what a drink does. When a timer fires, the
+  script it stands: a well's refill timer comes after what a drink does. When a timer fires, the
   script runs from that line on (0x43c7c0, the line in 0x54d03c); `Global.evt` has none.
 - With an interval, a timer counts that many half minutes, fires once they have gone by, and
   counts from the start again. The other fields are not looked at.

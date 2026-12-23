@@ -10,7 +10,6 @@ const CHIMING := ["Sex", "Class", "HP", "SP", "Award", "Experience", "QBit", "Pl
 	"MainCondition"]
 
 const TIMERS := ["OnTimer", "OnRefillTimer"]    # a script's lines that start it by the clock (level.gd, _timer())
-const SAY := 2.0            # seconds the game shows a script's line in the status bar (0x43d957)
 
 # ForPlayer's choice (0x43cf82): 0-3 a member, or one of these.
 const CURRENT := 4          # the selected member
@@ -43,9 +42,9 @@ func run_dialogue(id: int) -> void:
 
 ## `who` carries ForPlayer's choice over to the rest of a script that went on after a
 ## journey; a script that starts afresh acts on the selected member, or on one at random
-## while nobody is selected (0x43c87c).  What a timer starts shows its lines each in place of
-## the last, as the game does with every StatusText (0x43d855); the viewer's own words for
-## what it does not do, a trap or damage, would come every few seconds and are left out.
+## while nobody is selected (0x43c87c).  What a timer starts says its lines in passing
+## (main.gd); the viewer's own words for what it does not do, a trap or damage, would come
+## every few seconds and are left out.
 func _run(ops: Array, quiet: bool, from: int, who := -1) -> void:
 	_who = who if who >= 0 else (CURRENT if game.team.selected > 0 else RANDOM)
 	var timed: bool = from < ops.size() and ops[from].op in TIMERS
@@ -82,7 +81,7 @@ func _run(ops: Array, quiet: bool, from: int, who := -1) -> void:
 			"StatusText":
 				if not quiet and o.get("text", "") != "":
 					if timed:
-						game.say(o.text, SAY)
+						game.say_in_passing(o.text)
 					else:
 						game.tell(o.text)
 			"SetMessage":

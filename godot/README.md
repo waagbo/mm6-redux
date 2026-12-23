@@ -512,7 +512,8 @@ Dungeons
   each week, month or year. A rest, a wait or a trip counts, once it is over; the clock and
   the timers stand still in a building or a menu. Wells with so many drinks are full the first
   time the party comes to a map, and fill again when it has been away for a day. What a timer's
-  script says shows in the status bar for two seconds.
+  script says shows in the status bar for two seconds, unless a chest's contents or the party's
+  list are showing.
 - Lights sit where the map puts them; the party carries its own light. Scripts
   switch them off and on (the Temple of the Sun puts out two of its lights for the night
   when it is entered), and the map remembers it.
@@ -681,11 +682,11 @@ Sound effects
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
-  do not here. Routes whose map is not built say so. A party without the food for a
-  walk to the next map is not made Weak.
+  do not here. Routes whose map is not built say so.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
-- Maps never refill: the game rolls a map again after its "Refil Days". Item spawn points (loot lying about) are not filled.
+- Maps never refill: the game rolls a map again after its "Refil Days". Item spawn points
+  (loot lying about) are not filled.
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
@@ -1008,8 +1009,8 @@ click on the page leave it open; the status bar names the Exit tab, and the tab 
 close it. It checks the timers, by five maps' own scripts: one of 7 and a half minutes over two
 waits and a rest, one of each day over midnight and over a wait until dawn, one of 12:00 on
 the day the party comes and the day after, one of each week, and New Sorpigal's well of Luck on
-a first visit and after 23 and 24 hours away. It checks the light of the hour: the night's share, the sun and the arch at
-hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
+a first visit and after 23 and 24 hours away. It checks the light of the hour: the night's
+share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
 saves the same view of New Sorpigal at four hours (`00_light_dawn.png`, `00_light_noon.png`,
