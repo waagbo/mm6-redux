@@ -2077,6 +2077,12 @@ func _scripts_on_members(_o: Control) -> void:
 		perception.append(_skill_after(change))
 	_check("Set Skill26 4 joins the level's bits and 1, 5; 70 is Expert 6; 1 joins its 6 and takes the mastery, 7; 138 is Master 10 (%s)" % [perception],
 		perception == ["Normal 5", "Expert 6", "Normal 7", "Master 10"] and _is(0, "Skill26", 0))
+	t.setup(g.world.get("party", []))
+	perception.clear()
+	for change in [["Add", 1], ["Add", 64], ["Set", 70], ["Add", 64], ["Add", 2]]:
+		perception.append(_skill_after(change))
+	_check("Add Skill26 1 to 1 leaves 1, for it joins the bits; 64 makes it 60; of Expert 6 64 makes Expert 60, then 2 joins its 60 and takes the mastery, 62 (%s)" % [perception],
+		perception == ["Normal 1", "Normal 60", "Expert 6", "Expert 60", "Normal 62"])
 	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Skill7", "value": 1}])
 	_check("Set Skill7 1 for All, as in the sci-fi map's event 61, gives everyone the Blaster at 1",
 		range(4).all(func(who: int) -> bool: return _is(who, "Skill7", 1)))

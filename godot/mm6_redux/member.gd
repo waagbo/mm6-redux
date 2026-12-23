@@ -347,17 +347,23 @@ static func write(m: Dictionary, r: Dictionary, v: String, how: int, value: int)
 		at[0][at[1]] = value & 0xff if how == 0 else mini(sum, 255)
 
 
-## A script's Set or Subtract of skill `k` works on the record's byte.  Set (0x440fa1) of a
-## value up to 63 clears the mastery and joins the value's bits to the level's; a higher one
-## replaces the level and joins its top bits to the mastery's.  The authors probably meant a
-## value up to 63 to replace the level and a higher one the mastery, and swapped the two
-## masks.  Subtract takes the value from the byte (0x44291f).
+## A script's Set, Add or Subtract of skill `k` works on the record's byte.  Set and Add of a
+## value up to 63 do the same (0x440fb9, 0x441db8): the mastery goes, and the value's bits join
+## the level's.  Of a higher one Set replaces the level and joins the value's top bits to the
+## mastery's (0x440fae), and Add adds it to the level up to 60, so always 60, and keeps the
+## mastery (0x441d96).  The authors probably meant a value up to 63 for the level and a higher
+## one for the mastery, and swapped the two masks.  Subtract takes the value from the byte
+## (0x44291f).
 static func _write_skill(m: Dictionary, k: int, how: int, value: int) -> void:
 	var byte := _skill_byte(m.skills[k])
 	if how < 0:
 		byte -= value
+	elif value <= 0x3f:
+		byte = (byte & 0x3f) | value
 	elif how == 0:
-		byte = (byte & (0x3f if value <= 0x3f else 0xc0)) | value
+		byte = (byte & 0xc0) | value
+	else:
+		byte = (byte & 0xc0) | mini((byte & 0x3f) + (value & 0xff), 60)
 	byte &= 0xff
 	m.skills[k] = [byte & 0x3f, Mastery.MASTER if byte & 0x80 else byte >> 6]
 
