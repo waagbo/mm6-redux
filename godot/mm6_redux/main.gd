@@ -22,6 +22,7 @@ const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
 const Info := preload("res://info.gd")
 const Sounds := preload("res://sounds.gd")
+const Red := preload("res://shaders/red.gdshader")
 const REACH := 5.0          # how far the player can use things, in metres
 const SEEN := 200.0         # how far a right click finds a creature: anything in view, in the game
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -800,6 +801,17 @@ func _stage() -> void:
 		screen.add_child(menu)
 		menu.setup(self)
 	window.size_changed.connect(_fit)
+
+
+## The world is shown in shades of red, or in its colours again: Armageddon shakes the ground.
+func redden(on: bool) -> void:
+	var red := ShaderMaterial.new()
+	red.shader = Red
+	_view.material = red if on else null
+
+
+func is_red() -> bool:
+	return _view.material != null
 
 
 func _interface() -> void:

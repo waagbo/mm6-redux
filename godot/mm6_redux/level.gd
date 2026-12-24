@@ -863,6 +863,12 @@ func on_terrain(at: Vector3) -> bool:
 	return not hit.is_empty() and hit.collider == _terrain
 
 
+## The map's own ground outdoors at or over a place, up to `deep` metres: where it is and its
+## normal, as ray() has them; {} where the place is above it.  Models are not ground.
+func ground_over(at: Vector3, deep := 20.0) -> Dictionary:
+	return {} if inside else _ray(at + Vector3(0.0, deep, 0.0), at, L_TERRAIN)
+
+
 ## The square of an outdoor map a place is on, as an index into the map's strings of one
 ## character a square (the footsteps, the food a rest takes): 128 x 128 squares of 512 game
 ## units, row by row from the north-west.  -1 off the map.

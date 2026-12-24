@@ -48,7 +48,8 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 ## {name, cls, portrait, faces (picture by expression), and the record: cls_number, stats, bonus,
 ## level, born, skills, spells, resistances, worn (the build's party); worst, age, full_hp,
 ## full_sp, ac, endurance, melee, ranged, stun, struck (worked out, refresh()); quick (its quick
-## spell's number, 0 for none; member + 0x152f), hp, sp,
+## spell's number, 0 for none; member + 0x152f), armageddons (how many it has cast since the
+## day last counted, the byte at member + 0x1619), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
 ## not held), bits (what scripts note of it)}
 var members: Array = []
@@ -78,6 +79,7 @@ func setup(party: Array) -> void:
 		m.bits = {}        # the PlayerBits scripts have set for it (member + 0x1530)
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		m.quick = 0
+		m.armageddons = 0
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)
@@ -323,6 +325,17 @@ func hurt(n: int, damage: int, now: float) -> void:
 			selected = next_up()
 
 
+## Member `n` gets `points` hit points back, up to its full ones, and an Unconscious one with
+## more than 0 then comes round (0x47fb60).  Nothing heals the Dead and the Eradicated.
+func heal(n: int, points: int) -> void:
+	if has(n, DEAD) or has(n, ERADICATED):
+		return
+	var m: Dictionary = members[n - 1]
+	m.hp = mini(int(m.hp) + points, int(m.full_hp))
+	if int(m.hp) > 0:
+		end(n, UNCONSCIOUS)
+
+
 ## A blow in melee stuns the member it hits for a moment (0x431be0).
 func stun(n: int) -> void:
 	var m: Dictionary = members[n - 1]
@@ -413,14 +426,15 @@ func rest_and_heal() -> void:
 		m.sp = int(m.full_sp)
 
 
-## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when).  The
-## first since the party rested or travelled changes nothing.  From the second on everyone
+## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when), and the
+## spells of the day begin anew.  The first since the party rested or travelled changes nothing.  From the second on everyone
 ## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
 ## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on every
 ## member's bonuses end (0x488317), and each living one may die, 5 times in 100 for each day,
 ## without hit points or spell points, or else go Insane, 10 times in 100 for each (0x48830c).
 ## Returns the food left.
 func day_passes(now: float, food: int) -> int:
+	_new_day()
 	days_without_rest += 1
 	if days_without_rest < 2:
 		return food
@@ -465,11 +479,19 @@ func wake() -> void:
 		end(n, ASLEEP)
 
 
-## A trip by coach, ship or on foot ends every member's recovery (0x496180 sets the word at
-## member + 0x137c to 0).
+## A trip by coach, ship or on foot ends every member's recovery and begins its spells of the
+## day anew (0x496180 sets the word at member + 0x137c and the dword at + 0x1618 to 0).
 func end_recovery() -> void:
 	for m in members:
 		m.recovery = 0.0
+	_new_day()
+
+
+## The spells one may only cast some times a day may be cast again (the dword at member +
+## 0x1618: 0x4883d8 as a day counts, 0x4962d6 after a trip).
+func _new_day() -> void:
+	for m in members:
+		m.armageddons = 0
 
 
 ## The nearest hostile creature of `herd` that keeps the Rest screen from opening for the

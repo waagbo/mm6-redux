@@ -60,6 +60,7 @@ const HOSTILE := 4          # the game's Hst for a creature that attacks the par
 const GRAVITY := 6.4        # metres a second, every second, that a pushed creature falls (5 units a second every tick, 0x460b23)
 const DAMP := 55000.0 / 65536.0     # what a push keeps of its speed each frame of the game (0x461855) ...
 const FRAMES := 30.0        # ... of which the viewer counts this many a second (the viewer's own)
+const SHAKEN := 0.1         # seconds a creature staggers on after Armageddon last threw it about, the viewer's own
 const STILL := 0.05         # metres a second below which a push has died away
 const L_LIMP := 16          # the layer of a ragdoll's bodies: they lie on the world, and nothing looks for them
 const LIMP := 2.0           # seconds a creature thrown down as a ragdoll is dying, before it is dead
@@ -668,6 +669,15 @@ func _got_hit(c: Creature) -> void:
 	c.left = _length(c, "flinch", "stun")
 	c.blocked = false
 	_sound(c, 2)
+
+
+## Armageddon throws `c` about while the ground shakes (0x4619ae): its speed changes by `push`,
+## metres a second, it turns by `turn`, and it staggers.
+func throw_about(c: Creature, push: Vector3, turn: float) -> void:
+	c.push += push
+	c.heading += turn
+	c.state = STUNNED
+	c.left = SHAKEN
 
 
 ## The kind for standing together: the same creature at any strength ((number - 1) / 3),
