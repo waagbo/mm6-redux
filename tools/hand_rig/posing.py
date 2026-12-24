@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 
+FPS = 80                                        # keys a second in every clip
 X, Y, Z = np.eye(3)
 SIDES = {"Left": 1.0, "Right": -1.0}            # the sign of x on each side
 
@@ -386,6 +387,21 @@ class Pose:
         best = min(np.arange(best - 9, best + 9.1, 1.0), key=wrung)
         self.hold(up, rot(axis, best) @ base)
         self.hold(low, R)
+
+    def reach(self, side, wrist, pole):
+        """Bring a wrist to a place, or as near as the arm reaches, with the elbow towards `pole`; the hand goes with the
+        forearm."""
+        up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
+        a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
+        b = np.linalg.norm(self.sk.head[hand] - self.sk.head[low])
+        to = np.asarray(wrist, float) - self.joint(up)
+        d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.998))
+        u = unit(to)
+        v = unit(np.asarray(pole, float) - np.dot(pole, u) * u)
+        c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
+        upper = c * u + math.sqrt(1 - c * c) * v
+        self.point(up, low, upper)
+        self.point(low, hand, d * u - a * upper)
 
     # ---- a held staff
 

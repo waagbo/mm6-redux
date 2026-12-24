@@ -4,11 +4,13 @@
 
 Against the rest pose it measures the seams (copies of one point that a texture seam splits must stay on one
 point), the stretch of every edge, the triangles squeezed flat, and the limbs: a limb is what hangs on one
-branch of the skeleton (an arm, a leg, a wing, the head), the trunk is every bone with a branch at or below it.
+branch of the skeleton (an arm, a leg, a wing, the head, a whole cloak on its net of bones), the trunk is every bone
+with a branch at or below it.
 Triangles of two limbs, or of a limb and the trunk, that pass through each other are a crossing, knees and elbows
 included, and so are two parts of one limb (shin through thigh; there the joint's own skin is left out). Crossings the rest pose has too, triangle for triangle, are how
 the model was made and are left out. Prints lines starting SKIN.
 """
+import re
 import sys
 from collections import Counter
 
@@ -59,10 +61,17 @@ def area(p):
 flat = area(rest)
 
 # ---- which limb, and which part of it, each triangle belongs to
-short = lambda b: b.split(":")[-1]
+net = re.compile(r"_\d+_\d+$")                                 # the bones of a net of cloth (Cloak_07_3) are one limb
+short = lambda b: net.sub("", b.split(":")[-1])
 deform = {short(g.name) for g in obj.vertex_groups}
-kids = {short(b.name): [short(c.name) for c in b.children if short(c.name) in deform] for b in arm.data.bones}
-parent = {short(b.name): short(b.parent.name) if b.parent else None for b in arm.data.bones}
+kids, parent = {}, {}
+for bone in arm.data.bones:
+    of, up = short(bone.name), short(bone.parent.name) if bone.parent else None
+    kids.setdefault(of, [])
+    if up != of:
+        parent.setdefault(of, up)
+        if up and of in deform and of not in kids[up]:
+            kids[up].append(of)
 
 
 def branches(b):

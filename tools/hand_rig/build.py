@@ -4,7 +4,7 @@
 
 Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and one
 <name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
-25 seconds, up to 90 with much cloth, and no credits, so change a number in the creature's file and run it again. How it works:
+25 seconds, up to 110 with much cloth, and no credits, so change a number in the creature's file and run it again. How it works:
 
 - The model's vertices that lie on one point (split there by the texture's seams) are welded for the weighting,
   and every copy gets the welded vertex's weights: no seam can open.
@@ -17,7 +17,8 @@ Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_r
   triangles that join them are taken out of the rigged mesh, and the hole left in each is closed, but where the file wants it open.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
   frames a second, so that the sprites' lengths (0.625 s, 0.75 s) are whole frames.
-- Cloth that a pose hung (Pose.drape) is smoothed over the clip afterwards, always outwards (posing.flow).
+- Cloth that a pose hung (Pose.drape) is smoothed over the clip afterwards, always outwards (posing.flow). A cloak round
+  the whole body falls by itself instead, over the finished poses of the clip (cloth.py).
 - A body never goes below its ground: the one it stood on, or for a flyer the one it hovers over ("hover" in
   assets/models/monsters.json). A clip in the file's SETTLE is also let down onto it.
 
@@ -27,8 +28,13 @@ TRUNK [(middle, radii)], LIMBS {name: (tip, bones, parent)} and BLEND, the way a
 hands over to the next. A limb is cut into bones of one length, one of three bones is a leg, cut at its knee and
 ankle, and CUTS {limb: shares of its length} says otherwise. WINGS {limb: where its fingers meet} are cut along
 their skin, and HOLLOW {limb: the way it points} are limbs with an open end, a neck with its mouth.
-cannibal_female.py, cleric.py (a cape, a long tunic, a staff), spider.py and bloodsucker.py are the examples to start
-from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
+A humanoid's file may also give:
+- CLOAK, a cloth.Cloak; METRE, the model units in a metre as the viewer draws him; WIND {clip: units a second he walks
+  against}; and sort(skin), which names the cloak's skin as "cloak".
+- DAGGERS {clip: {side: (the middle of the fist, the way the blade points, the way its edge faces)}} at rest, for what
+  only that clip shows in his hands, and BLADE, how long it is as a share of his height (../hold_dagger.py).
+cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), spider.py and bloodsucker.py
+are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
@@ -36,6 +42,7 @@ import json
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import bmesh
 import bpy
@@ -43,11 +50,12 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.dont_write_bytecode = True
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
+import cloth
+import hold_dagger
 import limbs
-from posing import Pose, Skeleton, flow, smooth
+from posing import FPS, Pose, Skeleton, flow, smooth
 
-FPS = 80
 LOOPS = {"walking", "running"}          # the clips that go round and round
 AXES = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]], float)      # glTF axes -> Blender's, for column vectors
 AXES4 = np.eye(4)
@@ -232,13 +240,19 @@ def welded(mesh):
     return at, weld, np.unique(e[e[:, 0] != e[:, 1]], axis=0)
 
 
-def colours(mesh, weld):
-    """The texture's mean colour around each welded vertex, from inside its triangles."""
+def texture():
+    """The model's texture as rows of rgb, 0 to 1, from the bottom up as Blender has it."""
     image = next(i for i in bpy.data.images if i.size[0])
     w, h = image.size
     pixels = np.empty(w * h * image.channels, np.float32)
     image.pixels.foreach_get(pixels)
-    pixels = pixels.reshape(h, w, -1)[:, :, :3]
+    return pixels.reshape(h, w, -1)[:, :, :3]
+
+
+def colours(mesh, weld):
+    """The texture's mean colour around each welded vertex, from inside its triangles."""
+    pixels = texture()
+    h, w = pixels.shape[:2]
     mesh.calc_loop_triangles()
     loops = np.empty(len(mesh.loop_triangles) * 3, int)
     mesh.loop_triangles.foreach_get("loops", loops)
@@ -412,19 +426,26 @@ def cut(obj, skin, weld):
 
 
 class Clips:
-    def __init__(self, arm, sk, skin, ground):
-        self.arm, self.sk, self.ground = arm, sk, ground
+    def __init__(self, arm, sk, skin, ground, cloak=None, wind=None):
+        self.arm, self.sk, self.ground, self.cloak, self.wind = arm, sk, ground, cloak, wind or {}
         self.rest = {b.name: np.array(b.bone.matrix_local) for b in arm.pose.bones}
         self.back = {n: np.linalg.inv(m) for n, m in self.rest.items()}
         self.at = np.concatenate([skin.at, np.ones((len(skin.at), 1))], 1)
         self.weights = skin.weights
         for b in arm.pose.bones:
             b.rotation_mode = "QUATERNION"
+        if cloak:                               # the skin that is not the cloak's
+            self.bare = self.weights[:, [skin.column[n] for n in cloak.names]].sum(1) < 0.01
 
-    def lowest(self, pose):
+    def lowest(self, pose, of=slice(None)):
         """The lowest point of the posed skin."""
         rows = np.stack([pose.world(n)[1] for n in self.sk.names])
-        return float((self.weights * (self.at @ rows.T)).sum(1).min())
+        return float((self.weights[of] * (self.at[of] @ rows.T)).sum(1).min())
+
+    def land(self, pose, settle, of=slice(None)):
+        """Lift a pose out of the ground, or settle it onto the ground."""
+        up = self.ground - self.lowest(pose, of)
+        pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += up if settle else max(0.0, up)
 
     def key(self, name, seconds, pose_at, settle):
         self.arm.animation_data_create()
@@ -436,10 +457,14 @@ class Clips:
         for f, pose in enumerate(poses):
             pose_at(pose, f / frames)
         flow(poses, loop=name in LOOPS)
+        if self.cloak:                                  # the body lands by its own skin: the cloak must not carry it
+            for pose in poses:
+                self.land(pose, settle, self.bare)
+            self.cloak.fall(poses, wind=self.wind.get(name, 0.0), loop=name in LOOPS, floor=self.ground)
+            settle = False
         before = {}
         for f, pose in enumerate(poses):
-            up = self.ground - self.lowest(pose)
-            pose.local.setdefault(self.sk.root, np.eye(4))[1, 3] += up if settle else max(0.0, up)
+            self.land(pose, settle)
             for b in self.arm.pose.bones:
                 m = AXES4 @ pose.local.get(b.name, np.eye(4)) @ AXES4.T
                 b.matrix_basis = Matrix((self.back[b.name] @ m @ self.rest[b.name]).tolist())
@@ -466,6 +491,18 @@ def export(path, obj, arm, animated):
                                                                         # tools/ (steady_weapon.Clip) expect that
 
 
+def outwards(mesh, weld, at):
+    """Which way the welded skin faces at each of its vertices."""
+    mesh.calc_loop_triangles()
+    corners = np.empty(len(mesh.loop_triangles) * 3, int)
+    mesh.loop_triangles.foreach_get("vertices", corners)
+    own = weld[corners].reshape(-1, 3)
+    way, out = np.cross(at[own[:, 1]] - at[own[:, 0]], at[own[:, 2]] - at[own[:, 0]]), np.zeros((len(at), 3))
+    for k in range(3):
+        np.add.at(out, own[:, k], way)
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+
+
 def ground(name, at):
     """The height of a creature's ground: 0, where it stands, or as far below as it hovers."""
     listing = Path("assets/models/monsters.json")
@@ -477,6 +514,7 @@ def main():
     started = time.time()
     name, wanted, model, out = options()
     creature = importlib.import_module(name)
+    cloak = getattr(creature, "CLOAK", None)
     obj = bare_model(model)
     at, weld, edges = welded(obj.data)
     if hasattr(creature, "LIMBS"):
@@ -486,9 +524,13 @@ def main():
         arm = armature(sk, ())
         body.weigh(skin, creature.BLEND)
     else:
-        sk = Skeleton.humanoid(creature.JOINTS, creature.EXTRA_BONES)
-        skin = Skin(at, edges, colours(obj.data, weld), sk)
-        arm = armature(sk, {b[0] for b in creature.EXTRA_BONES})
+        colour, joints, extra = colours(obj.data, weld), creature.JOINTS, creature.EXTRA_BONES
+        if cloak:
+            cloak.measure(at, creature.sort(SimpleNamespace(at=at, edges=edges, colour=colour))["cloak"])
+            joints, extra = joints | cloak.joints, [*extra, *cloak.bones]
+        sk = Skeleton.humanoid(joints, extra)
+        skin = Skin(at, edges, colour, sk)
+        arm = armature(sk, {b[0] for b in extra})
         bone_heat(obj, arm, skin)
     creature.skin(skin)
     bind(obj, arm, skin, weld)
@@ -496,7 +538,10 @@ def main():
     sk.skin = {n: at[lead == j] for j, n in enumerate(sk.names) if (lead == j).any()}
     if skin.parted:
         cut(obj, skin, weld)
-    clips = Clips(arm, sk, skin, ground(name, at))
+    clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
+    if cloak:
+        bare = clips.bare
+        cloak.ready(cloth.Body(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare]), creature.METRE)
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)
@@ -504,6 +549,9 @@ def main():
         seconds, pose_at = creature.CLIPS[clip]
         clips.key(clip, seconds, pose_at, clip in creature.SETTLE)
         export(out / f"{name}_{clip}.glb", obj, arm, True)
+        if clip in getattr(creature, "DAGGERS", {}):
+            shift = hold_dagger.arm(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255, creature.BLADE)
+            print(f"RIG   {clip}: daggers in hand, the body moved by {np.round(shift, 3).tolist()} to keep its place")
         clips.clear()
         print(f"RIG   {clip}: {seconds:.4g} s")
     print(f"RIG   {name} written to {out} in {time.time() - started:.1f} s")
