@@ -22,7 +22,7 @@ needs it.
 | File | What it is |
 |---|---|
 | `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
-| `posing.py` | Turns, limbs that reach, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
+| `posing.py` | Turns, limbs that reach, tables of key poses for arms, wrists, fists and legs, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
 | `cloth.py` | A cloak round the whole body, that falls as cloth over the posed clip. No Blender |
 | `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
@@ -132,7 +132,8 @@ them. All of it is worked out at build time; the clips hold plain bone keys.
   with the other, mirrored, to find them.
 - **What the build prints** tells how it went: "moves on at" is how restless the cloak still is in the stance. Above about
   0.02 a second a point jumps between two pieces of skin there, and every clip has that twitch.
-- **He lands by his own skin**, never by the cloak's: `SETTLE` leaves the cloak out, and it lies on the ground under him.
+- **He lands by his own skin**, not by the cloak's: `SETTLE` leaves the cloak out, and it lies on the ground under him.
+  Only what its coarser skin still has below the ground lifts them both (under 1 cm in the Thief's death).
 - **The ragdoll.** The viewer makes a body of every bone that is long enough (`creatures.gd`). `stem` names the few
   columns whose bones form long chains, so that the cloak has some; the other bones hang on those.
 - **What stays**: grazes of a dozen triangles for a moment or two where an arm turns fast under the cloak. `clip_skin.py` counts

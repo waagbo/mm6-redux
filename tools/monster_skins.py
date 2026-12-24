@@ -51,10 +51,10 @@ TONE = {"druid"}
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
 CHROMA = {"cannibal_female": 24.0}
 # models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
-# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose): every material's colour in the model's texture, its colour
-# in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames), and where on the model it is
-# found if a mix of two others looks like it: the least and the most x, y (from the feet) and z. All three skins are
-# then made from this table and the palettes are not asked
+# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose): every material's colour in
+# the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames),
+# and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the feet)
+# and z. All three skins are then made from this table and the palettes are not asked
 ANY = 9.0
 MATERIALS = {"cleric": [
     ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape

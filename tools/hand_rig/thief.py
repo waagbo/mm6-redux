@@ -9,7 +9,7 @@ import numpy as np
 
 from cloth import Cloak
 from limbs import Surface
-from posing import SIDES, X, Y, Z, curve, gait, rot, smooth, through, unit
+from posing import SIDES, X, Y, Z, curve, gait, rot, smooth, unit
 
 MID = -0.005        # the x of the middle of his body
 JOINTS = {          # read off orthographic renders of the model with a 5 cm grid, and off slices through it
@@ -26,7 +26,8 @@ EXTRA_BONES = []
 REST = {k: np.array(v, float) for k, v in JOINTS.items()}
 
 METRE = 1.903 / 1.715   # model units in a metre: the viewer draws him 1.72 m tall
-CLOAK = Cloak("Cloak", "Spine2", lies_on=("Spine2", "LeftShoulder", "LeftArm", "RightShoulder", "RightArm"), middle=(MID, 0.0), shoulders=1.30, held=-0.25,
+CLOAK = Cloak("Cloak", "Spine2", lies_on=("Spine2", "LeftShoulder", "LeftArm", "RightShoulder", "RightArm"),
+              middle=(MID, 0.0), shoulders=1.30, held=-0.25,
               columns=(-155, -130, -110, -90, -70, -48, -24, 0, 24, 48, 70, 90, 110, 130, 155, 180),
               rows=(-0.23, -0.12, 0.0, 0.12, 0.24, 0.38, 0.55, 0.75, 0.95, 1.12),
               stem=((3, 5, 9, 11), (1, 4, 6, 8)))
@@ -59,7 +60,9 @@ def sort(s):
     return {name: nearest == k for k, name in enumerate(sure)}
 
 
-GREEN, THREAD = (42, 52, 35), (92, 100, 82)         # the cloak and its lit threads, as the generator painted them, 0 to 255
+# the colours of the cloak, of its lit threads and of what it lies on in the model's texture, as MATERIALS in
+# tools/monster_skins.py has them
+GREEN, THREAD = (42, 52, 35), (92, 100, 82)
 SHIRT, SKIN = (75, 108, 84), (195, 145, 135)
 STEEL, LEATHER, JERKIN = (176, 172, 172), (83, 48, 36), (60, 45, 35)
 
@@ -88,7 +91,7 @@ def mend(s):
 
 
 def skin(s):
-    x, y, z = s.at.T
+    x, y, _ = s.at.T
     piece = sort(s)
     cloak, body = piece["cloak"], piece["body"]
     off = np.abs(x - MID)
@@ -152,40 +155,9 @@ def standing(p, u):
 # round a line from back to front; the blade leans down from that by as much as a fist holds it aslant.
 FIST = {s: np.array([MID + sign * 0.314, 0.853, 0.110]) for s, sign in SIDES.items()}
 SLANT = unit((0, -0.60, 0.80))
-DAGGERS = {"attack": {s: (FIST[s], SLANT, -Y) for s in SIDES}}
+HELD = {s: (FIST[s], SLANT) for s in SIDES}
+DAGGERS = {"attack": {s: (*HELD[s], -Y) for s in SIDES}}
 BLADE = 0.105       # a share of his height
-
-
-def bent(side):
-    """The way an elbow points as he stands."""
-    way, elbow = (REST[side + b] - REST[side + "Arm"] for b in ("Hand", "ForeArm"))
-    return unit(elbow - np.dot(elbow, unit(way)) * unit(way))
-
-
-def fists(p, u, table):
-    """side -> [(share, the place of the fist, the way of the blade, and of the elbow)]; None is as he stands."""
-    for s, rows in table.items():
-        rows = [(r[0], FIST[s] if r[1] is None else np.array(r[1], float), SLANT if r[2] is None else unit(r[2]),
-                 bent(s) if r[3] is None else unit(r[3])) for r in rows]
-        place, blade, elbow = (through(u, [(r[0], r[k]) for r in rows]) for k in (1, 2, 3))
-        p.grip(s, place, blade, elbow, (FIST[s], SLANT))
-
-
-def wrists(p, u, table):
-    """side -> [(share, the place of the wrist, and the way of the elbow)]; None is as he stands."""
-    for s, rows in table.items():
-        rows = [(r[0], REST[s + "Hand"] if r[1] is None else np.array(r[1], float),
-                 bent(s) if r[2] is None else unit(r[2])) for r in rows]
-        place, elbow = (through(u, [(r[0], r[k]) for r in rows]) for k in (1, 2))
-        p.reach(s, place, elbow)
-
-
-def arms(p, u, table):
-    """side -> [(share, the way of the upper arm, of the forearm)]; None is as he stands."""
-    for s, rows in table.items():
-        for k, (bone, child) in enumerate(((s + "Arm", s + "ForeArm"), (s + "ForeArm", s + "Hand"))):
-            p.point(bone, child, through(u, [(r[0], unit(REST[child] - REST[bone] if r[k + 1] is None else r[k + 1]))
-                                             for r in rows]))
 
 
 def attack(p, u):
@@ -199,7 +171,7 @@ def attack(p, u):
            neck=curve(u, (0, (0, 0, 0)), (0.083, (0, 8, -2)), (0.25, (2, -9, 4)), (0.42, (0, 11, -5)),
                       (0.58, (-3, -3, 0)), (0.75, (0, 0, 0)), (1, (0, 0, 0))))
     standing(p, u)
-    fists(p, u, {
+    p.fists(u, {
         "Right": [(0, None, None, None),
                   (0.083, (-0.56, 1.04, 0.24), (-0.64, -0.72, 0.28), (-0.4, -0.6, -0.6)),
                   (0.25, (-0.63, 1.66, 0.14), (-0.50, 0.86, 0.10), (-0.2, -1, -0.1)),
@@ -216,7 +188,7 @@ def attack(p, u):
                  (0.50, (0.42, 1.36, 0.40), (-0.20, 0.72, 0.66), (0.7, -0.7, -0.2)),
                  (0.58, (0.19, 0.98, 0.32), (-0.78, 0.52, 0.32), (0.7, -0.5, -0.5)),
                  (0.75, (0.28, 0.92, 0.22), (-0.05, 0.05, 1), None),
-                 (0.917, (0.31, 0.87, 0.15), (0, -0.35, 0.94), None), (1, None, None, None)]})
+                 (0.917, (0.31, 0.87, 0.15), (0, -0.35, 0.94), None), (1, None, None, None)]}, HELD)
 
 
 def flinch(p, u):
@@ -231,7 +203,7 @@ def flinch(p, u):
     p.feet(u, {"Left": [(0, (0, 0, 0), 0, 0)],
                "Right": [(0, (0, 0, 0), 0, 0), (0.083, (0.02, 0.05, 0.05), 24, 6), (0.25, (0.02, 0.03, 0.05), 20, 6),
                          (0.42, (0.01, 0.01, 0.03), 9, 3), (0.55, (0, 0, 0), 0, 0), (1, (0, 0, 0), 0, 0)]})
-    wrists(p, u, {
+    p.wrists(u, {
         "Right": [(0, None, None), (0.083, (-0.14, 1.24, 0.30), (-0.85, -0.35, -0.1)),
                   (0.25, (-0.20, 1.18, 0.30), (-0.8, -0.5, -0.2)), (0.42, (-0.28, 1.10, 0.27), (-0.6, -0.6, -0.4)),
                   (0.58, (-0.325, 1.02, 0.20), None), (0.75, (-0.335, 0.96, 0.13), None), (1, None, None)],
@@ -253,7 +225,8 @@ def fidget(p, u):
 def death(p, u):
     # struck and leaning back (1), sinking backwards with the left foot off the ground (2, 3), sitting with the head
     # bowed (4), falling back (5); dead on his back, feet towards the party and the left knee up
-    p.body(bow=float(curve(u, (0, 0), (0.10, -10), (0.30, -19), (0.50, -25), (0.70, -22), (0.90, -58), (0.98, -90), (1, -90))),
+    p.body(bow=float(curve(u, (0, 0), (0.10, -10), (0.30, -19), (0.50, -25), (0.70, -22), (0.90, -58), (0.98, -90),
+                           (1, -90))),
            twist=float(curve(u, (0, 0), (0.10, -4), (0.50, -4), (0.98, 0), (1, 0))),
            spine=curve(u, (0, (0, 0, 0)), (0.10, (-3, -4, 0)), (0.30, (3, -4, 0)), (0.50, (10, 0, 0)), (0.70, (14, 0, 0)),
                        (0.90, (6, 0, 0)), (0.98, (0, 0, 0)), (1, (0, 0, 0))),
@@ -278,7 +251,7 @@ def death(p, u):
     # the right foot stays where it stood until he sits, and then slides a little towards the party
     ankle = REST["RightFoot"] + curve(u, (0, (0, 0, 0)), (0.55, (0, 0, 0)), (0.90, (0, 0, 0.18)), (1, (0, 0, 0.25)))
     p.local["Hips"][[0, 2], 3] += (ankle - p.joint("RightFoot"))[[0, 2]]
-    arms(p, u, {
+    p.arms(u, {
         "Right": [(0, None, None), (0.10, (-0.50, -0.85, 0.12), (-0.30, -0.93, 0.18)),
                   (0.30, (-0.58, -0.78, 0.22), (-0.38, -0.86, 0.32)), (0.50, (-0.66, -0.68, 0.30), (-0.55, -0.62, 0.55)),
                   (0.70, (-0.75, -0.58, 0.30), (-0.62, -0.34, 0.70)), (0.90, (-0.72, -0.55, 0.42), (-0.55, -0.45, 0.70)),

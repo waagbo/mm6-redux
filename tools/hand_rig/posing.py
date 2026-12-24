@@ -122,6 +122,22 @@ def about(R=None, pivot=None, move=None):
     return m
 
 
+def two_bones(a, b, to, pole, most):
+    """The way of the first of two bones, a and b long, and where the second ends, when they reach along `to`, or as near
+    as `most` of their length lets them, with the joint between them towards `pole`."""
+    d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * most))
+    u = unit(to)
+    v = unit(np.asarray(pole, float) - np.dot(pole, u) * u)
+    c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
+    return c * u + math.sqrt(1 - c * c) * v, d * u
+
+
+def elbow(joints, side):
+    """The way an elbow points as the creature stands."""
+    way, out = (joints[side + b] - joints[side + "Arm"] for b in ("Hand", "ForeArm"))
+    return unit(out - np.dot(out, unit(way)) * unit(way))
+
+
 class Skeleton:
     """Bones as (name, head joint, tail joint, parent) over a table of joints, a parent before its children; the
     first is the root, which carries the whole body. leaves: (name, bone) for a tip past a bone's end, which moves
@@ -328,14 +344,9 @@ class Pose:
         a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
         b = np.linalg.norm(self.sk.head[foot] - self.sk.head[low])
         h = self.joint(up)
-        to = np.asarray(ankle, float) - h
-        d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.9985))
-        u = unit(to)
-        pole = rot(Y, yaw * 0.6) @ Z
-        v = unit(pole - np.dot(pole, u) * u)
-        c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
-        self.point(up, low, c * u + math.sqrt(1 - c * c) * v)
-        self.point(low, foot, h + d * u - self.joint(low))
+        thigh, end = two_bones(a, b, np.asarray(ankle, float) - h, rot(Y, yaw * 0.6) @ Z, 0.9985)
+        self.point(up, low, thigh)
+        self.point(low, foot, h + end - self.joint(low))
         self.hold(foot, rot(Y, yaw) @ rot(X, pitch))
         if toes is not None:
             self.hold(side + "ToeBase", rot(Y, yaw) @ rot(X, toes))
@@ -394,16 +405,27 @@ class Pose:
         up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
         a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
         b = np.linalg.norm(self.sk.head[hand] - self.sk.head[low])
-        to = np.asarray(wrist, float) - self.joint(up)
-        d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.998))
-        u = unit(to)
-        v = unit(np.asarray(pole, float) - np.dot(pole, u) * u)
-        c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
-        upper = c * u + math.sqrt(1 - c * c) * v
+        upper, end = two_bones(a, b, np.asarray(wrist, float) - self.joint(up), pole, 0.998)
         self.point(up, low, upper)
-        self.point(low, hand, d * u - a * upper)
+        self.point(low, hand, end - a * upper)
 
-    # ---- a held staff
+    def arms(self, u, table):
+        """Arms that hold nothing at share u of a clip. table: side -> [(share, the way of the upper arm, of the
+        forearm)]; None is as the creature stands."""
+        head = self.sk.head
+        for s, rows in table.items():
+            for k, (bone, child) in enumerate(((s + "Arm", s + "ForeArm"), (s + "ForeArm", s + "Hand")), 1):
+                self.point(bone, child, through(u, [(r[0], unit(head[child] - head[bone] if r[k] is None else r[k]))
+                                                    for r in rows]))
+
+    def wrists(self, u, table):
+        """The same by where the wrists are. table: side -> [(share, the place of the wrist, the way of the elbow)]."""
+        for s, rows in table.items():
+            place = through(u, [(r[0], self.sk.head[s + "Hand"] if r[1] is None else r[1]) for r in rows])
+            pole = through(u, [(r[0], elbow(self.sk.head, s) if r[2] is None else unit(r[2])) for r in rows])
+            self.reach(s, place, pole)
+
+    # ---- a held staff or blade
 
     def grip(self, side, fist, along, pole, held):
         """Bring a fist to a place with the staff in it pointing `along`. held is (the middle of the grip, the way the
@@ -423,13 +445,8 @@ class Pose:
         def reached(about):
             """(How bad, the turn of the hand, the way of the upper arm, of the forearm and the forearm's turn)."""
             turned = rot(along, about) @ straight
-            to = fist - turned @ (middle - head[hand]) - shoulder
-            d = float(np.clip(np.linalg.norm(to), abs(a - b) + 1e-4, (a + b) * 0.998))
-            u = unit(to)
-            v = unit(np.asarray(pole, float) - np.dot(pole, u) * u)
-            c = float(np.clip((a * a + d * d - b * b) / (2 * a * d), -1, 1))
-            upper = c * u + math.sqrt(1 - c * c) * v
-            fore = unit(d * u - a * upper)
+            upper, end = two_bones(a, b, fist - turned @ (middle - head[hand]) - shoulder, pole, 0.998)
+            fore = unit(end - a * upper)
             wrist = between(turned @ fore_rest, fore)
             arm = between(carried @ upper_rest, upper) @ carried
             rolled = angle((between(arm @ fore_rest, fore) @ arm).T @ wrist @ turned)
@@ -446,6 +463,15 @@ class Pose:
         _, turned, upper, fore, forearm = reached((low_end + high_end) / 2)
         self.arm(side, upper, fore, forearm @ staff, staff)
         self.hold(hand, turned)
+
+    def fists(self, u, table, held):
+        """What the hands hold at share u of a clip. table: side -> [(share, the place of the fist, the way of what it
+        holds, the way of the elbow)]; None is as the creature stands. held: side -> grip()'s held."""
+        for s, rows in table.items():
+            still = *held[s], elbow(self.sk.head, s)
+            rows = [(r[0], *(still[k] if r[k + 1] is None else r[k + 1] for k in range(3))) for r in rows]
+            self.grip(s, through(u, [(r[0], r[1]) for r in rows]),
+                      *(through(u, [(r[0], unit(r[k])) for r in rows]) for k in (2, 3)), held[s])
 
     # ---- cloth
 

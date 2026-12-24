@@ -23,6 +23,7 @@ THICK = 0.018               # how far the middle of the cloth stays off the skin
 FLOOR = 0.008               # and off the ground
 WIDE = 0.035                # and of an arm, which could slip between two points
 CLEAR = 0.010               # how far its own skin does
+MANY = 2000                 # points of the body's skin, arms apart, that it is kept off
 
 
 def nearest(x, q):
@@ -76,7 +77,8 @@ class Cloak:
         """Lay both nets over the skin `which`, and make the coarse one's joints and bones."""
         self.skin = at[which]
         self.lay = self.flat(self.skin)
-        rounds, downs = np.arange(-180, 180, FINE[0]), np.arange(self.held - 2 * FINE[1], self.lay[1].max() + FINE[1], FINE[1])
+        rounds = np.arange(-180, 180, FINE[0])
+        downs = np.arange(self.held - 2 * FINE[1], self.lay[1].max() + FINE[1], FINE[1])
         self.cell = -np.ones((len(downs), len(rounds)), int)
         points, flat = [], []
         for i, down in enumerate(downs):
@@ -92,14 +94,13 @@ class Cloak:
         self.names, self.knots = [], []
         wide = (np.diff(self.columns).mean(), np.diff(self.rows).mean())
         self.joints, self.bones, parents = {}, [], {}
-        chains = {c: [r for r in self.stem[1]] for c in self.stem[0]}
         there = {}
         for c, around in enumerate(self.columns):
             for r, down in enumerate(self.rows):
                 place = self.place(around, down, (wide[0] * 0.5, wide[1] * 0.4))
                 if place is not None:
                     there[c, r] = place
-        stems = [(c, r) for c, rows in chains.items() for r in rows if (c, r) in there]
+        stems = [(c, r) for c in self.stem[0] for r in self.stem[1] if (c, r) in there]
         order = stems + [k for k in there if k not in stems]
         for c, r in order:
             name = f"{self.name}_{c:02d}_{r}"
@@ -135,7 +136,7 @@ class Cloak:
         out = np.zeros((len(around), len(self.names)))
         column = {k: n for n, k in enumerate(self.knots)}
         many = len(self.columns)
-        nearest = np.hypot(((around[:, None] - self.columns[[c for c, _ in self.knots]] + 180) % 360 - 180) * 0.005,
+        closest = np.hypot(((around[:, None] - self.columns[[c for c, _ in self.knots]] + 180) % 360 - 180) * 0.005,
                            down[:, None] - self.rows[[r for _, r in self.knots]]).argmin(1)
         wrapped = np.append(self.columns, self.columns[0] + 360)
         around = (around - self.columns[0]) % 360 + self.columns[0]
@@ -150,7 +151,7 @@ class Cloak:
                 if k is not None:
                     out[v, k] += w
             if out[v].sum() < 0.05:
-                out[v, nearest[v]] = 1
+                out[v, closest[v]] = 1
         return out / out.sum(1, keepdims=True)
 
     def weigh(self, skin, which):
@@ -193,7 +194,8 @@ class Cloak:
     def step(self, x, v, carried, going, h, wind, skins, floor, near, calm=0.0):
         """One step of h seconds. carried: where each point would be if the cloth were one with the skin it lies on, and
         going: how fast that moves; skins: (places, their ways out, the places a step before) of the body; near: the
-        nearest of these to each point, or None to look for it."""
+        nearest of these to each point, or None to look for it; calm: how much of its speed it loses in a second, more
+        than the air takes, to come to rest."""
         pull = np.zeros_like(x)
         pull[:, 1] = -self.gravity * (1 - self.firm)        # the shoulders bear what lies on them
         pull += self.DRAG * (np.array([0, 0, -wind]) - v) - calm * v
@@ -286,7 +288,8 @@ class Cloak:
         x, v = self.rest.copy(), np.zeros_like(self.rest)
         still, near = np.zeros_like(x), None
         for s in range(int(1.2 * FPS * STEPS)):
-            x, v, near = self.step(x, v, self.rest, still, 1 / (FPS * STEPS), 0.0, (q, n, q), 0.0, near if s % 8 else None, 8.0)
+            x, v, near = self.step(x, v, self.rest, still, 1 / (FPS * STEPS), 0.0, (q, n, q), 0.0, near if s % 8 else None,
+                                   calm=8.0)
         self.hung = x
         off = np.linalg.norm(x - self.rest, axis=1)
         at, _, near = self.hangs
@@ -331,12 +334,14 @@ class Cloak:
         share = np.arange(n + 1) / n
         if loop:                                            # what is left of the difference between two rounds
             w = smooth((share - 0.5) / 0.5)[:, None, None]
-            print(f"RIG   {self.name}: round {rounds} ends {np.linalg.norm(track[-1] - track[0], axis=1).max():.4f} from its start")
+            off = np.linalg.norm(track[-1] - track[0], axis=1).max()
+            print(f"RIG   {self.name}: round {rounds} ends {off:.4f} from its start")
             track = track * (1 - w) + (seen[-2] + (track[0] - seen[-2][-1])) * w
         elif back:
             w = smooth((share - 0.75) / 0.25)[:, None, None]
             hung = np.array([self.carried(p, self.hung) for p in poses])
-            print(f"RIG   {self.name}: at the end {np.linalg.norm(track[-1] - hung[-1], axis=1).max():.4f} from where it hangs")
+            off = np.linalg.norm(track[-1] - hung[-1], axis=1).max()
+            print(f"RIG   {self.name}: at the end {off:.4f} from where it hangs")
             track = track * (1 - w) + hung * w
         self.follow(poses, even(track, 2, loop), frames, skins, floor, loop)
 
@@ -385,11 +390,11 @@ class Cloak:
                 pose.local[name] = np.linalg.inv(pose.world(pose.sk.parent[name])) @ m
 
 
-class Body:
+class Wearer:
     """The skin that a cloak lies on: places on it, their ways out, and how the bones move them. Skin that faces inwards,
     a hem's lining, is left out."""
 
-    def __init__(self, skeleton, at, out, weights, many=2000):
+    def __init__(self, skeleton, at, out, weights):
         self.sk = skeleton
         lead = weights.argmax(1)
         head = np.array([skeleton.head[n] for n in skeleton.names])[lead]
@@ -399,7 +404,7 @@ class Body:
         small = np.isin(lead, [j for j, n in enumerate(skeleton.names) if n.endswith(("Arm", "Hand"))])
         keep = (away * out).sum(1) > np.where(small, 0.2, 0.65) * np.linalg.norm(away, axis=1)
         large = np.flatnonzero(keep & ~small)
-        large = large[np.linspace(0, len(large) - 1, min(many, len(large))).astype(int)]
+        large = large[np.linspace(0, len(large) - 1, min(MANY, len(large))).astype(int)]
         keep = np.sort(np.concatenate([large, np.flatnonzero(keep & small)]))
         self.small = small[keep]                    # an arm fits between two points of the fine net: these keep farther off
         self.at, self.weights = at[keep], weights[keep]

@@ -4,9 +4,14 @@
 
 Where two things touch in the reference views, the generator fuses them and paints one with the other's colour. Nobody
 sees that on the model as it stands, but the rig cuts the two apart and every step shows it. The creature's file says
-in mend(skin) which vertices are painted wrong, in which colours, and what the right one is. This paints the patches
-in those colours over with the right one, the weave kept, and writes the texture back into
-assets/models/<name>.glb. Run it once, before monster_skins.py and build.py, so that the skins and the clips have it.
+in mend(skin) where it is painted wrong, in which colours, and what the right one is. This paints the patches in those
+colours over with the right one, the weave kept, and writes the texture back into assets/models/<name>.glb. Run it once,
+before monster_skins.py and build.py, so that the skins and the clips have it.
+
+mend(skin) returns [(where, [wrong colours], right colour)], and after these, if it is not the usual, how much lighter or
+darker than the right colour a texel may stay (painted()'s weave). where is either True for each vertex painted wrong,
+and the patch then ends along the edges of the triangles (cleric.py), or some measures of each vertex, (n, k) numbers:
+the patch is where all k are above 0, also between the vertices, so its edge can cross a triangle (thief.py).
 """
 import argparse
 import importlib

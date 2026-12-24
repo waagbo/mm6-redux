@@ -3,13 +3,15 @@
 The peasants' attack sprites show a dagger that their standing and walking sprites do not, so it is not part
 of their model. This adds a small dagger mesh to <name>_<clip>.glb as a child of the hand's bone, so it
 follows the hand through the clip: the grip lies along the palm and the blade runs on past the fingers, so it
-leads the hand in a stab. (The rig has no finger bones, so the open hand cannot close around it.) The character's own mesh, skin and animation are untouched; a second run does nothing.
+leads the hand in a stab. (The rig has no finger bones, so the open hand cannot close around it.) The character's own
+mesh, skin and animation are untouched; a second run does nothing.
 
     python tools/hold_dagger.py peasant_male peasant_female            # their _attack.glb
 
 A creature rigged by hand (tools/hand_rig) says in its own file which hands hold one in which clip, and how
-(DAGGERS); build.py then puts them there through arm(). They take their colours from the character's own texture, because
-the viewer lays that over every mesh of a model.
+(DAGGERS); build.py then puts them there through give(), once, in the clip it has just written. They take their colours
+from the character's own texture, because the viewer lays that over every mesh of a model, and the clip's root is moved
+so that the body keeps its place.
 """
 import argparse
 from pathlib import Path
@@ -23,6 +25,7 @@ NAME = "Dagger"
 # sizes as shares of the character's height
 GRIP, GUARD, BLADE = 0.055, 0.045, 0.125        # lengths: grip, guard (across), blade
 THICK, WIDE = 0.011, 0.02                       # grip thickness, blade width at the guard
+SPOT = 12                                       # texels along a side of the patch of texture that gives a colour
 STEEL, LEATHER = [0.74, 0.76, 0.8, 1], [0.24, 0.14, 0.07, 1]
 
 
@@ -71,25 +74,25 @@ def add(glb, values, kind, target):
     return len(glb.doc["accessors"]) - 1
 
 
-def spot(texture, colour, side=12):
+def spot(texture, colour):
     """Where in a texture (rows of rgb, 0-255) a patch of about that colour is, as (u, v): the evenest one, by the greatest
     difference from the colour in it."""
     off = np.abs(np.asarray(texture, float)[..., :3] - colour).max(-1)
-    rows, columns = off.shape[0] // side, off.shape[1] // side
-    worst = off[:rows * side, :columns * side].reshape(rows, side, columns, side).max((1, 3))
+    rows, columns = off.shape[0] // SPOT, off.shape[1] // SPOT
+    worst = off[:rows * SPOT, :columns * SPOT].reshape(rows, SPOT, columns, SPOT).max((1, 3))
     row, column = np.unravel_index(worst.argmin(), worst.shape)
-    return (column + 0.5) * side / off.shape[1], (row + 0.5) * side / off.shape[0]
+    return (column + 0.5) * SPOT / off.shape[1], (row + 0.5) * SPOT / off.shape[0]
 
 
-def hold(glb, bone, palm, along, edge, height, long=BLADE, looks=None):
+def hold(glb, bone, palm, along, edge, height, share=BLADE, looks=None):
     """Hang a dagger on a hand's bone: the middle of its grip at `palm`, the blade pointing `along` and its edges facing
-    `edge`, all in the model's rest pose. looks: the places in the character's texture for its (steel, leather); without
-    them it has colours of its own."""
+    `edge`, all in the model's rest pose. share: the blade's length, of the character's height; looks: the places in the
+    character's texture for its (steel, leather), without which it has colours of its own."""
     nodes = glb.doc["nodes"]
     # the dagger is built along +x (blade), y (across the blade) and z, then laid in the hand
     frame = np.stack([along, edge, np.cross(along, edge)], axis=1)
     stand = lambda p, n: (p @ frame.T + palm, n @ frame.T)
-    grip, guard, long = GRIP * height, GUARD * height, long * height
+    grip, guard, long = GRIP * height, GUARD * height, share * height
     thick, wide = THICK * height, WIDE * height
     leather = box([-grip / 2, -thick / 2, -thick / 2], [grip / 2, thick / 2, thick / 2])
     cross = box([grip / 2, -guard / 2, -thick * 0.6], [grip / 2 + thick * 0.6, guard / 2, thick * 0.6])
@@ -100,16 +103,19 @@ def hold(glb, bone, palm, along, edge, height, long=BLADE, looks=None):
     hand = next(i for i, n in enumerate(nodes) if n.get("name", "").endswith(bone))
     inverse = np.linalg.inv(rest_world(glb, hand))                # from the model's space into the hand bone's
     primitives = []
-    for k, ((p, n), colour, label) in enumerate(((stand(*steel), STEEL, "DaggerSteel"), (stand(*leather), LEATHER, "DaggerGrip"))):
+    for k, ((p, n), colour, label) in enumerate(((stand(*steel), STEEL, "DaggerSteel"),
+                                                 (stand(*leather), LEATHER, "DaggerGrip"))):
         p = p @ inverse[:3, :3].T + inverse[:3, 3]
         n = n @ inverse[:3, :3].T
+        attributes = {"POSITION": add(glb, p, "VEC3", 34962), "NORMAL": add(glb, n, "VEC3", 34962)}
         if looks is None:
             glb.doc["materials"].append({"name": label, "pbrMetallicRoughness": {
                 "baseColorFactor": colour, "metallicFactor": 0, "roughnessFactor": 0.45}})
-        primitives.append({"attributes": {"POSITION": add(glb, p, "VEC3", 34962), "NORMAL": add(glb, n, "VEC3", 34962)},
-                           "material": len(glb.doc["materials"]) - 1 if looks is None else glb.prim["material"]})
-        if looks is not None:
-            primitives[-1]["attributes"]["TEXCOORD_0"] = add(glb, np.tile(looks[k], (len(p), 1)), "VEC2", 34962)
+            material = len(glb.doc["materials"]) - 1
+        else:
+            attributes["TEXCOORD_0"] = add(glb, np.tile(looks[k], (len(p), 1)), "VEC2", 34962)
+            material = glb.prim["material"]
+        primitives.append({"attributes": attributes, "material": material})
     glb.doc["meshes"].append({"name": NAME, "primitives": primitives})
     nodes.append({"name": NAME, "mesh": len(glb.doc["meshes"]) - 1})
     nodes[hand].setdefault("children", []).append(len(nodes) - 1)
@@ -128,18 +134,18 @@ def boxed(glb):
     return (np.min(corners, 0) + np.max(corners, 0)) / 2 * [1, 0, 1]
 
 
-def arm(path, hands, texture, long=BLADE):
+def give(path, hands, texture, share=BLADE):
     """Put a dagger in each of `hands` of a clip that build.py wrote. hands: side -> (the middle of the fist, the way the
     blade points, the way its edge faces), in the rest pose. The daggers would shift the box by which the viewer
-    puts the model in its place, so the clip's root moves as far the other way."""
+    puts the model in its place, so the clip's root moves as far the other way. share: hold()'s."""
     glb = Glb(path)
-    pos = glb.attr("POSITION")
+    height = float(np.ptp(glb.attr("POSITION")[:, 1]))
     looks = [spot(texture, np.array(c[:3]) * 255) for c in (STEEL, LEATHER)]
     before = boxed(glb)
     for side, (palm, along, edge) in hands.items():
         along = np.asarray(along, float) / np.linalg.norm(along)
         edge = edge - np.dot(edge, along) * along
-        hold(glb, side + "Hand", np.asarray(palm, float), along, edge / np.linalg.norm(edge), float(np.ptp(pos[:, 1])), long, looks)
+        hold(glb, side + "Hand", np.asarray(palm, float), along, edge / np.linalg.norm(edge), height, share, looks)
     shift = boxed(glb) - before
     root = next(i for i, n in enumerate(glb.doc["nodes"]) if n.get("name") == "Hips")
     above = [i for i, n in enumerate(glb.doc["nodes"]) if root in n.get("children", [])]

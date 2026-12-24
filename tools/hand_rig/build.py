@@ -4,7 +4,8 @@
 
 Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and one
 <name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
-25 seconds, up to 110 with much cloth, and no credits, so change a number in the creature's file and run it again. How it works:
+25 seconds, up to 110 with much cloth, and no credits, so change a number in the creature's file and run it again.
+How it works:
 
 - The model's vertices that lie on one point (split there by the texture's seams) are welded for the weighting,
   and every copy gets the welded vertex's weights: no seam can open.
@@ -457,11 +458,11 @@ class Clips:
         for f, pose in enumerate(poses):
             pose_at(pose, f / frames)
         flow(poses, loop=name in LOOPS)
-        if self.cloak:                                  # the body lands by its own skin: the cloak must not carry it
+        if self.cloak:      # the body lands by its own skin, for the cloak must not carry it, and the cloak falls round it
             for pose in poses:
                 self.land(pose, settle, self.bare)
             self.cloak.fall(poses, wind=self.wind.get(name, 0.0), loop=name in LOOPS, floor=self.ground)
-            settle = False
+            settle = False  # below, only what the cloak's skin, bent coarsely, still has in the ground lifts them both
         before = {}
         for f, pose in enumerate(poses):
             self.land(pose, settle)
@@ -541,7 +542,7 @@ def main():
     clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
     if cloak:
         bare = clips.bare
-        cloak.ready(cloth.Body(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare]), creature.METRE)
+        cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare]), creature.METRE)
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)
@@ -550,7 +551,8 @@ def main():
         clips.key(clip, seconds, pose_at, clip in creature.SETTLE)
         export(out / f"{name}_{clip}.glb", obj, arm, True)
         if clip in getattr(creature, "DAGGERS", {}):
-            shift = hold_dagger.arm(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255, creature.BLADE)
+            shift = hold_dagger.give(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255,
+                                     creature.BLADE)
             print(f"RIG   {clip}: daggers in hand, the body moved by {np.round(shift, 3).tolist()} to keep its place")
         clips.clear()
         print(f"RIG   {clip}: {seconds:.4g} s")
