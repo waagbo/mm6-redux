@@ -46,7 +46,9 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
 3. **Build, then correct the weights** in `skin(s)`. Bone heat gets a bare body right. What it cannot know:
    - What is rigid. Give a strapped or held thing wholly (share 1) to its bone; `clip_hits.py` finds it by that.
    - What only touches. The generator fuses a loincloth to a thigh: `s.part(a, b)` cuts them apart
-     and closes the hole that leaves in each.
+     and closes the hole that leaves in each. An arm under cloth is often fused to the trunk too far down: a raised arm
+     then pulls the jerkin's side along as a web. Draw slices through the shoulders, and part the two up to 7 cm below the
+     joint (the Thief's `PIT`).
    - What hangs. Cloth gets bones of its own, so that the legs do not drag it.
 
    Choose vertices by place **and** by colour (`s.saturation`, `s.colour`): a box alone also takes the little toe
@@ -128,16 +130,22 @@ them. All of it is worked out at build time; the clips hold plain bone keys.
 - **The arms' way out decides it.** A hand that goes straight up inside the cloak goes through it. Let it come out low in
   front of the cloak's edge and to the side first, and then up: the edge then slides to the elbow and lies on the arm,
   as on the sprite.
+- **And so does their way down.** The arm must come back under the edge: bring the elbow down below the hand. With the
+  elbow pointing out and back the edge slips behind it, and at the end of the clip it jumps over the arm in a few keys.
 - **Keep the seam clean.** A few triangles of the cloak counted as arm stand off the raised arm as spikes. Compare the one arm
-  with the other, mirrored, to find them.
+  with the other, mirrored, to find them. In the collar the cloak's two layers and the neck lie 1 to 3 cm apart: draw
+  slices through it, coloured by piece. A strip of lining counted as body comes out through the cloth below the collar as a
+  pale patch without a weave. No check names it, as such skin belongs to no one limb: look at the chest with `look.py`,
+  0.8 wide, in every clip.
 - **What the build prints** tells how it went: "moves on at" is how restless the cloak still is in the stance. Above about
   0.02 a second a point jumps between two pieces of skin there, and every clip has that twitch.
 - **He lands by his own skin**, not by the cloak's: `SETTLE` leaves the cloak out, and it lies on the ground under him.
   Only what its coarser skin still has below the ground lifts them both (under 1 cm in the Thief's death).
 - **The ragdoll.** The viewer makes a body of every bone that is long enough (`creatures.gd`). `stem` names the few
   columns whose bones form long chains, so that the cloak has some; the other bones hang on those.
-- **What stays**: grazes of a dozen triangles for a moment or two where an arm turns fast under the cloak. `clip_skin.py` counts
-  the whole net as one limb.
+- **What stays**: grazes of up to 16 triangles at a single moment where an arm turns fast under the cloak or his back hits it on
+  the ground. `clip_skin.py` counts the whole net as one limb. More than that is worth another way for the arm: how the
+  cloth falls turns on small things, so build four or so variants side by side and take the calmest.
 
 **A weapon that only one clip shows** (the Thief's daggers) is not in the model. `DAGGERS` in his file hangs one in each fist
 of that clip. The viewer lays the body's texture on every mesh and places a model by the box round all of them, so
