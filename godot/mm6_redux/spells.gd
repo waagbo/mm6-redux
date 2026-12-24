@@ -6,12 +6,12 @@ extends RefCounted
 ## stop, are the fighting's (combat.gd); it asks here for a spell's damage.  The spells'
 ## names, costs, recovery, missiles and sounds are the game's (world.json "spells").
 ##
-## Built are the spells of the table BUILT: Fire's eight attack spells, Spirit Arrow, and the
-## other schools' eighteen that send one missile at one creature.  A member who chooses
-## another is told so, and keeps its spell points.
+## Built are the attack spells, in the table BUILT; Armageddon goes on in armageddon.gd.  A
+## member who chooses another is told so, and keeps its spell points.
 ##
 ## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56),
-## and Dark spells are not free on the first day of a year (0x422c11).
+## and Dark spells are not free in the minute after midnight, nor Light spells in the minute
+## after noon (0x422bfe).
 
 const Member := preload("res://member.gd")
 
@@ -23,7 +23,7 @@ const Sounds := preload("res://sounds.gd")
 # Armageddon (armageddon.gd), each in its own way.
 enum Cast {MISSILE, AHEAD, LOB, FAN, METEORS, AROUND, IN_VIEW, MOON_RAY, ARMAGEDDON}
 const SKILL := -1           # as many dice as the caster has points of skill
-const DAY := [5, 21]        # the hours the sun shines for a spell: from the one until the other (0x42333e),
+const DAY := [5, 21]        # the hours the sun shines for a spell: from the one until the other (0x42333a),
 const NIGHT := [21, 5]      # and those the moon does (0x4297b7)
 # The spells that are built, by the game's numbers, with what each does:
 #   damage   [add, dice, least, most] (0x47f0a0): `add`, and what each of the dice gives,
@@ -259,10 +259,10 @@ func _fan(object: int, from: Vector3, ahead: Vector3, what: Dictionary) -> void:
 		game.combat.launch(object, from, from + ahead.rotated(Vector3.UP, turn * TAU / 2048.0), what.duplicate())
 
 
-## Meteor Shower (0x423d39) and Starburst (0x424ab3): by the caster's mastery 8, 12 or 16, all from 25 to
-## 35 m straight above the target, the first falling at the target and each of the others
-## at a spot up to 5.12 m beside it.  The meteors fall on their way (they have no
-## no-gravity flag) and burst where they land.
+## Meteor Shower (0x423d39) and Starburst (0x424ab3): by the caster's mastery 8, 12 or 16
+## meteors or stars, all from 25 to 35 m straight above the target, the first falling at the
+## target and each of the others at a spot up to 5.12 m beside it.  They fall on their way
+## (they have no no-gravity flag) and burst where they land.
 func _meteors(object: int, target: Vector3, what: Dictionary) -> void:
 	var rng: RandomNumberGenerator = game.combat.rng
 	var beside := Vector3.ZERO
@@ -284,7 +284,8 @@ func _moon_ray(object: int, what: Dictionary) -> void:
 
 # ---- what a spell does ----------------------------------------------------------------------
 
-## True if BUILT says `what` of `spell`: "half_up", "rolls", "bursts", "undead", "falls", "roams".
+## True if BUILT says `what` of `spell`: "aimed", "half_up", "rolls", "bursts", "undead",
+## "falls", "roams", "far".
 static func does(spell: int, what: String) -> bool:
 	return BUILT.get(spell, {}).get(what, false)
 

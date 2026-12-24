@@ -10,7 +10,9 @@ extends SceneTree
 ## it hurts and how much, and where the game refuses it.  The same of the eighteen spells of
 ## the other schools that are one missile at one creature, which Zoltan and Serena cast, also
 ## as quick spells: Ice Blast's shards, whom Destroy Undead hurts, and where Toxic Cloud
-## goes.  And Roderick's own Spirit Arrow, what it does, and what stops it; the same as his
+## goes.  Then the ten that go their own way: the fans of Sparks, Poison Spray and
+## Shrapmetal, how Sparks and Rock Blast roll, Starburst, Death Blossom, Prismatic Light, Sun
+## Ray and Moon Ray at their hours, and Armageddon, which strikes the whole map.  And Roderick's own Spirit Arrow, what it does, and what stops it; the same as his
 ## quick spell, set in the Spellbook, which F casts until his points are gone and Ctrl+click
 ## casts at a creature; and a creature's fire bolt that hits the ground.
 ##
