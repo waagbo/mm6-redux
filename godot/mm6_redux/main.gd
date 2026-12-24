@@ -34,6 +34,9 @@ const CLOCK_RATE := 0.5
 const DAY := 1440.0
 const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
+const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai()),
+const SNEAKED_OUT := 90     # the quest bit that says it has sneaked him out of the castle,
+const SLIPS_AWAY := 20      # and the event of the dialogue script that takes him from it
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
 ## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
@@ -64,6 +67,7 @@ var npc_topics := {}        # NPC number -> [event, event, event], where a scrip
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
 var _timers_seen := 0.0      # the clock when the timers were last looked at (0x54f048)
+var nicolai_may_leave := false  # the Rest screen has closed, or a trip is over, since he was last looked for (0x4d50a4)
 var daylight_held := false  # Shift+L, the viewer's switch: the light of 1 pm whatever the clock says
 var starry := false         # Shift+N, the viewer's switch: sunsets and stars, which the game does not show
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
@@ -437,6 +441,18 @@ func _look_at_timers() -> void:
 		level.fire_timers(passed)
 
 
+## Nicolai slips away (docs/FORMATS.md, "Nicolai slips away"): once the Rest screen has closed or
+## a trip is over, the game looks for him the next time the world shows with nothing over it
+## (0x410808).  If the party has him with it and has sneaked him out of the castle, he is gone;
+## if not, that rest or trip is forgotten.
+func _look_for_nicolai() -> void:
+	if not nicolai_may_leave or _changing:
+		return
+	nicolai_may_leave = false
+	if qbits.has(SNEAKED_OUT) and int(party.get("NpcHired", 0)) == NICOLAI:
+		events.run_dialogue(SLIPS_AWAY)
+
+
 ## The time the light, the sky and the arch are shown for: the clock's, or the lightest hour
 ## while Shift+L holds daylight.
 func light_time() -> float:
@@ -476,12 +492,14 @@ func runs_today(r: Dictionary) -> bool:
 
 ## A trip of `days` days (0x496180): they pass, the party is healed as by a rest (0x484d40),
 ## which starts the days without rest again, and nobody is still recovering.  The date is
-## worked out on the spot, so none of the days counts as one without a rest.
+## worked out on the spot, so none of the days counts as one without a rest.  Nicolai may
+## have slipped away on the way.
 func _trip(days: int) -> void:
 	pass_time(days * DAY)
 	_last_look = time
 	team.rest_and_heal()
 	team.end_recovery()
+	nicolai_may_leave = true
 
 
 ## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party is healed
@@ -1090,6 +1108,7 @@ func _process(delta: float) -> void:
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
 		_look_at_timers()
+		_look_for_nicolai()
 	_count_day()
 	_shine()
 	team.age_to(year())

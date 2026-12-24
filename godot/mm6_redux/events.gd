@@ -291,5 +291,5 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 		return
 	if v in ["Gold", "Food", "Experience"] and int(game.party[v]) != before:
 		game.tell("%+d %s" % [int(game.party[v]) - before, v.to_lower()])
-	elif v == "NpcHired" and label != "":
+	elif v == "NpcHired" and how >= 0 and label != "":
 		game.tell("%s joins you." % label)

@@ -941,6 +941,7 @@ func _screen_frame() -> void:
 	await _scripts_on_members(o)
 	await _calendar(o)
 	await _timers(o)
+	await _nicolai_slips_away()
 	await _sky_by_day(o)
 	await _light(o)
 	await _spellbook(o)
@@ -2532,6 +2533,105 @@ func _trap_on_a_timer() -> void:
 	g.pass_time(6.0)
 	await _drawn(2)
 	_check("a trap on a timer says nothing of itself (%s)" % g.last_message, g.last_message == "")
+
+
+## Nicolai slips away (main.gd, docs/FORMATS.md, "Nicolai slips away"), at New Sorpigal's start
+## marker with the frame on: once the Rest screen has closed or a trip is over, event 20 of the
+## dialogue script takes him from the party that sneaked him out of the castle, and no other.
+## Ends in New Sorpigal with nobody hired and the clock as it was.
+func _nicolai_slips_away() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	const LINE := "It seems that Prince Nicolai disappeared while you were resting."
+	const HERE := [13, true, false, 154, 19]
+	const GONE := [0, false, true, 166, 21]
+	var clock: float = g.time
+	_nicolai_joins()
+	await _drawn(3)
+	var seen: Array = [_nicolai()]
+	g._unhandled_input(_key(KEY_R))
+	await _drawn(3)
+	seen.append(_nicolai())
+	var opened: bool = g.rest_open()
+	var before: float = g.time
+	_click_rest(r, "exit")
+	var passed_by: float = g.time - before
+	await _drawn(2)
+	seen.append(_nicolai())
+	_check("Nicolai stays with the party in the world and while the Rest screen is open, and is gone once it has closed, though no time has passed: hired, quests 90 and 95, building, topic %s; \"%s\"" % [
+		seen, g.last_message.replace("\n", " / ")],
+		opened and passed_by == 0.0 and seen == [HERE, HERE, GONE] and g.last_message.ends_with(LINE)
+		and not g.last_message.contains("joins you"))
+	_nicolai_joins()
+	g.ride(g.world.houses["48"].routes.filter(func(route: Dictionary) -> bool: return route.map == "outd3")[0])
+	await _drawn(5)
+	_check("a trip by coach does the same, and it is said on arrival (%s, %s; \"%s\")" % [
+		g.level.map, _nicolai(), g.last_message.replace("\n", " / ")],
+		g.level.map == "outd3" and _nicolai() == GONE and g._message_time > 0.0 and g.last_message.contains(LINE))
+	g.enter("oute3", {})
+	g.saved.erase("outd3")
+	await _frames(10)
+	# With somebody else hired, and with him but not on his quest; then he joins after such a rest.
+	seen = []
+	for other in [[195, true], [13, false]]:
+		_nicolai_joins()
+		g.party.NpcHired = other[0]
+		if not other[1]:
+			g.qbits.erase(90)
+		var was := _nicolai()
+		g._unhandled_input(_key(KEY_R))
+		opened = opened and g.rest_open()
+		_click_rest(r, "exit")
+		await _drawn(2)
+		seen.append(_nicolai() == was and g.last_message == "")
+	_nicolai_joins()
+	await _drawn(3)
+	seen.append(_nicolai() == HERE)
+	_check("a rest changes nothing with quest 90 and somebody else hired, nor with him and without the quest, and is forgotten when he joins after it (%s)" % [seen],
+		opened and seen == [true, true, true])
+	var hostile: Array = g.level.herd.all.filter(func(c) -> bool: return g.level.herd.hostility(c) != 0 and g.level.herd.alive(c))
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	if not hostile.is_empty():
+		_face(hostile[0], 20.0)
+	await _frames(3)
+	g._unhandled_input(_key(KEY_R))
+	var refused: bool = not g.rest_open() and g.last_message == r.texts.hostile
+	await _drawn(3)
+	_check("where the game refuses R, near a hostile creature, he stays (%s)" % [_nicolai()], refused and _nicolai() == HERE)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	_forget_nicolai()
+	g.set_clock(clock)
+	g.team.setup(g.world.get("party", []))
+	await _frames(5)
+
+
+## Nicolai asks to be taken out of the castle and joins (his topic, event 18), as if the party
+## had never met him before.
+func _nicolai_joins() -> void:
+	_forget_nicolai()
+	g.events.run_dialogue(18)
+	g.clear_message()
+	g.last_message = ""
+
+
+func _forget_nicolai() -> void:
+	g.party.erase("NpcHired")
+	for bit in [90, 95]:
+		g.qbits.erase(bit)
+	g.npc_house.erase(13)
+	g.npc_topics.erase(13)
+	g.clear_message()
+
+
+## Who is hired, whether the party has quests 90 and 95, the building Nicolai is in and his
+## first topic.
+func _nicolai() -> Array:
+	return [int(g.party.get("NpcHired", 0)), g.qbits.has(90), g.qbits.has(95),
+		int(g.npc_house.get(13, int(g.world.npcs["13"].house))), int(g.topics_of(13)[0])]
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.

@@ -816,6 +816,19 @@ Timers (read from `MM6.exe`)
 - What a timer's script does shows as if the party had started it: `StatusText` (0x43d855) puts
   its line in the status bar for two seconds, over the one that is there.
 
+Nicolai slips away (read from `MM6.exe`)
+- Event 20 of `Global.evt` takes Nicolai (person 13) away from the party that sneaked him out of
+  the castle (quest bit 90) and gives the quest to find him (bit 95). No topic and no other script
+  leads to it: the code starts it, by the dword 0x4d50a4.
+- It is set to 1 as the Rest screen closes (0x42bc4b, in the message 0x71: Exit Rest, Esc, the end
+  of a rest, an encounter), whether or not anybody rested, and by every trip (0x4962cc in 0x496180:
+  a coach or ship, walking on, training).
+- It is looked at each time the world is drawn (0x410808), while no other screen is up (0x4bcdd8
+  is 0; else it stays set). It is then put back to 0, and the event runs (0x43c7c0 with event 20,
+  0x41084e) if quest bit 90 is set (0x43fdc0) and person 13 has the flag 0x80, hired (the byte
+  0x6af23c). So a rest or a trip before he joined does not count, and no hours have to pass after
+  it: opening and closing the Rest screen is enough.
+
 Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
 - The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the
   book: a window of the whole screen, kind 9 (0x42f125). Opening it plays 230
@@ -918,7 +931,7 @@ Travel by coach and ship (read from `MM6.exe`)
   0x908d28, minutes at 0x908d24, hours at 0x908d20, then the week, day and month of the
   month and year as 0x4880a0 does, and the year (1165 + months / 12) at 0x908d10; calls
   0x484d40, the party's rest and heal (under "Resting and waiting"), so every trip and
-  every training heals the party; sets the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
+  every training heals the party; sets the dword 0x4d50a4 to 1 ("Nicolai slips away"); then, for each of the four members (0x161c bytes each from
   0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
   a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
   calls 0x484980, which picks each member's expression from its worst condition (the
@@ -1286,7 +1299,7 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
 - Exit Rest (0xa7 at 0x42e55f) shows its button pressed (type 0x60, no sound) and sends
   0x71. 0x71 on the Rest screen (0x42bb84; Esc too): with a rest or a wait going on,
   what is left passes at once (0x487980) and Asleep is cleared; the pictures are freed,
-  the state and the minutes set to 0, and the dword 0x4d50a4 to 1.
+  the state and the minutes set to 0, and the dword 0x4d50a4 to 1 ("Nicolai slips away").
 - 0x484d40, the party's rest and heal: the 16 spells on the party (0x908e34) and on
   each member (member + 0x1268) go through 0x44aa60, and 0x484520 ends what for a time
   raises the members' numbers ("Days without rest", under "Conditions"). Every member not
