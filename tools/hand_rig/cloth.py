@@ -23,6 +23,7 @@ THICK = 0.018               # how far the middle of the cloth stays off the skin
 FLOOR = 0.008               # and off the ground
 WIDE = 0.035                # and of an arm, which could slip between two points
 CLEAR = 0.010               # how far its own skin does
+WEFT = 0.04                 # how much of the net round a place tells which way the cloth lies there
 MANY = 2000                 # points of the body's skin, arms apart, that it is kept off
 
 
@@ -70,6 +71,19 @@ class Cloak:
         x, z = at[:, 0] - self.middle[0], at[:, 2] - self.middle[1]
         up = at[:, 1] - self.shoulders
         return np.degrees(np.arctan2(x, -z)), np.where(up > 0, -DOME * np.arctan2(up, np.hypot(x, z)), -up)
+
+    def sheet(self, at):
+        """(round, down) of its own skin, both layers by the middle between them. On the dome `down` hangs on how far out
+        a place is: read off its own place, the lining would go with other bones than the cloth before it, and come
+        through."""
+        apart = ((at[:, None] - self.rest[None]) ** 2).sum(-1)
+        count = np.exp(-(apart - apart.min(1, keepdims=True)) / WEFT ** 2)
+        count /= count.sum(1, keepdims=True)
+        middle = count @ self.rest
+        spread = np.einsum("vp,pi,pj->vij", count, self.rest, self.rest) - middle[:, :, None] * middle[:, None, :]
+        way = np.linalg.eigh(spread)[1][:, :, 0]                                # square to the cloth there
+        off = ((at - middle) * way).sum(1) * smooth((at[:, 1] - self.shoulders) / WEFT)
+        return self.flat(at - off[:, None] * way)
 
     # ---- the nets
 
@@ -156,7 +170,7 @@ class Cloak:
 
     def weigh(self, skin, which):
         """Give the skin `which` to the bones, from where the collar holds it on down."""
-        around, down = self.flat(skin.at[which])
+        around, down = self.sheet(skin.at[which])
         shares = np.zeros((int(which.sum()), len(skin.skeleton.names)))
         shares[:, [skin.column[n] for n in self.names]] = self.shares(around, down)
         hold = smooth((self.rows[0] - down) / (self.rows[0] - self.held + FINE[1]))[:, None]

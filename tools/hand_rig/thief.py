@@ -35,6 +35,14 @@ CLOAK = Cloak("Cloak", "Spine2", lies_on=("Spine2", "LeftShoulder", "LeftArm", "
 
 # ------------------------------------------------------------------ the skin
 
+PIT = 1.36          # the height of his armpits
+
+
+def armhole(y):
+    """How far out from his middle an arm begins."""
+    return np.interp(y, [0.8, 1.2, 1.26, 1.40, 1.46], [0.24, 0.19, 0.19, 0.188, 0.17])
+
+
 def sort(s):
     """Which piece each vertex belongs to, as {name: which}. The cloak is a shell of two layers round a whole body, grown
     together with it only at the left bracer, before the chest and in the collar. Each piece is sure of the skin that
@@ -53,6 +61,11 @@ def sort(s):
     body = ((y > 0.9) & (y < 1.47) & (out < np.where(y > 1.36, 0.92, 0.9)) & ((off < 0.2) | (y > 1.36))
             | (y < 0.9) & (off < 0.225) & (z > -0.11) | (y > 1.56)
             | (y > 0.8) & (y < 1.38) & (arm < 0.075) & (off < middle[0]))
+    square = np.where(z > 0, 2, 2.5)                        # before the neck the collar is pointed, behind it is blunt
+    ring = ((off / np.interp(y, [1.47, 1.50, 1.52, 1.54, 1.56], [0.245, 0.233, 0.205, 0.18, 0.14])) ** square
+            + (np.abs(z - 0.006) / np.interp(y, [1.47, 1.50, 1.54, 1.56], [0.135, 0.123, 0.102, 0.09])) ** square)
+    collar = (y > 1.46) & (y < 1.555)                       # its two layers, and the neck in it
+    cloak, body = cloak | collar & (ring > 1.0), body | collar & (ring < 0.8)
     sure = {"cloak": cloak, "body": body}
     far = {name: surface.distance(np.flatnonzero(where), every) for name, where in sure.items()}
     nearest = np.stack(list(far.values())).argmin(0)
@@ -79,12 +92,11 @@ def mend(s):
     beside = green.copy()
     beside[a[green[b]]] = beside[b[green[a]]] = True
     mine = np.where(body & beside, 1.0, -1.0)
-    armhole = np.interp(y, [0.8, 1.2, 1.27, 1.30], [0.24, 0.185, 0.195, 0.25])
-    out = [(np.stack([mine, armhole - np.abs(x - MID), y - 1.0, 1.46 - y], 1), (GREEN,), JERKIN)]
+    out = [(np.stack([mine, armhole(y) - np.abs(x - MID), y - 1.0, 1.46 - y], 1), (GREEN,), JERKIN)]
     for side, sign in SIDES.items():
         elbow, wrist = REST[side + "ForeArm"], REST[side + "Hand"]
-        along, arm = (s.at - elbow) @ (wrist - elbow) / ((wrist - elbow) ** 2).sum(), sign * (x - MID) - armhole
-        out += [(np.stack([mine, arm, 0.40 - along], 1), (GREEN,), SHIRT),
+        along, arm = (s.at - elbow) @ (wrist - elbow) / ((wrist - elbow) ** 2).sum(), sign * (x - MID) - armhole(y)
+        out += [(np.stack([mine, arm, 0.40 - along, 1.46 - y], 1), (GREEN,), SHIRT),
                 (np.stack([mine, arm, along - 0.40, 0.96 - along], 1), (GREEN, THREAD), STEEL, 0.05),
                 (np.stack([np.where(body, 1.0, -1.0), arm, along - 0.96], 1), (GREEN, THREAD), SKIN, 0.02)]
     return out
@@ -103,12 +115,13 @@ def skin(s):
     s.give(top, "Neck", smooth((y - 1.52) / 0.08))
     s.give(top, "Head", smooth((y - 1.57) / 0.08))
 
-    # an arm hangs beside the trunk and the thigh, and none takes skin of the other
+    # an arm hangs beside the trunk and the thigh, and none takes skin of the other. The generator fused it to the trunk a
+    # hand's breadth too far down: raised, it would pull the jerkin's side along
     for side, sign in SIDES.items():
-        out = sign * (x - MID)
-        arm = body & (y < 1.40) & (out > np.interp(y, [0.8, 1.2, 1.30, 1.40], [0.24, 0.185, 0.178, 0.165]))
-        s.take(arm & (y < 1.27), "Spine", "Hips", "Spine1", "Spine2", side + "UpLeg")
-        s.take(body & (y < 1.27) & ~arm, side + "ForeArm", side + "Hand", side + "Arm")
+        arm = body & (y < PIT) & (sign * (x - MID) > armhole(y))
+        s.part(arm, body & (y < PIT) & ~arm)
+        s.take(arm, "Spine", "Hips", "Spine1", "Spine2", side + "UpLeg")
+        s.take(body & (y < PIT) & ~arm, side + "ForeArm", side + "Hand", side + "Arm")
         s.hand_over(side + "Shoulder", "Spine2", smooth((y - 1.42) / 0.08) * smooth((0.20 - off) / 0.10))
         s.hand_over(side + "Arm", "Spine2", smooth((y - 1.42) / 0.08) * smooth((0.20 - off) / 0.10))
     s.soften(body & (y > 1.40) & (y < 1.60), 6)
@@ -151,6 +164,14 @@ def standing(p, u):
     p.feet(u, {side: [(0, (0, 0, 0), 0, 0)] for side in SIDES})
 
 
+def astride(p, u):
+    """The wide stance of the attack: a step out with the right foot and then the left, and back in the same order."""
+    p.feet(u, {s: [(at, (sign * out, up, 0), heel, sign * yaw) for at, out, up, heel, yaw in (
+        (late, 0, 0, 0, 0), (late + 0.05, 0.05, 0.03, 12, 4), (late + 0.11, 0.09, 0, 0, 9), (late + 0.78, 0.09, 0, 0, 9),
+        (late + 0.86, 0.045, 0.03, 12, 4), (late + 0.93, 0, 0, 0, 0))]
+        for s, sign, late in (("Right", -1, 0), ("Left", 1, 0.05))})
+
+
 # The daggers: the middle of each fist, and the way its blade points out of it at rest. The hands hang half closed
 # round a line from back to front; the blade leans down from that by as much as a fist holds it aslant.
 FIST = {s: np.array([MID + sign * 0.314, 0.853, 0.110]) for s, sign in SIDES.items()}
@@ -162,15 +183,17 @@ BLADE = 0.105       # a share of his height
 
 def attack(p, u):
     # the right arm out low (1), its dagger raised high (2), the left one's raised high with the right before the thigh
-    # (3), the right out at the belt with the left across it (4), both down at his sides (5, 6)
+    # (3), the right out at the belt with the left across it (4), both down at his sides (5, 6). The left elbow comes down
+    # under the hand: pointing out, it slips before the cloak's edge, which then has to jump back over the arm
     p.body(shift=curve(u, (0, (0, 0, 0)), (0.083, (0, -0.025, 0)), (0.25, (-0.015, -0.05, 0)), (0.42, (0.015, -0.055, 0)),
-                       (0.58, (0, -0.035, 0)), (0.75, (0, -0.008, 0)), (1, (0, 0, 0))),
+                       (0.58, (0, -0.035, 0)), (0.75, (0, -0.022, 0)), (0.88, (0, -0.015, 0)),
+                       (1, (0, 0, 0))),
            twist=float(curve(u, (0, 0), (0.083, -4), (0.25, 5), (0.42, -5), (0.58, 0), (1, 0))),
            spine=curve(u, (0, (0, 0, 0)), (0.083, (2, -6, 3)), (0.25, (-3, 6, -5)), (0.42, (0, -8, 6)),
                        (0.58, (4, 3, 0)), (0.75, (1, 0, 0)), (1, (0, 0, 0))),
            neck=curve(u, (0, (0, 0, 0)), (0.083, (0, 8, -2)), (0.25, (2, -9, 4)), (0.42, (0, 11, -5)),
                       (0.58, (-3, -3, 0)), (0.75, (0, 0, 0)), (1, (0, 0, 0))))
-    standing(p, u)
+    astride(p, u)
     p.fists(u, {
         "Right": [(0, None, None, None),
                   (0.083, (-0.56, 1.04, 0.24), (-0.64, -0.72, 0.28), (-0.4, -0.6, -0.6)),
@@ -185,8 +208,8 @@ def attack(p, u):
                  (0.25, (0.31, 1.00, 0.24), (-0.13, -0.90, 0.40), None),
                  (0.31, (0.55, 1.08, 0.24), (0.64, -0.60, 0.40), (0.4, -0.6, -0.6)),
                  (0.42, (0.57, 1.70, 0.14), (0.45, 0.89, 0.08), (0.2, -1, -0.1)),
-                 (0.50, (0.42, 1.36, 0.40), (-0.20, 0.72, 0.66), (0.7, -0.7, -0.2)),
-                 (0.58, (0.19, 0.98, 0.32), (-0.78, 0.52, 0.32), (0.7, -0.5, -0.5)),
+                 (0.50, (0.34, 1.30, 0.44), (-0.20, 0.72, 0.66), (0.4, -0.9, 0.1)),
+                 (0.58, (0.19, 0.98, 0.32), (-0.78, 0.52, 0.32), (0.4, -0.9, -0.1)),
                  (0.75, (0.28, 0.92, 0.22), (-0.05, 0.05, 1), None),
                  (0.917, (0.31, 0.87, 0.15), (0, -0.35, 0.94), None), (1, None, None, None)]}, HELD)
 
@@ -254,7 +277,7 @@ def death(p, u):
     p.arms(u, {
         "Right": [(0, None, None), (0.10, (-0.50, -0.85, 0.12), (-0.30, -0.93, 0.18)),
                   (0.30, (-0.58, -0.78, 0.22), (-0.38, -0.86, 0.32)), (0.50, (-0.66, -0.68, 0.30), (-0.55, -0.62, 0.55)),
-                  (0.70, (-0.75, -0.58, 0.30), (-0.62, -0.34, 0.70)), (0.90, (-0.72, -0.55, 0.42), (-0.55, -0.45, 0.70)),
+                  (0.70, (-0.75, -0.58, 0.30), (-0.62, -0.34, 0.70)), (0.90, (-0.72, -0.42, 0.55), (-0.55, -0.30, 0.78)),
                   (0.98, (-0.62, -0.10, 0.77), (-0.40, -0.06, 0.91)), (1, (-0.62, -0.10, 0.77), (-0.40, -0.06, 0.91))],
         "Left": [(0, None, None), (0.10, (0.46, -0.88, 0.10), (0.36, -0.92, 0.14)),
                  (0.30, (0.44, -0.89, 0.12), (0.32, -0.90, 0.30)), (0.50, (0.46, -0.87, -0.15), (0.34, -0.88, 0.32)),
