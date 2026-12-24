@@ -14,7 +14,7 @@ const BUS := "Sound"
 # numbers in the game's sound table
 const ENTER := 6            # walking into a building
 const DOOR_CLOSE := 7       # leaving one; and leaving the game
-const EXPLOSION := 8        # Toxic Cloud's missile, at the end of its time
+const EXPLOSION := 8        # Toxic Cloud's and Sparks' missiles, at the end of their time
 const ERROR := 27           # a rest that is refused on the Rest screen
 const CLICK := 75           # a button of the screen frame, and of the Rest screen
 const GOLD := 200           # the party finds gold

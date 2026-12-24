@@ -427,12 +427,12 @@ func rest_and_heal() -> void:
 
 
 ## A day counts, at the clock's time `now` (0x48824d; main.gd _count_day says when), and the
-## spells of the day begin anew.  The first since the party rested or travelled changes nothing.  From the second on everyone
-## becomes Weak, the dead too, and the party eats one of its `food`; without any, every
-## member's hit points become hp / (days + 1) + 1 (0x4882d3).  From the fourth on every
-## member's bonuses end (0x488317), and each living one may die, 5 times in 100 for each day,
-## without hit points or spell points, or else go Insane, 10 times in 100 for each (0x48830c).
-## Returns the food left.
+## daily spells begin anew.  The first since the party rested or travelled changes nothing
+## else.  From the second on everyone becomes Weak, the dead too, and the party eats one of
+## its `food`; without any, every member's hit points become hp / (days + 1) + 1 (0x4882d3).
+## From the fourth on every member's bonuses end (0x488317), and each living one may die, 5
+## times in 100 for each day, without hit points or spell points, or else go Insane, 10 times
+## in 100 for each (0x48830c).  Returns the food left.
 func day_passes(now: float, food: int) -> int:
 	_new_day()
 	days_without_rest += 1
@@ -479,15 +479,15 @@ func wake() -> void:
 		end(n, ASLEEP)
 
 
-## A trip by coach, ship or on foot ends every member's recovery and begins its spells of the
-## day anew (0x496180 sets the word at member + 0x137c and the dword at + 0x1618 to 0).
-func end_recovery() -> void:
+## A trip by coach, ship or on foot ends every member's recovery and begins its daily spells
+## anew (0x496180 sets the word at member + 0x137c and the dword at + 0x1618 to 0).
+func after_trip() -> void:
 	for m in members:
 		m.recovery = 0.0
 	_new_day()
 
 
-## The spells one may only cast some times a day may be cast again (the dword at member +
+## The daily spells may be cast again (the dword at member +
 ## 0x1618: 0x4883d8 as a day counts, 0x4962d6 after a trip).
 func _new_day() -> void:
 	for m in members:

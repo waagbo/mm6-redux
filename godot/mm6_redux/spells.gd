@@ -32,14 +32,14 @@ const NIGHT := [21, 5]      # and those the moon does (0x4297b7)
 #            creature has left (0x47f37d);
 #   cast     Cast.MISSILE if it is not said;
 #   sends    how many missiles a fan has by the caster's mastery: Normal, Expert, Master;
-#   aimed    its fan spreads about the way to the target, not about the way the party looks;
+#   at_target  its fan spreads about the way to the target, not about the way the party looks;
 #   half_up  its missiles start at half of the party's height (0x42322d), not a third;
 #   rolls    its missile must roll to hit, as an arrow (0x431867);
 #   bursts   its missile hurts everyone near where it stops (0x45d584, 0x45ca3d);
 #   shards   its missile hurts nobody, but breaks where it stops into shards, this object,
 #            that do the damage (0x45caa6);
 #   undead   it hurts the UNDEAD alone (0x45cf61), and no resistance lowers it (0x4318f3);
-#   falls    its missile passes through creatures (0x45c984);
+#   through  its missile passes through creatures (0x45c984);
 #   roams    nothing but a creature stops its missile (0x45cffe, 0x45cc3f): it bounces off
 #            walls; the ground lets it through, or if it falls it rolls on the ground;
 #   far      its missile also bursts further than combat.gd's RANGE from its start (0x45c70f);
@@ -52,16 +52,16 @@ const BUILT := {
 	6: {damage = [0, SKILL, 1, 6], bursts = true},                          # Fireball (0x47f10a)
 	7: {damage = [6, SKILL, 1, 1], cast = Cast.AROUND},                     # Ring of Fire (0x47f131)
 	8: {damage = [4, SKILL, 1, 3], cast = Cast.FAN, sends = [3, 5, 7]},     # Fire Blast (0x47f13f; its fan 0x423b4f)
-	9: {damage = [8, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, falls = true, outdoors = "no_meteors"},     # Meteor Shower (0x47f165; 0x423d39)
+	9: {damage = [8, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, through = true, outdoors = "no_meteors"},     # Meteor Shower (0x47f165; 0x423d39)
 	10: {damage = [12, SKILL, 1, 1], cast = Cast.IN_VIEW, indoors = "no_inferno"},         # Inferno (0x47f173; 0x424142)
 	11: {damage = [15, SKILL, 1, 15]},                                      # Incinerate (0x47f181)
 	13: {damage = [0, 1, 2, 6]},                                            # Static Charge (0x47f1a7)
-	15: {damage = [2, SKILL, 1, 1], cast = Cast.FAN, sends = [3, 5, 7], aimed = true, roams = true},       # Sparks (0x47f1c0; 0x424467)
+	15: {damage = [2, SKILL, 1, 1], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, roams = true},       # Sparks (0x47f1c0; 0x424467)
 	18: {damage = [0, SKILL, 1, 8]},                                        # Lightning Bolt (0x47f1ce)
 	20: {damage = [10, SKILL, 1, 10]},                                      # Implosion (0x47f1f9)
-	22: {damage = [20, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, falls = true, outdoors = "no_starburst"}, # Starburst (0x47f36f; 0x424ab3)
+	22: {damage = [20, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, through = true, outdoors = "no_starburst"}, # Starburst (0x47f36f; 0x424ab3)
 	24: {damage = [0, 2, 1, 3]},                                            # Cold Beam (0x47f21f)
-	26: {damage = [2, SKILL, 1, 2], cast = Cast.FAN, sends = [1, 3, 5], aimed = true},     # Poison Spray (0x47f23f; 0x425063)
+	26: {damage = [2, SKILL, 1, 2], cast = Cast.FAN, sends = [1, 3, 5], at_target = true},     # Poison Spray (0x47f23f; 0x425063)
 	28: {damage = [0, SKILL, 1, 7]},                                        # Ice Bolt (0x47f269)
 	30: {damage = [9, SKILL, 0, 8], half_up = true},                        # Acid Burst (0x47f290)
 	32: {damage = [12, SKILL, 1, 2], shards = 3092},                        # Ice Blast (0x47f2b4)
@@ -80,7 +80,7 @@ const BUILT := {
 	84: {damage = [25, SKILL, 1, 1], cast = Cast.IN_VIEW, indoors = "no_prismatic_light"}, # Prismatic Light (0x47f485; 0x428c23)
 	87: {damage = [20, SKILL, 1, 20], outdoors = "spell_fails", hours = DAY},              # Sun Ray (0x47f493; 0x423323)
 	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
-	92: {damage = [6, SKILL, 1, 6], cast = Cast.FAN, sends = [3, 5, 7], aimed = true, half_up = true},     # Shrapmetal (0x47f4df; 0x429445)
+	92: {damage = [6, SKILL, 1, 6], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, half_up = true},     # Shrapmetal (0x47f4df; 0x429445)
 	96: {damage = [0, SKILL, 1, 4], cast = Cast.MOON_RAY, outdoors = "no_moon_ray", hours = NIGHT},        # Moon Ray (0x42988f; 0x4297a1)
 	97: {damage = [0, SKILL, 1, 25], bursts = true},                        # Dragon Breath (0x47f52d)
 	98: {damage = [50, SKILL, 1, 1], cast = Cast.ARMAGEDDON, outdoors = "no_armageddon"},  # Armageddon (0x401870; 0x4299e1)
@@ -205,9 +205,9 @@ static func _is_between(hours: Array, hour: int) -> bool:
 
 
 ## `caster`, {member (1-4), skill, mastery (Member.Mastery)}, casts `spell` at creature
-## `target`, or with null straight ahead: its missile flies, its meteors fall, or it strikes
-## everyone it reaches at once, and its sound plays (0x43f99c), whether or not anyone is
-## there to be hurt.
+## `target`, or with null straight ahead (some never look at the target: Cast): its missile
+## flies, its meteors fall, it strikes everyone it reaches at once, or the ground begins to
+## shake, and its sound plays (0x43f99c), whether or not anyone is there to be hurt.
 func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 	var s := entry(spell)
 	var combat: Node = game.combat
@@ -224,7 +224,7 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		Cast.LOB:
 			combat.launch(int(s.object), from, from + Basis(Vector3.UP, game.player.global_rotation.y) * Vector3(0.0, sin(LOB_UP), -cos(LOB_UP)), what)
 		Cast.FAN:
-			_fan(int(s.object), from, game.level.herd.middle(target) - from if target != null and does(spell, "aimed") else _look(), what)
+			_fan(int(s.object), from, game.level.herd.middle(target) - from if target != null and does(spell, "at_target") else _look(), what)
 		Cast.AROUND:
 			combat.strike(combat.around(RING_REACH[int(what.mastery)]), int(s.object), what)
 		Cast.IN_VIEW:
@@ -239,7 +239,7 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 	game.sound(int(s.sound))
 
 
-## Where a Meteor Shower at nobody falls (0x423ddd): METEORS_AHEAD before the party, whichever
+## Where a Meteor Shower or a Starburst at nobody falls (0x423ddd): METEORS_AHEAD before the party, whichever
 ## way it looks up or down, at the height of its feet.
 func _ahead() -> Vector3:
 	return game.player.global_position - Basis(Vector3.UP, game.player.global_rotation.y).z * METEORS_AHEAD
@@ -284,8 +284,8 @@ func _moon_ray(object: int, what: Dictionary) -> void:
 
 # ---- what a spell does ----------------------------------------------------------------------
 
-## True if BUILT says `what` of `spell`: "aimed", "half_up", "rolls", "bursts", "undead",
-## "falls", "roams", "far".
+## True if BUILT says `what` of `spell`: "at_target", "half_up", "rolls", "bursts", "undead",
+## "through", "roams", "far".
 static func does(spell: int, what: String) -> bool:
 	return BUILT.get(spell, {}).get(what, false)
 

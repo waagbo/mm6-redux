@@ -641,9 +641,11 @@ The screen frame (the game draws at 640x480)
       100 - 50 added to its speed in x and y, rand() % 100 - 20 in z and rand() % 32 - 16 to
       its yaw, and is stunned (0x4619ae); and faces, ground and sprites are drawn with the
       palettes at 0x902780 (0x46b76e, 0x46b8fe): red alone, as bright as the colour's average
-      (made at 0x47c793).
-    - Then (0x40188c) each actor of the map that is not dying, dead or removed loses 50 + skill
-      less its resistance to Magic (0x421dc0), Weak caster or not, with no line. Below 0 hit
+      (made at 0x47c793); the sky too, whose shade comes from the same routine as the ground's.
+    - Then (0x40188c) each actor of the map that is not dying, dead or removed, and has neither
+      of the timers at + 0x114 and + 0x124 running (0x4018a4, 0x4018bd; two of the states a
+      spell gives, which the viewer has not got yet), loses 50 + skill less its resistance to
+      Magic (0x421dc0), Weak caster or not, with no line. Below 0 hit
       points it dies with its experience; with exactly 0 it dies in the next frame without
       (0x401a31). Every member not Dead, Stoned or Eradicated takes the same as a blow of kind
       Magic (0x47fee0).
@@ -997,7 +999,7 @@ Travel by coach and ship (read from `MM6.exe`)
   0x484d40, the party's rest and heal (under "Resting and waiting"), so every trip and
   every training heals the party; sets the dword 0x4d50a4 to 1 ("Nicolai slips away"); then, for each of the four members (0x161c bytes each from
   0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
-  a member acts) and the dword at member + 0x1618 (the spells of the day, under "Spells") to 0; and last
+  a member acts) and the dword at member + 0x1618 (the daily spells, under "Spells") to 0; and last
   calls 0x484980, which picks each member's expression from its worst condition (the
   order at 0x4c276c, conditions at member + 0x1380 + 8 x n).
 - Scripts read the calendar in `Compare` (0x43fe40, a function of variable and value; jump
@@ -1171,7 +1173,7 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   - The same daily code takes the party's reputation (0x908d48) times 0.99 (the
     double at 0x4b9550), held to -1500 to 1500, and clears the dwords 0x90e7d8 and
     0x90e814, a dword in each 60-byte record from 0x6aef5c (as many as the dword
-    0x6ba534 says) and the dword at member + 0x1618 (the spells of the day); of these the
+    0x6ba534 says) and the dword at member + 0x1618 (the daily spells); of these the
     viewer has only the last.
   - Back to 0: a rest as it begins (0x42c874), so one that lasts past 3:00 ends with 1;
     every trip by coach, ship or on foot and every training (0x496180, through 0x484d40 at

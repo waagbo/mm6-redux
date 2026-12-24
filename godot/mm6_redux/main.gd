@@ -505,7 +505,7 @@ func _trip(days: int) -> void:
 	pass_time(days * DAY)
 	_last_look = time
 	team.rest_and_heal()
-	team.end_recovery()
+	team.after_trip()
 	nicolai_may_leave = true
 
 

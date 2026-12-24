@@ -19,7 +19,7 @@ const PICK := 51.2          # the A key's reach for a creature when none is aime
 const SEARCH := 5.12        # a body is searched from this near (the pick depth 512, 0x420aef)
 const CLOSE_SHOT := 10.24   # a shot from nearer than this rolls to hit as a blow does (range class 1),
 const MID_SHOT := 25.6      # from nearer than this one and a half times as hard (2), further twice (3)
-const RANGE := 50.2         # metres (5020) a missile flies before it is gone without effect (0x45c754)
+const RANGE := 50.2         # metres (5020) a missile flies before it is gone without effect (0x45c754), all but Death Blossom's (0x45c70f)
 const BLOW_REACH := 51.52   # metres (5120 + 32): a creature's blow lands at the end of its swing if the party is this near (0x430b50)
 const ARROW := 500          # the object the party's bows shoot (spell 100, 0x422c9a)
 const PARTY_HEIGHT := 1.75  # metres: a missile hits the party within it, and
@@ -36,7 +36,7 @@ const REVIVE := {map = "oute3", x = -9728, y = -11319, z = 160, yaw = 512}
 const WEEK := 7              # days that pass while the party is down
 const SAID := 2.0           # seconds a line about a hit stays in the status bar
 const GRAVITY := 6.4        # metres a second, every second, that a missile falls if the object list lets it (5 units a second every tick, 0x4625b2)
-const BLAST := 5.12         # metres (512 units): how far a Fireball's or a meteor's explosion reaches (0x45d584, 0x45ca3d)
+const BLAST := 5.12         # metres (512 units): how far the explosion of a spell that bursts reaches (0x45d584, 0x45ca3d)
 const BLAST_PARTY := 0.32   # the party is hit this much further off (+32, 0x430bbe); a creature its radius further
 const BLAST_SIGHT := 0.5    # a creature must see the explosion from this high to be hurt (z + 50, 0x430dc2)
 const BURST_OFF := 0.05     # metres before the place it bursts on that a sight of it ends, the viewer's own
@@ -46,7 +46,7 @@ const KNOCK_SPEED := 0.5    # times this many metres a second (50 units, 0x431a3
 const STRUCK_HIGH := 0.8    # a creature a spell strikes at once shows its explosion this share of its height up (-0.8, 0x4b9408)
 const SHARD_WAYS := 8       # Ice Blast's shards leave at every eighth of a turn from its flight but straight on (0x45cafd),
 const SHARD_SPEED := 10.0   # level, at this many metres a second (1000 units, 0x45cb0d)
-const MISSILE_BODY := 0.16  # metres off a wall that Ice Blast's missile breaks and Toxic Cloud's turns: the viewer's own, about their radius
+const MISSILE_BODY := 0.16  # metres off a wall that Ice Blast's missile breaks and one that roams turns: the viewer's own, about their radius
 const BOUNCE_KEEPS := 58500.0 / 65536.0     # the share of its speed a missile keeps where it bounces (0x462c90), and each frame of the game that it rolls (0x462550),
 const BOUNCE_LEAST := 0.125 # and it is thrown back at this share of it at least (0x4629e1)
 const LEAPS := 0.5          # Sparks leap up from a level floor at this share of the speed they fell on it with,
@@ -411,11 +411,12 @@ func _process(delta: float) -> void:
 
 ## A missile moves from `a` to `b`.  True if it met something on the way: a party's
 ## missile flies through the party and a creature's through creatures (0x45c670), nobody's
-## through neither, and a meteor falls through creatures too (0x45c984).  Where it stops it turns into its
-## explosion, unless it had flown further than RANGE (0x45c754).  One that roams turns where
-## it meets a wall (_bounce); the ground outdoors lets Toxic Cloud's through and those that
-## fall roll on it (_rolls); where it lies still it meets nobody any more (0x46315b).  Not the game's: the ground
-## outdoors stops the others too, where MM6.exe only stops those that fall (0x4624d0).
+## through neither, and meteors and stars fall through creatures too (0x45c984).  Where it
+## stops it turns into its explosion, unless it had flown further than RANGE (0x45c754) and
+## is not Death Blossom's.  One that roams turns where it meets a wall (_bounce); the ground
+## outdoors lets Toxic Cloud's through and those that fall roll on it (_rolls); where it lies
+## still it meets nobody any more (0x46315b).  Not the game's: the ground outdoors stops the
+## others too, where MM6.exe only stops those that fall (0x4624d0).
 func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.velocity == Vector3.ZERO:
 		return false
@@ -423,7 +424,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	var end: Vector3 = b if wall.is_empty() else wall.position
 	var hit := false
 	var c = null
-	if not mi.has("creature") and not Spells.does(mi.get("spell", 0), "falls"):
+	if not mi.has("creature") and not Spells.does(mi.get("spell", 0), "through"):
 		c = _herd().aimed(a, end)
 		hit = c != null and _herd().hittable(c)
 	if not mi.has("member") and not hit:
@@ -458,7 +459,9 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 
 ## A missile that falls and that only a creature stops (Sparks', Rock Blast's) has landed on
 ## the ground or on a level floor: it no longer falls, but rolls on, slower every frame of the
-## game, until it lies still (0x4624d8, 0x463005).  False if it is in the air.
+## game, until it lies still (0x4624d8, 0x463005).  False if it is in the air.  Not the
+## game's: on a steep square of the ground (0x462522) the game's keeps some of a fall's
+## speed while the ground holds it up, which shows where it then rolls off into the air.
 func _rolls(mi: Dictionary, delta: float) -> bool:
 	if not mi.roams or mi.velocity.y != 0.0:
 		return false
@@ -624,11 +627,11 @@ func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
 		_hurt(int(what.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
 
 
-## A Fireball, a meteor or Dragon Breath bursts at `at` (0x45d4dd, 0x45c996): its explosion
+## A missile of a spell that bursts (BUILT) does so at `at` (0x45d4dd, 0x45c996): its explosion
 ## shows, with the spell's next sound, and everyone within reach is hurt at once (the attack
 ## list, 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
 ## radius and that sees the place, is hurt by the spell and pushed straight away from the
-## place (_spell_hurts).  Every member of the party who is not dead takes the whole damage
+## place (_spell_hurts).  Every member not Dead, Stoned or Eradicated takes the whole damage
 ## too, Weak caster or not, less what its own resistance takes away (on_member), if the
 ## party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
@@ -650,7 +653,7 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 	var struck := false
 	for n in range(1, team.members.size() + 1):
 		var m: Dictionary = team.members[n - 1]
-		if team.has(n, Party.DEAD):      # (0x430b50 also passes over the Stoned and Eradicated)
+		if team.beyond_rest(n):
 			continue
 		var damage: int = game.spells.damage(int(mi.spell), int(mi.skill), int(m.hp))
 		team.hurt(n, on_member(n, damage, String(game.spells.entry(int(mi.spell)).resistance)), game.time)

@@ -274,7 +274,7 @@ Spells
   strikes; with none, missiles fly straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
 - A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus
-  its own size that sees it, and every member of the party who is not dead if the party is
+  its own size that sees it, and every member not Dead, Stoned or Eradicated if the party is
   within 5.44 m: stand back. So do Starburst's stars, Rock Blast and Death Blossom. A wall shields from
   it, the ground does not. Of the other spells only Armageddon hurts the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
@@ -284,9 +284,12 @@ Spells
   game's line ("Can't cast Inferno outdoors!") and the sound of a failed spell, and costs
   nothing. At the wrong hour, or once too often in a day, the line is "Spell failed".
 - Not the game's: a missile that does not fall stops at the ground outdoors; the game's
-  flies on under it.
-- Not the game's: Inferno strikes a creature whose middle can be seen; the game takes each
-  that has a pixel in the picture.
+  flies on under it. And one that rolls down a steep slope and off it falls from there as if
+  dropped; the game's already has some of a fall's speed.
+- Not the game's: while an Armageddon shakes the ground, one who already looks further up or
+  down than 22.5 degrees keeps to that; the game pulls the view back within them at once.
+- Not the game's: Inferno, Prismatic Light and Moon Ray strike a creature whose middle can
+  be seen; the game takes each that has a pixel in the picture.
 - Not the game's: a model creature an explosion kills falls as a ragdoll instead of
   playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
   trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
@@ -1157,7 +1160,8 @@ missile flies on once the party has fallen; the fans of Sparks, Poison Spray and
 spread about the way to the creature aimed at; Sparks and Rock Blast roll on the ground until
 they lie still, and Sparks leap up from a level floor; Moon Ray gives the members what it
 takes; Armageddon shakes for two seconds, strikes the whole map and can be cast as often in a day
-as it should; each spell for outdoors, indoors, the day or the night is refused elsewhere and
+as it should, and a party that leaves the map meanwhile finds its creatures on the ground when it
+comes back; each spell for outdoors, indoors, the day or the night is refused elsewhere and
 at other hours; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
@@ -1170,9 +1174,11 @@ recovery of 90, hits and misses about as often as the game's roll does, does 1-6
 game's line, nothing to a creature immune to Magic, and with no spell points left is
 refused with the game's line. Set as his quick spell it is what F casts until his points are
 gone, and then F is his attack, as it is for a member with no quick spell; Ctrl+click casts
-it at the creature clicked, and does nothing with a spell that is not aimed at one; and F
-and Ctrl+click cast the attack spells of the other schools as quick spells. `-- --only spirit_arrow,indoors` runs some of its parts
-(their names are in its PARTS), to run them side by side. With a window instead of
+it at the creature clicked, and does nothing with a spell that is not aimed at one, such as
+Armageddon; and F and Ctrl+click cast the attack spells of the other schools as quick spells
+(all but Prismatic Light and Moon Ray, which New Sorpigal by day refuses).
+`-- --only spirit_arrow,indoors` runs some of its parts (their names are in its PARTS), to
+run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 
 ## Quests
