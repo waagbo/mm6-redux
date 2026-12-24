@@ -8,7 +8,7 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
-12 are solved, and 10 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+14 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #120, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -91,6 +91,11 @@ It can:
 - wait for a building to open, the same way, by the hour where that is sooner than dawn
   (`wait_for()`). Where a hostile creature keeps the Rest screen from opening at the door,
   it walks into the open, away from it, first;
+- rest where it stands (`rest()`), and wait for days of the year, a dawn at a time with a
+  rest in between, as for the Circus (`wait_for_season(first, last)`, #95). For that it
+  camps in open country first (`_camp()`): near anything built an encounter breaks one rest
+  in ten in Blackshire, and each group that comes stays and keeps the Rest screen shut. Two
+  months take about a minute;
 - walk from one outdoor map into the next over the edge between them
   (`cross_edge(map, along)`). Pick the crossing from the game's map picture
   (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the
@@ -108,8 +113,7 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the goal.
 
 The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
-out of reach (#89, #130). Nicolai does not slip away while the party rests: the game's
-own code starts event 20, and it has not been found (#90, #95).
+out of reach (#89, #130).
 
 ## Viewer bugs the tests found
 

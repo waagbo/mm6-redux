@@ -384,6 +384,10 @@ The Rest screen
   times in 100 for each). A rest that no encounter breaks starts the count again as it
   begins, and so does a trip by coach, ship or on foot. A new game starts with one day
   counted, so its party is Weak at the first 3:00 unless it has rested.
+- Prince Nicolai, once the party has sneaked him out of the castle (quest 90), is gone when
+  the Rest screen closes, or at the end of a trip by coach, ship or on foot, as in the game
+  (`docs/FORMATS.md`, "Nicolai slips away"): the party has quest 95, to find him, and he is
+  at the Circus. As in the game it is enough to open the screen and close it again.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -1009,7 +1013,10 @@ click on the page leave it open; the status bar names the Exit tab, and the tab 
 close it. It checks the timers, by five maps' own scripts: one of 7 and a half minutes over two
 waits and a rest, one of each day over midnight and over a wait until dawn, one of 12:00 on
 the day the party comes and the day after, one of each week, and New Sorpigal's well of Luck on
-a first visit and after 23 and 24 hours away. It checks the light of the hour: the night's
+a first visit and after 23 and 24 hours away. Nicolai joins the party and slips away: not
+in the world nor while the Rest screen is open, but once it has closed, though no time has
+passed, and at the end of a trip by coach; not with somebody else hired, nor without his
+quest, nor where the game refuses to open the screen, nor for a rest before he joined. It checks the light of the hour: the night's
 share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
@@ -1160,8 +1167,8 @@ starts from a party that has solved the earlier one: the dialogue scripts that g
 and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89 after 88, 95 after 90,
-201 after 200) plays it. When that one was blocked in the same process, the later one
+proves are taken as solved: one that follows a blocked quest (89 after 88, 201 after 200)
+plays it. When that one was blocked in the same process, the later one
 stops at the same place: it is reported blocked without being played again (`AFTER`),
 and `tools/quests.py` puts the two in the same process.
 
@@ -1188,6 +1195,8 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
+| 90 Entertain Nicolai | Nicolai in the throne room in Castle Ironfist | a rest outside the castle, after which he is gone |
+| 95 Find and return Prince Nicolai | 90, when he slips away | on foot to Free Haven as in 86, the coach to Blackshire, a camp in open country until the Circus comes on day 84 of the year; Nicolai at the Circus, by coach back, and in at the castle's gate |
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
@@ -1199,7 +1208,6 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
-| 90 Entertain Nicolai, 95 Find and return him | event 20: he slips away while the party rests, started by the game's own code |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
 | 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
@@ -1242,7 +1250,9 @@ which
   date the Rest screen showed as it closed. While a day without a rest is counted, as at
   the start of a game, it clicks Rest & Heal before a wait that passes 3:00, so that no second one
   makes the party Weak; when an encounter breaks the rest it walks
-  away from the group that came, presses R and lies down again. A quest fails if its
+  away from the group that came, presses R and lies down again. Where it has weeks to wait
+  (the Circus of #95) it first walks into open country, where nothing breaks a rest, and
+  rests and waits there from dawn to dawn. A quest fails if its
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it

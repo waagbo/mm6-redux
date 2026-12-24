@@ -24,6 +24,9 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 - Quest #84 (the Chime of Harmony from the Temple of Baa)
 - Quest #86 (Lord Kilburn's Shield from Blackshire: on foot from Castle Ironfist to Free
   Haven over the edges of Castle Ironfist and Bootleg Bay, then by coach)
+- Quest #90 (entertain Nicolai: he slips away while the party rests)
+- Quest #95 (find Nicolai and bring him back: at the Circus in Blackshire, which the party
+  waits for on the Rest screen until day 84 of the year)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
@@ -141,11 +144,6 @@ nothing else stands in their way unless said. They have no test yet.
 - Quest #118 (Altar of the Sun) lacks SpeakNPC (see Features). The altar and Lady Fleise
   are in `outd1` Silver Cove, which is built; the altar answers on days 76, 161, 247 and
   329 of the year, which the party reaches by waiting on the Rest screen.
-- Quest #90 (entertain Nicolai) and quest #95 (find him and bring him back) lack event
-  20: Nicolai slips away "while you were resting", and the game's own code starts that
-  event, not a script (see Features). #95 also lacks hired people as the game keeps them
-  (see Features): at the Circus he cannot be talked to. The Circus (house 166) stands in
-  `outb2` Blackshire and the other circus towns on given days of the year.
 - Quest #130 (the spider queen's heart) lacks what creatures carry, although its maps are
   built. The heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
   The party can fight her now, but her body gives nothing.
@@ -167,9 +165,10 @@ nothing else stands in their way unless said. They have no test yet.
   (Ghost of Balthasar), and so is #145 (Lord of Fire).
 - **Hired people as the game keeps them.** The viewer holds `NpcHired` as one number: a
   second rescue replaces the first, and `Compare NpcHired` asks "at least this number",
-  not "is this person with the party". Rescues and escorts that depend on it: #88, #95,
-  #98, #136, #138, #139 and #140. The two hire windows of the frame stay empty, so a hired
-  person cannot be talked to (Nicolai at the Circus, #95).
+  not "is this person with the party". Nicolai's script adds his number to the one there
+  (event 18): with somebody else along he is lost, and does not slip away (#90). Rescues
+  and escorts that depend on it: #88, #95, #98, #136, #138, #139 and #140. The two hire
+  windows of the frame stay empty, so a hired person cannot be talked to.
 - **Hiring by profession.** Townsfolk in the street cannot be talked to or hired, and
   `HasNpcProfession` is not checked. Quest #105 needs a Stonecutter (63) and a Carpenter
   (64) with the party at Temple Stone (`outc2` event 19).
@@ -185,9 +184,8 @@ nothing else stands in their way unless said. They have no test yet.
   hour; the game's fog and its music of the night are not built. Buildings keep their
   opening hours, and the quest runner waits at a shut door. Timers run by the clock, and
   the wells that fill again do. Missing besides: maps refilling after their "Refil Days".
-- **What the game does in its own code.** Two quest steps are in no script: bit 117
-  ("visited all the stables", #116), and event 20 (Nicolai leaves while the party rests,
-  #95). Both have to be found in `MM6.exe`.
+- **What the game does in its own code.** One quest step is in no script: bit 117
+  ("visited all the stables", #116). It has to be found in `MM6.exe`.
 - **Promotions and character classes.** The promotion quests (#111, #114, #118, #119 and
   others) can be finished without them: a party member of the wrong class gets the
   "Honorary" award. A real promotion needs classes and statistics, which the viewer does

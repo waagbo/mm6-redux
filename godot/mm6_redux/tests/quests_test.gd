@@ -33,8 +33,6 @@ const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
-	90: "event 20",     # Nicolai slips away while the party rests: the game's own code starts it
-	95: "event 20",     # ... the quest that follows from it
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
 	130: "what creatures carry",        # the Queen Spider carries her heart
@@ -48,7 +46,7 @@ const FOOD := 1000
 ## A quest whose scenario plays another one first (`await _quest_88()`).  When that one
 ## was blocked in the same run, this one stops at the same place: it is reported blocked
 ## without being played again.
-const AFTER := {89: 88, 95: 90, 201: 200}
+const AFTER := {89: 88, 201: 200}
 
 var main: Node
 var bot: RefCounted
@@ -277,6 +275,7 @@ const SOLVED := {
 	82: {give = [], fetch = [], back = [9]},            # 81 gives it; the party keeps the letter
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
 	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
+	90: {give = [18], fetch = [], back = [20]},         # 20: he slips away while the party rests
 	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
 }
 
@@ -717,7 +716,7 @@ func _quest_89() -> bool:
 
 ## 90, "Entertain Nicolai": the prince asks to be taken out of the castle and joins the
 ## party; the quest ends when he slips away while the party rests (event 20, which no
-## script starts: the game's own code does).
+## script starts: main.gd does, as the game's own code).
 func _quest_90() -> bool:
 	if not await _coach("outd3"):
 		return false
@@ -725,7 +724,7 @@ func _quest_90() -> bool:
 		return false
 	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _hired() == 13)):
 		return false
-	if not _lacks("event 20: Nicolai slips away while the party rests, started by the game's own code, not by a script"):
+	if not await bot.rest():
 		return false
 	return _check("Nicolai is gone", _hired() != 13) \
 		and _check("quest 90 is done", not _quest(90)) \
@@ -733,14 +732,15 @@ func _quest_90() -> bool:
 
 
 ## 95, "Find and return Prince Nicolai to Castle Ironfist": after 90 he is at the Circus,
-## which stands in Blackshire on given days of the year; he comes along again, and the
-## castle's gate takes him home (outd3 event 43).
+## which stands in Blackshire on days 84 to 111 of the year (outb2 event 30).  The party goes
+## there by way of Free Haven, on foot as a party first gets there, and waits for the Circus to
+## come; he comes along again, and the castle's gate takes him home (outd3 event 43).
 func _quest_95() -> bool:
-	if not await _quest_90():
+	if not (_assume(90) and _check("quest 95 is given: find him", _quest(95)) and await _coach("outd3")):
 		return false
-	if not (await _travel("outc2") and await _travel("outb2")):
+	if not (await _walk_to_free_haven() and await _travel("outb2")):
 		return false
-	if not await _ask(13, 21):
+	if not (await bot.wait_for_season(84, 111) and await _ask(13, 21)):
 		return false
 	if not _check("Nicolai joins the party again", _hired() == 13):
 		return false
@@ -751,7 +751,7 @@ func _quest_95() -> bool:
 	await bot.frames(10)
 	if main.house.visible:
 		await bot.leave_house()
-	return _check("Nicolai goes home", _hired() != 13) \
+	return _check("Nicolai goes home", _hired() != 13 and int(main.npc_house.get(13, 0)) == 154) \
 		and _check("quest 95 is done", not _quest(95))
 
 
