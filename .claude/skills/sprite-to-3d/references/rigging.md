@@ -85,7 +85,7 @@ the sprite (clothes, colours, hair), then go on at step 3. Where it does not hol
 3. `check_rigging`, `rig_model`, download rigged, walking and running as above. There is no
    weapon, so `fix_rig.py` and `steady_weapon.py` are not needed.
 4. Attack, death, flinch and fidget as above. An item the sprite shows only while attacking
-   is added to that clip afterwards (`hold_dagger.py` puts a dagger in the right hand).
+   is added to that clip afterwards (`hold_dagger.py` puts a dagger in the right hand; on a hand-built rig `DAGGERS`, either hand).
 5. `monster_skins.py <name>`: the rigged model has its own texture, so it gets
    `<name>_rigged_skin_*.jpg` of its own. `<name>.glb`, the sprite-pose model, stays as the
    standing model.
@@ -183,7 +183,7 @@ tables. Options worth knowing:
 | Hands vanish into a body that doubles over | Follow the sprite more closely: it usually has one arm across the belly and the other hanging free, and bends less far than a library action |
 | Which keys a repair tool itself thinks are bad, changing nothing | `steady_weapon.py <name> --clips walking running attack flinch fidget death --measure` (rough: it has been wrong in both directions; `clip_hits.py` is the measurement) |
 | Weapon stands upright out of the fist of a dead body | `lay_weapon.py <name>` |
-| Attack sprite shows a dagger the model lacks | `hold_dagger.py <name>` |
+| Attack sprite shows a dagger the model lacks | `hold_dagger.py <name>`; on a hand-built rig `DAGGERS` in its file |
 | The motion itself is wrong for the sprite | a new `text_to_motion` with a sharper description, or another library action; if words do not get it (a backhand cut), [author it by hand](#authoring-a-clip-by-hand) |
 
 A tool marks a clip it has changed and skips it on a second run, so to try again start from

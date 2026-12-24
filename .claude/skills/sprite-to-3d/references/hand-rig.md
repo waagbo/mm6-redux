@@ -1,14 +1,14 @@
 # A hand-built rig
 
 `tools/hand_rig` builds a creature's skeleton, weights and six clips with a Blender script, in place of the
-rigging service. It costs no credits, a rebuild takes 5 to 25 seconds (the Cleric with all his cloth 90; name one clip
-to build only that), and every pose is written down as numbers read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
+rigging service. It costs no credits, a rebuild takes 5 to 25 seconds (with much cloth 90 to 110; name one clip
+to build only that, and build several clips side by side), and every pose is written down as numbers read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
 It builds three kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
-  "Cloth and a staff".
+  "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls".
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
@@ -24,6 +24,7 @@ needs it.
 | `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
 | `posing.py` | Turns, limbs that reach, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
+| `cloth.py` | A cloak round the whole body, that falls as cloth over the posed clip. No Blender |
 | `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
 | `mend.py` | Repaints, in the model's own texture, what the generator painted in the colour of what it touches |
 | `look.py` | Close-up pictures of a model or a clip at any moment, with a grid for reading joints |
@@ -89,7 +90,8 @@ What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
   (`bare`), the outer layer being right behind it.
 - **Mend the paint first.** Cut free, a calf shows the cape's red. `mend(s)` in the creature's file lists which
   vertices are painted wrong, in which colours, and the right one; run `mend.py <name>` once on the installed model,
-  before `monster_skins.py` and the last build. It writes over the model: keep the download.
+  before `monster_skins.py` and the last build. It writes over the model: keep the download. Where a patch's edge
+  shows, give measures instead of a yes or no for each vertex: the edge then runs between the vertices (the Thief).
 - **Bones.** Each piece hangs on two chains, left and right, from the bone it is fastened to (`EXTRA_BONES`). Weigh it by
   height along the chain, and from the left chain to the right over some width (`weigh`).
 - **Hanging.** `p.drape` lets a chain hang down, or lean out behind, and pushes it clear of `p.balls`: balls along the
@@ -111,6 +113,35 @@ What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
   with the forearm the solve may spin the fist round it (32 degrees a key as he levelled it). One more pose on the way
   there, with an elbow of its own, halved that. For a staff that stands on the floor, write down where its foot is and where the
   fist is over the ground, and work out the lean from its length (`leaning`): the foot then stays put while the body moves.
+
+## A cloak that falls
+
+What the Thief taught. His cloak wraps both arms and closes before the chest. Chains of bones cannot carry that: a raised
+arm lifts it, and under the dead it spreads on the ground. `Cloak` in `cloth.py` lays a net of some 750 points over it, lets
+those fall in every clip (weight, wind, the skin and the ground in the way), and turns a coarser net of 120 bones after
+them. All of it is worked out at build time; the clips hold plain bone keys.
+
+- **What the file gives**: `CLOAK` (where its bones lie, what its shoulders lie on), `METRE`, `WIND` and `sort(s)` with a piece
+  "cloak". `weigh` gives the skin to the net, from the collar down; the hood goes with the head.
+- **The shoulders are carried, the rest falls.** A mantle lying on moving shoulders slides off them when it only falls.
+  Above `LIES` it goes with the skin it lies on, and below that it hangs more and more freely.
+- **The arms' way out decides it.** A hand that goes straight up inside the cloak goes through it. Let it come out low in
+  front of the cloak's edge and to the side first, and then up: the edge then slides to the elbow and lies on the arm,
+  as on the sprite.
+- **Keep the seam clean.** A few triangles of the cloak counted as arm stand off the raised arm as spikes. Compare the one arm
+  with the other, mirrored, to find them.
+- **What the build prints** tells how it went: "moves on at" is how restless the cloak still is in the stance. Above about
+  0.02 a second a point jumps between two pieces of skin there, and every clip has that twitch.
+- **He lands by his own skin**, never by the cloak's: `SETTLE` leaves the cloak out, and it lies on the ground under him.
+- **The ragdoll.** The viewer makes a body of every bone that is long enough (`creatures.gd`). `stem` names the few
+  columns whose bones form long chains, so that the cloak has some; the other bones hang on those.
+- **What stays**: grazes of a dozen triangles for a moment or two where an arm turns fast under the cloak. `clip_skin.py` counts
+  the whole net as one limb.
+
+**A weapon that only one clip shows** (the Thief's daggers) is not in the model. `DAGGERS` in his file hangs one in each fist
+of that clip. The viewer lays the body's texture on every mesh and places a model by the box round all of them, so
+`hold_dagger.py` takes the colours from the body's texture and moves the clip to make up for the bigger box.
+`clip_hits.py` tests each of them against the body.
 
 ## A body that is not humanoid
 
