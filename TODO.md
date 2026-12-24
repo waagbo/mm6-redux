@@ -205,7 +205,6 @@ creature.
 | Ghost, Evil Spirit, Specter | `Ghost` | still a sprite | `d11` Corlagon's Estate, also called up by event 71 |
 | Lich, Greater Lich, Power Lich | `Lich` | still a sprite | `d11` |
 | Ooze, Acidic Ooze, Corrosive Ooze | `Ooze` | still a sprite | `d06` Dragoons' Caverns |
-| Thief, Burglar, Rogue | `Thief` | still a sprite | `d03` Shadow Guild Hideout |
 | Bat, Giant Bat, Vampire Bat | `Bat` | old model, HD pending; no rig, so no walking, running or attack | `d05` Snergle's Caverns |
 | Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf` | old model, HD pending | `d05`: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
 | Fighter, Soldier, Veteran | `FighterChain` | old model, HD pending | `d06` |
