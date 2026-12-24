@@ -31,12 +31,16 @@ const DROP_OUT := 1.0       # ... this far out from the mesh's edge
 const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
-const DAWNS := 7            # Wait until Dawn this many times at most for a route: a week (wait_for())
+const WAIT_DAYS := 7        # after so many days for a building to open or a route to leave, no other wait (wait_for())
 const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
 const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
 const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
 const OPEN_STEP := 6.0      # ... or back from the door, where no creature is near
 const OPEN_TURNS := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0]      # ways tried, in degrees from straight away
+const COUNTRY_STEP := 5.0   # metres from one ring of places in open country to the next, round the party (_to_open_country()),
+const COUNTRY_WAYS := 16    # how many are tried on each ring,
+const COUNTRY_FAR := 150.0  # the last ring,
+const COUNTRY_MARGIN := 300.0       # and game units more than an encounter needs between a place and what is built
 
 var g: Node                 # the game: res://main.gd
 var tree: SceneTree
@@ -763,9 +767,12 @@ func step_on(event: int, what: String) -> bool:
 
 # ---- buildings, people, travel ------------------------------------------------------------------
 
-## Walk to building `house` of this map and go in.
+## Walk to building `house` of this map and go in.  Where the game says at the door that the
+## building is shut, the party waits as a player would until it opens (wait_for()), and uses
+## the door again, once.
 func enter_house(house: int) -> bool:
-	var name := str(g.world.houses.get(str(house), {}).get("name", house))
+	var h: Dictionary = g.world.houses.get(str(house), {})
+	var name := str(h.get("name", house))
 	var keys: Array = []
 	var things: Array = []      # a ship at its dock is a decoration, not a face
 	for id in g.level.info.events:
@@ -774,16 +781,24 @@ func enter_house(house: int) -> bool:
 				keys.append_array(faces_with(int(id)))
 				if not things_with(int(id)).is_empty():
 					things.append(int(id))
-	if keys.is_empty() and not things.is_empty():
-		if not await use_thing(things[0], "the door of %s" % name):
+	for attempt in 2:
+		g.last_message = ""
+		if keys.is_empty() and not things.is_empty():
+			if not await use_thing(things[0], "the door of %s" % name):
+				return false
+		else:
+			var key := await reach_face(keys, "the door of %s" % name)
+			if key == "" or not await use_face(key, "the door of %s" % name):
+				return false
+		if g.house.visible and g.house.house_id == house:
+			return true
+		if attempt > 0 or g.last_message != g.house.hours_line(h):
+			break
+		note("%s is shut at %s: \"%s\"" % [name, g.time_of_day(), g.last_message])
+		if not await wait_for(house):
 			return false
-	else:
-		var key := await reach_face(keys, "the door of %s" % name)
-		if key == "" or not await use_face(key, "the door of %s" % name):
-			return false
-	if not (g.house.visible and g.house.house_id == house):
-		return fail("using the door of %s did not open it" % name)
-	return true
+	return fail("using the door of %s did not open it at %s%s" % [name, g.time_of_day(),
+		": \"%s\"" % g.last_message if g.last_message != "" else ""])
 
 
 ## In an open building: talk to `npc` and choose the topic that runs dialogue event `topic`.
@@ -836,7 +851,7 @@ func sail(map: String) -> bool:
 	if not g.runs_today(route):
 		note("%s does not go to %s on %s" % [h.name, g.world.maps.get(map, map), g.date()])
 		await leave_house()
-		if not await wait_for(route) or not await enter_house(house):
+		if not await wait_for(house, route) or not await enter_house(house):
 			return false
 	var line := -1
 	for i in g.house.lines.size():
@@ -850,32 +865,81 @@ func sail(map: String) -> bool:
 	return await arrive(map)
 
 
-## Wait on the game's Rest screen until `route` leaves, as a player would: press R, then
-## click Wait until Dawn where the game has it until the route runs at 5:00, then Exit Rest.
-## Where the game will not open the screen (a hostile creature near, or not on the ground:
-## its words in the status bar), the party walks off into the open and presses R again,
-## once.  A second 3:00 without a rest makes everyone Weak and eats a food, so while one has
-## gone by the party rests first (rest_up()): twice, when the first rest itself passes 3:00.
-## The date waited to goes into `waits`.
-func wait_for(route: Dictionary) -> bool:
+## Wait on the game's Rest screen until building `house` lets the party in and, where one is
+## given, its `route` leaves, as a player would: press R, click the waits where the game has
+## them (_next_wait()), then Exit Rest.  Where the game will not open the screen (a hostile
+## creature near, or not on the ground: its words in the status bar), the party walks off into
+## the open and presses R again, once.  A second 3:00 without a rest makes everyone Weak and
+## eats a food, so once one has gone by the party rests before a wait that passes the next
+## (rest_up()): twice, when the first rest itself passes 3:00.  The date waited to goes into
+## `waits`.
+func wait_for(house: int, route := {}) -> bool:
+	var h: Dictionary = g.world.houses[str(house)]
+	return await _wait_until(
+		func() -> bool: return g.house.open_at(h, g.hour()) and _leaves_today(route),
+		func() -> String: return _next_wait(h, route), WAIT_DAYS,
+		"%s has not opened%s" % [h.name, "" if route.is_empty() else " on a day it goes to %s" % route.map])
+
+
+## The party waits where it stands until the day of the year, counted as the scripts count it
+## (`DayOfYear`, 1 to 336), is one from `first` to `last`: from dawn to dawn, a rest in between
+## each time, as in wait_for().  So many nights are spent in open country (_to_open_country()).
+func wait_for_season(first: int, last: int) -> bool:
+	return await _to_open_country() and await _wait_until(
+		func() -> bool: return g.day_of_year() >= first and g.day_of_year() <= last,
+		func() -> String: return "dawn", g.YEAR, "none of the days %d to %d of the year has come" % [first, last])
+
+
+## R, and the waits `next` names, one after the other, until `there` holds; then Exit Rest.
+## Fails after `days` days with what has `not_come`.
+func _wait_until(there: Callable, next: Callable, days: int, not_come: String) -> bool:
 	if not await open_rest_screen():
 		return false
-	var from: int = g.day()
-	var dawns := 0
-	while not g.runs_today(route) and dawns < DAWNS:
-		if g.team.days_without_rest > 0:
+	var from: float = g.time
+	while not there.call():
+		if g.time - from > days * g.DAY:
+			return fail("%s in %d days of waiting" % [not_come, days])
+		var button: String = next.call()
+		if g.team.days_without_rest > 0 and _passes_count_hour(button):
 			if not await rest_up():
 				return false
-			continue
-		if not await click_rest_screen("dawn"):
+		elif not await click_rest_screen(button):
 			return false
-		dawns += 1
 	var to: String = g.date()
-	var days: int = g.day() - from
+	var passed: int = g.day() - g.day(from)
+	var count := passed if passed > 0 else roundi((g.time - from) / 60.0)
 	await click_rest_screen("exit")
 	waits.append(to)
-	note("wait %d day%s, to %s" % [days, "" if days == 1 else "s", to])
+	note("wait %d %s%s, to %s" % [count, "day" if passed > 0 else "hour", "" if count == 1 else "s", to])
 	return true
+
+
+## Rest & Heal 8 Hours where the party stands, or in the open near it, and back to the world.
+func rest() -> bool:
+	return await open_rest_screen() and await rest_up() and await click_rest_screen("exit")
+
+
+## The wait a player clicks next to find building `h` open on a day `route` leaves (empty: on
+## any day): Wait until Dawn while the route does not leave today, or where the building
+## does not open before dawn; else Wait 1 Hour.
+func _next_wait(h: Dictionary, route: Dictionary) -> String:
+	if _leaves_today(route):
+		for ahead in range(1, g.rest.hours_to_dawn(g.hour())):
+			if g.house.open_at(h, (g.hour() + ahead) % 24):
+				return "hour"
+	return "dawn"
+
+
+## `route` leaves today; with none asked for (empty), any day will do.
+func _leaves_today(route: Dictionary) -> bool:
+	return route.is_empty() or g.runs_today(route)
+
+
+## Whether the wait of `button` passes the hour at which the game counts a day without a rest
+## (main.gd COUNT_HOUR).
+func _passes_count_hour(button: String) -> bool:
+	var waited: int = g.rest.hours_to_dawn(g.hour()) if button == "dawn" else 1
+	return range(1, waited + 1).any(func(k: int) -> bool: return (g.hour() + k) % 24 == g.COUNT_HOUR)
 
 
 ## Rest & Heal 8 Hours on the open Rest screen, which closes it, and press R again.  Where
@@ -941,13 +1005,44 @@ func _into_the_open() -> bool:
 		var to: Vector3 = from + away.rotated(Vector3.UP, deg_to_rad(turn)) * far
 		await bake([to])
 		var spot := NavigationServer3D.map_get_closest_point(_nav, to)
-		if not _reaches(spot) or (herd != null and g.team.enemy_near(herd, spot, reach) != null) \
-				or (not g.level.inside and g.level.floor_at(spot.x, spot.z).y > spot.y + 0.5):
+		if not _may_rest_at(spot):
 			continue
 		note("walk into the open, away from %s" % ("the door" if enemy == null else "the %s at %s" % [
 			enemy.title, _v(enemy.place)]))
 		return await walk_to(spot)
 	return false
+
+
+## Whether the party can walk to `spot` and the game opens the Rest screen there: with no
+## hostile creature near, and not on the sea bed (_into_the_open()).
+func _may_rest_at(spot: Vector3) -> bool:
+	var herd: Node = g.level.herd
+	return _reaches(spot) and (herd == null or g.team.enemy_near(herd, spot, g.rest.hostile_reach()) == null) \
+		and (g.level.inside or g.level.floor_at(spot.x, spot.z).y <= spot.y + 0.5)
+
+
+## Outdoors: walk to the nearest place in open country, where no encounter breaks a rest: they
+## come only near something built (level.gd, _encounter_place()).
+func _to_open_country() -> bool:
+	var at: Vector3 = g.player.global_position
+	for ring in range(0, int(COUNTRY_FAR / COUNTRY_STEP) + 1):
+		for k in COUNTRY_WAYS if ring > 0 else 1:
+			var to: Vector3 = at + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / COUNTRY_WAYS) * ring * COUNTRY_STEP
+			if not _in_open_country(to):
+				continue
+			to = g.level.floor_at(to.x, to.z)
+			await bake([to])
+			var spot := NavigationServer3D.map_get_closest_point(_nav, to)
+			if _in_open_country(spot) and _may_rest_at(spot):
+				note("walk into open country, %.0f m off" % at.distance_to(spot))
+				return await walk_to(spot)
+	return fail("no open country within %.0f m of %s in %s" % [COUNTRY_FAR, _v(at), g.level.map])
+
+
+## Whether everything built on the map is too far from `p` for an encounter to come there.
+func _in_open_country(p: Vector3) -> bool:
+	var away: Array = g.level.ENCOUNTER_OUTSIDE
+	return not g.level.near_built(p, float(away[0]) + float(away[1]) + COUNTRY_MARGIN)
 
 
 ## Click button `name` of the Rest screen where the game has it (rest.gd BUTTONS), and wait

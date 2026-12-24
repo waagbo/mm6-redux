@@ -5,8 +5,10 @@ extends Control
 ## marble board with the building's name, the portraits of whoever is there, what the one
 ## being talked to has to say, and the Exit button.  What is said is written on a strip
 ## of leather that rises from the bottom of the room.  The same screen asks before the
-## party goes through a doorway to another map.  The pictures and fonts come from
-## res://assets/ui, the names, topics and every line of speech from the game's tables.
+## party goes through a doorway to another map.  Outside its opening hours a building does
+## not let the party in: its screen stays shut and the status bar gives the hours (open_at).
+## The pictures and fonts come from res://assets/ui, the names, topics and every line of
+## speech from the game's tables.
 
 const Sounds := preload("res://sounds.gd")
 const GameFont := preload("res://font.gd")
@@ -45,6 +47,7 @@ const WAYS := ["", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istair
 ## What a keeper offers, by kind of building (0x498490): weapons, armour, magic; the general store.
 const SHOP := {1: ["buy", "sell", "identify", "repair", "special"], 2: ["buy", "sell", "identify", "repair", "special"],
 	3: ["buy", "sell", "identify", "repair", "special"], 4: ["buy", "sell"]}
+const SAY := 2.0            # seconds the status bar gives the hours of a building that is shut (0x43c4ec)
 const NO_SERVICE := {
 	"Weapon Shop": "Buying and selling", "Armor Shop": "Buying and selling", "Magic Shop": "Buying and selling",
 	"General Store": "Buying and selling", "Temple": "Healing and donating", "Training": "Training",
@@ -102,8 +105,16 @@ func setup(g: Node) -> void:
 
 # ---- coming and going ------------------------------------------------------------------------
 
+## Into building `id`, if it lets the party in at this hour; else the status bar gives its
+## hours.  Every script that leads into a building comes this way (0x43c300), a coach's or a
+## ship's too.  The word of the selected member (speech 3, 0x43c546) is not heard: the viewer
+## has no voices.
 func open(id: int) -> void:
 	if not game.world.houses.has(str(id)):
+		return
+	var h: Dictionary = game.world.houses[str(id)]
+	if not open_at(h, game.hour()):
+		game.say(hours_line(h), SAY)
 		return
 	_show(id, {})
 	room.play(house().get("video", ""), _heard(), Sounds.BUS)
@@ -123,6 +134,29 @@ func ask_way(o: Dictionary, after := Callable()) -> void:
 		room.play(house().get("video", ""), _heard(), Sounds.BUS)
 		fit()
 		_voice(1)
+
+
+## Whether building `h` (of world.json) lets the party in at `hour`, 0-23, by its opening
+## hours (0x43c41b): from the first of its `hours` to the end of the one before the second,
+## over midnight where that one is not later than the first.  Without hours it is always
+## open: 0 and 0, or a build made before the hours were part of it.
+static func open_at(h: Dictionary, hour: int) -> bool:
+	var hours: Array = h.get("hours", [0, 0])
+	var first := int(hours[0])
+	var last := int(hours[1]) - 1
+	if last > first:
+		return hour >= first and hour <= last
+	return hour >= first or hour <= last
+
+
+## "This place is open from 10am to 2pm": what the game says at the door of building `h`
+## when it is shut (0x43c476).  Only an hour past 12 counts as pm.
+func hours_line(h: Dictionary) -> String:
+	var words: Array = []
+	for hour in h.get("hours", [0, 0]):
+		var late := int(hour) > 12
+		words.append_array([int(hour) - 12 if late else int(hour), game.halves()[1 if late else 0]])
+	return String(_texts.get("hours", "This place is open from %d%s to %d%s")) % words
 
 
 func _show(id: int, to: Dictionary) -> void:

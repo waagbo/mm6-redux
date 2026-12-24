@@ -71,7 +71,6 @@ func shown() -> Dictionary:
 	var calendar: Dictionary = game.world.get("calendar", {})
 	var h: int = game.hour()
 	var twelve := h - 12 if h > 12 else (12 if h == 0 else h)
-	var halves: Array = calendar.get("halves", ["am", "pm"])
 	var days: Array = calendar.get("days", [])
 	var months: Array = calendar.get("months", [])
 	var of_month: int = game.day_of_month()
@@ -79,7 +78,7 @@ func shown() -> Dictionary:
 	return {
 		title = String(texts.get("title", "")),
 		names = LINES.map(func(n: String) -> String: return String(texts.get(n, ""))),
-		time = "%d:%02d %s - %s" % [twelve, int(game.time) % 60, halves[0 if h < 12 else 1], hours[h]],
+		time = "%d:%02d %s - %s" % [twelve, int(game.time) % 60, game.halves()[0 if h < 12 else 1], hours[h]],
 		day = "%d - %s" % [of_month + 1, days[of_month % 7] if days.size() == 7 else ""],
 		month = "%d - %s" % [game.month() + 1, months[game.month()] if months.size() == 12 else ""],
 		year = str(game.year()),

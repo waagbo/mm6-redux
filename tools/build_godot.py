@@ -256,7 +256,8 @@ WAY_PICS = ("", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istairup"
 PANEL_PLAIN = 4                        # evpan004: the panel of a way that leads through no building
 HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, leave=410, leave_plain=79,
                    leave_ask=409, the=429, cancel=34, days=404, buy=33, sell=200, identify=113, repair=179,
-                   special=210, another_day=561, travel=128, leave_map=126)        # lines of global.txt
+                   special=210, another_day=561, travel=128, leave_map=126,
+                   hours=414)        # lines of global.txt
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
@@ -1000,7 +1001,9 @@ class Build:
             # building leads on ("Other Exits": picture and map, read as numbers as the game does).
             room = rooms.get(num(r[4]), rooms[0])
             way = by_number.get(num(r[21]), "") if num(r[20]) else ""
+            # `hours`: the columns Open and Closed, 0 and 0 for a building without hours.
             houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes,
+                                     hours=[num(r[18]), num(r[19])],
                                      video=room["video"], panel=room["panel"], keeper=room["keeper"], type=room["type"],
                                      voice=room["voice"], way_pic=num(r[20]) if way else 0, way=way,
                                      text=trans.get(int(r[0]), ""), shown=int(r[0]) in shown)

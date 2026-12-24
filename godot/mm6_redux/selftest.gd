@@ -8,6 +8,8 @@ const Creatures := preload("res://creatures.gd")
 ## Where New Sorpigal is seen from at each hour of the light, and towards what; y above the ground.
 const LIGHT_VIEW := [Vector3(-60.0, 1.7, 100.0), Vector3(-160.0, 12.0, 104.0)]
 
+const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
+
 var g: Node
 var dir: String
 var failed := 0
@@ -55,6 +57,7 @@ func run(game: Node, out_dir: String) -> void:
 	var hall := _event_entering(89)
 	await _aim_at_event(hall, 3.0)
 	_check("crosshair finds the town hall door", hall != 0 and g.target() == hall)
+	await _opening_hours(hall)
 	g.use()
 	_check("using it opens the building panel", g.house.visible and g.house.house_id == 89)
 	_check("the clerk is listed inside", g.house.residents().has(291))
@@ -937,6 +940,8 @@ func _screen_frame() -> void:
 	await _days_without_rest(o)
 	await _scripts_on_members(o)
 	await _calendar(o)
+	await _timers(o)
+	await _nicolai_slips_away()
 	await _sky_by_day(o)
 	await _light(o)
 	await _spellbook(o)
@@ -1852,7 +1857,7 @@ func _days_without_rest(o: Control) -> void:
 	var food := int(g.party.get("Food", 0))
 	t.setup(g.world.get("party", []))
 	g.party.Food = 2
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)       # Thursday 4 January 1165, 9:00 am
+	g.set_clock(THURSDAY)
 	g._unhandled_input(_key(KEY_R))
 	var fresh := _party_numbers()
 	await _wait_until_dawn(r)
@@ -2125,7 +2130,7 @@ func _scripts_on_members(_o: Control) -> void:
 	await _rest_screen_idle(r)
 	# ... and each day from the fourth without one.
 	t.setup(g.world.get("party", []))
-	g.set_clock(3.0 * g.DAY + 9.0 * 60.0)
+	g.set_clock(THURSDAY)
 	ages = _ages()
 	_script(_blessed())
 	g._unhandled_input(_key(KEY_R))
@@ -2369,6 +2374,286 @@ func _calendar(o: Control) -> void:
 	await _frames(5)
 
 
+## Timers (docs/FORMATS.md, "Timers"), by the scripts of the maps that have them, from Thursday
+## 4 January 1165 on.  Ends at New Sorpigal's start marker, with the clock as it was; what the
+## scripts of the maps had noted is forgotten.
+func _timers(_o: Control) -> void:
+	var clock: float = g.time
+	var food := int(g.party.get("Food", 0))
+	await _timer_with_an_interval()
+	await _timer_by_the_day()
+	await _timer_at_noon()
+	await _timer_by_the_week()
+	await _refill_timer()
+	await _trap_on_a_timer()
+	g.set_clock(clock)
+	g.party.Food = food
+	g.team.setup(g.world.get("party", []))
+	g.clear_message()
+	for map in ["d01", "d04", "d10", "outd2", "oute3"]:
+		g.saved.erase(map)
+	await _frames(20)
+
+
+## Dragoons' Keep (event 41, every 15 half minutes once MapVar2 is 1): it counts the time the
+## Rest screen passed when the screen has closed, says its line in the status bar, and fires once
+## for a rest of eight hours, not 64 times.  Its lines give way to each other and to what the
+## party does, but not the viewer's longer texts to them.
+func _timer_with_an_interval() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	g.set_clock(THURSDAY)
+	g.enter("d10", {})
+	r.open()            # at once, whoever is near: the clock stands from the party's coming on
+	g.level.vars.MapVar2 = 1
+	g.clear_message()
+	g.last_message = ""
+	var seen: Array = []
+	for button in ["five", "five", "rest"]:
+		if not g.rest_open():
+			r.open()
+		if button == "rest":
+			g.party.Food = 10
+			_seed_rest(r, false)
+		_click_rest(r, button)
+		await _rest_screen_idle(r)
+		if g.rest_open():
+			await _drawn(2)
+			seen.append(int(g.level.vars.MapVar2))
+			_click_rest(r, "exit")
+		await _drawn(2)
+		seen.append(int(g.level.vars.MapVar2))
+		seen.append(g.last_message)
+	_check("a timer of 7 and a half minutes has not fired after 5, fires after 10 once the Rest screen has closed, with its line, and once for a rest of 8 hours (%s)" % [seen],
+		seen == [1, 1, "", 1, 2, "Rats!", 3, "Rats!"] and not g.level.vars.has("MapVar4") and g.time >= 3.0 * g.DAY + 17.0 * 60.0 + 10.0)
+	g.pass_time(6.5)
+	await _drawn(2)
+	var early: String = g.last_message
+	g.pass_time(1.0)
+	await _drawn(2)
+	_check("it fires again after 7 and a half minutes, not after 6 and a half, its line in place of the one before (%s, %s)" % [
+		early, g.last_message.replace("\n", " / ")], early == "Rats!" and g.last_message == "Are those footsteps?")
+	_script([{"op": "StatusText", "str": 0, "text": "Refreshing!"}])
+	_check("what the party does next is said in its place too (%s)" % g.last_message.replace("\n", " / "), g.last_message == "Refreshing!")
+	g.show_party()
+	var list: String = g.last_message
+	g.level.vars.MapVar4 = 0
+	g.pass_time(8.0)
+	await _drawn(2)
+	_check("but the party's list stays when it fires", int(g.level.vars.MapVar4) == 1 and g.last_message == list)
+
+
+## Goblinwatch (event 65, each day at 0:00:01, puts MapVar13 back to 0).
+func _timer_by_the_day() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	g.set_clock(THURSDAY)
+	g.enter("d01", {})
+	g.level.vars.MapVar13 = 1
+	var seen: Array = []
+	for at in [[3, "23:59"], [4, "0:01"]]:
+		await _until(at[0], at[1])
+		seen.append(int(g.level.vars.MapVar13))
+	_check("a timer of each day has not fired at 23:59 on the day the party came, and has at 0:01 (%s)" % [seen], seen == [1, 0])
+	await _until(4, "9:00")
+	g.level.vars.MapVar13 = 1
+	r.open()
+	await _wait_until_dawn(r)
+	seen = [g.day(), int(g.level.vars.MapVar13)]
+	_click_rest(r, "exit")
+	await _drawn(2)
+	seen.append(int(g.level.vars.MapVar13))
+	g.level.vars.MapVar13 = 1
+	await _until(5, "9:00")
+	seen.append(int(g.level.vars.MapVar13))
+	_check("a wait until dawn passes over it: it fires when the Rest screen has closed, not before, and once (%s)" % [seen], seen == [5, 1, 0, 1])
+
+
+## Hall of the Fire Lord (event 56, each day at 12:00, lets event 50 refresh the party again).
+## Its refill timer (57) does the same and is due at once on a first visit, so the party comes
+## back from one, within the day: then that is due at the same time.
+func _timer_at_noon() -> void:
+	g.set_clock(3.0 * g.DAY + 8.0 * 60.0)
+	g.enter("d04", {})
+	await _until(3, "8:30")
+	g.enter("d01", {})
+	g.enter("d04", {})
+	var refreshes := func() -> bool: return _says(50).ends_with("Magically Refreshing!")
+	var seen: Array = [refreshes.call(), refreshes.call()]
+	for at in [[3, "11:59"], [3, "12:30"], [4, "11:59"], [4, "12:00"]]:
+		await _until(at[0], at[1])
+		seen.append(refreshes.call())
+	_check("a timer of 12:00 on a map entered at 8:30 fires at 12:00 the next day, not on the same day (%s)" % [seen],
+		seen == [true, false, false, false, false, true])
+
+
+## Bootleg Bay (event 219, each week, puts MapVar9 back to 0).  Shift+G, which builds the map
+## again with its other ground, does not start the week anew.
+func _timer_by_the_week() -> void:
+	g.set_clock(THURSDAY)
+	g.enter("outd2", {})
+	g.level.vars.MapVar9 = 1
+	var seen: Array = []
+	for at in [[9, "10:00"], [10, "8:59"], [10, "9:01"]]:
+		await _until(at[0], at[1])
+		if seen.is_empty():
+			g.switch_terrain()
+			g.switch_terrain()
+		seen.append(int(g.level.vars.MapVar9))
+	_check("a timer of each week has not fired six days after the party came, nor a minute before seven, and then has, the ground switched in between (%s)" % [seen], seen == [1, 1, 0])
+
+
+## New Sorpigal's well of Luck (event 110): its eight drinks come from a refill timer.  Ends in
+## New Sorpigal, entered anew.
+func _refill_timer() -> void:
+	g.set_clock(THURSDAY)
+	_first_visit()
+	await _until(3, "9:01")
+	var drinks := [_says(110)]
+	g.level.vars.MapVar70 = 0       # as if it had been drunk dry
+	drinks.append(_says(110))
+	for hours in [23, 24]:
+		g.enter("d01", {})
+		g.pass_time(hours * 60.0)
+		g.enter("oute3", {})
+		g.pass_time(1.0)
+		await _drawn(2)
+		drinks.append(_says(110))
+	_check("the well of Luck is full on a first visit, and once drunk dry not after 23 hours away but after 24 (%s)" % [drinks],
+		drinks == ["+2 Luck permanent", "Refreshing!", "Refreshing!", "+2 Luck permanent"])
+
+
+## New Sorpigal's dragon tower (event 230, every 5 minutes) only casts a spell, which the viewer
+## does not do: nothing is said of it.
+func _trap_on_a_timer() -> void:
+	g.clear_message()
+	g.last_message = ""
+	g.pass_time(6.0)
+	await _drawn(2)
+	_check("a trap on a timer says nothing of itself (%s)" % g.last_message, g.last_message == "")
+
+
+## Nicolai slips away (main.gd, docs/FORMATS.md, "Nicolai slips away"), at New Sorpigal's start
+## marker with the frame on: once the Rest screen has closed or a trip is over, event 20 of the
+## dialogue script takes him from the party that sneaked him out of the castle, and no other.
+## Ends in New Sorpigal with nobody hired and the clock as it was.
+func _nicolai_slips_away() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	const LINE := "It seems that Prince Nicolai disappeared while you were resting."
+	const HERE := {hired = 13, quests = [90], building = 154, topic = 19}
+	const GONE := {hired = 0, quests = [95], building = 166, topic = 21}
+	var clock: float = g.time
+	_nicolai_joins()
+	await _drawn(3)
+	var seen: Array = [_nicolai()]
+	g._unhandled_input(_key(KEY_R))
+	var opened: bool = g.rest_open()
+	var before: float = g.time
+	_click_rest(r, "exit")
+	g._unhandled_input(_key(KEY_R))         # opened again before the world has been drawn
+	await _drawn(3)
+	seen.append(_nicolai())
+	opened = opened and g.rest_open()
+	_click_rest(r, "exit")
+	var passed_by: float = g.time - before
+	await _drawn(2)
+	seen.append(_nicolai())
+	_check("Nicolai stays with the party in the world and while the Rest screen is open, closed or not before that, and is gone once the world shows after it, though no time has passed (%s; \"%s\")" % [
+		seen, g.last_message.replace("\n", " / ")],
+		opened and passed_by == 0.0 and seen == [HERE, HERE, GONE] and g.last_message.ends_with(LINE)
+		and not g.last_message.contains("joins you"))
+	_nicolai_joins()
+	g.ride(g.world.houses["48"].routes.filter(func(route: Dictionary) -> bool: return route.map == "outd3")[0])
+	await _drawn(5)
+	_check("a trip by coach does the same, and it is said on arrival (%s, %s; \"%s\")" % [
+		g.level.map, _nicolai(), g.last_message.replace("\n", " / ")],
+		g.level.map == "outd3" and _nicolai() == GONE and g._message_time > 0.0 and g.last_message.contains(LINE))
+	g.enter("oute3", {})
+	g.saved.erase("outd3")
+	await _frames(10)
+	# With Angela (195) along instead of him, and with him but without his quest; then he joins
+	# after such a rest.
+	seen = []
+	for along in [{hired = 195, quest = true}, {hired = 13, quest = false}]:
+		_nicolai_joins()
+		g.party.NpcHired = along.hired
+		if not along.quest:
+			g.qbits.erase(90)
+		var was := _nicolai()
+		g._unhandled_input(_key(KEY_R))
+		opened = opened and g.rest_open()
+		_click_rest(r, "exit")
+		await _drawn(2)
+		seen.append(_nicolai() == was and g.last_message == "")
+	_nicolai_joins()
+	await _drawn(3)
+	seen.append(_nicolai() == HERE)
+	_check("a rest changes nothing with quest 90 and somebody else hired, nor with him and without the quest, and is forgotten when he joins after it (%s)" % [seen],
+		opened and seen == [true, true, true])
+	var hostile: Array = g.level.herd.all.filter(func(c) -> bool: return g.level.herd.hostility(c) != 0 and g.level.herd.alive(c))
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	if not hostile.is_empty():
+		_face(hostile[0], 20.0)
+	await _frames(3)
+	g._unhandled_input(_key(KEY_R))
+	var refused: bool = not g.rest_open() and g.last_message == r.texts.hostile
+	await _drawn(3)
+	_check("where the game refuses R, near a hostile creature, he stays (%s)" % [_nicolai()], refused and _nicolai() == HERE)
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.reset_physics_interpolation()
+	_forget_nicolai()
+	g.set_clock(clock)
+	g.team.setup(g.world.get("party", []))
+	await _frames(5)
+
+
+## Nicolai asks to be taken out of the castle and joins (his topic, event 18), as if the party
+## had never met him before.
+func _nicolai_joins() -> void:
+	_forget_nicolai()
+	g.events.run_dialogue(18)
+	g.clear_message()
+	g.last_message = ""
+
+
+func _forget_nicolai() -> void:
+	g.party.erase("NpcHired")
+	for bit in [90, 95]:
+		g.qbits.erase(bit)
+	g.npc_house.erase(13)
+	g.npc_topics.erase(13)
+	g.clear_message()
+
+
+## Who is hired, which of quests 90 and 95 the party has, the building Nicolai is in and his
+## first topic.
+func _nicolai() -> Dictionary:
+	return {hired = int(g.party.get("NpcHired", 0)), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
+		building = int(g.npc_house.get(13, int(g.world.npcs["13"].house))), topic = int(g.topics_of(13)[0])}
+
+
+## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.
+func _until(day: int, at: String) -> void:
+	g.pass_time(day * g.DAY + _clock(at) - g.time)
+	await _drawn(2)
+
+
+## What event `event` of the map says to a new party, Alexis being selected, or "".
+func _says(event: int) -> String:
+	g.team.setup(g.world.get("party", []))
+	g.team.choose(2)
+	g.clear_message()
+	g.last_message = ""
+	g.events.run(event)
+	return g.last_message
+
+
 ## The light of the hour (daylight.gd), with the frame on, at New Sorpigal's start marker.  The
 ## night's share, the sun and the arch at hours worked out by hand from the game's rules
 ## (docs/FORMATS.md, "Light by the hour"); Shift+L; then the world itself: its sun, the light
@@ -2582,10 +2867,12 @@ func _sky_by_day(_o: Control) -> void:
 	await _frames(20)
 
 
-## New Sorpigal entered anew, as far as its sky goes as if the party had never been there.
+## New Sorpigal entered anew: its sky, its timers and what its scripts have noted are those of a
+## first visit; its creatures and what else has changed on it stay.
 func _first_visit() -> void:
 	g.enter("d01", {})
-	g.saved.oute3.erase("sky")
+	for known in ["sky", "left", "vars"]:
+		g.saved.oute3.erase(known)
 	g.enter("oute3", {})
 
 
@@ -3358,9 +3645,12 @@ func _sounds() -> void:
 	_check("what a map does while it is being entered is not heard", s.heard.is_empty() and g.party.Gold == gold)
 	g.clear_message()
 	var hall := _event_entering(89)
+	var clock: float = g.time
+	g.set_clock(_clock("10:00"))        # as the town hall opens
 	g.events.run(hall)
 	var entered: Array = s.heard.duplicate()
 	g.house.close()
+	g.set_clock(clock)
 	var greeting: Array = [31301] if s.has(31301) and g.house.available() else []      # the town hall's voice is number 13
 	_check("a building is entered and left with the game's two door sounds, and greets with its own voice (%s)" % str(s.heard),
 		hall != 0 and entered == [Sounds.ENTER] + greeting and s.heard == [Sounds.ENTER] + greeting + [Sounds.DOOR_CLOSE]
@@ -3566,6 +3856,63 @@ func _key(code: Key) -> InputEventKey:
 	e.physical_keycode = code
 	e.pressed = true
 	return e
+
+
+## Opening hours (docs/FORMATS.md, "Opening hours"), with the crosshair on the town hall's
+## door, event `hall`: a building lets the party in from its first hour to the end of the
+## one before its closing hour, a tavern past midnight, a house without hours always.  A
+## shut one says its hours in the status bar, and no time passes.  Shift+C, which lets coaches
+## and ships leave every day, does not open their buildings.  Ends at 10:00, as the town
+## hall opens, with the crosshair where it was.
+func _opening_hours(hall: int) -> void:
+	g.set_interface_visible(true)
+	g.set_frame(true)
+	g.set_clock(_clock("9:59"))
+	g.last_message = ""
+	if g.sounds != null:
+		g.sounds.heard.clear()
+	g.use()
+	_check("at 9:59 the town hall is shut, and no time passes at its door (%s)" % g.time_of_day(),
+		not g.house.visible and not g.player.frozen and g.time == _clock("9:59")
+		and (g.sounds == null or g.sounds.heard.is_empty()))
+	await _drawn(2)
+	_check("the status bar gives its hours in the game's words (%s)" % g.last_message,
+		g.last_message == "This place is open from 10am to 2pm"
+		and (g.overlay == null or g.overlay.status == g.last_message))
+	await _snap("00_shut")
+	g.set_frame(false)
+	g.set_interface_visible(false)
+	var tavern := _event_entering(92)           # A Lonely Knight, 5 to 2
+	var home := _event_entering(int(g.world.npcs["207"].house))     # Buford T. Allman's, which has no hours
+	var dock := _event_entering(57)             # the Odyssey, 5 to 18
+	var lets_in := {}
+	for door in [["hall", hall, ["0:00", "10:00", "13:59", "14:00", "23:00"]],
+			["tavern", tavern, ["1:59", "2:00", "4:59", "5:00", "12:00", "23:59", "0:00"]],
+			["home", home, ["3:00", "12:00"]], ["dock", dock, ["4:59", "5:00", "17:59", "18:00"]]]:
+		for at in door[2]:
+			lets_in["%s %s" % [door[0], at]] = _lets_in(door[1], at)
+	_check("the town hall opens at 10:00 and shuts at 14:00; a tavern is open past midnight, to 2:00; a house without hours is open at 3:00; the dock from 5:00 to 18:00 (%s)" % lets_in,
+		tavern != 0 and home != 0 and dock != 0
+		and lets_in == {"hall 0:00": false, "hall 10:00": true, "hall 13:59": true, "hall 14:00": false, "hall 23:00": false,
+			"tavern 1:59": true, "tavern 2:00": false, "tavern 4:59": false, "tavern 5:00": true, "tavern 12:00": true,
+			"tavern 23:59": true, "tavern 0:00": true, "home 3:00": true, "home 12:00": true,
+			"dock 4:59": false, "dock 5:00": true, "dock 17:59": true, "dock 18:00": false})
+	_lets_in(tavern, "3:00")
+	_check("the tavern gives its hours over midnight (%s)" % g.last_message, g.last_message == "This place is open from 5am to 2am")
+	g.any_day = true
+	_check("with Shift+C the dock is shut at 18:00 all the same", not _lets_in(dock, "18:00"))
+	g.any_day = false
+	g.clear_message()
+	g.set_clock(_clock("10:00"))
+
+
+## Whether the building that event `event` leads into lets the party in at `at` ("9:59").
+func _lets_in(event: int, at: String) -> bool:
+	g.set_clock(_clock(at))
+	g.events.run(event)
+	var inside: bool = g.house.visible
+	g.house.close(false)
+	return inside
 
 
 ## The game's screen inside a building, in the town hall: the room's video in the frame's

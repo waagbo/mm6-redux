@@ -136,7 +136,8 @@ func open() -> void:
 
 
 ## Exit and Esc (0xa7, then 0x71 at 0x42bb84): what is left of a rest or a wait passes at
-## once and everyone wakes, and the world goes on.
+## once and everyone wakes, and the world goes on.  Nicolai may be gone, whether or not the
+## party rested (0x42bc4b).
 func close() -> void:
 	if not visible:
 		return
@@ -151,6 +152,7 @@ func close() -> void:
 	_terra = null
 	_terra_shown = -1
 	_glass.clear()
+	game.nicolai_may_leave = true
 	game.hold_world(false)
 	game.show_world(true)
 	if not _framed_before:

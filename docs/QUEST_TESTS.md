@@ -8,7 +8,7 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
-12 are solved, and 10 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+14 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #120, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -54,8 +54,10 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   quest itself (`await _quest_86()`), and it stops where that quest stops.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
-  waits for a route's day on the Rest screen, a dawn at a time. It cannot wait for a
-  quest bit:
+  waits for a route's day on the Rest screen, a dawn at a time. `houses[*].hours` gives a
+  building's opening hours (0 and 0: none). The bot waits at a shut door too, but the
+  clock goes on while it waits: a quest from a town hall (10 to 14) that takes until the
+  afternoon ends the next day. It cannot wait for a quest bit:
   - Bit 178 is "has been in Free Haven", set when `outc2` loads (event 212). Royal Lines
     in Castle Ironfist needs it.
   - Bit 179 is the same for Silver Cove (`outd1` event 223). The Adventure from Mist
@@ -85,8 +87,15 @@ It can:
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
-  route leaves, Exit Rest, and back in. Where a hostile creature keeps the Rest screen
-  from opening at the door, it walks into the open, away from it, first;
+  route leaves, Exit Rest, and back in;
+- wait for a building to open, the same way, by the hour where that is sooner than dawn
+  (`wait_for()`). Where a hostile creature keeps the Rest screen from opening at the door,
+  it walks into the open, away from it, first;
+- rest where it stands (`rest()`), and wait for days of the year, a dawn at a time with a
+  rest in between, as for the Circus (`wait_for_season(first, last)`, #95). For that it
+  walks into open country first (`_to_open_country()`): near anything built an encounter breaks one rest
+  in ten in Blackshire, and each group that comes stays and keeps the Rest screen shut. Two
+  months take about a minute;
 - walk from one outdoor map into the next over the edge between them
   (`cross_edge(map, along)`). Pick the crossing from the game's map picture
   (`assets/<map>/minimap.png`, 32 game units to a pixel, the edge 22528 from the
@@ -104,8 +113,7 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the goal.
 
 The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
-out of reach (#89, #130). Nicolai does not slip away while the party rests: the game's
-own code starts event 20, and it has not been found (#90, #95).
+out of reach (#89, #130).
 
 ## Viewer bugs the tests found
 
@@ -120,8 +128,9 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
 
 ## Finding out why a scenario stops
 
-- The log names each step ("use the door of …", "travel to …", "wait 2 days") and ends
-  with `FAILED: …`. "cannot be reached" lists the events the bot used, in order.
+- The log names each step ("use the door of …", "travel to …", "wait 2 days", "wait 1
+  hour") and ends with `FAILED: …`. "cannot be reached" lists the events the bot used, in
+  order.
 - A map's events are in `extracted/scripts/<map>.json` (`records`: event, op, values),
   with their hints in `g.level.info.events`.
 - A short headless script helps. Load a map with `main.go(...)`, then print the party's

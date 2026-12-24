@@ -758,10 +758,76 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   with its next line, an `EnterHouse` for the throne room.
 - Not traced: the click boxes of the transition screen's two buttons (taken to be 75 x
   33 like the Exit button's; Y and N as keys are the viewer's), what the keepers of
-  temples, taverns, banks, guilds, town halls and training grounds offer, opening
-  hours, and the colours `FONTPAL` gives the fonts (the letters are taken as white
+  temples, taverns, banks, guilds, town halls and training grounds offer,
+  and the colours `FONTPAL` gives the fonts (the letters are taken as white
   with a black shadow). The "other exit" columns of `2DEvents.txt` hold words, not
   numbers, in every row the built maps use, so no room there has a way on.
+
+Opening hours (read from `MM6.exe`)
+- They are the columns Open and Closed of `2DEvents.txt`, two int16 at + 0x24 and + 0x26 of a
+  building's record (0x52d554 and 0x52d556 + 0x30 x number). Only 0x43c300 reads them, the
+  routine that opens a building, before anything of its screen (0x43c41b). Every script that
+  leads into a building goes through it (`EnterHouse`, 0x43e09d), the doors of coaches and
+  ships too. The transition screen of a `MoveToMap` (0x43a070) does not ask.
+- With last = Closed - 1: where last is after Open, the building lets the party in while Open
+  <= hour <= last. Any other one lets it in while hour >= Open or hour <= last: those open over
+  midnight, and those without hours, whose two cells are empty and read as 0, always.
+- The hours in the file: shops of weapons and armour, training grounds and the guilds of the
+  schools but Light and Dark 6 to 18; magic shops 8 to 16; general stores 5 to 22; stables and
+  ships 5 to 18; banks 9 to 17; town halls 10 to 14; taverns 5 to 2; temples 5 to 1; the
+  mercenaries' guilds 9 to 21, the thieves' 18 to 6, Light 10 to 14, Dark 22 to 2. Houses, throne
+  rooms, dungeons, the circus and the rest have none.
+- Shut, the screen does not open, there is no sound, and no time passes. The status bar shows
+  `global.txt` 414, "This place is open from %d%s to %d%s", for two seconds (0x43c4ec), cut to 450
+  pixels. An hour above 12 is written less 12 with line 473 ("pm"), any other as it is with 472
+  ("am"), so noon would be "12am"; no building has it. The selected member says speech 3
+  (0x43c546). The routine returns 0, and the script goes on with its next line (0x43e0a4).
+- Once in, the party is not shown out at closing time: the clock stands inside.
+
+Timers (read from `MM6.exe`)
+- A map's script asks for them with two ops: 0x1f (`OnTimer`) and 0x26 (`OnRefillTimer`), each
+  with yearly, monthly, weekly, hour, minute and second, a byte each, and an interval, a uint16
+  in half game minutes (128 ticks, a second in the room). As a map loads (0x456a41), 0x439940
+  goes through every line of its scripts and makes a timer of each of these two, wherever in the
+  script it stands: a well's refill timer comes after what a drink does. When a timer fires, the
+  script runs from that line on (0x43c7c0, the line in 0x54d03c); `Global.evt` has none.
+- With an interval, a timer counts that many half minutes, fires once they have gone by, and
+  counts from the start again. The other fields are not looked at.
+- Without one it has a time it is due (0x439bd3-0x439db0): yearly, monthly or weekly, the first of
+  them that is not 0, the clock at loading and 336, 28 or 7 days; else the day after loading at
+  its hour, minute and second, never the same day. An hour above 23 falls days later: the Temple
+  of the Sun has 88, 208 and 244.
+- An `OnRefillTimer` without an interval is due at once, its time being 0, when the party has never
+  left the map before, or left it a whole day ago or more, whatever its fields say
+  (0x439af4-0x439bc7). The time of leaving is in the map's saved state (0x5f7d74 indoors, 0x689c78
+  outdoors), written as the map is saved on leaving it (0x44f46e, 0x44f487).
+- The timers are looked at once a frame (0x43e890, before the clock's routine), but only when half
+  a game minute or more, rounded down to whole ones, has gone since the last look (0x54f048). An
+  interval timer takes all of that off its count, and fires at most once for it. A timer that is
+  due fires, and its time moves on by 336, 28, 7 or 1 days (0x43e956). If that is past too, it
+  fires again at the next look, a second later: so a refill timer that was due at once goes on
+  firing until its time has caught up with the clock.
+- They stand still with the clock (0x4d5184): in a building, on a book's page, in the menu and on
+  the Rest screen. The first look after a rest or a wait sees all of its time.
+- The last look is kept from map to map: the first one after a trip sees the days of the trip. It
+  is not set again by New Game either. It starts as 0, and a clock set back reads as a very long
+  time (the difference is compared without its sign, 0x43e915). So the first look of a new game
+  fires every timer with an interval.
+- What a timer's script does shows as if the party had started it: `StatusText` (0x43d855) puts
+  its line in the status bar for two seconds, over the one that is there.
+
+Nicolai slips away (read from `MM6.exe`)
+- Event 20 of `Global.evt` takes Nicolai (person 13) away from the party that sneaked him out of
+  the castle (quest bit 90) and gives the quest to find him (bit 95). No topic and no other script
+  leads to it: the code starts it, by the dword 0x4d50a4.
+- It is set to 1 as the Rest screen closes (0x42bc4b, in the message 0x71: Exit Rest, Esc, the end
+  of a rest, an encounter), whether or not anybody rested, and by every trip (0x4962cc in 0x496180:
+  a coach or ship, walking on, training).
+- It is looked at each time the world is drawn (0x410808), while no other screen is up (0x4bcdd8
+  is 0; else it stays set). It is then put back to 0, and the event runs (0x43c7c0 with event 20,
+  0x41084e) if quest bit 90 is set (0x43fdc0) and person 13 has the flag 0x80, hired (the byte
+  0x6af23c). So a rest or a trip before he joined does not count, and no hours have to pass after
+  it: opening and closing the Rest screen is enough.
 
 Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
 - The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the
@@ -865,7 +931,7 @@ Travel by coach and ship (read from `MM6.exe`)
   0x908d28, minutes at 0x908d24, hours at 0x908d20, then the week, day and month of the
   month and year as 0x4880a0 does, and the year (1165 + months / 12) at 0x908d10; calls
   0x484d40, the party's rest and heal (under "Resting and waiting"), so every trip and
-  every training heals the party; sets the dword 0x4d50a4 to 1; then, for each of the four members (0x161c bytes each from
+  every training heals the party; sets the dword 0x4d50a4 to 1 ("Nicolai slips away"); then, for each of the four members (0x161c bytes each from
   0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
   a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
   calls 0x484980, which picks each member's expression from its worst condition (the
@@ -1233,7 +1299,7 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
 - Exit Rest (0xa7 at 0x42e55f) shows its button pressed (type 0x60, no sound) and sends
   0x71. 0x71 on the Rest screen (0x42bb84; Esc too): with a rest or a wait going on,
   what is left passes at once (0x487980) and Asleep is cleared; the pictures are freed,
-  the state and the minutes set to 0, and the dword 0x4d50a4 to 1.
+  the state and the minutes set to 0, and the dword 0x4d50a4 to 1 ("Nicolai slips away").
 - 0x484d40, the party's rest and heal: the 16 spells on the party (0x908e34) and on
   each member (member + 0x1268) go through 0x44aa60, and 0x484520 ends what for a time
   raises the members' numbers ("Days without rest", under "Conditions"). Every member not

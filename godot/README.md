@@ -384,6 +384,10 @@ The Rest screen
   times in 100 for each). A rest that no encounter breaks starts the count again as it
   begins, and so does a trip by coach, ship or on foot. A new game starts with one day
   counted, so its party is Weak at the first 3:00 unless it has rested.
+- Prince Nicolai, once the party has sneaked him out of the castle (quest 90), is gone when
+  the Rest screen closes, or at the end of a trip by coach, ship or on foot, as in the game
+  (`docs/FORMATS.md`, "Nicolai slips away"): the party has quest 95, to find him, and he is
+  at the Circus. As in the game it is enough to open the screen and close it again.
 - The buttons and the tent show their pressed pictures with the game's sounds.
 
 The Calendar
@@ -432,6 +436,11 @@ Buildings
   covered by the room's board with the building's name, the portraits of the keeper
   and of everybody who is there, and the Exit button. The frame is switched on while
   the screen is open, also when U has turned it off.
+- Buildings keep the game's opening hours (`docs/FORMATS.md`, "Opening hours"): shops,
+  most guilds, stables and ships shut for the night, taverns only from 2 to 5, the
+  thieves' and the Dark guilds by day, and the town halls let nobody in but from 10 to 14.
+  The door of a shut one does not open, and the status bar gives its hours, "This place is
+  open from 10am to 2pm". Houses, throne rooms and dungeons are always open.
 - A click on a portrait turns to that person: the topics appear in the game's list,
   and the status bar names what the mouse is on in the game's words. Choosing a topic
   runs the game's dialogue script: the reply is written on the leather strip that
@@ -450,7 +459,8 @@ Buildings
   and the party arrives where the game puts it (by the stables or the dock), facing the
   game's way; a route within the map one is in only moves the party. Shift+C, a switch
   of the viewer's, lets every coach and ship leave on any day (the quest bits still
-  count); it works with a board open too, which then lists its routes again.
+  count, and at night the stables and docks are shut all the same); it works with a board
+  open too, which then lists its routes again.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
   while no building, menu, book, Rest screen or Calendar is open. Travel and walking on
@@ -498,9 +508,16 @@ Dungeons
 - Doors slide the way the map file says (direction, distance, speed), block you while
   closed, and keep their texture aligned the way the game computes it.
 - Switches (including ones that move several doors and change their own picture),
-  chests, teleporters, exits, floor and wall triggers, timers, and scripts that run on
+  chests, teleporters, exits, floor and wall triggers, and scripts that run on
   entering a map. A map remembers its doors, switches and script variables while the
   viewer runs.
+- Timers run a map's scripts by the game's clock (`docs/FORMATS.md`, "Timers"), outdoors
+  too: every so many half minutes, each day at an hour from the day after the party came, or
+  each week, month or year. A rest, a wait or a trip counts, once it is over; the clock and
+  the timers stand still in a building or a menu. Wells with so many drinks are full the first
+  time the party comes to a map, and fill again when it has been away for a day. What a timer's
+  script says shows in the status bar for two seconds, unless a chest's contents or the party's
+  list are showing.
 - Lights sit where the map puts them; the party carries its own light. Scripts
   switch them off and on (the Temple of the Sun puts out two of its lights for the night
   when it is entered), and the map remembers it.
@@ -641,8 +658,8 @@ Sound effects
   Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
-  own menus only the shops' lines are shown. Opening hours are ignored: every building
-  is always open. The shopkeepers' lines for a party that bought or
+  own menus only the shops' lines are shown. At the door of a shut building the selected
+  member says nothing (no voices). The shopkeepers' lines for a party that bought or
   sold something are never heard. The Exit, Yes and Cancel buttons do not show their
   pressed picture.
 - The list of maps (Shift+M) is the viewer's own plain panel over the darkened world, not
@@ -669,16 +686,16 @@ Sound effects
 - Travel is instant and free: the game takes gold for the passage and shows the
   journey for a moment while a member of the party speaks. Hired people who shorten a
   journey in the game (a navigator, a horseman; a guide, tracker or pathfinder on foot)
-  do not here. Routes whose map is not built say so. A party without the food for a
-  walk to the next map is not made Weak.
+  do not here. Routes whose map is not built say so.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
-- Maps never refill: the game rolls a map again after its "Refil Days"; there is no
-  clock here. Item spawn points (loot lying about) are not filled.
+- Maps never refill: the game rolls a map again after its "Refil Days". Item spawn points
+  (loot lying about) are not filled.
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
-  damage, summoned objects, sounds, random items.
+  damage, summoned objects, sounds, random items. The traps and the damage that a timer brings
+  every few seconds are skipped without a word.
 - Light radius is a guess from an undocumented field; walls do not block lamp light.
 - Nothing is saved between runs.
 
@@ -929,7 +946,9 @@ that every session shares, in this checkout and in any worktree of it (`tools/qu
 two runs at a time, one window at a time, and only while there is memory to spare and
 room on the disk. A run that takes far too long is stopped as hung.
 
-plays a fixed route through the maps (the key quest in the town hall, doors, a
+plays a fixed route through the maps (the town hall shut a minute before 10:00, with its
+hours in the status bar, `00_shut.png`; it, a tavern, a house and the dock tried at the hours they
+open and shut; the key quest in the town hall, doors, a
 switch, a chest, a fruit tree, the forge, the ship, the outpost, the coach to Castle
 Ironfist, which heals the party as a rest does and ends its recovery, and back; on the way the timetable: on the first Monday the ship to Mist does
 not sail and the board says so, Shift+C on the board and off again, the clock standing
@@ -991,8 +1010,14 @@ sound and the spine pressed, the clock standing, as wide as the opening and in 4
 9:00 on the first Monday of 1165, at 12:05 pm on 16 May and at 8:15 pm on 12 October
 1166 it checks every line and the moon against values worked out by hand; T, R and a
 click on the page leave it open; the status bar names the Exit tab, and the tab and Esc
-close it. It checks the light of the hour: the night's share, the sun and the arch at
-hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
+close it. It checks the timers, by five maps' own scripts: one of 7 and a half minutes over two
+waits and a rest, one of each day over midnight and over a wait until dawn, one of 12:00 on
+the day the party comes and the day after, one of each week, and New Sorpigal's well of Luck on
+a first visit and after 23 and 24 hours away. Nicolai joins the party and slips away: not
+in the world nor while the Rest screen is open, but once it has closed, though no time has
+passed, and at the end of a trip by coach; not with somebody else hired, nor without his
+quest, nor where the game refuses to open the screen, nor for a rest before he joined. It checks the light of the hour: the night's
+share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
 saves the same view of New Sorpigal at four hours (`00_light_dawn.png`, `00_light_noon.png`,
@@ -1137,13 +1162,13 @@ walking and loading maps. Every process keeps its whole log in
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111, 200 after 86)
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
-and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
+and take it back run as they do in play, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89 after 88, 95 after 90,
-201 after 200) plays it. When that one was blocked in the same process, the later one
+proves are taken as solved: one that follows a blocked quest (89 after 88, 201 after 200)
+plays it. When that one was blocked in the same process, the later one
 stops at the same place: it is reported blocked without being played again (`AFTER`),
 and `tools/quests.py` puts the two in the same process.
 
@@ -1170,6 +1195,8 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
+| 90 Entertain Nicolai | Nicolai in the throne room in Castle Ironfist | a rest outside the castle, after which he is gone |
+| 95 Find and return Prince Nicolai | 90, when he slips away | on foot to Free Haven as in 86, the coach to Blackshire, in open country beside it day after day on the Rest screen until the Circus comes on day 84 of the year; Nicolai at the Circus, by coach back, and in at the castle's gate |
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
@@ -1181,7 +1208,6 @@ the way, as `TODO.md` gives it; the run plays them as far as they go and reports
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
-| 90 Entertain Nicolai, 95 Find and return him | event 20: he slips away while the party rests, started by the game's own code |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
 | 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
@@ -1216,13 +1242,17 @@ which
   to the people listed inside and chooses topics as the panel does, and
   travels by the routes of docks and stables, choosing the route on the keeper's board;
   where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the
-  game's Rest screen until the route leaves, then Exit Rest, and goes back in. Where the
+  game's Rest screen until the route leaves, then Exit Rest, and goes back in. At the door of
+  a building that is shut it does the same until it opens, with Wait 1 Hour where that is
+  sooner than dawn, and uses the door again. Where the
   game will not open the screen there (a hostile creature near), it walks into the open,
   away from the creature, and tries once more. Every wait it notes is checked against the
   date the Rest screen showed as it closed. While a day without a rest is counted, as at
-  the start of a game, it clicks Rest & Heal before it waits on, so that no second one
+  the start of a game, it clicks Rest & Heal before a wait that passes 3:00, so that no second one
   makes the party Weak; when an encounter breaks the rest it walks
-  away from the group that came, presses R and lies down again. A quest fails if its
+  away from the group that came, presses R and lies down again. Where it has weeks to wait
+  (the Circus of #95) it first walks into open country, where nothing breaks a rest, and
+  rests and waits there from dawn to dawn. A quest fails if its
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it

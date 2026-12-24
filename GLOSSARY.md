@@ -156,12 +156,19 @@ _Avoid_: scroll (alone), one-shot
 ### Maps over time
 
 **Opening hours**:
-The hours of the day in which a building lets the party in.
+The hours of the day in which a building lets the party in. A building with none, such as a
+house, always does. Inside, the clock stands, so nobody is shown out at closing time.
 _Avoid_: shop hours, business hours
 
 **Timer**:
-A map's script that runs at a time of the day, week or year, or every so often.
+A line of a map's script that runs what follows it by the clock: every so often, each day at
+an hour, or each week, month or year from the party's coming.
 _Avoid_: scheduled event, cron
+
+**Refill timer**:
+A timer that also runs as the party comes to a map for the first time, or after a day or more
+away: the wells that fill again.
+_Avoid_: refill (for a well), respawn timer
 
 **Refill**:
 A map's creatures, and whatever else the game restores with them, coming back once the

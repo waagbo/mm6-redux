@@ -32,7 +32,12 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
+const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
+const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai(); hired: 0x6af23c),
+const NICOLAI_QBIT := 90    # the quest bit it has once it has sneaked him out of the castle (0x410818),
+const NICOLAI_EVENT := 20   # and the event of the dialogue script that takes him from it (0x41083d)
+const YEAR := 336           # days: twelve months of 28
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
 ## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
@@ -62,6 +67,8 @@ var npc_house := {}         # NPC number -> building, where a script has moved s
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
 var _last_look := START_TIME    # the clock when _count_day() last looked at it
+var _timers_seen := 0.0      # the clock when the timers were last looked at (0x54f048)
+var nicolai_may_leave := false  # the Rest screen has closed, or a trip is over, since he was last looked for (0x4d50a4)
 var daylight_held := false  # Shift+L, the viewer's switch: the light of 1 pm whatever the clock says
 var starry := false         # Shift+N, the viewer's switch: sunsets and stars, which the game does not show
 var any_day := false        # Shift+C, the viewer's switch: coaches and ships leave every day
@@ -82,6 +89,7 @@ var testing := false        # the self-test is driving: leave the mouse alone
 var mouse_look := true      # Alt: the mouse turns the view (captured, crosshair); off, it is the game's free pointer
 var saved := {}             # map -> state it was left in
 var entry := {}             # where the player came into the current map
+const PASSING := 2.0            # seconds the game shows a script's line in the status bar (0x43d957)
 const MESSAGE_SIZE := 22        # a message over the world: the size of its letters,
 const MESSAGE_LEAST := 10       # the smallest they get to fit a long one,
 const MESSAGE_LIFT := 70.0      # how far above the bottom of the picture it stands,
@@ -103,6 +111,7 @@ var _cross: Label
 var _hint: Label
 var _message: Label
 var _message_time := 0.0
+var _in_passing := false    # the message is a timer's line: the next one takes its place
 var _changing := false
 var _look_wait := 0.0       # time to the next look round for the gems
 var _selftest: RefCounted
@@ -369,14 +378,23 @@ func month() -> int:
 
 
 func year() -> int:
-	return 1165 + day() / 336
+	return 1165 + day() / YEAR
+
+
+## 1 to 336, as the scripts count it (0x43ff39).
+func day_of_year() -> int:
+	return day() % YEAR + 1
 
 
 ## "9:00 am": the game's twelve hours, midnight and noon 12, and its halves of the day.
 func time_of_day() -> String:
-	var halves: Array = world.get("calendar", {}).get("halves", ["am", "pm"])
 	var h := hour()
-	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves[0 if h < 12 else 1]]
+	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves()[0 if h < 12 else 1]]
+
+
+## The game's words for the halves of the day: "am" and "pm" (world.json's calendar).
+func halves() -> Array:
+	return world.get("calendar", {}).get("halves", ["am", "pm"])
 
 
 ## "Monday 1 January 1165, 9:00 am" in the game's words (world.json's calendar).
@@ -404,6 +422,7 @@ func pass_time(minutes: float) -> void:
 func set_clock(minutes: float) -> void:
 	time = minutes
 	_last_look = minutes
+	_timers_seen = minutes
 
 
 ## Once a frame, whether the clock runs in the world or a panel passed the time: a day
@@ -416,6 +435,28 @@ func _count_day() -> void:
 	_last_look = time
 	if hour() >= COUNT_HOUR and (hour(was) < COUNT_HOUR or day_of_month() > day_of_month(was)):
 		party.Food = team.day_passes(time, int(party.get("Food", 0)))
+
+
+## The map's timers are looked at once a frame, while the clock runs, when half a game minute or
+## more has gone since the last look, by itself or at once: a rest or a wait is seen when its
+## screen has closed, the days of a trip on the map where it ends (0x43e890).
+func _look_at_timers() -> void:
+	var passed := floori((time - _timers_seen) / HALF_MINUTE)
+	if passed > 0:
+		_timers_seen = time
+		level.fire_timers(passed)
+
+
+## Nicolai slips away (docs/FORMATS.md, "Nicolai slips away"): once the Rest screen has closed or
+## a trip is over, the game looks for him the next time the world shows with nothing over it
+## (0x410808).  If the party has him with it and has sneaked him out of the castle, he is gone;
+## if not, that rest or trip is forgotten.
+func _look_for_nicolai() -> void:
+	if not nicolai_may_leave or _changing:
+		return
+	nicolai_may_leave = false
+	if qbits.has(NICOLAI_QBIT) and int(party.get("NpcHired", 0)) == NICOLAI:
+		events.run_dialogue(NICOLAI_EVENT)
 
 
 ## The time the light, the sky and the arch are shown for: the clock's, or the lightest hour
@@ -457,12 +498,14 @@ func runs_today(r: Dictionary) -> bool:
 
 ## A trip of `days` days (0x496180): they pass, the party is healed as by a rest (0x484d40),
 ## which starts the days without rest again, and nobody is still recovering.  The date is
-## worked out on the spot, so none of the days counts as one without a rest.
+## worked out on the spot, so none of the days counts as one without a rest.  Nicolai may
+## have slipped away on the way.
 func _trip(days: int) -> void:
 	pass_time(days * DAY)
 	_last_look = time
 	team.rest_and_heal()
 	team.end_recovery()
+	nicolai_may_leave = true
 
 
 ## Take a coach or ship (MM6.exe 0x49d6d9): the days on the way pass, the party is healed
@@ -486,7 +529,8 @@ func toggle_any_day() -> void:
 
 
 ## Switch an outdoor map between the game's own ground and the high resolution one, staying
-## where one is.  The map is built again; its state is carried over as on any return to it.
+## where one is.  The map is built again; its state is carried over as on any return to it, and
+## its timers go on as if the party had never left.
 func switch_terrain() -> void:
 	if level.inside or not Level.Terrain.available(level.map):
 		say("%s has no high resolution terrain (tools/hd_terrain.py makes one)." % level.info.title)
@@ -499,8 +543,10 @@ func switch_terrain() -> void:
 	var tilt: Vector3 = player.camera.rotation
 	var flying: bool = player.flying
 	var came_in := entry
+	var timers: Array = level.timers
 	Level.hd_terrain = not Level.hd_terrain
 	enter(level.map, came_in)
+	level.timers = timers
 	if absf(above) < 3.0:       # near the ground: keep the same height above the new one
 		feet.y = level.ground_height(feet.x, feet.z) + maxf(above, 0.0) + 0.05
 	player.set_flying(flying)
@@ -628,14 +674,25 @@ func set_topic(npc: int, index: int, event: int) -> void:
 
 
 ## Text from a script: into the building panel when one is open, else onto the screen.
-## Lines that arrive while a message is still showing are added below it.
+## Lines that arrive while a message is still showing are added below it, but take the place
+## of a timer's line.
 func tell(text: String) -> void:
 	if house.visible:
 		house.say(text)
-	elif _message_time > 0.0 and _message.text != "":
+	elif _message_time > 0.0 and _message.text != "" and not _in_passing:
 		say(_message.text + "\n" + text)
 	else:
 		say(text)
+
+
+## A line of a script that a timer runs: in place of the message that shows, for two seconds,
+## as the game puts every StatusText in its status bar (0x43d855).  What takes more than a line
+## is not in the bar and stays: the contents of a chest, the party's list.
+func say_in_passing(text: String) -> void:
+	if _message_time > 0.0 and _message.text.contains("\n"):
+		return
+	say(text, PASSING)
+	_in_passing = true
 
 
 func show_party() -> void:
@@ -662,6 +719,7 @@ func clear_message() -> void:
 
 func say(text: String, seconds := 4.0) -> void:
 	last_message = text
+	_in_passing = false
 	_message.text = text
 	_message_time = seconds
 	_lay_message()
@@ -978,12 +1036,14 @@ func show_world(on: bool) -> void:
 ## show it (world.json, from the game's item and quest tables).
 ## The party of a new game, with one day without a rest counted: the game clears the hour it
 ## last saw with everything else, sets 9:00 and works out the date (0x48632f), so the clock
-## seems to have come past 3:00.
+## seems to have come past 3:00.  It does not clear the time of its last look at the timers, and
+## that reads as long ago: the first look fires each one with an interval (0x43e8af).
 func _start_party() -> void:
 	team.rules = world.get("party_rules", {})
 	team.year = year()
 	team.setup(world.get("party", []))
 	team.days_without_rest = 1
+	_timers_seen = 0.0
 	for it in world.get("start_items", []):
 		items[int(it.id)] = it.name
 	for q in world.get("start_quests", []):
@@ -1053,6 +1113,8 @@ func _process(delta: float) -> void:
 		return
 	if not panel_open():      # the clock stands with the world
 		time += delta * CLOCK_RATE
+		_look_at_timers()
+		_look_for_nicolai()
 	_count_day()
 	_shine()
 	team.age_to(year())
