@@ -93,7 +93,7 @@ It can:
   it walks into the open, away from it, first;
 - rest where it stands (`rest()`), and wait for days of the year, a dawn at a time with a
   rest in between, as for the Circus (`wait_for_season(first, last)`, #95). For that it
-  camps in open country first (`_camp()`): near anything built an encounter breaks one rest
+  walks into open country first (`_to_open_country()`): near anything built an encounter breaks one rest
   in ten in Blackshire, and each group that comes stays and keeps the Rest screen shut. Two
   months take about a minute;
 - walk from one outdoor map into the next over the edge between them

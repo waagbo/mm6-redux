@@ -164,7 +164,7 @@ func _test(o: Dictionary) -> bool:
 		"Hour":
 			return game.hour() == value
 		"DayOfYear":
-			return game.day() % 336 + 1 == value
+			return game.day_of_year() == value
 		"DayOfWeek":
 			return game.weekday() == value
 		"Month":
@@ -291,5 +291,5 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 		return
 	if v in ["Gold", "Food", "Experience"] and int(game.party[v]) != before:
 		game.tell("%+d %s" % [int(game.party[v]) - before, v.to_lower()])
-	elif v == "NpcHired" and how >= 0 and label != "":
+	elif v == "NpcHired" and how >= 0 and label != "":      # not when Subtract takes the person away
 		game.tell("%s joins you." % label)

@@ -34,9 +34,10 @@ const CLOCK_RATE := 0.5
 const DAY := 1440.0
 const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
-const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai()),
-const SNEAKED_OUT := 90     # the quest bit that says it has sneaked him out of the castle,
-const SLIPS_AWAY := 20      # and the event of the dialogue script that takes him from it
+const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai(); hired: 0x6af23c),
+const NICOLAI_QBIT := 90    # the quest bit it has once it has sneaked him out of the castle (0x410818),
+const NICOLAI_EVENT := 20   # and the event of the dialogue script that takes him from it (0x41083d)
+const YEAR := 336           # days: twelve months of 28
 ## Travel on foot (docs/FORMATS.md, "Travel on foot"): the outdoor maps are the squares of
 ## a grid, columns A to E from west to east and rows 1 to 3 from north to south (outa1 ...
 ## oute3).  Past BORDER game units from a map's middle, east, west, north or south, the
@@ -377,7 +378,12 @@ func month() -> int:
 
 
 func year() -> int:
-	return 1165 + day() / 336
+	return 1165 + day() / YEAR
+
+
+## 1 to 336, as the scripts count it (0x43ff39).
+func day_of_year() -> int:
+	return day() % YEAR + 1
 
 
 ## "9:00 am": the game's twelve hours, midnight and noon 12, and its halves of the day.
@@ -449,8 +455,8 @@ func _look_for_nicolai() -> void:
 	if not nicolai_may_leave or _changing:
 		return
 	nicolai_may_leave = false
-	if qbits.has(SNEAKED_OUT) and int(party.get("NpcHired", 0)) == NICOLAI:
-		events.run_dialogue(SLIPS_AWAY)
+	if qbits.has(NICOLAI_QBIT) and int(party.get("NpcHired", 0)) == NICOLAI:
+		events.run_dialogue(NICOLAI_EVENT)
 
 
 ## The time the light, the sky and the arch are shown for: the clock's, or the lightest hour

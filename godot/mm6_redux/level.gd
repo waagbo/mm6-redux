@@ -1163,11 +1163,15 @@ func _encounter_place(at: Vector3, dice: RandomNumberGenerator):
 	var p := _any_way(at, float(dice.randi() % int(reach[1]) + int(reach[0])) * S, dice)
 	if inside:
 		return _open_floor(at, p)
-	for c in info.get("model_circles", []):
+	return _settle(p, false) if near_built(p) else null
+
+
+## Outdoors: whether `p` is less than ENCOUNTER_BUILT game units, and `more`, outside the circle
+## round one of the map's models.
+func near_built(p: Vector3, more := 0.0) -> bool:
+	return info.get("model_circles", []).any(func(c: Array) -> bool:
 		var from_middle := Vector3(p.x / S - float(c[0]), -p.z / S - float(c[1]), 0.0)
-		if game.team.distance(from_middle) < float(c[2]) + ENCOUNTER_BUILT:
-			return _settle(p, false)
-	return null
+		return game.team.distance(from_middle) < float(c[2]) + ENCOUNTER_BUILT + more)
 
 
 ## The place `away` metres from `at` at one of the game's 2048 angles, thrown with `dice`.

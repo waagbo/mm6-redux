@@ -1162,9 +1162,9 @@ walking and loading maps. Every process keeps its whole log in
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 112 after 111, 200 after 86)
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
-and take it back run as the people's own topics run them, with what it fetches in the party's hands in between
+and take it back run as they do in play, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
 proves are taken as solved: one that follows a blocked quest (89 after 88, 201 after 200)
@@ -1196,7 +1196,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
 | 90 Entertain Nicolai | Nicolai in the throne room in Castle Ironfist | a rest outside the castle, after which he is gone |
-| 95 Find and return Prince Nicolai | 90, when he slips away | on foot to Free Haven as in 86, the coach to Blackshire, a camp in open country until the Circus comes on day 84 of the year; Nicolai at the Circus, by coach back, and in at the castle's gate |
+| 95 Find and return Prince Nicolai | 90, when he slips away | on foot to Free Haven as in 86, the coach to Blackshire, in open country beside it day after day on the Rest screen until the Circus comes on day 84 of the year; Nicolai at the Circus, by coach back, and in at the castle's gate |
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.

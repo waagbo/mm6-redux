@@ -2544,22 +2544,25 @@ func _nicolai_slips_away() -> void:
 	if r == null:
 		return
 	const LINE := "It seems that Prince Nicolai disappeared while you were resting."
-	const HERE := [13, true, false, 154, 19]
-	const GONE := [0, false, true, 166, 21]
+	const HERE := {hired = 13, quests = [90], building = 154, topic = 19}
+	const GONE := {hired = 0, quests = [95], building = 166, topic = 21}
 	var clock: float = g.time
 	_nicolai_joins()
 	await _drawn(3)
 	var seen: Array = [_nicolai()]
 	g._unhandled_input(_key(KEY_R))
-	await _drawn(3)
-	seen.append(_nicolai())
 	var opened: bool = g.rest_open()
 	var before: float = g.time
+	_click_rest(r, "exit")
+	g._unhandled_input(_key(KEY_R))         # opened again before the world has been drawn
+	await _drawn(3)
+	seen.append(_nicolai())
+	opened = opened and g.rest_open()
 	_click_rest(r, "exit")
 	var passed_by: float = g.time - before
 	await _drawn(2)
 	seen.append(_nicolai())
-	_check("Nicolai stays with the party in the world and while the Rest screen is open, and is gone once it has closed, though no time has passed: hired, quests 90 and 95, building, topic %s; \"%s\"" % [
+	_check("Nicolai stays with the party in the world and while the Rest screen is open, closed or not before that, and is gone once the world shows after it, though no time has passed (%s; \"%s\")" % [
 		seen, g.last_message.replace("\n", " / ")],
 		opened and passed_by == 0.0 and seen == [HERE, HERE, GONE] and g.last_message.ends_with(LINE)
 		and not g.last_message.contains("joins you"))
@@ -2572,12 +2575,13 @@ func _nicolai_slips_away() -> void:
 	g.enter("oute3", {})
 	g.saved.erase("outd3")
 	await _frames(10)
-	# With somebody else hired, and with him but not on his quest; then he joins after such a rest.
+	# With Angela (195) along instead of him, and with him but without his quest; then he joins
+	# after such a rest.
 	seen = []
-	for other in [[195, true], [13, false]]:
+	for along in [{hired = 195, quest = true}, {hired = 13, quest = false}]:
 		_nicolai_joins()
-		g.party.NpcHired = other[0]
-		if not other[1]:
+		g.party.NpcHired = along.hired
+		if not along.quest:
 			g.qbits.erase(90)
 		var was := _nicolai()
 		g._unhandled_input(_key(KEY_R))
@@ -2627,11 +2631,11 @@ func _forget_nicolai() -> void:
 	g.clear_message()
 
 
-## Who is hired, whether the party has quests 90 and 95, the building Nicolai is in and his
+## Who is hired, which of quests 90 and 95 the party has, the building Nicolai is in and his
 ## first topic.
-func _nicolai() -> Array:
-	return [int(g.party.get("NpcHired", 0)), g.qbits.has(90), g.qbits.has(95),
-		int(g.npc_house.get(13, int(g.world.npcs["13"].house))), int(g.topics_of(13)[0])]
+func _nicolai() -> Dictionary:
+	return {hired = int(g.party.get("NpcHired", 0)), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
+		building = int(g.npc_house.get(13, int(g.world.npcs["13"].house))), topic = int(g.topics_of(13)[0])}
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.

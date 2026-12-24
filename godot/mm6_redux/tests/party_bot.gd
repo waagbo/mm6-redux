@@ -32,16 +32,15 @@ const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
 const WAIT_DAYS := 7        # after so many days for a building to open or a route to leave, no other wait (wait_for())
-const YEAR := 336           # days, as the scripts count them (wait_for_season())
 const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
 const WAIT_FRAMES := 600    # drawn frames a wait on the Rest screen may take: a day takes 240 (rest.gd STEP)
 const OPEN_MARGIN := 10.0   # metres beyond a creature's reach the party walks to before it waits (_into_the_open())
 const OPEN_STEP := 6.0      # ... or back from the door, where no creature is near
-const CAMP_STEP := 5.0       # metres from one ring of places to camp at to the next, round the party (_camp()),
-const CAMP_WAYS := 16       # how many are tried on each ring,
-const CAMP_FAR := 150.0     # the last ring,
-const CAMP_MARGIN := 300.0  # and game units more than an encounter needs between a place and what is built
 const OPEN_TURNS := [0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0]      # ways tried, in degrees from straight away
+const COUNTRY_STEP := 5.0   # metres from one ring of places in open country to the next, round the party (_to_open_country()),
+const COUNTRY_WAYS := 16    # how many are tried on each ring,
+const COUNTRY_FAR := 150.0  # the last ring,
+const COUNTRY_MARGIN := 300.0       # and game units more than an encounter needs between a place and what is built
 
 var g: Node                 # the game: res://main.gd
 var tree: SceneTree
@@ -884,11 +883,11 @@ func wait_for(house: int, route := {}) -> bool:
 
 ## The party waits where it stands until the day of the year, counted as the scripts count it
 ## (`DayOfYear`, 1 to 336), is one from `first` to `last`: from dawn to dawn, a rest in between
-## each time, as in wait_for().  So many nights are spent in open country (_camp()).
+## each time, as in wait_for().  So many nights are spent in open country (_to_open_country()).
 func wait_for_season(first: int, last: int) -> bool:
-	return await _camp() and await _wait_until(
-		func() -> bool: return g.day() % YEAR + 1 >= first and g.day() % YEAR + 1 <= last,
-		func() -> String: return "dawn", YEAR, "none of the days %d to %d of the year has come" % [first, last])
+	return await _to_open_country() and await _wait_until(
+		func() -> bool: return g.day_of_year() >= first and g.day_of_year() <= last,
+		func() -> String: return "dawn", g.YEAR, "none of the days %d to %d of the year has come" % [first, last])
 
 
 ## R, and the waits `next` names, one after the other, until `there` holds; then Exit Rest.
@@ -1024,28 +1023,26 @@ func _may_rest_at(spot: Vector3) -> bool:
 
 ## Outdoors: walk to the nearest place in open country, where no encounter breaks a rest: they
 ## come only near something built (level.gd, _encounter_place()).
-func _camp() -> bool:
+func _to_open_country() -> bool:
 	var at: Vector3 = g.player.global_position
-	for ring in range(0, int(CAMP_FAR / CAMP_STEP) + 1):
-		for k in CAMP_WAYS if ring > 0 else 1:
-			var to: Vector3 = at + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / CAMP_WAYS) * ring * CAMP_STEP
+	for ring in range(0, int(COUNTRY_FAR / COUNTRY_STEP) + 1):
+		for k in COUNTRY_WAYS if ring > 0 else 1:
+			var to: Vector3 = at + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / COUNTRY_WAYS) * ring * COUNTRY_STEP
 			if not _in_open_country(to):
 				continue
 			to = g.level.floor_at(to.x, to.z)
 			await bake([to])
 			var spot := NavigationServer3D.map_get_closest_point(_nav, to)
 			if _in_open_country(spot) and _may_rest_at(spot):
-				note("walk into open country, %.0f m off, to camp" % at.distance_to(spot))
+				note("walk into open country, %.0f m off" % at.distance_to(spot))
 				return await walk_to(spot)
-	return fail("no open country to camp in within %.0f m of %s in %s" % [CAMP_FAR, _v(at), g.level.map])
+	return fail("no open country within %.0f m of %s in %s" % [COUNTRY_FAR, _v(at), g.level.map])
 
 
 ## Whether everything built on the map is too far from `p` for an encounter to come there.
 func _in_open_country(p: Vector3) -> bool:
-	var reach: Array = g.level.ENCOUNTER_OUTSIDE
-	var clear: float = float(reach[0]) + float(reach[1]) + g.level.ENCOUNTER_BUILT + CAMP_MARGIN
-	return g.level.info.get("model_circles", []).all(func(c: Array) -> bool:
-		return g.team.distance(Vector3(p.x * 100.0 - float(c[0]), -p.z * 100.0 - float(c[1]), 0.0)) > float(c[2]) + clear)
+	var away: Array = g.level.ENCOUNTER_OUTSIDE
+	return not g.level.near_built(p, float(away[0]) + float(away[1]) + COUNTRY_MARGIN)
 
 
 ## Click button `name` of the Rest screen where the game has it (rest.gd BUTTONS), and wait
