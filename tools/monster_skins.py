@@ -38,6 +38,7 @@ MONSTERS = {
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
     "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4", "cleric": "Cleric",
+    "thief": "Thief",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -50,7 +51,7 @@ TONE = {"druid"}
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
 CHROMA = {"cannibal_female": 24.0}
 # models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
-# Cleric: pale gold taken for skin, his skin for the cape): every material's colour in the model's texture, its colour
+# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose): every material's colour in the model's texture, its colour
 # in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames), and where on the model it is
 # found if a mix of two others looks like it: the least and the most x, y (from the feet) and z. All three skins are
 # then made from this table and the palettes are not asked
@@ -64,6 +65,17 @@ MATERIALS = {"cleric": [
     ((84, 56, 24), (124, 86, 32), (124, 86, 32), (124, 86, 32), ((-0.36, 0.1), (1.63, ANY), (-ANY, ANY))),      # hair
     ((82, 49, 28), (110, 66, 26), (124, 72, 16), (124, 72, 16), ((0.40, ANY), (0, ANY), (0.1, ANY))),           # staff's wood
     ((92, 50, 34), (130, 82, 28), (130, 82, 28), (130, 82, 28), ((-0.40, 0.10), (0.86, 1.13), (-0.03, ANY))),    # belt
+], "thief": [
+    ((42, 52, 35), (76, 88, 61), (80, 67, 94), (90, 56, 56), None),                 # cloak
+    ((75, 108, 84), (111, 152, 116), (158, 119, 150), (158, 100, 100), None),       # shirt
+    ((11, 12, 17), (32, 32, 38), (32, 32, 38), (32, 32, 38), None),                 # hose
+    ((60, 45, 35), (102, 70, 62), (102, 70, 62), (102, 70, 62), None),              # jerkin
+    ((83, 48, 36), (83, 48, 36), (83, 48, 36), (83, 48, 36), None),                 # boots, seams of the bracers
+    ((68, 54, 24), (93, 65, 19), (93, 65, 19), (93, 65, 19), None),                 # belt
+    ((115, 80, 68), (115, 80, 68), (115, 80, 68), (115, 80, 68), None),             # satchel
+    ((195, 145, 135), (221, 166, 149), (221, 166, 149), (221, 166, 149), None),     # skin
+    ((176, 172, 172), (176, 172, 172), (176, 172, 172), (176, 172, 172), None),     # steel
+    ((24, 18, 16), (24, 18, 16), (24, 18, 16), (24, 18, 16), ((-0.09, 0.08), (1.62, 1.83), (0.02, ANY))),       # hair
 ]}
 
 
