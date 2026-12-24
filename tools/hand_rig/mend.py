@@ -51,13 +51,29 @@ def with_gutter(drawn):
     return drawn
 
 
+def between(values, uv, corners, drawn):
+    """What each texel has of values (corners of the welded triangles, k) given at the vertices, laid between them."""
+    y, x = np.nonzero(drawn)
+    of = drawn[y, x] - 1
+    a, b, c = (uv[corners[of, k]] for k in range(3))
+    p = np.stack([x + 0.5, y + 0.5], 1) / len(drawn)
+    cross = lambda u, v: u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    whole = cross(b - a, c - a)
+    share = np.stack([cross(b - p, c - p), cross(c - p, a - p), cross(a - p, b - p)], 1)
+    share = np.clip(share / np.where(whole == 0, 1, whole)[:, None], 0, 1)
+    out = np.zeros((*drawn.shape, values.shape[-1]))
+    out[y, x] = (values[of] * share[:, :, None]).sum(1) / np.maximum(share.sum(1), 1e-9)[:, None]
+    return out
+
+
 def blurred(plane, radius):
     picture = Image.fromarray(np.clip(plane, 0, 255).astype(np.uint8))
     return np.asarray(picture.filter(ImageFilter.GaussianBlur(radius)), float)
 
 
-def painted(px, there, wrong, right):
-    """(px with what is of a wrong colour in `there` in the right one, how much of each texel is new, 0 to 1)."""
+def painted(px, there, wrong, right, weave=0.12):
+    """(px with what is of a wrong colour in `there` in the right one, how much of each texel is new, 0 to 1). weave: how
+    much lighter or darker than that a texel may stay."""
     near = np.stack([((shade(px) - shade(np.array(c, float))) ** 2).sum(-1) for c in (*wrong, right)]).argmin(0)
     good = there & (near == len(wrong))
     if good.sum() > 2000:                                       # the right colour as it is beside the patch
@@ -65,7 +81,7 @@ def painted(px, there, wrong, right):
     patch = Image.fromarray(((there & ~good) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(2 * RIM + 1))
     new = blurred(np.asarray(patch), RIM / 3) / 255 * there
     light = px.mean(-1)
-    weave = np.clip(light * blurred(there * 255, 4) / np.maximum(blurred(light * there, 4) * 255, 1), 0.88, 1.12)
+    weave = np.clip(light * blurred(there * 255, 4) / np.maximum(blurred(light * there, 4) * 255, 1), 1 - weave, 1 + weave)
     return px + new[..., None] * (weave[..., None] * right - px), new
 
 
@@ -94,10 +110,13 @@ def main():
     drawn = with_gutter(drawn)
     out = np.asarray(texture, float)
     skin, own = welded(glb, corners, out)
-    for which, wrong, right in importlib.import_module(a.name).mend(skin):
-        there = np.concatenate([[False], which[own].sum(1) >= 2])[drawn]
-        out, new = painted(out, there, wrong, right)
-        print(f"{a.name}: {int(which.sum())} vertices, {int((new > 0.5).sum())} of {int(there.sum())} texels repainted")
+    for which, wrong, right, *weave in importlib.import_module(a.name).mend(skin):
+        if which.dtype == bool:
+            there = np.concatenate([[False], which[own].sum(1) >= 2])[drawn]
+        else:                                               # where all of these are above 0, between the vertices too
+            there = (between(which[own], glb.attr("TEXCOORD_0"), corners, drawn) > 0).all(-1)
+        out, new = painted(out, there, wrong, right, *weave)
+        print(f"{a.name}: {int((new > 0.5).sum())} of {int(there.sum())} texels repainted")
     raw = io.BytesIO()
     Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)).save(raw, "JPEG", quality=95, subsampling=0)
     put_texture(glb, raw.getvalue())
