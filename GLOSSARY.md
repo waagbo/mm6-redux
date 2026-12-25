@@ -177,5 +177,6 @@ _Avoid_: refill (for a well), respawn timer
 
 **Refill**:
 A map's creatures, and whatever else the game restores with them, coming back once the
-map's Refill Days have passed since the party's last visit.
+map's Refill Days have passed since its last refill. The party's first visit counts as one; a
+visit in between does not put the next one off.
 _Avoid_: respawn, reset
