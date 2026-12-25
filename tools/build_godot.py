@@ -99,7 +99,8 @@ STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chai
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
 COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
-                    spell_hit=134, no_meteors=491, no_inferno=492, too_few=586)
+                    spell_hit=134, spell_fails=428, no_meteors=491, no_inferno=492, no_starburst=495,
+                    no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
@@ -115,6 +116,7 @@ SPELLS, SPELL_OBJECTS, SPELL_SOUNDS, SPELL_COSTS = range(1, 100), 0x4BDBD4, 0x4C
 # turns into the explosion before it, its number - 1 (0x45cb71).
 SHARD = 3092
 NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
+BOUNCES = 0x80         # and it leaps up again from a level floor (0x46293d, 0x462fe7): Sparks' missile
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
 # The Escape menu and its Controls page: the two backgrounds, the pressed picture of each
@@ -1105,7 +1107,7 @@ class Build:
 
     def missiles(self):
         """What creatures, bows and spells shoot (the game's object list): how
-        fast it flies in units a second, how many ticks it lasts, whether it falls, the
+        fast it flies in units a second, how many ticks it lasts, whether it falls and bounces, the
         colour of its light, the object it bursts into, and its pictures from every side.
         Where a missile stops the game turns it into the next object, its number plus one
         (0x45c88a, 0x45c996), when that is an explosion; the explosions are listed too.  A
@@ -1121,6 +1123,7 @@ class Build:
             o = by_id[i]
             out[str(i)] = dict(name=o["name"], speed=o["speed"], lifetime=o["lifetime"],
                                gravity=not o["flags"] & NO_GRAVITY, views=self.views(o["sft"]),
+                               **({"bounces": True} if o["flags"] & BOUNCES else {}),
                                **({"explosion": bursts[i]} if i in bursts else {}),
                                **({"light": [o["r"], o["g"], o["b"]]} if o["r"] or o["g"] or o["b"] else {}))
         return out

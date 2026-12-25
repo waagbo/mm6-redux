@@ -189,6 +189,7 @@ func snapshot(left: float) -> Dictionary:
 	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
 		lights = light_swaps, hd = ground != null, sky = sky_name, left = left}
 	if populated:
+		_land()
 		state.population = population
 	elif _kept != null:
 		state.population = _kept
@@ -863,6 +864,18 @@ func on_terrain(at: Vector3) -> bool:
 	return not hit.is_empty() and hit.collider == _terrain
 
 
+## The map's own ground outdoors at or over a place, up to `deep` metres: where it is and its
+## normal, as ray() has them; {} where the place is above it.  Models are not ground.
+func ground_over(at: Vector3, deep := 20.0) -> Dictionary:
+	if inside:
+		return {}
+	var hit := _ray(at + Vector3(0.0, deep, 0.0), at, L_TERRAIN)
+	if hit.is_empty():      # a ray along the edge of two triangles may meet neither: one a centimetre or two beside it does
+		at += Vector3(0.01, 0.0, 0.017)
+		hit = _ray(at + Vector3(0.0, deep, 0.0), at, L_TERRAIN)
+	return hit
+
+
 ## The square of an outdoor map a place is on, as an index into the map's strings of one
 ## character a square (the footsteps, the food a rest takes): 128 x 128 squares of 512 game
 ## units, row by row from the north-west.  -1 off the map.
@@ -1236,6 +1249,14 @@ func _step_apart(at: Vector3, group: Array) -> void:
 				moved = true
 		if not moved:
 			return
+
+
+## The party leaves the map: whoever a push still has in the air, and a body that still falls,
+## comes to rest where it would have.
+func _land() -> void:
+	for c in herd.all:
+		if c.ragdoll != null or (c.push != Vector3.ZERO and not c.rec.fly):
+			c.entry[1] = _settle(c.place, false)
 
 
 ## Where a creature put at `p` comes to rest.  The game stores many spawn points below the

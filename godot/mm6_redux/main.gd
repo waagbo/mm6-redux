@@ -22,6 +22,7 @@ const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
 const Info := preload("res://info.gd")
 const Sounds := preload("res://sounds.gd")
+const Red := preload("res://shaders/red.gdshader")
 const REACH := 5.0          # how far the player can use things, in metres
 const SEEN := 200.0         # how far a right click finds a creature: anything in view, in the game
 const MUSIC_DB := -6.0      # the tracks are loud as they come
@@ -362,6 +363,10 @@ func hour(at := time) -> int:
 	return int(at / 60.0) % 24
 
 
+func minute(at := time) -> int:
+	return int(at) % 60
+
+
 ## 0 to 27, the 1st to the 28th.
 func day_of_month(at := time) -> int:
 	return day(at) % 28
@@ -389,7 +394,7 @@ func day_of_year() -> int:
 ## "9:00 am": the game's twelve hours, midnight and noon 12, and its halves of the day.
 func time_of_day() -> String:
 	var h := hour()
-	return "%d:%02d %s" % [(h + 11) % 12 + 1, int(time) % 60, halves()[0 if h < 12 else 1]]
+	return "%d:%02d %s" % [(h + 11) % 12 + 1, minute(), halves()[0 if h < 12 else 1]]
 
 
 ## The game's words for the halves of the day: "am" and "pm" (world.json's calendar).
@@ -504,7 +509,7 @@ func _trip(days: int) -> void:
 	pass_time(days * DAY)
 	_last_look = time
 	team.rest_and_heal()
-	team.end_recovery()
+	team.after_trip()
 	nicolai_may_leave = true
 
 
@@ -800,6 +805,17 @@ func _stage() -> void:
 		screen.add_child(menu)
 		menu.setup(self)
 	window.size_changed.connect(_fit)
+
+
+## The world is shown in shades of red, or in its colours again: Armageddon shakes the ground.
+func redden(on: bool) -> void:
+	var red := ShaderMaterial.new()
+	red.shader = Red
+	_view.material = red if on else null
+
+
+func is_red() -> bool:
+	return _view.material != null
 
 
 func _interface() -> void:

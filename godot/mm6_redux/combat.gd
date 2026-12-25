@@ -12,13 +12,14 @@ const Sounds := preload("res://sounds.gd")
 const Party := preload("res://party.gd")
 const Member := preload("res://member.gd")
 const Spells := preload("res://spells.gd")
+const Armageddon := preload("res://armageddon.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
 const SEARCH := 5.12        # a body is searched from this near (the pick depth 512, 0x420aef)
 const CLOSE_SHOT := 10.24   # a shot from nearer than this rolls to hit as a blow does (range class 1),
 const MID_SHOT := 25.6      # from nearer than this one and a half times as hard (2), further twice (3)
-const RANGE := 50.2         # metres (5020) a missile flies before it is gone without effect (0x45c754)
+const RANGE := 50.2         # metres (5020) a missile flies before it is gone without effect (0x45c754), all but Death Blossom's (0x45c70f)
 const BLOW_REACH := 51.52   # metres (5120 + 32): a creature's blow lands at the end of its swing if the party is this near (0x430b50)
 const ARROW := 500          # the object the party's bows shoot (spell 100, 0x422c9a)
 const PARTY_HEIGHT := 1.75  # metres: a missile hits the party within it, and
@@ -35,7 +36,7 @@ const REVIVE := {map = "oute3", x = -9728, y = -11319, z = 160, yaw = 512}
 const WEEK := 7              # days that pass while the party is down
 const SAID := 2.0           # seconds a line about a hit stays in the status bar
 const GRAVITY := 6.4        # metres a second, every second, that a missile falls if the object list lets it (5 units a second every tick, 0x4625b2)
-const BLAST := 5.12         # metres (512 units): how far a Fireball's or a meteor's explosion reaches (0x45d584, 0x45ca3d)
+const BLAST := 5.12         # metres (512 units): how far the explosion of a spell that bursts reaches (0x45d584, 0x45ca3d)
 const BLAST_PARTY := 0.32   # the party is hit this much further off (+32, 0x430bbe); a creature its radius further
 const BLAST_SIGHT := 0.5    # a creature must see the explosion from this high to be hurt (z + 50, 0x430dc2)
 const BURST_OFF := 0.05     # metres before the place it bursts on that a sight of it ends, the viewer's own
@@ -45,27 +46,33 @@ const KNOCK_SPEED := 0.5    # times this many metres a second (50 units, 0x431a3
 const STRUCK_HIGH := 0.8    # a creature a spell strikes at once shows its explosion this share of its height up (-0.8, 0x4b9408)
 const SHARD_WAYS := 8       # Ice Blast's shards leave at every eighth of a turn from its flight but straight on (0x45cafd),
 const SHARD_SPEED := 10.0   # level, at this many metres a second (1000 units, 0x45cb0d)
-const MISSILE_BODY := 0.16  # metres off a wall that Ice Blast's missile breaks and Toxic Cloud's turns: the viewer's own, about their radius
-const BOUNCE_KEEPS := 58500.0 / 65536.0     # the share of its speed Toxic Cloud's missile keeps where it bounces (0x462c90),
+const MISSILE_BODY := 0.16  # metres off a wall that Ice Blast's missile breaks and one that roams turns: the viewer's own, about their radius
+const BOUNCE_KEEPS := 58500.0 / 65536.0     # the share of its speed a missile keeps where it bounces (0x462c90), and each frame of the game that it rolls (0x462550),
 const BOUNCE_LEAST := 0.125 # and it is thrown back at this share of it at least (0x4629e1)
+const LEAPS := 0.5          # Sparks leap up from a level floor at this share of the speed they fell on it with,
+const LEAP_LEAST := 0.1     # but not at less than this, in metres a second (10 units, 0x46294b)
 const FLAT := 0.999         # a face with a normal this steep is a level floor (0x46293b, 0x463446):
 const FLOOR_OFF := 0.02     # it goes on this far above it (its body 1 unit up, 0x463463, and the next look for a face 1 more, 0x4630bf),
+const ON_FLOOR := 0.05      # and is still on it this far above it (3 units, 0x4624db, and FLOOR_OFF),
 const LIES := 0.2           # and lies still once it goes slower than this over it (20 units, 0x46297e, 0x463472)
 const SKILL_ROLL := 5       # each point of skill adds this to a spell's roll to hit (0x431867)
 
 var game: Node
 var rng := RandomNumberGenerator.new()
-var missiles: Array = []    # each {node, object, at, start, velocity, left (seconds), falls, what it is: member n (with spell, skill, mastery) or creature c, attack}
+var missiles: Array = []    # each {node, object, at, start, velocity, left (seconds), falls, bounces, roams, what it is: member n (with spell, skill, mastery), creature c, attack, or harmless}
 var bursts: Array = []      # explosions being shown: {node, left (seconds)}
+var armageddon := Armageddon.new()      # the one that shakes the ground now, if any
 
 
 func setup(g: Node) -> void:
 	game = g
 	rng.randomize()
+	armageddon.setup(g)
 
 
-## Forget the missiles in flight and the explosions: the map they were in is gone.
+## Forget the missiles in flight, the explosions and an Armageddon: the map they were in is gone.
 func clear() -> void:
+	armageddon.stop()
 	for mi in missiles + bursts:
 		mi.gone = true          # _process may be at work on them
 		if is_instance_valid(mi.node):
@@ -235,7 +242,7 @@ func resisted(damage: int, res: int) -> int:
 ## What member `n` takes of `damage` of an attack's or a spell's Type (0x47f670): all of it
 ## if it is physical; else it is halved (_halved) by the member's resistance to its kind,
 ## none to Energy, and its Luck bonus together.  Nothing makes a member immune.
-func _on_member(n: int, damage: int, type: String) -> int:
+func on_member(n: int, damage: int, type: String) -> int:
 	var by := _damage_kind(type)
 	if by == RESIST.ph:
 		return damage
@@ -301,7 +308,7 @@ func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
 		return     # missed (0x421d50)
 	var attacks: Array = kind.get("attacks", [])
 	var type := "" if attacks.is_empty() else String(attacks[mini(index, attacks.size() - 1)].type)
-	team.hurt(n, _on_member(n, creature_damage(kind, index), type), game.time)
+	team.hurt(n, on_member(n, creature_damage(kind, index), type), game.time)
 	if rolls:
 		team.stun(n)
 	var struck: Array = m.get("struck", [108])
@@ -325,16 +332,14 @@ func shoot(n: int, to: Vector3) -> void:
 	launch(ARROW, party_shoots_from(), to, {member = n})
 
 
-## The game's object list has `object`, so that it can fly.
-func has_object(object: int) -> bool:
-	return not _object(object).is_empty()
-
-
 ## Object `object` flies from `from` towards `to`.  `what` it is: {member}, or {member, spell,
-## skill, mastery} for a spell, or {creature, index} for a creature's attack.  It flies at the
-## object list's speed, or at `speed` metres a second.
+## skill, mastery} for a spell, {creature, index} for a creature's attack, or {harmless} for a
+## rock of Armageddon, that nobody threw.  It flies at the object list's speed, or at `speed`
+## metres a second.
 func launch(object: int, from: Vector3, to: Vector3, what: Dictionary, speed := 0.0) -> void:
 	var listed := _object(object)
+	if listed.is_empty():
+		return
 	var node: Node3D = _herd().missile(listed)
 	node.position = from
 	game.level.add_child(node)
@@ -347,6 +352,8 @@ func launch(object: int, from: Vector3, to: Vector3, what: Dictionary, speed := 
 	what.velocity = (to - from).normalized() * speed
 	what.left = float(listed.get("lifetime", 768)) * TICK
 	what.falls = bool(listed.get("gravity", false))
+	what.bounces = bool(listed.get("bounces", false))
+	what.roams = Spells.does(what.get("spell", 0), "roams") or what.has("harmless")
 	missiles.append(what)
 
 
@@ -361,17 +368,23 @@ func _process(delta: float) -> void:
 	game.team.tick(delta)
 	if game.team.lost():        # a script may have left nobody who can act (0x4880a0)
 		party_down()
+	delta = minf(delta, 0.1)
+	armageddon.tick(delta)
 	if missiles.is_empty() and bursts.is_empty():
 		return
-	delta = minf(delta, 0.1)
 	for mi in missiles.duplicate():
 		if mi.has("gone") or not is_instance_valid(mi.node):
 			continue
 		mi.left -= delta
-		if mi.falls:
+		if mi.falls and mi.velocity != Vector3.ZERO and not _rolls(mi, delta):
 			mi.velocity.y -= GRAVITY * delta
 		var from: Vector3 = mi.at
 		mi.at = from + mi.velocity * delta
+		if mi.falls and mi.roams:       # the ground outdoors holds it up (0x4624ff)
+			var ground: Dictionary = game.level.ground_over(mi.at)
+			if not ground.is_empty():
+				mi.at.y = ground.position.y + FLOOR_OFF
+				mi.velocity.y = maxf(mi.velocity.y, 0.0)
 		if mi.left <= 0.0:
 			_run_out(mi, from)
 		if mi.left <= 0.0 or _arrive(mi, from, mi.at):
@@ -397,34 +410,33 @@ func _process(delta: float) -> void:
 
 
 ## A missile moves from `a` to `b`.  True if it met something on the way: a party's
-## missile flies through the party and a creature's through creatures (0x45c670), and a
-## meteor falls through creatures too (0x45c984).  Where it stops it turns into its
-## explosion, unless it had flown further than RANGE (0x45c754).  Toxic Cloud's flies through
-## the ground, and turns where it meets a wall (_bounce); where it lies still it meets nobody
-## any more (0x46315b).  Not the game's: the ground
-## outdoors stops the others too, where MM6.exe only stops those that fall (0x4624d0).
+## missile flies through the party and a creature's through creatures (0x45c670), nobody's
+## through neither, and meteors and stars fall through creatures too (0x45c984).  Where it
+## stops it turns into its explosion, unless it had flown further than RANGE (0x45c754) and
+## is not Death Blossom's.  One that roams turns where it meets a wall (_bounce); the ground
+## outdoors lets Toxic Cloud's through and those that fall roll on it (_rolls); where it lies
+## still it meets nobody any more (0x46315b).  Not the game's: the ground outdoors stops the
+## others too, where MM6.exe only stops those that fall (0x4624d0).
 func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.velocity == Vector3.ZERO:
 		return false
-	var roams := Spells.does(mi.get("spell", 0), "roams")
-	var wall: Dictionary = game.level.ray(a, b, roams)
+	var wall: Dictionary = game.level.ray(a, b, mi.roams)
 	var end: Vector3 = b if wall.is_empty() else wall.position
 	var hit := false
 	var c = null
-	if mi.has("member"):
-		if not Spells.does(mi.get("spell", 0), "falls"):
-			c = _herd().aimed(a, end)
-			hit = c != null and _herd().hittable(c)
-	else:
+	if not mi.has("creature") and not Spells.does(mi.get("spell", 0), "through"):
+		c = _herd().aimed(a, end)
+		hit = c != null and _herd().hittable(c)
+	if not mi.has("member") and not hit:
 		var p: Vector3 = game.player.global_position
 		hit = _passes(a, end, p, p + Vector3(0.0, PARTY_HEIGHT, 0.0), PARTY_BODY)
 	if not hit and wall.is_empty():
 		return false
 	if hit and c != null:       # where it meets the creature
 		end = a.lerp(end, maxf(_herd().enters(c, a, end), 0.0))
-	if mi.start.distance_to(end) >= RANGE:
+	if mi.start.distance_to(end) >= RANGE and not Spells.does(mi.get("spell", 0), "far"):
 		return true
-	if roams and not hit:
+	if mi.roams and not hit:
 		_bounce(mi, wall)
 		return false
 	if mi.has("spell"):
@@ -436,7 +448,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 			_spell_lands(mi, end, c if hit else null)
 		return true
 	_explode(int(mi.object), end)
-	if hit:
+	if hit and not mi.has("harmless"):
 		if mi.has("member"):
 			_arrow_lands(mi, c)
 		else:
@@ -445,16 +457,40 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	return true
 
 
-## Toxic Cloud's missile meets `wall` (level.gd, ray()), which throws it back as steeply as
-## it came (0x4629b4, 0x463491).  A level floor does not: outdoors, on a model, it slides on
-## along it (0x46296e); indoors it keeps the way it came, so it meets the floor again and
-## again (0x46344a) until it lies still.  Each time it goes slower.
+## A missile that falls and that only a creature stops (Sparks', Rock Blast's) has landed on
+## the ground or on a level floor: it no longer falls, but rolls on, slower every frame of the
+## game, until it lies still (0x4624d8, 0x463005).  False if it is in the air.  Not the
+## game's: on a steep square of the ground (0x462522) the game's keeps some of a fall's
+## speed while the ground holds it up, which shows where it then rolls off into the air.
+func _rolls(mi: Dictionary, delta: float) -> bool:
+	if not mi.roams or mi.velocity.y != 0.0:
+		return false
+	var down := Vector3(0.0, ON_FLOOR, 0.0)
+	if game.level.ground_over(mi.at - down).is_empty():
+		var under: Dictionary = game.level.ray(mi.at + down, mi.at - down, true)
+		if under.is_empty() or under.normal.y <= FLAT:
+			return false
+	mi.velocity *= pow(BOUNCE_KEEPS, delta * _herd().FRAMES)
+	if mi.velocity.length() < LIES:
+		mi.velocity = Vector3.ZERO
+	return true
+
+
+## A missile that roams meets `wall` (level.gd, ray()), which throws it back as steeply as
+## it came (0x4629b4, 0x463491).  A level floor does not: one that falls lands on it, to roll
+## on (_rolls), or leaps up again at LEAPS its speed if it is one that bounces (0x46293d,
+## 0x462fe7); Toxic Cloud's slides on along it outdoors, on a model (0x46296e), and indoors
+## keeps the way it came, so it meets the floor again and again (0x46344a) until it lies
+## still.  Each time it goes slower.
 func _bounce(mi: Dictionary, wall: Dictionary) -> void:
 	var way: Vector3 = mi.velocity
 	var off := MISSILE_BODY
 	if wall.normal.y > FLAT:
 		off = FLOOR_OFF
-		if not game.level.inside:
+		if mi.falls:
+			var up := -way.y * LEAPS
+			way.y = up if mi.bounces and up >= LEAP_LEAST else 0.0
+		elif not game.level.inside:
 			way.y = 0.0
 		if Vector2(way.x, way.z).length() < LIES:
 			way = Vector3.ZERO
@@ -464,14 +500,17 @@ func _bounce(mi: Dictionary, wall: Dictionary) -> void:
 	mi.at = wall.position + wall.normal * off
 
 
-## A missile's time is over at `at` (0x46394c).  Only Toxic Cloud's, turned back on its way,
-## can then still be within RANGE of its start: it shows its explosion and hurts nobody
-## (0x45d01f).
+## A missile's time is over at `at` (0x46394c).  Only one that roams can then still be within
+## RANGE of its start: Rock Blast's bursts there (0x45cc3f), though one of Armageddon's rocks
+## hurts nobody; Toxic Cloud's and Sparks' show their explosion and hurt nobody (0x45d01f).
 func _run_out(mi: Dictionary, at: Vector3) -> void:
-	if not Spells.does(mi.get("spell", 0), "roams") or mi.start.distance_to(at) >= RANGE:
+	if not mi.roams or mi.start.distance_to(at) >= RANGE:
+		return
+	if Spells.does(mi.get("spell", 0), "bursts"):
+		_burst(mi, at)
 		return
 	_explode(int(mi.object), at)
-	if game.sounds != null:
+	if game.sounds != null and not mi.has("harmless"):      # (the sound of spell 0, + 1, is none)
 		game.sounds.play_at(Sounds.EXPLOSION, at)
 
 
@@ -550,8 +589,20 @@ func _shatter(mi: Dictionary, at: Vector3) -> void:
 ## damage, but does not push it.  `what` is the caster and the spell, as for launch().
 func strike(creatures: Array, object: int, what: Dictionary) -> void:
 	for c in creatures:
-		_explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
+		_show_struck(c, object)
 		_spell_hurts(what, c, Vector3.ZERO)
+
+
+## Moon Ray takes `points` hit points from each of `creatures` as they are (0x429938): nobody
+## resists it, no line says so and a kill brings no experience.
+func drain(creatures: Array, object: int, points: int) -> void:
+	for c in creatures:
+		_show_struck(c, object)
+		_herd().wound(c, points)
+
+
+func _show_struck(c: RefCounted, object: int) -> void:
+	_explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
 
 
 ## The sound of a spell's missile where it stops: the next one after the spell's own (0x45d99c).
@@ -576,12 +627,12 @@ func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
 		_hurt(int(what.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
 
 
-## A Fireball, a meteor or Dragon Breath bursts at `at` (0x45d4dd, 0x45c996): its explosion
+## A missile of a spell that bursts (BUILT) does so at `at` (0x45d4dd, 0x45c996): its explosion
 ## shows, with the spell's next sound, and everyone within reach is hurt at once (the attack
 ## list, 0x430b50).  Each creature that can be hurt, whose middle is within BLAST plus its own
 ## radius and that sees the place, is hurt by the spell and pushed straight away from the
-## place (_spell_hurts).  Every member of the party who is not dead takes the whole damage
-## too, Weak caster or not, less what its own resistance takes away (_on_member), if the
+## place (_spell_hurts).  Every member not Dead, Stoned or Eradicated takes the whole damage
+## too, Weak caster or not, less what its own resistance takes away (on_member), if the
 ## party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
 	_explode(int(mi.object), at)
@@ -602,10 +653,10 @@ func _burst(mi: Dictionary, at: Vector3) -> void:
 	var struck := false
 	for n in range(1, team.members.size() + 1):
 		var m: Dictionary = team.members[n - 1]
-		if team.has(n, Party.DEAD):      # (0x430b50 also passes over the Stoned and Eradicated)
+		if team.beyond_rest(n):
 			continue
 		var damage: int = game.spells.damage(int(mi.spell), int(mi.skill), int(m.hp))
-		team.hurt(n, _on_member(n, damage, String(game.spells.entry(int(mi.spell)).resistance)), game.time)
+		team.hurt(n, on_member(n, damage, String(game.spells.entry(int(mi.spell)).resistance)), game.time)
 		if not struck:
 			struck = true
 			var sounds: Array = m.get("struck", [108])

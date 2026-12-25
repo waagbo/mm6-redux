@@ -176,13 +176,15 @@ The Spellbook
   school, what it does and what Normal, Expert and Master add, and the spell points it
   costs at the member's mastery, all as `spells.txt` has them.
 - The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells
-  and eighteen of the other schools (see "Spells" below), which nobody knows yet: press
+  and twenty-eight of the other schools (see "Spells" below), which nobody knows yet: press
   Shift+K to try them. For any other spell the status bar says that it is not part of the
   viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
   Speed). With too few points nothing is cast and the status bar says "Not enough spell
-  points".
+  points". As in the game, Dark spells take no spell points in the minute after midnight,
+  every day, and Light spells none in the minute after noon; F still attacks if the member
+  has fewer points than the spell costs at other times.
 - Spirit Arrow flies at 40 m/s at the creature in the crosshair, or else the nearest one
   in view, or straight ahead. It must roll to hit, as an arrow does, with the member's
   attack for a shot and 5 for each point of Spirit Magic, so it can miss; a hit does 1-6
@@ -238,27 +240,58 @@ Spells
   six seconds it is gone: with an explosion that hurts nobody if walls have kept it within
   50 m of where it started, else without one.
 - Dragon Breath bursts as a Fireball does, and hurts the party too.
+- The other schools' attack spells that go their own way, by the same rules. They always
+  hit, and the creature's resistance to the spell's kind takes from what they do:
+
+  | Spell | School | What it does | Damage | Its kind |
+  |---|---|---|---|---|
+  | Sparks | Air | 3, 5 or 7 missiles by mastery, fanned over 60 degrees about the way to the creature aimed at | 2 + the skill, each | Electricity |
+  | Starburst | Air | 8, 12 or 16 stars that fall as Meteor Shower's do; outdoors only | 20 + the skill, each | Electricity |
+  | Poison Spray | Water | 1, 3 or 5 missiles, fanned as Sparks' are | 2 + 1-2 for each point of skill, each | Poison |
+  | Rock Blast | Earth | a rock thrown the way the party looks, that bursts | 1-8 for each point | Physical |
+  | Death Blossom | Earth | one missile, up in an arc straight ahead, that bursts; outdoors only | 20 + the skill | Physical |
+  | Prismatic Light | Light | everyone in view within 41 m; indoors only | 25 + the skill | Magic |
+  | Sun Ray | Light | one missile; outdoors only, from 5:00 to 21:00 | 20 + 1-20 for each point | Fire |
+  | Shrapmetal | Dark | 3, 5 or 7 missiles, fanned as Sparks' are | 6 + 1-6 for each point, each | Physical |
+  | Moon Ray | Dark | everyone in view within 41 m; outdoors only, from 21:00 to 5:00 | 1-4 for each point | nothing resists it |
+  | Armageddon | Dark | every creature on the map, and the party; outdoors only | 50 + the skill | Magic |
+
+- Sparks and Rock Blast fall, and only a creature stops them: they roll along the ground,
+  slower and slower, and bounce off walls. Sparks leap up from a level floor again and again
+  and go out after six seconds. The rock bursts on a creature or after two seconds, and hurts
+  the party too if it is near.
+- Moon Ray takes the same number of hit points from everyone it strikes, and gives as many to
+  every member who is not Dead or Eradicated, up to its full ones. A kill brings no
+  experience.
+- Armageddon shakes the ground for two seconds. Meanwhile the world is red, the view jerks
+  about, creatures are thrown about, and fifty rocks leap out of the ground, whose bursts
+  hurt nobody. Then its blow falls. A member can cast it once a day, twice as an Expert and
+  three times as a Master; the count begins anew at 3:00 and after a trip.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
   each press goes on from Normal to Expert to Master and back to what they had, their
   quick spells too.
 - A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
-  strikes; with none, a missile flies straight ahead and the meteors fall 20 m before the
+  strikes; with none, missiles fly straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
 - A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus
-  its own size that sees it, and every member of the party who is not dead if the party is
-  within 5.44 m: stand back. A wall shields from it, the ground does not. The other spells never hurt
-  the party.
+  its own size that sees it, and every member not Dead, Stoned or Eradicated if the party is
+  within 5.44 m: stand back. So do Starburst's stars, Rock Blast and Death Blossom. A wall shields from
+  it, the ground does not. Of the other spells only Armageddon hurts the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
   their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
   over the ground, stop at walls and fall off ledges.
-- Meteor Shower indoors and Inferno outdoors only get the game's line ("Can't cast Inferno
-  outdoors!") and the sound of a failed spell, and cost nothing.
+- A spell cast where the game does not allow it, such as Inferno outdoors, only gets the
+  game's line ("Can't cast Inferno outdoors!") and the sound of a failed spell, and costs
+  nothing. At the wrong hour, or once too often in a day, the line is "Spell failed".
 - Not the game's: a missile that does not fall stops at the ground outdoors; the game's
-  flies on under it.
-- Not the game's: Inferno strikes a creature whose middle can be seen; the game takes each
-  that has a pixel in the picture.
+  flies on under it. And one that rolls down a steep slope and off it falls from there as if
+  dropped; the game's already has some of a fall's speed.
+- Not the game's: while an Armageddon shakes the ground, one who already looks further up or
+  down than 22.5 degrees keeps to that; the game pulls the view back within them at once.
+- Not the game's: Inferno, Prismatic Light and Moon Ray strike a creature whose middle can
+  be seen; the game takes each that has a pixel in the picture.
 - Not the game's: a model creature an explosion kills falls as a ragdoll instead of
   playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
   trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
@@ -614,7 +647,7 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells 27 can be cast: Spirit Arrow, Fire's eight attack spells and eighteen
+- Of the 99 spells 37 can be cast: Spirit Arrow, Fire's eight attack spells and twenty-eight
   attack spells of the other schools. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
   picks its spell makes its first attack), and their special attacks (curses, poison,
   sleep, weakness, broken items) do nothing. Of the
@@ -641,8 +674,7 @@ Sound effects
 - The Spellbook: opening it does not stop the sounds that are playing, as the game does,
   and the frame's button shows pressed for a tenth of a second, where the game shows it
   for a frame. A member whose quick spell is set says nothing (there are no voices).
-  Dark spells are not free on the first day of a year, and a cursed caster casts as well
-  as any.
+  A cursed caster casts as well as any.
 - An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
   25.6 m: in the game the distance does not count for the party (`docs/FORMATS.md`,
   "the missile of Spirit Arrow").
@@ -1116,8 +1148,8 @@ Headless, it makes no sound.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the 27 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
-and Goblinwatch (about two minutes) and fails unless Shift+K teaches everyone what it should;
+casts the 37 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+and Goblinwatch (about three minutes) and fails unless Shift+K teaches everyone what it should;
 each of the attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
 immune to its kind; Magic Arrow and Blades roll to hit; Mass Distortion takes its share of
@@ -1125,7 +1157,14 @@ the hit points a creature has left; Destroy Undead hurts Ghosts, Liches and
 Skeletons that are immune to Magic, and nobody else; Ice Blast breaks into seven shards on a creature and on the ground;
 Toxic Cloud flies through the ground, slides along a building's level floor, bounces off a wall
 of Goblinwatch, comes to lie on its floor and hurts nobody where it ends; Dragon Breath hurts the party near its burst, and no
-missile flies on once the party has fallen; Inferno is refused outdoors and Meteor Shower indoors; a Fireball flies at
+missile flies on once the party has fallen; the fans of Sparks, Poison Spray and Shrapmetal
+spread about the way to the creature aimed at; Sparks and Rock Blast roll on the ground until
+they lie still, and Sparks leap up from a level floor; Moon Ray gives the members what it
+takes; Armageddon shakes for two seconds, strikes the whole map and can be cast as often in a day
+as it should, and a party that leaves the map meanwhile finds its creatures on the ground when it
+comes back; each spell for outdoors, indoors, the day or the night is refused elsewhere and
+at other hours; Dark spells are free in the minute after midnight and Light spells in the one
+after noon, and only then; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
@@ -1137,9 +1176,11 @@ recovery of 90, hits and misses about as often as the game's roll does, does 1-6
 game's line, nothing to a creature immune to Magic, and with no spell points left is
 refused with the game's line. Set as his quick spell it is what F casts until his points are
 gone, and then F is his attack, as it is for a member with no quick spell; Ctrl+click casts
-it at the creature clicked, and does nothing with a spell that is not aimed at one; and F
-and Ctrl+click cast each of the eighteen spells of the other schools as a quick spell. `-- --only spirit_arrow,indoors` runs some of its parts
-(their names are in its PARTS), to run them side by side. With a window instead of
+it at the creature clicked, and does nothing with a spell that is not aimed at one, such as
+Armageddon; and F and Ctrl+click cast the attack spells of the other schools as quick spells
+(all but Prismatic Light and Moon Ray, which New Sorpigal by day refuses).
+`-- --only spirit_arrow,indoors` runs some of its parts (their names are in its PARTS), to
+run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
 
 ## Quests

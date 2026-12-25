@@ -168,7 +168,7 @@ func choose(name: String) -> void:
 		"rest":
 			rest()
 		"dawn":
-			wait("dawn", hours_to_dawn(game.hour()) * HOUR_MINUTES - int(game.time) % 60)
+			wait("dawn", hours_to_dawn(game.hour()) * HOUR_MINUTES - game.minute())
 		"hour":
 			wait("hour", HOUR_MINUTES)
 		"five":
@@ -310,7 +310,7 @@ func food_needed() -> int:
 
 ## The landscape of the time of day: terra000-239, one for each six minutes.
 func landscape() -> int:
-	return game.hour() * 10 + (int(game.time) % 60) / 6
+	return game.hour() * 10 + game.minute() / 6
 
 
 ## What the screen writes, as the game writes it: the time of day, the day of the month,

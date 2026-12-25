@@ -490,8 +490,9 @@ The screen frame (the game draws at 640x480)
     missile.
   - Objects fly at their speed in units a second (0x4626b2). One without the object list's
     flag 0x20 falls as well: its upward speed loses 5 units a second every tick (0x4625b2),
-    640 units a second each second. Of the missiles only the meteor (flags 340) and Ice
-    Blast's shards fall; the Fireball (372) and the creatures' missiles (116) do not.
+    640 units a second each second. Of the missiles only the meteor (flags 340), Ice Blast's
+    shards and those of Sparks, Starburst, Rock Blast and Death Blossom fall; the Fireball
+    (372) and the creatures' missiles (116) do not.
     Outdoors those that do not fall skip the test against the ground (0x4624d0): only
     models, actors and the end of their time stop them. The viewer stops them at the
     ground too, but for Toxic Cloud's.
@@ -538,8 +539,11 @@ The screen frame (the game draws at 640x480)
     the spell points at Normal, Expert and Master (read at 0x422be5), the recovery at each
     (0x422bec). Spirit Arrow (45): 1, 1, 0 points and 90, 80, 80 points of delay. The
     spell points are those of `spells.txt` (columns A, X, M) but for Static Charge (13),
-    which costs 2 at Expert where the text has 1. Every Dark spell is free on the first
-    day of a year (0x422c11 looks at the month and the day being 0).
+    which costs 2 at Expert where the text has 1. Every Dark spell is free in the minute
+    after midnight, every day, and every Light spell in the minute after noon (0x422bfe looks
+    at the hour, 0x908d20, being 0 or 12 and the minute, 0x908d24, being 0). The quick spell's
+    key looks at the table's points without this rule (0x42b1cd), so with too few of them it
+    attacks in that minute too; a click with Ctrl looks at no points (0x420b2d) and casts.
   - With too few spell points nothing is cast: "Not enough spell points" (`global.txt`
     586) for two seconds, no sound (0x422c37). A cursed member fails half the time (rand()
     % 100 < 50): "Spell failed" (428), sound 209, the points gone and 100 of recovery.
@@ -591,6 +595,66 @@ The screen frame (the game draws at 640x480)
   - Fire Blast (8, 0x423b4f): 3, 5 or 7 missiles by mastery from a third of the party's
     height, at its pitch and its yaw + a, a from -170 to 170 in steps of 341 / (missiles -
     1), in 2048ths of a turn (341 is 60 degrees). The target is not read.
+  - Sparks (15, 0x424467) and Shrapmetal (92, 0x429445), 3, 5 or 7, and Poison Spray (26,
+    0x425063), 1, 3 or 5, make the same fan about the yaw and the pitch to the target; with
+    none, the party's. Shrapmetal's leave from half of the party's height (0x4294e0). Poison
+    Spray's (3030) and Shrapmetal's (9030; the list has no 9031) stop as Fire Bolt's do
+    (0x45d91b), and so does Sun Ray's (8090).
+  - Starburst (22, 0x424ab3) is Meteor Shower with its own object (2100) and line (495).
+  - Rock Blast (41, 0x426405) leaves at the party's yaw and pitch, whoever is in view; Death
+    Blossom (43, 0x426575) at its yaw and 256 up, 45 degrees (half of the quarter turn at
+    0x55f614), however it looks. Death Blossom's (4090) bursts as a Fireball does on what it
+    meets first, and is the one missile that the 5020 units do not stop (0x45c70f).
+  - Sparks' missile (2030) has Toxic Cloud's case (0x45cffe). Rock Blast's (4070, 0x45cc3f)
+    ignores the ground, a decoration and a face as well, but on an actor or at the end of its
+    time (256 ticks) it bursts, with a reach of 512, the 5020 units allowing.
+  - What falls and is not stopped rolls. Outdoors (0x4624d8), while it is less than 3 units
+    above the ground, it is put 1 unit above it every frame; its upward speed becomes 0 on a
+    level square, and on a steep one (normal z under 45000 / 65536) goes on falling; all its
+    speed is x 58500 / 65536 every frame; and under 20 units a second along the ground it lies
+    still, and then meets nobody. Indoors on the floor it is the same (0x462fbb-0x46306c). The
+    object list's flag 0x80, which of the party's missiles only Sparks' has, makes it leap up
+    from a level floor, of a model or indoors, at half the speed it came down with, if that is
+    10 units a second or more (0x46293d, 0x462fe7); from the ground outdoors it does not.
+  - Prismatic Light (84, 0x428c23) is Inferno the other way about: outdoors nothing (497);
+    else the actors in view within 4096 units, at once. It looks for object 8060 + 1 to show
+    at each; the list has neither (its "Prismatic Light" is 8070), so nothing is shown.
+  - Sun Ray (87, 0x423323): indoors, or with the hour under 5 or 21 and over, it is refused
+    with "Spell failed" (428); else one missile at the target. Death Blossom is refused
+    indoors with the same line.
+  - Moon Ray (96, 0x4297a1): indoors line 498; from 5 to 21 o'clock line 428. It rolls rand()
+    % 4 + 1 for each point of skill once (0x42988f). Every actor in view within 4096 units
+    shows object 9071 at 0.8 of its height and loses that many hit points (0x429938),
+    whatever its resistance and Weak caster or not, with no line and no experience for a kill.
+    Every member not Dead or Eradicated gets as many (0x47fb60): up to its full hit points,
+    and Unconscious ends if it then has more than 0. (An effect is also drawn over the
+    portraits, which the viewer has not got.)
+  - Armageddon (98, 0x4299e1): indoors line 499; line 428 while one still shakes the ground
+    (0x918938 not 0), or when the member has cast it 1, 2 or 3 times by mastery since the day
+    last counted (the byte at member + 0x1619).
+    - It sets 0x918938 to 256 ticks and 0x91893c to the skill, and throws 50 objects 4070
+      straight up, each from a spot rand() % 4096 - 2048 from the party in x and y, 16 units
+      above the ground (0x472040), at rand() % 500 + 500 units a second (0x429a89, 0x42aa10).
+      They have no owner and no spell: they roll and burst as Rock Blast's, but hurt nobody and
+      make no sound (sound 0 + 1 does not exist).
+    - While it runs (0x4017d4) the party's yaw and pitch each change by rand() % 16 - 8 every
+      frame, the pitch kept within 128 either way; every actor that can be hit gets rand() %
+      100 - 50 added to its speed in x and y, rand() % 100 - 20 in z and rand() % 32 - 16 to
+      its yaw, and is stunned (0x4619ae); and faces, ground and sprites are drawn with the
+      palettes at 0x902780 (0x46b76e, 0x46b8fe): red alone, as bright as the colour's average
+      (made at 0x47c793); the sky too, whose shade comes from the same routine as the ground's.
+    - Then (0x40188c) each actor of the map that is not dying, dead or removed, and has neither
+      of the timers at + 0x114 and + 0x124 running (0x4018a4, 0x4018bd; two of the states a
+      spell gives, which the viewer has not got yet), loses 50 + skill less its resistance to
+      Magic (0x421dc0), Weak caster or not, with no line. Below 0 hit
+      points it dies with its experience; with exactly 0 it dies in the next frame without
+      (0x401a31). Every member not Dead, Stoned or Eradicated takes the same as a blow of kind
+      Magic (0x47fee0).
+    - Entering a map sets 0x918938 to 0 (0x454abb).
+  - The dword at member + 0x1618, whose second byte that is, counts the spells one may cast
+    only some times a day (its first byte spell 88's, 0x42900b). It becomes 0 as a day counts
+    at 3:00 (0x4883d8), at the end of a trip (0x4962d6) and when a year passes at once
+    (0x43c5e8).
   - The damage (0x47f0a0), for each actor or missile: Flame Arrow rand() % 8 + 1 (0x47f0c3);
     for each point of skill Fire Bolt rand() % 4 + 1 (0x47f0df); Ring of Fire 6 + skill
     (0x47f131); Fire Blast 4 + rand() % 3 + 1 a point (0x47f13f); Inferno 12 + skill
@@ -602,10 +666,13 @@ The screen frame (the game draws at 640x480)
     added), Ice Blast 12 + 1-2 for each shard (0x47f2b4), Deadly Swarm 5 + 1-3 (0x47f2f7),
     Blades 1-5 (0x47f31d), Mind Blast 5 + 1-2 (0x47f3bb), Psychic Shock 12 + 1-12
     (0x47f3e5), Harm 8 + 1-2 (0x47f40b), Flying Fist 30 + 1-5 (0x47f435), Destroy Undead 16
-    + 1-16 (0x47f45b), Toxic Cloud 25 + 1-10 (0x47f4b9), Dragon Breath 1-25 (0x47f52d); and
+    + 1-16 (0x47f45b), Toxic Cloud 25 + 1-10 (0x47f4b9), Dragon Breath 1-25 (0x47f52d), Poison
+    Spray 2 + 1-2 for each missile (0x47f23f), Rock Blast 1-8 (0x47f344), Sun Ray 20 + 1-20
+    (0x47f493), Shrapmetal 6 + 1-6 for each (0x47f4df); with no die Sparks 2 + skill (0x47f1c0),
+    Starburst and Death Blossom 20 + skill (0x47f36f), Prismatic Light 25 + skill (0x47f485); and
     Mass Distortion 25 + 2 x skill hundredths of the hit points the actor has left
     (0x47f37d).
-  - A spell that is refused where the party is (Meteor Shower, Inferno) says its line for two
+  - A spell that is refused where the party is, or at that hour, says its line for two
     seconds with sound 209 (0x4297cc), and takes no points and no recovery.
   - At the end (0x425ce9) the member recovers for the table's points of delay x 2.1333
     ticks; Speed does not shorten it, as it does an attack's. Then the spell's sound.
@@ -933,7 +1000,7 @@ Travel by coach and ship (read from `MM6.exe`)
   0x484d40, the party's rest and heal (under "Resting and waiting"), so every trip and
   every training heals the party; sets the dword 0x4d50a4 to 1 ("Nicolai slips away"); then, for each of the four members (0x161c bytes each from
   0x908f34), sets its recovery (the word at member + 0x137c, which 0x482c80 sets after
-  a member acts) and the dword at member + 0x1618 (not identified) to 0; and last
+  a member acts) and the dword at member + 0x1618 (the daily spells, under "Spells") to 0; and last
   calls 0x484980, which picks each member's expression from its worst condition (the
   order at 0x4c276c, conditions at member + 0x1380 + 8 x n).
 - Scripts read the calendar in `Compare` (0x43fe40, a function of variable and value; jump
@@ -1107,8 +1174,8 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
   - The same daily code takes the party's reputation (0x908d48) times 0.99 (the
     double at 0x4b9550), held to -1500 to 1500, and clears the dwords 0x90e7d8 and
     0x90e814, a dword in each 60-byte record from 0x6aef5c (as many as the dword
-    0x6ba534 says) and the dword at member + 0x1618 (none identified); the viewer has
-    none of them.
+    0x6ba534 says) and the dword at member + 0x1618 (the daily spells); of these the
+    viewer has only the last.
   - Back to 0: a rest as it begins (0x42c874), so one that lasts past 3:00 ends with 1;
     every trip by coach, ship or on foot and every training (0x496180, through 0x484d40 at
     0x485113); and the week when nobody can act (0x453d8d). A rest an encounter breaks

@@ -141,6 +141,11 @@ A spell that lasts: it changes a member's or the whole party's numbers until the
 the clock when it ends.
 _Avoid_: buff, effect, enchantment (for a spell)
 
+**Daily spell**:
+A spell a member can cast only a few times a day, by its mastery, such as Armageddon. The
+count begins anew when the clock passes 3:00 and after a trip.
+_Avoid_: spell of the day, daily limit, charge
+
 **Shard**:
 One of the seven missiles that Ice Blast's breaks into where it stops.
 _Avoid_: splinter, fragment
