@@ -1416,6 +1416,8 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
     the map is not loaded again (0x453efd), so nothing refills;
   - as a Town Portal leaves for another map (0x42e751 from the book, 0x425f5b by the spell
     below Master). To a town on the map one is in, it is passed over (0x42e66f, 0x425e59).
+  A trip does not call it (0x496180): a ship that lands on the map one is in, the Tsunami,
+  leaves the creatures where they are.
 - During a rest the selection (0x4d50e8) stays as it was, the gold frame with it, and
   the clock's routine wakes nobody (the Rest screen is up).
 - Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at

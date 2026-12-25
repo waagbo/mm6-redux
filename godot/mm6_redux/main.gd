@@ -33,7 +33,6 @@ const NEW_PARTY := {Gold = 200, Food = 7}
 const START_TIME := 9 * 60.0
 const CLOCK_RATE := 0.5
 const DAY := 1440.0
-const GO_BACK_MINUTES := 240.0  # more than this at once sends the creatures back to where they started (0x487986)
 const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
 const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai(); hired: 0x6af23c),
@@ -282,9 +281,10 @@ func sound(id: int, share := -1.0) -> void:
 
 ## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; without a pos, the
 ## map's start marker.  `at.left` is when the party left the map it was on, if not now.  The map
-## the party is on already is only built again: it does not refill, and nobody on it goes back.
+## the party is on already is only built again: it does not refill, and nobody on it goes back,
+## unless the party has just come and its creatures were still to be put down.
 func enter(map: String, at: Dictionary) -> void:
-	var stays: bool = level != null and level.map == map
+	var stays: bool = level != null and level.map == map and (level.populated or level.stays)
 	if level != null:
 		saved[level.map] = level.snapshot(float(at.get("left", time)))
 		_world.remove_child(level)
@@ -421,13 +421,9 @@ func date() -> String:
 ## which adds minutes; the Rest screen passes its rest and its waits six minutes a drawn
 ## frame (rest.gd); when every member is unconscious or dead the game adds the week itself
 ## (0x453d87).  What only some of them do besides moving the clock is left to those
-## callers (a trip, _trip()).  When it is more than four hours at once, the creatures of the
-## map go back to where they started: 0x487980 sends them, the week is followed by it
-## (0x454095), and after a trip the map that is loaded does it.
+## callers (a trip, _trip()).
 func pass_time(minutes: float) -> void:
 	time += minutes
-	if minutes > GO_BACK_MINUTES and level != null:
-		level.herd.send_back()
 
 
 ## The clock is set to `minutes` (New Game, a check that needs a date): no time passes.
@@ -541,8 +537,8 @@ func toggle_any_day() -> void:
 
 
 ## Switch an outdoor map between the game's own ground and the high resolution one, staying
-## where one is.  The map is built again; its state is carried over as on any return to it, and
-## its timers go on as if the party had never left.
+## where one is.  The map is built again as it is: it does not refill, its creatures stay where
+## they are, and its timers go on, for the party has not left it.
 func switch_terrain() -> void:
 	if level.inside or not Level.Terrain.available(level.map):
 		say("%s has no high resolution terrain (tools/hd_terrain.py makes one)." % level.info.title)

@@ -102,10 +102,10 @@ var _solid: StaticBody3D
 var _terrain: StaticBody3D
 var _sea: StaticBody3D       # the floor of the sea, a plane under the whole map: ground, as _terrain
 var _ghost: StaticBody3D
-var refilled := 0           # the day of the map's last refill; its first visit is one
+var refill_day := 0         # the day of the map's last refill; its first visit is one
+var stays := false          # the party never left the map: it was only built again
 var _kept = null            # the creatures this map had when the player last left it
 var _kept_hd := false     # which ground they stood on then
-var _stays := false         # the party never left the map: it is only built again
 var _waiting: Array = []    # groups a script asked for before the creatures were put down
 var _boards: Node3D
 var _board_solids: StaticBody3D
@@ -116,15 +116,15 @@ static func g2w(p) -> Vector3:
 
 
 ## Build the map `map_name` as it was left (`saved`, from snapshot()), or as on a first visit if
-## it refills now.  `stays`: the party has been on it all along, and it is only built again.
-func setup(g: Node, map_name: String, saved: Dictionary, stays := false) -> void:
+## it refills now.  `staying`: the party has been on it all along, and it is only built again.
+func setup(g: Node, map_name: String, saved: Dictionary, staying := false) -> void:
 	game = g
 	map = map_name
 	info = JSON.parse_string(FileAccess.get_file_as_string("res://assets/%s/scene.json" % map))
-	_stays = stays
+	stays = staying
 	if not stays and _refills(saved):
 		saved = {}
-	refilled = int(saved.get("refilled", game.day()))
+	refill_day = int(saved.get("refill_day", game.day()))
 	inside = info.kind == "indoor"
 	if hd_terrain and not inside:
 		ground = Terrain.open(map)
@@ -153,7 +153,7 @@ func setup(g: Node, map_name: String, saved: Dictionary, stays := false) -> void
 		for bit in bits[key]:
 			set_facet_bit(key, bit, bits[key][bit])
 	_billboards()
-	if dice != 0:       # the same creatures every time this map is first entered
+	if dice != 0:       # the same creatures every time this map is filled
 		rng.seed = dice + hash(map)
 	else:
 		rng.randomize()
@@ -176,7 +176,7 @@ func setup(g: Node, map_name: String, saved: Dictionary, stays := false) -> void
 ## Whether the map refills as the party comes to it (docs/FORMATS.md, "Refills"): it has never
 ## been there, or the map's Refill Days have gone by since the last time (0x48beb1, 0x46dac1).
 func _refills(saved: Dictionary) -> bool:
-	return not saved.has("refilled") or game.day() - int(saved.refilled) >= int(info.refill_days)
+	return not saved.has("refill_day") or game.day() - int(saved.refill_day) >= int(info.refill_days)
 
 
 ## [event id, op index] of every place a script wants to start when the map is entered.
@@ -201,7 +201,7 @@ func snapshot(left: float) -> Dictionary:
 	for door in doors:
 		d[door.id] = door.target
 	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
-		lights = light_swaps, hd = ground != null, sky = sky_name, left = left, refilled = refilled}
+		lights = light_swaps, hd = ground != null, sky = sky_name, left = left, refill_day = refill_day}
 	if populated:
 		_land()
 		state.population = population
@@ -225,8 +225,8 @@ func _body(body_name: String, layer: int) -> StaticBody3D:
 # ---- light and sky ---------------------------------------------------------------
 
 ## The sky the game gives an outdoor map as the party enters it (0x46df0d): the first one of
-## all the first time, the one it had if it was left on the same day of the month, whichever
-## month that was, else another roll.
+## all the first time and after a refill, the one it had if it was left on the same day of the
+## month, whichever month that was, else another roll.
 func _sky_today(saved: Dictionary) -> String:
 	var skies: Dictionary = game.world.get("skies", {})
 	if not saved.has("sky") or skies.is_empty():
@@ -795,8 +795,8 @@ func _pass_through(f: Dictionary, on: bool) -> void:
 ## With an `interval` it fires every so many half minutes of the game, `left` of them still to
 ## go.  Without one it fires when the clock comes to `due`, and then every `period` minutes: a
 ## year, a month or a week from now, or else at its time of the day from tomorrow on.  A
-## refill timer of a map that the party has never left, or not for a day (`long_ago`), is due at
-## once.
+## refill timer of a map that the party has never left since it refilled, or that it left a day
+## ago or more (`long_ago`), is due at once.
 func _timer(event: int, line: int, long_ago: bool) -> Dictionary:
 	var o: Dictionary = info.events[str(event)].ops[line]
 	var interval := int(o.halfMinutes)
@@ -1081,10 +1081,10 @@ func add_model_relief(model: Node3D, stem: String) -> void:
 # ---- putting creatures on the map -------------------------------------------------------------
 #
 # A map's creatures are those stored with it plus what its spawn points produce.  The game
-# fills the spawn points when a map is first entered, and so does this: group size and
-# strength are rolled from the map's row in MapStats, so each visit to a fresh map differs.
-# Once rolled, a map keeps its creatures until it refills; whoever is alive is back where it
-# started each time the party comes (0x455447, 0x469e5b).
+# fills the spawn points when a map refills, a first visit included, and so does this: group
+# size and strength are rolled from the map's row in MapStats, so each visit to a fresh map
+# differs.  Once rolled, a map keeps its creatures until it refills; whoever is alive is back
+# where it started each time the party comes (0x455447, 0x469e5b).
 
 func _populate() -> void:
 	# Rays only find the map's collision shapes after the physics engine has taken a step.
@@ -1101,7 +1101,7 @@ func _populate() -> void:
 				if kept.has("home"):
 					kept.home = _on_new_ground(t, kept.home, c[0].fly)
 			_add_creature(c[0], p, kept)
-		if not _stays:
+		if not stays:
 			herd.send_back()
 	else:
 		for a in info.actors:

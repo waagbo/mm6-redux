@@ -455,8 +455,8 @@ Light by the hour
   the party.
 - The arch over the small map has the hour's sky, indoors too: stars at night, a red dawn, the
   day, a lilac dusk. Nothing else changes indoors, as in the game.
-- An outdoor map has the game's first sky (`sky01`) when the party first comes to it, and
-  another of the game's sixteen when it comes back on another day of the month, one time in
+- An outdoor map has the game's first sky (`sky01`) when the party first comes to it or it
+  refills, and another of the game's sixteen on a return on another day of the month, one time in
   five one of the seldom ones, most of them heavy clouds.
 - Shift+L holds the light of 1 pm, for whoever wants to see the world at night. Shift+N shows
   a sunset and stars in the evening, at night and at dawn: the game has the pictures
@@ -1055,10 +1055,11 @@ in the world nor while the Rest screen is open, but once it has closed, though n
 passed, and at the end of a trip by coach; not with somebody else hired, nor without his
 quest, nor where the game refuses to open the screen, nor for a rest before he joined. New
 Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an emptied chest,
-a picked apple and the well of Luck are looked at on the last day before it is due, just after
-midnight on the day it is, 168 days after that, and with Shift+G on such a day; and who goes back
-is looked at after a rest, a wait and a rest cut short, a Town Portal within the map and the fall
-of the whole party. It checks the light of the hour: the night's
+a picked apple, the sky and the well of Luck are looked at on the last day before it is due, just
+after midnight on the day it is, 168 days after that, and with Shift+G on such a day, and a door of
+Goblinwatch on the last day before that refills and on the day itself. Who goes back is looked at
+after a whole rest, a wait of an hour and a rest cut short, a Town Portal and a ship within the
+map, the fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
 share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
