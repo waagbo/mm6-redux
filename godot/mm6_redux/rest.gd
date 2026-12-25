@@ -16,12 +16,11 @@ extends Control
 ## the map's creatures near the party, with one member awake.
 ##
 ## Not the game's: hired people do not lower the food; indoors an encounter comes in where
-## the party could see it (level.gd, _encounter_place); closing the screen with more than
-## four hours of a rest or a wait left does not send the creatures back to where they
-## started (0x408f80); a refusal has no word from the active member (speech 13), and
-## opening the screen does not stop the sounds (0x48fb40); a pressed button shows for
-## PRESSED seconds, not for one frame.  On a wide screen the marble is in the middle of the
-## opening, black beside it, as a building's room is without its wide picture.
+## the party could see it (level.gd, _encounter_place); a refusal has no word from the
+## active member (speech 13), and opening the screen does not stop the sounds (0x48fb40); a
+## pressed button shows for PRESSED seconds, not for one frame.  On a wide screen the marble
+## is in the middle of the opening, black beside it, as a building's room is without its
+## wide picture.
 
 const Sounds := preload("res://sounds.gd")
 const GameFont := preload("res://font.gd")
@@ -136,8 +135,9 @@ func open() -> void:
 
 
 ## Exit and Esc (0xa7, then 0x71 at 0x42bb84): what is left of a rest or a wait passes at
-## once and everyone wakes, and the world goes on.  Nicolai may be gone, whether or not the
-## party rested (0x42bc4b).
+## once and everyone wakes, and the world goes on; if it is more than four hours, the map's
+## creatures are back where they started (main.gd, pass_time).  Nicolai may be gone, whether
+## or not the party rested (0x42bc4b).
 func close() -> void:
 	if not visible:
 		return

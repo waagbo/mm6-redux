@@ -102,8 +102,10 @@ var _solid: StaticBody3D
 var _terrain: StaticBody3D
 var _sea: StaticBody3D       # the floor of the sea, a plane under the whole map: ground, as _terrain
 var _ghost: StaticBody3D
+var refilled := 0           # the day of the map's last refill; its first visit is one
 var _kept = null            # the creatures this map had when the player last left it
 var _kept_hd := false     # which ground they stood on then
+var _stays := false         # the party never left the map: it is only built again
 var _waiting: Array = []    # groups a script asked for before the creatures were put down
 var _boards: Node3D
 var _board_solids: StaticBody3D
@@ -113,10 +115,16 @@ static func g2w(p) -> Vector3:
 	return Vector3(p[0], p[2], -p[1]) * S
 
 
-func setup(g: Node, map_name: String, saved: Dictionary) -> void:
+## Build the map `map_name` as it was left (`saved`, from snapshot()), or as on a first visit if
+## it refills now.  `stays`: the party has been on it all along, and it is only built again.
+func setup(g: Node, map_name: String, saved: Dictionary, stays := false) -> void:
 	game = g
 	map = map_name
 	info = JSON.parse_string(FileAccess.get_file_as_string("res://assets/%s/scene.json" % map))
+	_stays = stays
+	if not stays and _refills(saved):
+		saved = {}
+	refilled = int(saved.get("refilled", game.day()))
 	inside = info.kind == "indoor"
 	if hd_terrain and not inside:
 		ground = Terrain.open(map)
@@ -165,6 +173,12 @@ func setup(g: Node, map_name: String, saved: Dictionary) -> void:
 		timers.append(_timer(at[0], at[1], long_ago))
 
 
+## Whether the map refills as the party comes to it (docs/FORMATS.md, "Refills"): it has never
+## been there, or the map's Refill Days have gone by since the last time (0x48beb1, 0x46dac1).
+func _refills(saved: Dictionary) -> bool:
+	return not saved.has("refilled") or game.day() - int(saved.refilled) >= int(info.refill_days)
+
+
 ## [event id, op index] of every place a script wants to start when the map is entered.
 func load_events() -> Array:
 	return _lines_with(["OnLoadMap"])
@@ -187,7 +201,7 @@ func snapshot(left: float) -> Dictionary:
 	for door in doors:
 		d[door.id] = door.target
 	var state := {vars = vars, doors = d, swapped = swapped, sprites = sprite_swaps, facet_bits = facet_bits,
-		lights = light_swaps, hd = ground != null, sky = sky_name, left = left}
+		lights = light_swaps, hd = ground != null, sky = sky_name, left = left, refilled = refilled}
 	if populated:
 		_land()
 		state.population = population
@@ -1069,7 +1083,8 @@ func add_model_relief(model: Node3D, stem: String) -> void:
 # A map's creatures are those stored with it plus what its spawn points produce.  The game
 # fills the spawn points when a map is first entered, and so does this: group size and
 # strength are rolled from the map's row in MapStats, so each visit to a fresh map differs.
-# Once rolled, a map keeps its creatures for the rest of the session.
+# Once rolled, a map keeps its creatures until it refills; whoever is alive is back where it
+# started each time the party comes (0x455447, 0x469e5b).
 
 func _populate() -> void:
 	# Rays only find the map's collision shapes after the physics engine has taken a step.
@@ -1077,18 +1092,17 @@ func _populate() -> void:
 	await get_tree().physics_frame
 	if _kept != null:
 		var t: RefCounted = null if inside else Terrain.open(map)
+		var switched: bool = t != null and _kept_hd != (ground != null)
 		for c in _kept:
 			var p: Vector3 = c[1]
-			if t != null and _kept_hd != (ground != null):
-				# The ground was switched.  Whoever stood on the old ground stands on the new
-				# one.  Whoever stood on something built (a step, a quay, a bridge) is put
-				# down again as on arrival, and stays unless the ground now rises above it.
-				var was: float = t.surface(p.x, p.z, _kept_hd)
-				if absf(p.y - was) < 0.03:
-					p.y = t.surface(p.x, p.z, ground != null)
-				else:
-					p = _settle(p, c[0].fly)
-			_add_creature(c[0], p, c[2] if c.size() > 2 else {})
+			var kept: Dictionary = c[2] if c.size() > 2 else {}
+			if switched:
+				p = _on_new_ground(t, p, c[0].fly)
+				if kept.has("home"):
+					kept.home = _on_new_ground(t, kept.home, c[0].fly)
+			_add_creature(c[0], p, kept)
+		if not _stays:
+			herd.send_back()
 	else:
 		for a in info.actors:
 			_add_creature(a, _settle(Vector3(a.pos[0], a.pos[1], a.pos[2]), a.fly))
@@ -1098,6 +1112,15 @@ func _populate() -> void:
 	for o in _waiting:
 		summon(o)
 	_waiting.clear()
+
+
+## Where a creature's place `p` is once the ground has been switched.  What stood on the old
+## ground stands on the new one.  What stood on something built (a step, a quay, a bridge) is put
+## down again as on arrival, and stays unless the ground now rises above it.
+func _on_new_ground(t: RefCounted, p: Vector3, fly: bool) -> Vector3:
+	if absf(p.y - t.surface(p.x, p.z, _kept_hd)) < 0.03:
+		return Vector3(p.x, t.surface(p.x, p.z, ground != null), p.z)
+	return _settle(p, fly)
 
 
 func _add_creature(rec: Dictionary, at: Vector3, kept := {}) -> void:

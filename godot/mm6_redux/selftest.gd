@@ -154,13 +154,15 @@ func run(game: Node, out_dir: String) -> void:
 		g.house.key(_key(KEY_Y))
 	await _frames(120)
 	_check("the exit door leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
-	# `town` holds the records the map was left with; each creature is put down where it had
-	# walked to, and still belongs to the place it started from.
+	# `town` holds the records the map was left with; each creature is put down where it started,
+	# not where it had walked to.
 	var same: bool = g.level.population.size() == town.size() and g.level.herd.all.size() == town.size()
+	var walked := 0
 	for k in mini(town.size(), g.level.herd.all.size()):
 		var back: RefCounted = g.level.herd.all[k]
-		same = same and town[k][0].monster == back.rec.monster and town[k][1] == back.start and town[k][2].home == back.home
-	_check("the town keeps the creatures it rolled, each where it had walked to (%d)" % town.size(), same)
+		same = same and town[k][0].monster == back.rec.monster and town[k][2].home == back.start
+		walked += int(town[k][1] != town[k][2].home)
+	_check("the town keeps the creatures it rolled, each back where it started (%d, %d of them had walked)" % [town.size(), walked], same)
 	g.qbits[300] = ""       # as if the key had just been used again
 	_through(101)
 	await _frames(40)
@@ -942,6 +944,7 @@ func _screen_frame() -> void:
 	await _calendar(o)
 	await _timers(o)
 	await _nicolai_slips_away()
+	await _refills()
 	await _sky_by_day(o)
 	await _light(o)
 	await _spellbook(o)
@@ -2638,6 +2641,137 @@ func _nicolai() -> Dictionary:
 		building = int(g.npc_house.get(13, int(g.world.npcs["13"].house))), topic = int(g.topics_of(13)[0])}
 
 
+## Refills (docs/FORMATS.md, "Refills"), on New Sorpigal, which refills when 168 days have gone by
+## since its last refill, and the creatures that go back to where they started (0x408f80).  The
+## party first comes on Thursday 4 January, day 3, so the map is due on day 171 and, refilled
+## then, on day 339.  Ends in New Sorpigal as on a first visit, with the clock as it was.
+func _refills() -> void:
+	var r: Control = g.rest
+	if r == null:
+		return
+	const MARKED := {dead = true, hurt = true, away = true, angry = true, crate = true, apple = true}
+	const BACK := {dead = true, hurt = false, away = false, angry = false, crate = true, apple = true}
+	const NEW := {dead = false, hurt = false, away = false, angry = false, crate = false, apple = false}
+	var clock: float = g.time
+	var gold := int(g.party.Gold)
+	var food := int(g.party.get("Food", 0))
+	g.set_clock(THURSDAY)
+	g.enter("d01", {})
+	g.saved.erase("oute3")
+	await _arrive("oute3")
+	var seen: Array = [_marks()]
+	await _leave_marks()
+	seen.append(_marks())
+	g.enter("d01", {})
+	await _until(170, "20:00")
+	await _arrive("oute3")
+	seen.append(_marks())
+	_check("back on the last day before a refill, the dead are dead and the chest is empty, but who was hurt, led away and angry is at its place, whole and peaceful (%s)" % [seen],
+		seen == [NEW, MARKED, BACK])
+	for i in 10:        # the well's timer catches up with the clock
+		g.pass_time(1.0)
+		await _drawn(1)
+	g.level.vars.MapVar70 = 0       # the well of Luck is drunk dry
+	var drinks := [_says(110)]
+	g.enter("d01", {})
+	await _until(171, "0:01")
+	await _arrive("oute3")
+	seen = [_marks()]
+	g.pass_time(1.0)
+	await _drawn(2)
+	drinks.append(_says(110))
+	_check("just after midnight, 168 days after the first visit and four hours after the last, the map is as on a first visit, its well of Luck full (%s, %s)" % [
+		seen, drinks], seen == [NEW] and drinks == ["Refreshing!", "+2 Luck permanent"])
+	await _leave_marks()
+	g.enter("d01", {})
+	await _until(338, "23:00")
+	await _arrive("oute3")
+	seen = [_marks()]
+	await _until(339, "12:00")
+	await _leave_marks()
+	g.switch_terrain()
+	g.switch_terrain()
+	while not g.level.populated:
+		await _frames(1)
+	seen.append(_marks())
+	g.enter("d01", {})
+	await _arrive("oute3")
+	seen.append(_marks())
+	_check("it refills 168 days after the refill, not before, and Shift+G on that day neither refills it nor sends anyone back (%s)" % [seen],
+		seen == [BACK, MARKED, NEW])
+
+	# ---- the creatures of the map the party is on
+	await _leave_marks()
+	seen = []
+	g.party.Food = 20
+	for way in ["rest", "hour", "dawn"]:
+		r.open()
+		_seed_rest(r, false)
+		_click_rest(r, way)
+		if way == "rest":
+			await _rest_screen_idle(r)      # to its end: it closes the screen
+		else:
+			await _drawn(2)
+			_click_rest(r, "exit")
+		seen.append(_marks())
+	_check("a rest to its end sends nobody back, nor does Exit with an hour left of a wait, but Exit with more than four hours left does (%s)" % [seen],
+		seen == [MARKED, MARKED, BACK])
+	await _leave_marks()
+	g.book.open()
+	g.book.choose(0)
+	seen = [_marks()]
+	g.combat.party_down()
+	seen.append(_marks())
+	_check("a Town Portal within the map moves only the party; when the whole party falls there, the creatures go back and nothing refills (%s)" % [seen],
+		g.level.map == "oute3" and seen == [MARKED, BACK])
+	g.party.Gold = gold
+	g.party.Food = food
+	g.team.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.enter("d01", {})
+	g.saved.erase("oute3")
+	await _arrive("oute3")
+	g.saved.erase("d01")
+	g.clear_message()
+	await _frames(20)
+
+
+## The party comes to `map`, and its creatures have been put down.
+func _arrive(map: String) -> void:
+	g.enter(map, {})
+	while not g.level.populated:
+		await _frames(1)
+
+
+## What the party can leave behind in New Sorpigal: a hostile creature dead, a peaceful one hurt,
+## angry and 8 m from its place, the crate of event 75 empty and the apple of event 111 picked.
+## What the map keeps of its creatures is brought up to date once a frame.
+func _leave_marks() -> void:
+	var herd: Node3D = g.level.herd
+	var foes: Array = herd.all.filter(func(c) -> bool: return herd.alive(c) and herd.kind(c).get("hostility", 0) == 4)
+	var calm: Array = herd.all.filter(func(c) -> bool:
+		return herd.alive(c) and herd.kind(c).get("hostility", 0) == 0 and int(herd.kind(c).get("hp", 1)) > 1)
+	herd.wound(foes[0], 10000)
+	herd.wound(calm[0], 1)
+	calm[0].place = g.level.floor_at(calm[0].home.x + 8.0, calm[0].home.z)
+	g.events.run(75)
+	g.events.run(111)
+	await _drawn(2)
+	g.clear_message()
+
+
+## What there is of that on the map.
+func _marks() -> Dictionary:
+	var herd: Node3D = g.level.herd
+	var living: Array = herd.all.filter(func(c) -> bool: return herd.alive(c))
+	return {dead = living.size() < herd.all.size(),
+		hurt = living.any(func(c) -> bool: return c.hp < int(herd.kind(c).get("hp", 1))),
+		away = living.any(func(c) -> bool: return Vector2(c.place.x - c.home.x, c.place.z - c.home.z).length() > 1.0),
+		angry = living.any(func(c) -> bool: return herd.hostility(c) != int(herd.kind(c).get("hostility", 0))),
+		crate = g.level.vars.has("chest1"),
+		apple = int(g.level.vars.get("MapVar9", 0)) == 1 and g.level.sprite_swaps.has(298)}
+
+
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.
 func _until(day: int, at: String) -> void:
 	g.pass_time(day * g.DAY + _clock(at) - g.time)
@@ -3529,8 +3663,8 @@ func _menus() -> void:
 		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY
 		and g.qbits.keys() == g.world.get("start_quests", []).map(func(q): return int(q.bit))
 		and g.saved.is_empty() and not g.items.has(489))
-	_check("and the clock is back at 9 in the morning of the first Monday (%s)" % g.date(), g.day() == 0 and g.hour() == 9
-		and g.date().begins_with("Monday 1 January 1165, 9:"))
+	_check("and the clock is back at 9 in the morning of the first Monday (%s), the day the first map now counts to its refill from" % g.date(),
+		g.day() == 0 and g.hour() == 9 and g.date().begins_with("Monday 1 January 1165, 9:") and g.level.refilled == 0)
 	_check("as in the game a day without a rest is counted already, so the first 3:00 makes a new party Weak (%d)" %
 		g.team.days_without_rest, g.team.days_without_rest == 1)
 	await _frames(90)

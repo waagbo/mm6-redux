@@ -17,6 +17,9 @@ extends Node3D
 ## hostile and makes it stagger; low on hit points it runs, and at none it dies and leaves a
 ## body that can be searched.  combat.gd does the rolls.
 ##
+## Whoever is alive goes back to where it started, whole and as peaceful as its kind, as the
+## party comes to the map and when more than four hours pass at once (0x408f80, `send_back`).
+##
 ## Not the game's:
 ## - A creature keeps the heading it walked in.  The game turns every creature that stands
 ##   or fidgets towards the party; here it turns to you only when you use it (E or a click),
@@ -188,6 +191,31 @@ func add(entry: Array) -> Creature:
 			p[0].seek(float(p[2]) * p[0].speed_scale, true)
 	all.append(c)
 	return c
+
+
+## Every living creature is back where it started, with its full hit points, standing, and turned
+## one of the 256 ways the game rolls; and every creature is as hostile as its kind is
+## (0x408f80, docs/FORMATS.md, "Creatures go back").  The dead stay where they fell.
+func send_back() -> void:
+	for c: Creature in all:
+		c.kept.erase("hst")
+		if not alive(c):
+			continue
+		c.kept.erase("hp")
+		c.hp = int(c.kind.get("hp", 1))
+		c.push = Vector3.ZERO
+		c.fighting = false
+		_stand(c, rng.randf() * 2.0)    # not all at once, as in add()
+		var way := float(256 + rng.randi() % 256) / 2048.0 * TAU
+		c.heading = atan2(cos(way), -sin(way))
+		c.facing = c.heading
+		c.kept.yaw = c.heading
+		c.place = c.home
+		c.start = c.home
+		c.entry[1] = c.home
+		c.node.position = c.home + Vector3(0.0, c.lift, 0.0)
+		if c.sprite == null:
+			c.node.rotation.y = c.facing
 
 
 ## The creature of a population entry, or null.
