@@ -12,7 +12,8 @@ extends SceneTree
 ## as quick spells: Ice Blast's shards, whom Destroy Undead hurts, and where Toxic Cloud
 ## goes.  Then the ten that go their own way: the fans of Sparks, Poison Spray and
 ## Shrapmetal, how Sparks and Rock Blast roll, Starburst, Death Blossom, Prismatic Light, Sun
-## Ray and Moon Ray at their hours, and Armageddon, which strikes the whole map.  And
+## Ray and Moon Ray at their hours, and Armageddon, which strikes the whole map; and the
+## minute after midnight, when Dark spells are free, and after noon, when Light spells are.  And
 ## Roderick's own Spirit Arrow, what it does, and what stops it; the same as his quick spell,
 ## set in the Spellbook, which F casts until his points are gone and Ctrl+click casts at a
 ## creature; and a creature's fire bolt that hits the ground.
@@ -30,7 +31,7 @@ const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "mete
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
-	"quick_spell", "quick_attack_spells", "ctrl_click", "party_falls", "indoors"]
+	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "party_falls", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -140,7 +141,7 @@ func _run() -> void:
 		ice_blast = _ice_blast, toxic_cloud = _toxic_cloud, ring = _ring, fire_blast = _fire_blast, aimed_fans = _aimed_fans, fan_hits = _fan_hits,
 		rock_blast = _rock_blast, sparks = _sparks, starburst = _starburst, death_blossom = _death_blossom,
 		sun_ray = _sun_ray, moon_ray = _moon_ray, armageddon = _armageddon,
-		left_in_armageddon = _left_in_armageddon,
+		left_in_armageddon = _left_in_armageddon, free_spells = _free_spells,
 		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
 		party_falls = _party_falls, indoors = _indoors}
 	for part in parts:
@@ -291,11 +292,11 @@ func _caster(spell: int) -> int:
 	return SERENA if _school(spell) in [5, 6] else ZOLTAN
 
 
-## The caster of `spell`, ready and with all its spell points, casts it as a player does: C,
-## a click on the tab of the spell's school, and two on the spell.
-func _cast(spell: int) -> void:
+## The caster of `spell`, ready and with all its spell points, or `points` of them, casts it
+## as a player does: C, a click on the tab of the spell's school, and two on the spell.
+func _cast(spell: int, points := -1) -> void:
 	var m: Dictionary = g.team.members[_caster(spell) - 1]
-	m.sp = m.full_sp
+	m.sp = m.full_sp if points < 0 else points
 	m.recovery = 0.0
 	g.team.choose(_caster(spell))
 	g.sounds.heard.clear()
@@ -1717,7 +1718,7 @@ func _sun_ray() -> void:
 
 
 ## The clock is set to an hour of the day it shows.
-func _at_hour(hour: int, minute := 0) -> void:
+func _at_hour(hour: int, minute := 0.0) -> void:
 	g.set_clock(g.day() * 1440.0 + hour * 60.0 + minute)
 
 
@@ -1969,6 +1970,69 @@ func _everyone_home(party: Vector3, turn: Vector3) -> void:
 	g.player.global_position = party
 	g.player.rotation = turn
 	g.player.camera.rotation = Vector3.ZERO
+
+
+## Dark spells take no spell points in the minute after midnight, every day, and Light spells
+## none in the minute after noon (0x422bfe); their recovery stays, and other schools' spells
+## cost what they always do.  With too few points for the table's price the Spellbook and
+## Ctrl+click cast them all the same in that minute, but F attacks (0x42b1cd).
+func _free_spells() -> void:
+	_ready_party()
+	var now: float = g.time
+	var gob = await _place_target(3.0)
+	if gob == null:
+		return
+	_sturdy()
+	_learn(0)
+	var m: Dictionary = g.team.members[ZOLTAN - 1]
+	for day in [336, 336 + 40]:     # the first day of a year, and one well into it
+		var wrong: Array = []
+		for row in [[92, 23, 59.9, 50], [92, 0, 0.0, 0], [92, 0, 0.9, 0], [92, 0, 1.0, 50], [92, 12, 0.0, 50], [92, 1, 0.0, 50],
+				[82, 11, 59.9, 40], [82, 12, 0.0, 0], [82, 12, 0.9, 0], [82, 12, 1.0, 40], [82, 0, 0.0, 40],
+				[15, 0, 0.0, 4], [15, 12, 0.0, 4]]:
+			g.set_clock(day * 1440.0)
+			_at_hour(row[1], row[2])
+			_cast(row[0])
+			if int(m.full_sp) - int(m.sp) != row[3] or not is_equal_approx(m.recovery / POINT, SPELLS[row[0]][2][0][1]) or cb.missiles.is_empty():
+				wrong.append("%s at %d:%04.1f: %d points, recovery %.0f, %d missiles" % [SPELLS[row[0]][0], row[1], row[2],
+					int(m.full_sp) - int(m.sp), m.recovery / POINT, cb.missiles.size()])
+			cb.clear()
+		_check("on day %d of the year Shrapmetal, of Dark, is free from 0:00 to 0:01, Destroy Undead, of Light, from 12:00 to 12:01, and Sparks never; the recovery stays (not: %s)" % [
+			g.day_of_year(), wrong], wrong.is_empty())
+	for row in [[92, 0], [82, 12]]:
+		var spell: int = row[0]
+		_at_hour(row[1])
+		_cast(spell, 0)
+		var sent: int = cb.missiles.size()
+		cb.clear()
+		_set_quick(ZOLTAN, SPELLS[spell][1], TAB + TAB_STEP * _school(spell))
+		m.sp = 0
+		g.set_mouse_look(false)
+		_click_with_ctrl(_seen_at(gob))
+		_check("with no points left %s is cast in its free minute from the Spellbook (%d missiles) and with Ctrl+click (%d)" % [
+			SPELLS[spell][0], sent, cb.missiles.size()], sent > 0 and cb.missiles.size() == sent and int(m.sp) == 0 and g.last_message == "")
+		cb.clear()
+		g.set_mouse_look(true)
+		var price: int = SPELLS[spell][2][0][0]
+		var did: Array = []
+		for key in [KEY_F, KEY_Q]:
+			cb.rng.seed = 5         # both hit, or both miss
+			_press_f(ZOLTAN, price - 1, key)
+			did.append([cb.missiles.map(func(mi) -> int: return int(mi.object)), m.recovery / POINT, int(m.sp), g.sounds.heard[0]])
+			await _until_quiet(FLIGHT)
+		_check("F with %d points then is the attack, as Q (missiles, recovery, points, sound: %s and %s)" % [price - 1, did[0], did[1]],
+			did[0] == did[1] and did[0][2] == price - 1 and not g.sounds.heard.has(_sound(spell)))
+		_press_f(ZOLTAN, price)
+		_check("and with %d it casts %s and leaves them (%d missiles, %d points)" % [price, SPELLS[spell][0], cb.missiles.size(), m.sp],
+			cb.missiles.size() == sent and int(m.sp) == price and g.sounds.heard.has(_sound(spell)))
+		cb.clear()
+		_at_hour(row[1], 1.0)
+		_cast(spell, price - 1)
+		_check("a minute later too few points refuse it again (%s)" % g.last_message,
+			g.last_message == "Not enough spell points" and int(m.sp) == price - 1 and m.recovery == 0.0 and cb.missiles.is_empty())
+	g.set_clock(now)
+	_learn(-1)
+	_ready_party()
 
 
 ## Roderick, ready and with `points` spell points, chooses Spirit Arrow in the Spellbook.

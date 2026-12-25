@@ -182,7 +182,9 @@ The Spellbook
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
   Speed). With too few points nothing is cast and the status bar says "Not enough spell
-  points".
+  points". As in the game, Dark spells take no spell points in the minute after midnight,
+  every day, and Light spells none in the minute after noon; F still attacks if the member
+  has fewer points than the spell costs at other times.
 - Spirit Arrow flies at 40 m/s at the creature in the crosshair, or else the nearest one
   in view, or straight ahead. It must roll to hit, as an arrow does, with the member's
   attack for a shot and 5 for each point of Spirit Magic, so it can miss; a hit does 1-6
@@ -672,8 +674,7 @@ Sound effects
 - The Spellbook: opening it does not stop the sounds that are playing, as the game does,
   and the frame's button shows pressed for a tenth of a second, where the game shows it
   for a frame. A member whose quick spell is set says nothing (there are no voices).
-  Dark spells are not free in the minute after midnight, nor Light spells in the minute
-  after noon, and a cursed caster casts as well as any.
+  A cursed caster casts as well as any.
 - An arrow of the party's is harder to hit with from 10.24 m on, and harder again from
   25.6 m: in the game the distance does not count for the party (`docs/FORMATS.md`,
   "the missile of Spirit Arrow").
@@ -1162,7 +1163,8 @@ they lie still, and Sparks leap up from a level floor; Moon Ray gives the member
 takes; Armageddon shakes for two seconds, strikes the whole map and can be cast as often in a day
 as it should, and a party that leaves the map meanwhile finds its creatures on the ground when it
 comes back; each spell for outdoors, indoors, the day or the night is refused elsewhere and
-at other hours; a Fireball flies at
+at other hours; Dark spells are free in the minute after midnight and Light spells in the one
+after noon, and only then; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the

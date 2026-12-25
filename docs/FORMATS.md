@@ -542,7 +542,8 @@ The screen frame (the game draws at 640x480)
     which costs 2 at Expert where the text has 1. Every Dark spell is free in the minute
     after midnight, every day, and every Light spell in the minute after noon (0x422bfe looks
     at the hour, 0x908d20, being 0 or 12 and the minute, 0x908d24, being 0). The quick spell's
-    key looks at the table's points without this rule (0x42b1cd).
+    key looks at the table's points without this rule (0x42b1cd), so with too few of them it
+    attacks in that minute too; a click with Ctrl looks at no points (0x420b2d) and casts.
   - With too few spell points nothing is cast: "Not enough spell points" (`global.txt`
     586) for two seconds, no sound (0x422c37). A cursed member fails half the time (rand()
     % 100 < 50): "Spell failed" (428), sound 209, the points gone and 100 of recovery.

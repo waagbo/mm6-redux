@@ -9,9 +9,7 @@ extends RefCounted
 ## Built are the attack spells, in the table BUILT; Armageddon goes on in armageddon.gd.  A
 ## member who chooses another is told so, and keeps its spell points.
 ##
-## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56),
-## and Dark spells are not free in the minute after midnight, nor Light spells in the minute
-## after noon (0x422bfe).
+## Not as in the game yet: a cursed member's cast does not fail half the time (0x422c56).
 
 const Member := preload("res://member.gd")
 
@@ -89,6 +87,7 @@ const UNDEAD := [24, 31, 51]        # Ghosts, Liches and Skeletons: (a tier's nu
 # The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
 const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32, 34, 35, 37, 39, 41, 42, 43, 44, 45, 58,
 	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
+const FREE_HOURS := {7: 12, 8: 0}   # Light and Dark: in the first minute of this hour their spells are free (0x422bfe)
 const RING_REACH := [5.12, 10.24, 10.24]    # metres from the party Ring of Fire reaches, by mastery (512 and 1024 units, 0x42398e)
 const VIEW_REACH := 40.96           # metres a strike at everyone in view reaches (4096 units, 0x424142)
 const FAN_ANGLE := 2048 * 60 / 360  # a fan of missiles spreads over 60 degrees, in the game's 2048ths of a turn
@@ -120,15 +119,22 @@ func skill_for(m: Dictionary, spell: int) -> Array:
 
 
 ## What `spell` costs member `m` at its mastery, {points, recovery}, by the game's table
-## (0x422be5, 0x422bec).
+## (0x422be5, 0x422bec); the points are not taken while it is_free().
 func cost(m: Dictionary, spell: int) -> Dictionary:
 	var s := entry(spell)
 	var mastery := int(skill_for(m, spell)[1])
 	return {points = int(s.points[mastery]), recovery = float(s.recovery[mastery])}
 
 
+## True in the one minute of every day in which `spell` takes no spell points: a Dark one the
+## minute after midnight, a Light one the minute after noon (0x422bfe).
+func is_free(spell: int) -> bool:
+	return game.minute() == 0 and FREE_HOURS.get(int(entry(spell).school), -1) == game.hour()
+
+
 ## F, the game's S (0x42b167): the selected member casts its quick spell; with none, or with
-## too few spell points for it, the member attacks, as with Q.
+## too few spell points for it, the member attacks, as with Q.  The key looks at the table's
+## points (0x42b1cd), also while the spell is_free().
 func quick_or_attack() -> void:
 	var n: int = game.team.selected
 	if n == 0:
@@ -152,10 +158,10 @@ func quick_at(at = null) -> void:
 
 ## Member `n` casts `spell` (0x422580) at the creature aimed at (`at` as for combat.gd's
 ## picked()) or else the nearest one in view.  One who cannot act yet does not.  At its mastery
-## of the spell's school the spell costs spell points and recovery (0x422be5, 0x422bec);
-## with too few points nothing is cast, and the status bar says so (0x422c37).  The
-## recovery is the table's as it stands: Speed does not shorten it (0x425ce9).  True if it
-## was cast.
+## of the spell's school the spell costs spell points, unless it is_free(), and recovery
+## (0x422be5, 0x422bec); with too few points nothing is cast, and the status bar says so
+## (0x422c37).  The recovery is the table's as it stands: Speed does not shorten it
+## (0x425ce9).  True if it was cast.
 func member_casts(n: int, spell: int, at = null) -> bool:
 	var team: RefCounted = game.team
 	var s := entry(spell)
@@ -167,6 +173,8 @@ func member_casts(n: int, spell: int, at = null) -> bool:
 	var m: Dictionary = team.members[n - 1]
 	var skill := skill_for(m, spell)
 	var takes := cost(m, spell)
+	if is_free(spell):
+		takes.points = 0
 	if int(m.sp) < takes.points:
 		game.say(_text("too_few"), game.combat.SAID)
 		return false
