@@ -411,18 +411,23 @@ func _place_target(metres: float) -> RefCounted:
 		for turn in 16:
 			var away := Vector3(sin(turn * TAU / 16.0), 0.0, cos(turn * TAU / 16.0))
 			var spot: Vector3 = g.level.on_ground(gob.place + away * metres)
-			if absf(spot.y - gob.place.y) > 1.0 or not g.level.sees(spot + low, herd.middle(gob)) \
-					or herd.aimed(spot + low, herd.middle(gob)) != gob \
-					or not _clears_ground(spot + low, herd.middle(gob)):
+			if absf(spot.y - gob.place.y) > 1.0 or not _clear_shot(spot + low, gob):
 				continue
 			_stand_at(spot, gob)
 			await _frames(30)
-			if g.player.global_position.distance_to(spot) < 0.3 and cb.picked() == gob \
-					and g.level.sees(cb.party_shoots_from(), herd.middle(gob)):
+			# Once more from where the party came to stand: a little beside the spot another of
+			# the camp can be in the way.
+			if g.player.global_position.distance_to(spot) < 0.3 and cb.picked() == gob and _clear_shot(cb.party_shoots_from(), gob):
 				_check("New Sorpigal has a Goblin in the clear to shoot at, %.1f m off" % g.player.global_position.distance_to(gob.place), true)
 				return gob
 	_check("New Sorpigal has a Goblin in the clear to shoot at", false)
 	return null
+
+
+## A missile from `from` reaches creature `c`: no wall, no bank and nobody else is in its way.
+func _clear_shot(from: Vector3, c: RefCounted) -> bool:
+	var to: Vector3 = herd.middle(c)
+	return g.level.sees(from, to) and herd.aimed(from, to) == c and _clears_ground(from, to)
 
 
 ## The ground stays 0.2 m below the line a-b, looked at from above: a level ray goes
