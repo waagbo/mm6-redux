@@ -314,7 +314,7 @@ func _learning() -> void:
 
 ## A living creature of the game's kind `kind` shown as a model with a skeleton, with a
 ## clear view from `metres` away towards the party's side, or null.
-func _model(kind: String, metres: float, used: Array) -> RefCounted:
+func _model(kind: String, metres: float, used: Array, room := 3.0) -> RefCounted:
 	var all: Array = herd.all.filter(func(c) -> bool:
 		return c.kind.get("name", "") == kind and herd.alive(c) and c.sprite == null and not used.has(c))
 	all.sort_custom(func(a, b) -> bool: return a.place.distance_to(g.player.global_position) < b.place.distance_to(g.player.global_position))
@@ -325,19 +325,19 @@ func _model(kind: String, metres: float, used: Array) -> RefCounted:
 			var away := Vector3(sin(turn * TAU / 8.0), 0.0, cos(turn * TAU / 8.0))
 			var spot: Vector3 = g.level.on_ground(c.place + away * (metres + c.radius))
 			if absf(spot.y - c.place.y) < 1.5 and g.level.sees(spot + Vector3(0.0, 1.0, 0.0), herd.middle(c)) \
-					and _alone(c, spot):
+					and _alone(c, spot, room):
 				_stand_at(spot, c)
 				return c
 	return null
 
 
-## Nobody else near the creature, near `spot`, or in the way between them.
-func _alone(c, spot: Vector3) -> bool:
+## Nobody else within `room` metres of the creature, near `spot`, or in the way between them.
+func _alone(c, spot: Vector3, room := 3.0) -> bool:
 	for o in herd.all:
 		if o == c or not herd.alive(o):
 			continue
 		var line := Geometry3D.get_closest_point_to_segment(o.place, spot, c.place)
-		if o.place.distance_to(c.place) < 3.0 or o.place.distance_to(spot) < 4.0 or o.place.distance_to(line) < 1.5:
+		if o.place.distance_to(c.place) < room or o.place.distance_to(spot) < 4.0 or o.place.distance_to(line) < 1.5:
 			return false
 	return true
 
@@ -537,7 +537,7 @@ func _every_look() -> void:
 func _weak_caster() -> void:
 	_ready_party()
 	_learn(2)
-	var gob = await _place_goblin(12.0, [])
+	var gob = await _place_goblin(12.0, [], 8.0)     # nobody else in the burst, whose dice would come first
 	if gob == null:
 		return
 	var spot: Vector3 = g.player.global_position
@@ -553,13 +553,8 @@ func _weak_caster() -> void:
 		g.player.camera.rotation = look
 		g.player.reset_physics_interpolation()
 		await _frames(3)
+		cb.rng.seed = 21
 		_cast(6)
-		# The same dice until it bursts, whatever others roll while it flies.
-		for waited in FLIGHT:
-			if cb.missiles.is_empty():
-				break
-			cb.rng.seed = 21
-			await physics_frame
 		await _until_quiet(FLIGHT)
 		done.append(500 - int(gob.hp))
 	_check("Weak, Zoltan's Fireball does the %s half the damage of the same roll (%d, then %d)" % [gob.title, done[0], done[1]],
@@ -567,10 +562,10 @@ func _weak_caster() -> void:
 	_ready_party()
 
 
-func _place_goblin(metres: float, used: Array) -> RefCounted:
-	var gob = _model("Goblin", metres, used)
+func _place_goblin(metres: float, used: Array, room := 3.0) -> RefCounted:
+	var gob = _model("Goblin", metres, used, room)
 	if gob == null:
-		gob = _model("Peasant", metres, used)
+		gob = _model("Peasant", metres, used, room)
 	if not _check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null):
 		return null
 	await _frames(3)
