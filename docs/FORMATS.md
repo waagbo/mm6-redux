@@ -401,8 +401,8 @@ The screen frame (the game draws at 640x480)
     in "party_rules"; the known spells as a list of their numbers, the resistances in the
     order of `stats.txt`: Fire, Electricity, Cold, Poison, Magic) and works out the stats,
     level, hit points, spell points, armour class, recovery, blow, shot, stun and death's
-    Endurance by these routines. What it does not keep yet counts 0: active spells,
-    enchanted items and artifacts, hired people, broken items, a second weapon. The Quick
+    Endurance by these routines, with the active spells ("Active spells", below). What it
+    does not keep yet counts 0: enchanted items and artifacts, hired people, broken items, a second weapon. The Quick
     Start party has hit points 31 31 24 24, spell points 7 7 22 22, armour class 14 0 0 0,
     recovery 120, 100 (bow 100), 81, 60, a blow's attack 2 3 1 1 and Alexis's shot 3.
 - Read from `MM6.exe`, fighting in real time (the viewer's `combat.gd`, `creatures.gd`
@@ -475,8 +475,9 @@ The screen frame (the game draws at 640x480)
     unconscious, `dead` when dead.
   - The whole party down (0x488b1b, then 0x453ce3): the "losegame" video, a week passes,
     the gold is lost (half kept with Guardian Angel), every condition and buff is cleared,
-    each member has 1 hit point, spell points stay, the first is selected, and the party
-    stands in New Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
+    each member has 1 hit point (more with an Expert's or a Master's Guardian Angel; see
+    "Active spells"), spell points stay, the first is selected, and the party stands in New
+    Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
@@ -696,6 +697,100 @@ The screen frame (the game draws at 640x480)
     halved if the caster is weak, less the actor's resistance to the spell's kind (Magic),
     with line 134; the actor is pushed as by an explosion (0x431989), but along the
     missile's flight.
+- Active spells, read from `MM6.exe`: the spells that last until a time on the clock.
+  - One is 16 bytes: the time it ends (int64, 0 for none), its power (int16), its caster's
+    mastery (int16, 1-3), an overlay (int16), and a byte each for the caster and flags. The party
+    has 16 from 0x908e34: 0 Protection from Fire, 1 Cold, 2 Electricity, 3 Magic, 4 Poison, 5
+    Feather Fall, 6 Water Walk, 7 Fly, 8 Guardian Angel, 10 Wizard Eye, 11 Torch Light. A
+    member has 16 from + 0x1268: 0 Bless, 1 Heroism, 2 Haste, 3 Shield, 4 Stone Skin, and what
+    raises 5 Luck, 6 Intellect, 7 Personality, 8 Accuracy, 9 Speed, 10 Might, 11 Endurance.
+  - A cast (0x44a970) takes a place that is free or whose spell ends no later than the new
+    one, whatever their powers; a spell that would end sooner than the one there changes
+    nothing. 0x44aa60 ends one.
+  - What each adds (0x483800, by the number of the stat): its power, to the stat it is named
+    for, Stone Skin to armour class, Bless to a blow's and a shot's attack, Heroism to a
+    blow's damage, the party's protections to every member's resistance. Haste takes 25 off
+    the recovery of a blow and a shot (0x481e26). Shield halves the damage of a creature's
+    arrow (object 500) and laser bolt (590) that hit the member, before its resistance
+    (0x431f3e).
+  - The nineteen of them the viewer has so far; s is the skill, and three values are
+    Normal, Expert and Master:
+
+    | Spell | Case | Power | Lasts | For |
+    | --- | --- | --- | --- | --- |
+    | Protection from Fire (3), Electricity (14), Cold (25), Magic (36), Poison (69) | 0x4236e3, 0x42439d, 0x424f99, 0x426087, 0x427ebb | s, 2s, 3s | s hours | the party |
+    | Haste (5) | 0x42379f | 0 | 64 + s minutes, at Master 64 + 3s | one member, everyone from Expert |
+    | Shield (17), Stone Skin (38), Bless (46), Heroism (51) | 0x42472a, 0x426151, 0x4266e4, 0x426c21 | s + 5, Shield 0 | 64 + 5s minutes, at Master 64 + 15s | one member, everyone from Expert |
+    | Lucky Day (48), Precision (59), Speed (73) | 0x42698d, 0x4275cd, 0x428114 | 2s + 10, 3s + 10, 3s + 10 | s hours | one member, everyone at Master |
+    | Meditation (56): Intellect and Personality; Power (75): Might and Endurance | 0x427359, 0x4283b8 | the same | s hours | one member, everyone at Master |
+    | Guardian Angel (50) | 0x426b97 | 0 | s hours | the party |
+    | Day of the Gods (83): all seven stats | 0x428a43 | 2s + 10, 3s + 10, 4s + 10 | 2s, 3s, 4s hours | everyone |
+    | Hour of Power (85): Bless, Heroism, Stone Skin, Shield and Haste | 0x428da4 | s + 5, Shield and Haste 0 | 64 + 5fs minutes, Haste 64 + fs, with f 2, 3, 12 | everyone |
+    | Day of Protection (94): the five protections, Feather Fall and Wizard Eye | 0x4295fe | 2s, 3s, 4s | s + 4 hours | the party |
+
+    A Weak member gets no Haste, from either spell; the cast costs the same.
+  - A spell for one member asks for it (0x422000; the bytes at 0x42244c, by spell - 5, say
+    from which mastery each does not): window 0x1b with four round buttons, radius 35, at the
+    faces' (52, 165, 280, 390; 422) with the keys 1-4 (message 0x45), and "Select Target"
+    (`global.txt` 39) in the status bar for two seconds. The world and its clock stand still
+    (0x4194b1 calls 0x420db0), so the keys for walking, attacking and casting do nothing
+    (0x42adbe). Esc closes it with nothing spent (0x42be55); another cast or an attack does too
+    (0x422124, 0x429efe). When a member is chosen (0x42c3a7) the caster gets a recovery of 300
+    ticks, which 0x482c80 lets stand when the cast's own is shorter, as it is for all ten of
+    these; then the cast goes on, and only now are the spell points looked at: with too few
+    nothing is cast, but the 300 ticks stay.
+  - What ends them: their time, looked at once a frame as the clock runs (0x488973-0x488a1f,
+    0x44ab00), after which a member whose Haste ran out is Weak from that moment, also one
+    that was already (0x4889c4); a rest and every trip (0x484d40, "Resting and waiting"),
+    without the weakness; and the party's fall. 0x484520, the end of the bonuses, leaves them.
+    Hit points and spell points above the full ones stay as they are when a spell ends.
+  - The party's fall (0x453d82-0x453e8c) looks for a Guardian Angel first. With one half of the
+    gold stays, and the members wake with 1 hit point if a Normal caster cast it, half of
+    their full ones for an Expert, all for a Master, worked out once every active spell and
+    condition is gone.
+  - What shows them are overlays (`DOVERLAY.BIN`: a number, a type and an animation of
+    `DSFT.BIN`; at most 50 at a time from 0x5e2190). 0x4918e0 draws a picture of w pixels
+    from x - w / 2 + 1 on with its lowest row on y; overlays of type 0 and 2 (0x4361a0,
+    0x436010) are moved down by half their height, so their middle is on their place.
+    - A cast shows one on the faces of those it is for (0x4358f0, places 100-103), their middles
+      at x 51, 163, 276 and 388, y 422: the overlay with the number of the spell's object
+      (3 has 1020, 85 has 8070), but Guardian Angel none. Day of Protection asks for 9050,
+      which the table does not have, and so gets its first entry, 1020. There are three
+      animations of six pictures, 16 ticks each: yellow, green-white and red-white stars.
+    - While it lasts each member's Bless is at x 19, 132, 245, 357, y 456 (10000), Heroism at
+      31, 144, 257, 369, y 468 (10001), Haste at 50, 163, 276, 388, y 472 (10002), Shield at
+      69, 182, 295, 407, y 468 (10003), Stone Skin at 82, 195, 308, 420, y 469 (10004). The
+      party's Guardian Angel is at (23, 24) (10007), its Water Walk at (40, 326) (10005,
+      0x42543d) and its Fly at (447, 17) (10008, 0x424a57): over the world.
+    - 0x4354e0 draws the party's on the frame's panel, their lowest row on y 254: Feather Fall
+      at x 500 (10013), Fire 521 (10009), Electricity 543 (10010), Cold 567 (10011), Poison 588
+      (10012), Magic 610 (10014); and Wizard Eye's at (556, 30) (10015).
+  - The right button, held (0x4113c0; the clock stands still meanwhile), opens a box at (38,
+    60), 400 wide, in arrus.fnt: below y 351 member x / 118's, and at x 489-625, y 230-255 the
+    party's. Both only while no other screen is up (0x4bcdd8 is 0; a house is 13) and 0x5f811c
+    is negative (not traced).
+    - The member's (0x41a560) is 162 high and 19 more for each spell. The face is at (24, 24)
+      in `facemask` at (22, 22). From (120, 22), 16 apart: "%s the %s" (`global.txt` 429) in
+      RGB(255, 255, 155); hit points (108) and spell points (212), "now / full", now in green
+      (0, 255, 0) over the full ones, white at them, red (255, 0, 0) at a quarter or less, else
+      (255, 255, 100); the condition (47), Good in white, one that is Asleep, Paralyzed,
+      Unconscious or has a medium poison or disease (225, 205, 35), one Dead, Stoned,
+      Eradicated or with a severe one (255, 35, 0), others (0, 255, 0); the quick spell's short
+      name (172), or "None" (153). At (14, 114) "Active Spells: %s" (450), with "None" if there
+      are none. From y 134 the spells, names at x 52: Heroism (440), Haste (441), Stoneskin
+      (442), Bless (443), Shield (279), Lucky Day (445), Meditation (296: Intellect or
+      Personality), Precision (447), Speed (211), Power (449: Might or Endurance), the first five
+      with their icon at x 32, its lowest row 13 below the line's top.
+    - The party's (0x41b4a0) is 63 high and 28 more for each: "Active Party Spells" (451)
+      centred at y 12, then "None" centred at y 40, or from there each in its colour: Torch Light (452) (255,
+      85, 0), Fly (455) (150, 212, 255), Water Walk (456) (0, 128, 255), Guardian (457) (255,
+      255, 128), Wizard Eye (453) and Feather Fall (454) as Fly, Prot Fire (458) as Torch Light,
+      Prot Elec (459) as Fly, Prot Cold (460) as Water Walk, Prot Poison (461) (255, 128, 128),
+      Prot Magic (462) (150, 100, 80). From Wizard Eye on they have `ibground` at x 17, 11 above
+      the line's top, and on it their icon at x 32, its lowest row 14 below it.
+    - The time that is left (0x41a2f0) ends 20 from the box's edge: days (56, 57) if there are
+      any; hours (109, 110) if any; minutes (437, 436) if any and no days; seconds (439, 438) if
+      any and no hours, also after days.
 - Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
   has no Identify Monster skill, so everyone sees the same):
   - While the right button is held in the 3D view the thing under the pointer is read

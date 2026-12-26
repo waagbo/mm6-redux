@@ -20,6 +20,12 @@ extends SceneTree
 ## creature; and a creature's fire bolt that hits the ground.  And that everything these spells
 ## show has a look in high resolution, which Shift+T switches also in the air (missile.gd).
 ##
+## The nineteen spells that last on the party or its members come after them (the parts
+## "protections" to "active_look"): each from the Spellbook and as quick spell at each
+## mastery, what it costs, whom it is for, which numbers it changes by how much and for how
+## long; the question for one member; what ends them; what Shield and a Guardian Angel do;
+## and the stars and icons on the frame.
+##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
 ## `--only` runs some of its parts, by the names in PARTS with commas between, for a first
@@ -35,7 +41,8 @@ const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "bl
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
-	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "struck_down", "party_falls", "indoors"]
+	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "struck_down", "party_falls",
+	"protections", "bracing", "raising", "whole_party", "asking", "running_out", "shield", "guardian_angel", "active_look", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -89,7 +96,67 @@ const SPELLS := {
 	92: ["Shrapmetal", Vector2(233.0, 137.0), [[50, 100], [50, 90], [50, 80]]],
 	97: ["Dragon Breath", Vector2(98.0, 285.0), [[100, 160], [100, 140], [100, 120]]],
 	98: ["Armageddon", Vector2(238.0, 287.0), [[150, 250], [150, 250], [150, 250]]],
+	3: ["Protection from Fire", Vector2(118.0, 137.0), [[3, 120], [3, 120], [3, 120]]],
+	5: ["Haste", Vector2(378.0, 137.0), [[5, 120], [5, 120], [5, 120]]],
+	14: ["Protection from Electricity", Vector2(117.0, 134.0), [[3, 120], [3, 120], [3, 120]]],
+	17: ["Shield", Vector2(118.0, 212.0), [[8, 120], [8, 120], [8, 120]]],
+	25: ["Protection from Cold", Vector2(114.0, 137.0), [[3, 120], [3, 120], [3, 120]]],
+	36: ["Protection from Magic", Vector2(96.0, 134.0), [[3, 120], [3, 120], [3, 120]]],
+	38: ["Stone Skin", Vector2(378.0, 137.0), [[5, 120], [5, 120], [5, 120]]],
+	46: ["Bless", Vector2(378.0, 62.0), [[2, 100], [2, 100], [2, 100]]],
+	48: ["Lucky Day", Vector2(248.0, 137.0), [[4, 120], [4, 120], [4, 120]]],
+	50: ["Guardian Angel", Vector2(118.0, 210.0), [[8, 120], [8, 120], [8, 120]]],
+	51: ["Heroism", Vector2(248.0, 212.0), [[10, 120], [10, 120], [10, 120]]],
+	56: ["Meditation", Vector2(248.0, 62.0), [[1, 120], [1, 120], [1, 120]]],
+	59: ["Precision", Vector2(236.0, 136.0), [[4, 120], [4, 120], [4, 120]]],
+	69: ["Protection from Poison", Vector2(118.0, 137.0), [[3, 120], [3, 120], [3, 120]]],
+	73: ["Speed", Vector2(245.0, 209.0), [[10, 120], [10, 120], [10, 120]]],
+	75: ["Power", Vector2(118.0, 287.0), [[20, 120], [20, 120], [20, 120]]],
+	83: ["Day of the Gods", Vector2(111.0, 210.0), [[45, 500], [45, 500], [45, 500]]],
+	85: ["Hour of Power", Vector2(377.0, 212.0), [[55, 250], [55, 250], [55, 250]]],
+	94: ["Day of Protection", Vector2(118.0, 212.0), [[70, 500], [70, 500], [70, 500]]],
 }
+# The spells that last, at skill 10 and Normal, Expert, Master, worked out by hand from
+# docs/FORMATS.md, "Active spells": what each adds to a member's numbers (_numbers), the
+# minutes it lasts, and the mastery from which it is for everyone and not for one member.
+const LASTING := {
+	3: {adds = {Fire = [10, 20, 30]}, minutes = [600, 600, 600], for_all = 0},
+	14: {adds = {Electricity = [10, 20, 30]}, minutes = [600, 600, 600], for_all = 0},
+	25: {adds = {Cold = [10, 20, 30]}, minutes = [600, 600, 600], for_all = 0},
+	36: {adds = {Magic = [10, 20, 30]}, minutes = [600, 600, 600], for_all = 0},
+	69: {adds = {Poison = [10, 20, 30]}, minutes = [600, 600, 600], for_all = 0},
+	94: {adds = {Fire = [20, 30, 40], Electricity = [20, 30, 40], Cold = [20, 30, 40], Magic = [20, 30, 40], Poison = [20, 30, 40]},
+		minutes = [840, 840, 840], for_all = 0},
+	5: {adds = {blow_delay = [-25, -25, -25], shot_delay = [-25, -25, -25]}, minutes = [74, 74, 94], for_all = 1},
+	17: {adds = {}, minutes = [114, 114, 214], for_all = 1},
+	38: {adds = {ac = [15, 15, 15]}, minutes = [114, 114, 214], for_all = 1},
+	46: {adds = {blow = [15, 15, 15], shot = [15, 15, 15]}, minutes = [114, 114, 214], for_all = 1},
+	51: {adds = {damage = [15, 15, 15]}, minutes = [114, 114, 214], for_all = 1},
+	48: {adds = {Luck = [30, 40, 40]}, minutes = [600, 600, 600], for_all = 2},
+	56: {adds = {Intellect = [30, 40, 40], Personality = [30, 40, 40]}, minutes = [600, 600, 600], for_all = 2},
+	59: {adds = {Accuracy = [30, 40, 40]}, minutes = [600, 600, 600], for_all = 2},
+	73: {adds = {Speed = [30, 40, 40]}, minutes = [600, 600, 600], for_all = 2},
+	75: {adds = {Might = [30, 40, 40], Endurance = [30, 40, 40]}, minutes = [600, 600, 600], for_all = 2},
+	50: {adds = {}, minutes = [600, 600, 600], for_all = 0},
+	83: {adds = {Might = [30, 40, 50], Intellect = [30, 40, 50], Personality = [30, 40, 50], Endurance = [30, 40, 50],
+		Accuracy = [30, 40, 50], Speed = [30, 40, 50], Luck = [30, 40, 50]}, minutes = [1200, 1800, 2400], for_all = 0},
+	85: {adds = {ac = [15, 15, 15], blow = [15, 15, 15], shot = [15, 15, 15], damage = [15, 15, 15],
+		blow_delay = [-25, -25, -25], shot_delay = [-25, -25, -25]}, minutes = [164, 214, 664], for_all = 0},
+}
+# The same at skill 4, so that a sum with a wrong share of the skill cannot pass by chance: what
+# is added to each number LASTING names (but for Haste's 25, which no skill changes), and the minutes.
+const AT_FOUR := {
+	3: [[4, 8, 12], [240, 240, 240]], 14: [[4, 8, 12], [240, 240, 240]], 25: [[4, 8, 12], [240, 240, 240]],
+	36: [[4, 8, 12], [240, 240, 240]], 69: [[4, 8, 12], [240, 240, 240]], 94: [[8, 12, 16], [480, 480, 480]],
+	5: [[-25, -25, -25], [68, 68, 76]], 17: [[], [84, 84, 124]], 38: [[9, 9, 9], [84, 84, 124]],
+	46: [[9, 9, 9], [84, 84, 124]], 51: [[9, 9, 9], [84, 84, 124]],
+	48: [[18, 22, 22], [240, 240, 240]], 56: [[18, 22, 22], [240, 240, 240]], 59: [[18, 22, 22], [240, 240, 240]],
+	73: [[18, 22, 22], [240, 240, 240]], 75: [[18, 22, 22], [240, 240, 240]],
+	50: [[], [240, 240, 240]], 83: [[18, 22, 26], [480, 720, 960]],
+}
+const STATISTICS := ["Might", "Intellect", "Personality", "Endurance", "Accuracy", "Speed", "Luck"]
+const RESISTANCES := ["Fire", "Electricity", "Cold", "Magic", "Poison"]
+const ASKED := 140.625      # points of recovery after a spell on a chosen member: 300 ticks, more than the 100 or 120 of its table
 # How many missiles a cast sends at each mastery, where it is not one.
 const MISSILES := {7: [0, 0, 0], 8: [3, 5, 7], 9: [8, 12, 16], 10: [0, 0, 0], 15: [3, 5, 7], 22: [8, 12, 16], 26: [1, 3, 5], 84: [0, 0, 0], 92: [3, 5, 7], 96: [0, 0, 0], 98: [50, 50, 50]}
 const FLIGHT := 480       # frames: longer than any missile flies, 768 ticks or 6 seconds, and its explosion lasts
@@ -147,7 +214,9 @@ func _run() -> void:
 		sun_ray = _sun_ray, moon_ray = _moon_ray, armageddon = _armageddon,
 		left_in_armageddon = _left_in_armageddon, free_spells = _free_spells,
 		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
-		struck_down = _struck_down, party_falls = _party_falls, indoors = _indoors}
+		struck_down = _struck_down, party_falls = _party_falls, protections = _protections, bracing = _bracing, raising = _raising,
+		whole_party = _whole_party, asking = _asking, running_out = _running_out, shield = _shield,
+		guardian_angel = _guardian_angel, active_look = _active_look, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -245,7 +314,7 @@ func _learning() -> void:
 
 ## A living creature of the game's kind `kind` shown as a model with a skeleton, with a
 ## clear view from `metres` away towards the party's side, or null.
-func _model(kind: String, metres: float, used: Array) -> RefCounted:
+func _model(kind: String, metres: float, used: Array, room := 3.0) -> RefCounted:
 	var all: Array = herd.all.filter(func(c) -> bool:
 		return c.kind.get("name", "") == kind and herd.alive(c) and c.sprite == null and not used.has(c))
 	all.sort_custom(func(a, b) -> bool: return a.place.distance_to(g.player.global_position) < b.place.distance_to(g.player.global_position))
@@ -256,19 +325,19 @@ func _model(kind: String, metres: float, used: Array) -> RefCounted:
 			var away := Vector3(sin(turn * TAU / 8.0), 0.0, cos(turn * TAU / 8.0))
 			var spot: Vector3 = g.level.on_ground(c.place + away * (metres + c.radius))
 			if absf(spot.y - c.place.y) < 1.5 and g.level.sees(spot + Vector3(0.0, 1.0, 0.0), herd.middle(c)) \
-					and _alone(c, spot):
+					and _alone(c, spot, room):
 				_stand_at(spot, c)
 				return c
 	return null
 
 
-## Nobody else near the creature, near `spot`, or in the way between them.
-func _alone(c, spot: Vector3) -> bool:
+## Nobody else within `room` metres of the creature, near `spot`, or in the way between them.
+func _alone(c, spot: Vector3, room := 3.0) -> bool:
 	for o in herd.all:
 		if o == c or not herd.alive(o):
 			continue
 		var line := Geometry3D.get_closest_point_to_segment(o.place, spot, c.place)
-		if o.place.distance_to(c.place) < 3.0 or o.place.distance_to(spot) < 4.0 or o.place.distance_to(line) < 1.5:
+		if o.place.distance_to(c.place) < room or o.place.distance_to(spot) < 4.0 or o.place.distance_to(line) < 1.5:
 			return false
 	return true
 
@@ -304,9 +373,9 @@ func _school(spell: int) -> int:
 	return (spell - 1) / 11
 
 
-## Who casts `spell` here: Serena those of Mind and Body, Zoltan the others.
+## Who casts `spell` here: Serena those of Spirit, Mind and Body, Zoltan the others.
 func _caster(spell: int) -> int:
-	return SERENA if _school(spell) in [5, 6] else ZOLTAN
+	return SERENA if _school(spell) in [4, 5, 6] else ZOLTAN
 
 
 ## The caster of `spell`, ready and with all its spell points, or `points` of them, casts it
@@ -440,6 +509,8 @@ func _every_look() -> void:
 	var plain: Array = []
 	var seen := 0
 	for spell in g.spells.BUILT:
+		if g.spells.BUILT[spell].get("cast") == g.spells.Cast.ACTIVE:       # it lasts, and sends nothing
+			continue
 		# Armageddon's own object is never seen; the rocks it throws up are Rock Blast's.
 		var objects: Array = [int(g.spells.entry(spell).object) if spell != 98 else cb.Armageddon.ROCK, g.spells.shard(spell)]
 		for object in objects.duplicate():
@@ -466,7 +537,7 @@ func _every_look() -> void:
 func _weak_caster() -> void:
 	_ready_party()
 	_learn(2)
-	var gob = await _place_goblin(12.0, [])
+	var gob = await _place_goblin(12.0, [], 8.0)     # nobody else in the burst, whose dice would come first
 	if gob == null:
 		return
 	var spot: Vector3 = g.player.global_position
@@ -491,13 +562,20 @@ func _weak_caster() -> void:
 	_ready_party()
 
 
-func _place_goblin(metres: float, used: Array) -> RefCounted:
-	var gob = _model("Goblin", metres, used)
-	if gob == null:
-		gob = _model("Peasant", metres, used)
-	if not _check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null):
-		return null
-	await _frames(3)
+## A Goblin, or a Peasant where no Goblin will do, shown as a model `metres` away with nobody
+## else within `room` metres of it; none of `used`, and the one a spell cast now goes to.
+func _place_goblin(metres: float, used: Array, room := 3.0) -> RefCounted:
+	var tried := used.duplicate()
+	var gob = null
+	while true:
+		gob = _model("Goblin", metres, tried, room)
+		if gob == null:
+			gob = _model("Peasant", metres, tried, room)
+		await _frames(3)
+		if gob == null or cb.picked() == gob:
+			break
+		tried.append(gob)       # a cast would go to another in view, who is nearer
+	_check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null)
 	return gob
 
 
@@ -623,8 +701,10 @@ func _struck_down() -> void:
 		herd.wound(lost, 9999)
 		await _frames(10)
 		var last: Vector3 = lost.place
-		var under := Transform3D(lost.trunk.global_basis, lost.trunk.global_position - Vector3(0.0, 4.0, 0.0))
-		PhysicsServer3D.body_set_state(lost.trunk.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, under)
+		# All of it: the trunk alone would be pulled back up by its limbs.
+		for pb: PhysicalBone3D in lost.ragdoll.get_children():
+			var under := Transform3D(pb.global_basis, pb.global_position - Vector3(0.0, 4.0, 0.0))
+			PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, under)
 		await _frames(5)
 		_check("one whose body gets under the ground lies where it was, as its death clip ends (body %s, %.2f m off)" % [lost.body, lost.place.distance_to(last)],
 			lost.ragdoll == null and lost.body == "death" and lost.place.distance_to(last) < 0.3)
@@ -2533,3 +2613,560 @@ func _strikes_in_view() -> void:
 			await _until_quiet(FLIGHT)
 		await _spares(row[0], two[0], party + ahead * 3.0, row[3])
 	_ready_party()
+
+
+# ---- the spells that last ------------------------------------------------------------------------
+
+## Nothing lasts on anyone, everyone is well, and it is 9:00 on the first day.
+func _fresh_party() -> void:
+	g.spells.stop_asking()
+	g.team.end_spells()
+	g.set_clock(540.0)
+	g.team.days_without_rest = 0
+	_ready_party()
+	for n in range(1, 5):
+		g.team.refresh(n)
+
+
+## The numbers of member `n` that active spells change.
+func _numbers(n: int) -> Dictionary:
+	var m: Dictionary = g.team.members[n - 1]
+	var out := {ac = int(m.ac), blow = int(m.melee.attack), damage = int(m.melee.dice[2]), blow_delay = int(m.melee.delay)}
+	if m.ranged != null:
+		out.shot = int(m.ranged.attack)
+		out.shot_delay = int(m.ranged.delay)
+	for k in STATISTICS.size():
+		out[STATISTICS[k]] = Member.stat(m, g.team.rules, k)
+	for name in RESISTANCES:
+		out[name] = Member.resistance(m, g.team.rules, name.to_lower())
+	return out
+
+
+## What of `now` is not `was` and what `adds` says of `mastery` more.  A spell that raises a
+## statistic changes other numbers through it: then only statistics and resistances count.
+func _off(was: Dictionary, now: Dictionary, adds: Dictionary, mastery: int) -> Array:
+	var raises: bool = adds.keys().any(func(k: String) -> bool: return STATISTICS.has(k))
+	var out: Array = []
+	for k in was:
+		var more: int = adds[k][mastery] if adds.has(k) else 0
+		if k == "ac" and more > 0 and was.Speed == 11:      # Serena's Speed takes 1 off an armour class that never shows below 0
+			more -= 1
+		if now[k] != was[k] + more and not (raises and not STATISTICS.has(k) and not RESISTANCES.has(k)):
+			out.append("%s %d, not %d" % [k, now[k], was[k] + more])
+	return out
+
+
+## Cast `spell`, by its caster with all its points, from the Spellbook or as quick spell with F.
+func _cast_by(way: String, spell: int) -> void:
+	if way == "Spellbook":
+		_cast(spell)
+		return
+	var n := _caster(spell)
+	_set_quick(n, SPELLS[spell][1], TAB + TAB_STEP * _school(spell))
+	_press_f(n, int(g.team.members[n - 1].full_sp))
+
+
+## Each of `spells` at each mastery, from the Spellbook and with F: it asks for a member below
+## the mastery from which it is for everyone; it costs what the table says; it changes the
+## numbers of those it is for, and of nobody else, by what LASTING says; it lasts as long as
+## LASTING says; and with it goes all it did.  Then the same at skill 4, by AT_FOUR.
+func _lasts(spells: Array) -> void:
+	for spell in spells:
+		await _lasts_at(spell, 10, LASTING[spell], ["Spellbook", "F"])
+		var says: Dictionary = LASTING[spell].duplicate(true)
+		for k in says.adds:
+			says.adds[k] = AT_FOUR[spell][0]
+		says.minutes = AT_FOUR[spell][1]
+		await _lasts_at(spell, 4, says, ["Spellbook"])
+	_learn(-1)
+	_fresh_party()
+
+
+func _lasts_at(spell: int, skill: int, says: Dictionary, ways: Array) -> void:
+	var wrong: Array = []
+	for mastery in 3:
+		for way in ways:
+			_fresh_party()
+			_learn(mastery)
+			g.team.members[_caster(spell) - 1].skills[12 + _school(spell)] = [skill, mastery]
+			var was: Array = range(1, 5).map(_numbers)
+			var m: Dictionary = g.team.members[_caster(spell) - 1]
+			var points := int(m.full_sp)
+			var began: float = g.time
+			_cast_by(way, spell)
+			var found: Array = []
+			var asks: bool = mastery < says.for_all
+			var whom := [1, 2, 3, 4]
+			if g.spells.is_asking() != asks:
+				found.append("asks for a member: %s" % (not asks))
+			if asks:
+				whom = [spell % 4 + 1]
+				g._unhandled_input(_key(KEY_1 + spell % 4, false))
+			var takes: Array = SPELLS[spell][2][mastery]
+			if points - int(m.sp) != takes[0] or not is_equal_approx(m.recovery / POINT, ASKED if asks else float(takes[1])):
+				found.append("%d points, recovery %.1f" % [points - int(m.sp), m.recovery / POINT])
+			if not g.sounds.heard.has(_sound(spell)) or not cb.missiles.is_empty():
+				found.append("sounds %s, %d missiles" % [g.sounds.heard, cb.missiles.size()])
+			for n in range(1, 5):
+				for off in _off(was[n - 1], _numbers(n), says.adds if whom.has(n) else {}, mastery):
+					found.append("member %d: %s" % [n, off])
+			# A minute before its time is up it is all there, and a minute after nothing is.
+			var ends: float = began + says.minutes[mastery]
+			g.pass_time(ends - 1.0 - g.time)
+			await process_frame
+			await process_frame
+			for n in range(1, 5):
+				for off in _off(was[n - 1], _numbers(n), says.adds if whom.has(n) else {}, mastery):
+					found.append("a minute before the end member %d: %s" % [n, off])
+			if whom.any(func(n: int) -> bool: return not _anything_on(n)):
+				found.append("ends too early")
+			g.pass_time(ends + 1.0 - g.time)
+			await process_frame
+			await process_frame
+			if range(1, 5).any(_anything_on):
+				found.append("lasts longer than %d minutes" % says.minutes[mastery])
+			var weak: Array = range(1, 5).filter(func(n: int) -> bool: return g.team.has(n, g.team.WEAK))
+			if weak != (whom if spell in [5, 85] else []):
+				found.append("Weak after it: %s" % [weak])
+			for n in weak:
+				g.team.end(n, g.team.WEAK)
+			for n in range(1, 5):
+				for off in _off(was[n - 1], _numbers(n), {}, mastery):
+					found.append("after it member %d: %s" % [n, off])
+			if not found.is_empty():
+				wrong.append("%s, %s: %s" % [MASTERIES[mastery], way, ", ".join(found)])
+	_check("%s at skill %d and each mastery, from the %s: its cost and sound, whom it is for, what it adds (%s) and the %s minutes it lasts (not: %s)" % [
+		SPELLS[spell][0], skill, " and with ".join(ways), says.adds, says.minutes, wrong], wrong.is_empty())
+
+
+## An active spell is on member `n` or on the whole party.
+func _anything_on(n: int) -> bool:
+	return not g.team.members[n - 1].active.places().is_empty() or not g.team.active.places().is_empty()
+
+
+## The party's protections, and all five at once.
+func _protections() -> void:
+	await _lasts([3, 14, 25, 36, 69, 94])
+
+
+## Haste, Shield, Stone Skin, Bless and Heroism: for one member, from Expert for all.
+func _bracing() -> void:
+	await _lasts([5, 17, 38, 46, 51])
+
+
+## Lucky Day, Meditation, Precision, Speed and Power: for one member, at Master for all.  And
+## what a raised statistic does to the rest: Speed 13 raised by 30 is 43.
+func _raising() -> void:
+	await _lasts([48, 56, 59, 73, 75])
+	_learn(0)
+	var m: Dictionary = g.team.members[RODERICK - 1]
+	var ac := int(m.ac)
+	var delay := int(m.melee.delay)
+	_cast(73)
+	g._unhandled_input(_key(KEY_1, false))
+	# The game's bonuses (0x482dc0): 13 gives 0, 40 to 49 give 8.
+	_check("Speed for Roderick, 13 to 43, brings his armour class from %d to %d and his recovery from %d to %d" % [ac, m.ac, delay, m.melee.delay],
+		int(m.ac) == ac + 8 and int(m.melee.delay) == delay - 8)
+	g.last_message = ""
+	g._unhandled_input(_key(KEY_TAB))
+	_check("and the party's list says so", g.last_message.contains("Speed 43"))
+	# With the 50 of Shift+K, at its skill of 15: 13 + 50 + 2 x 15 + 10.
+	_fresh_party()
+	g.team.learn(0)
+	_cast(73)
+	g._unhandled_input(_key(KEY_1, false))
+	_check("on top of Shift+K's 50 it makes 103 (%d)" % Member.stat(m, g.team.rules, Member.SPEED), Member.stat(m, g.team.rules, Member.SPEED) == 103)
+	g.team.learn(0, 10, 0)
+	_fresh_party()
+	_learn(2)
+	for spell in [38, 46, 51, 94, 5]:
+		_cast(spell)
+	g._unhandled_input(_key(KEY_TAB))
+	# Roderick: a Longsword's 3d3 with armour class 14, attack 2, damage 2 and recovery 120 of his own.
+	_check("it also gives the numbers he fights with (%s)" % g.team.describe(RODERICK)[3], g.last_message.contains(
+		"Armour class 29, blow +17 for 3d3+17 every 95. Resists all kinds 40\n"))
+	_fresh_party()
+	_check("and without spells his own (%s)" % g.team.describe(RODERICK)[3], g.team.describe(RODERICK)[3] == "Armour class 14, blow +2 for 3d3+2 every 120")
+	for spell in [3, 25, 36]:
+		g.team.members[ZOLTAN - 1].skills[12 + _school(spell)] = [5 if spell == 36 else 10, 2]
+		_cast(spell)
+	_check("what he resists stands together where it is as much (%s)" % g.team.describe(RODERICK)[3], g.team.describe(RODERICK)[3].ends_with(". Resists Fire/Cold 30, Magic 15"))
+	g.clear_message()
+	_learn(-1)
+	_fresh_party()
+
+
+## Guardian Angel, Day of the Gods and Hour of Power are for everyone at every mastery.  Hour
+## of Power's Haste ends before the rest of it.
+func _whole_party() -> void:
+	await _lasts([50, 83])
+	for mastery in 3:
+		_fresh_party()
+		_learn(mastery)
+		_cast_by("F", 85)
+		var by_key: Array = range(1, 5).map(_numbers)
+		_fresh_party()
+		_cast(85)
+		_check("Hour of Power at %s does the same with F and from the Spellbook" % MASTERIES[mastery],
+			by_key == range(1, 5).map(_numbers) and int(by_key[0].blow) == 17)
+		_fresh_party()
+		g.team.begin(ALEXIS, g.team.WEAK, g.time)
+		var was: Array = range(1, 5).map(_numbers)
+		_cast(85)
+		var m: Dictionary = g.team.members[ZOLTAN - 1]
+		_check("Hour of Power at %s costs %d points and a recovery of %.0f" % [MASTERIES[mastery], int(m.full_sp) - int(m.sp), m.recovery / POINT],
+			int(m.full_sp) - int(m.sp) == 55 and is_equal_approx(m.recovery / POINT, 250.0) and g.sounds.heard.has(17070))
+		var hasteless: Dictionary = LASTING[85].adds.duplicate()
+		hasteless.erase("blow_delay")
+		hasteless.erase("shot_delay")
+		var found: Array = []
+		for n in range(1, 5):
+			found += _off(was[n - 1], _numbers(n), hasteless if n == ALEXIS else LASTING[85].adds, mastery)
+		_check("it adds 15 to armour class, both attacks and damage and takes 25 off the recovery, but for Weak Alexis (not: %s)" % [found], found.is_empty())
+		g.pass_time([84.0, 94.0, 184.0][mastery] + 1.0)
+		await process_frame
+		await process_frame
+		var weak: Array = range(1, 5).map(func(n: int) -> bool: return g.team.has(n, g.team.WEAK))
+		found = []
+		for n in range(1, 5):
+			g.team.end(n, g.team.WEAK)
+			if n != ALEXIS:
+				found += _off(was[n - 1], _numbers(n), hasteless, mastery)
+		_check("its Haste runs out after %d minutes and leaves everyone Weak; the rest stays (not: %s)" % [[84, 94, 184][mastery], found],
+			found.is_empty() and not weak.has(false))
+		g.pass_time([80.0, 120.0, 480.0][mastery] + 1.0)
+		await process_frame
+		await process_frame
+		_check("and ends after %d minutes" % LASTING[85].minutes[mastery], not range(1, 5).any(_anything_on))
+		# At skill 4: 5 + 4, and 64 minutes and 10, 15 or 60 for each point; its Haste 64 and 2, 3 or 12.
+		_fresh_party()
+		g.team.members[ZOLTAN - 1].skills[19] = [4, mastery]
+		_cast(85)
+		var on: RefCounted = g.team.members[RODERICK - 1].active
+		var left: Array = [0, 1, 4, 3, 2].map(func(place: int) -> float: return on.left(place, g.time))
+		var lasts: float = [104.0, 124.0, 304.0][mastery]
+		_check("at skill 4 it adds %d and lasts %s minutes" % [on.power(0), left],
+			on.power(0) == 9 and on.power(1) == 9 and on.power(4) == 9 and left == [lasts, lasts, lasts, lasts, [72.0, 76.0, 112.0][mastery]])
+	_learn(-1)
+	_fresh_party()
+
+
+## Click face `n` of the frame, as the window hands the click over.
+func _click_face(n: int) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = g.overlay.origin + (g.overlay.FACE_BUTTONS[n - 1] + Vector2(g.overlay.wide / 2.0, 0.0)) * g.overlay.unit
+	g._unhandled_input(click)
+
+
+## A spell for one member asks which (0x422000): the world stands still, only a face, its key
+## and Esc do anything, and nothing is spent before the answer.
+func _asking() -> void:
+	_fresh_party()
+	_learn(0)
+	var m: Dictionary = g.team.members[ZOLTAN - 1]
+	var points := int(m.full_sp)
+	_cast(5)
+	_check("Haste at Normal says \"%s\" and has cost nothing yet (%d points, recovery %.0f, sounds %s)" % [g.last_message, points - int(m.sp), m.recovery / POINT, g.sounds.heard],
+		g.last_message == "Select Target" and int(m.sp) == points and m.recovery == 0.0 and not g.sounds.heard.has(10040) and not range(1, 5).any(_anything_on))
+	var now: float = g.time
+	for code in [KEY_Q, KEY_F, KEY_C, KEY_R, KEY_T, KEY_TAB]:
+		g._unhandled_input(_key(code, false))
+	await _frames(30)
+	_check("the world and its clock stand still meanwhile, and no other key does anything",
+		g.time == now and g._world.process_mode == Node.PROCESS_MODE_DISABLED and cb.missiles.is_empty() and not g.spellbook.visible
+		and not g.rest.visible and not g.calendar.visible and g.team.selected == ZOLTAN and g.spells.is_asking())
+	_click_face(ALEXIS)
+	_check("a click on Alexis's face casts it on her alone: %d points, a recovery of %.1f, and the world goes on" % [points - int(m.sp), m.recovery / POINT],
+		range(1, 5).filter(_anything_on) == [ALEXIS] and points - int(m.sp) == 5 and is_equal_approx(m.recovery / POINT, ASKED)
+		and g.sounds.heard.has(10040) and not g.spells.is_asking() and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	_fresh_party()
+	_cast(17)
+	g._unhandled_input(_key(KEY_ESCAPE, false))
+	_check("Esc takes a Shield back: nothing is spent, nobody has it, the menu stays shut and the world goes on",
+		int(m.sp) == points and m.recovery == 0.0 and not range(1, 5).any(_anything_on) and not g.menu_open()
+		and not g.spells.is_asking() and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	# The points are only looked at once the member is chosen (0x42c3a7).
+	_cast(5, 4)
+	var asked: bool = g.spells.is_asking() and g.last_message == "Select Target"
+	g._unhandled_input(_key(KEY_2, false))
+	_check("with too few points it asks all the same, and then says \"%s\": nothing is cast, but the recovery of %.1f stays" % [g.last_message, m.recovery / POINT],
+		asked and g.last_message == "Not enough spell points" and int(m.sp) == 4 and is_equal_approx(m.recovery / POINT, ASKED)
+		and not range(1, 5).any(_anything_on))
+	# Whoever is chosen, also one who is Dead (0x42c3a7); a click beside the faces chooses nobody.
+	_fresh_party()
+	g.team.begin(ALEXIS, g.team.DEAD, g.time)
+	_cast(17)
+	var beside := InputEventMouseButton.new()
+	beside.button_index = MOUSE_BUTTON_LEFT
+	beside.pressed = true
+	beside.position = g.view_rect().get_center()
+	g._unhandled_input(beside)
+	var still: bool = g.spells.is_asking() and int(m.sp) == points
+	_click_face(ALEXIS)
+	_check("a click into the world chooses nobody, and Dead Alexis can be chosen",
+		still and range(1, 5).filter(_anything_on) == [ALEXIS] and points - int(m.sp) == 8)
+	# The creature's box the right button holds open does not stay in front of the question.
+	_fresh_party()
+	if _check("the build has the creature's box", g.info != null):
+		_set_quick(ZOLTAN, SPELLS[5][1], TAB)
+		g.info.show_for(herd.all[0], Vector2(100.0, 100.0))
+		_press_f(ZOLTAN, points)
+		var open: bool = g.info.visible
+		await process_frame
+		await process_frame
+		_check("a creature's box closes when a spell asks", open and g.spells.is_asking() and not g.info.visible)
+		g._unhandled_input(_key(KEY_ESCAPE, false))
+	# Another map takes the question back, as the party is elsewhere.
+	_fresh_party()
+	_cast(5)
+	var map: String = g.level.map
+	await _go_to(map)
+	_check("on a new map nobody is asked any more, nothing is spent and the world goes on",
+		not g.spells.is_asking() and int(m.sp) == points and m.recovery == 0.0 and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	# A Weak member gets no Haste (0x42379f), but it costs the same.
+	_fresh_party()
+	g.team.begin(SERENA, g.team.WEAK, g.time)
+	_cast(5)
+	g._unhandled_input(_key(KEY_3, false))
+	_check("Haste does nothing for Weak Serena and costs the same (%d points, recovery %.1f)" % [points - int(m.sp), m.recovery / POINT],
+		not range(1, 5).any(_anything_on) and points - int(m.sp) == 5 and is_equal_approx(m.recovery / POINT, ASKED) and g.sounds.heard.has(10040))
+	_learn(-1)
+	_fresh_party()
+
+
+## Cast again, a spell takes the place of one that ends no later, whatever their strength
+## (0x44a970).  A rest and a wait on the Rest screen, and a trip.
+func _running_out() -> void:
+	_fresh_party()
+	_learn(2)
+	var serena: Dictionary = g.team.members[SERENA - 1]
+	var before := int(_numbers(RODERICK).blow)
+	var adds := func() -> int: return int(_numbers(RODERICK).blow) - before
+	_cast(46)
+	var strong: int = adds.call()
+	serena.skills[16] = [2, 2]
+	_cast(46)
+	var earlier: int = adds.call()      # 64 + 15 x 2 = 94 minutes end before the 214 of the first
+	g.pass_time(150.0)
+	await process_frame
+	_cast(46)
+	_check("Bless at skill 10 adds %d; at skill 2 it changes nothing while it would end sooner (%d), and takes the stronger one's place once it ends later (%d)" % [
+		strong, earlier, adds.call()], strong == 15 and earlier == 15 and adds.call() == 7)
+	# One that would end at the same time takes its place too, also a weaker one.
+	_fresh_party()
+	var zoltan: Dictionary = g.team.members[ZOLTAN - 1]
+	var fire: Array = []
+	for mastery in [2, 0]:
+		zoltan.skills[12] = [10, mastery]
+		_cast(3)
+		fire.append(int(_numbers(RODERICK).Fire))
+	_check("a Normal Protection from Fire takes the place of a Master's that ends with it (%s)" % [fire], fire == [30, 10])
+	# At its last moment it is still there, and with the clock's next tick it is not (0x44ab00).
+	var ends: float = g.time + 600.0
+	g.team.run_out(ends)
+	var last: bool = _anything_on(RODERICK)
+	g.team.run_out(ends + 1.0 / 256.0)
+	_check("it lasts until its last moment, and not longer", last and not _anything_on(RODERICK))
+	# Haste that runs out makes one who is Weak already Weak anew (0x4889c4).
+	_fresh_party()
+	zoltan.skills[12] = [10, 2]
+	_cast(5)
+	g.team.begin(ALEXIS, g.team.WEAK, g.time)
+	var at: float = g.time + 100.0
+	g.team.run_out(at)
+	_check("Haste that runs out begins Alexis's Weak anew", g.team.since(ALEXIS, g.team.WEAK) == at)
+	# What a member has above its full points stays when the spell that raised them ends.
+	_fresh_party()
+	var full: Array = [int(serena.full_hp), int(serena.full_sp)]
+	serena.skills[17] = [10, 2]
+	serena.skills[18] = [10, 2]
+	_cast(56)
+	_cast(75)
+	var raised: Array = [int(serena.full_hp), int(serena.full_sp)]
+	serena.hp = raised[0]
+	serena.sp = raised[1]
+	g.team.run_out(g.time + 601.0)
+	_check("Power and Meditation raise Serena's full points from %s to %s, and she keeps what she has above them when they end (%s)" % [
+		full, raised, [serena.hp, serena.sp]], raised[0] > full[0] and raised[1] > full[1]
+		and [int(serena.full_hp), int(serena.full_sp)] == full and [int(serena.hp), int(serena.sp)] == raised)
+	# A rest ends them all as it begins, and nobody is Weak after its Haste.
+	_fresh_party()
+	_cast(94)
+	_cast(5)
+	_cast(38)
+	var odds: Dictionary = g.level.info.get("rest_encounter", {})
+	g.level.info.erase("rest_encounter")
+	g.party.Food = 20
+	var on: bool = range(1, 5).all(_anything_on)
+	g.rest.open()
+	g.rest.choose("rest")
+	_check("a rest ends every active spell, and nobody is Weak for the Haste",
+		on and not range(1, 5).any(_anything_on) and not range(1, 5).any(func(n: int) -> bool: return g.team.has(n, g.team.WEAK)))
+	g.rest.close()
+	g.level.info.rest_encounter = odds
+	await process_frame
+	# A wait only passes the time: 94 minutes of Haste, two hours of waiting.
+	_fresh_party()
+	_cast(5)
+	_cast(38)
+	g.rest.open()
+	for hours in 2:
+		g.rest.choose("hour")
+		while g.rest.state != g.rest.NONE:
+			await process_frame
+	await process_frame
+	var active: Array = range(1, 5).map(func(n: int) -> Array: return g.team.members[n - 1].active.places())
+	var weak: bool = range(1, 5).all(func(n: int) -> bool: return g.team.has(n, g.team.WEAK))
+	g.rest.close()
+	_check("two hours of waiting run Haste out, everyone Weak, and leave Stone Skin (%s)" % [active],
+		weak and active.all(func(places: Array) -> bool: return places == [4]))
+	# The fourth day without a rest ends the bonuses, not the active spells (0x484520).
+	_fresh_party()
+	_cast(38)
+	g.team.days_without_rest = 3
+	g.team.day_passes(g.time, 5)
+	_check("a fourth day without a rest leaves Stone Skin", range(1, 5).all(_anything_on))
+	_fresh_party()
+	_cast(50)
+	_cast(83)
+	_cast(5)
+	g._trip(2)
+	await process_frame
+	_check("a trip ends them too, and nobody is Weak for the Haste", not range(1, 5).any(_anything_on)
+		and not range(1, 5).any(func(n: int) -> bool: return g.team.has(n, g.team.WEAK)))
+	_learn(-1)
+	_fresh_party()
+
+
+## Shield halves what a creature's arrow and laser bolt do (0x431f3e), and nothing else.
+func _shield() -> void:
+	_fresh_party()
+	_learn(2)
+	var c: RefCounted = herd.all[0]
+	var kind: Dictionary = c.kind
+	c.kind = kind.merged({"prefers": "0", "level": 100, "attacks": [{"type": "Phys", "dice": [1, 1, 159], "chance": 100}]}, true)
+	var lost := {}
+	for shielded in [false, true]:
+		_fresh_party()
+		if shielded:
+			_cast(17)
+		for object in [500, 590, 520, 0]:
+			var losses: Array = []
+			for k in 8:
+				for m in g.team.members:
+					m.hp = 1000
+				if object == 0:
+					cb._strike_party(c, 0)
+				else:
+					var to: Vector3 = g.player.global_position + Vector3(0.0, 1.0, 0.0)
+					cb.launch(object, to + Vector3(0.0, 1.5, 2.0), to, {creature = c, index = 0})
+					await _until_quiet(120)
+				for m in g.team.members:
+					if int(m.hp) != 1000 and not losses.has(1000 - int(m.hp)):
+						losses.append(1000 - int(m.hp))
+			lost[[object, shielded]] = losses
+	c.kind = kind
+	_check("an arrow and a laser bolt of 160 take %s and %s, with Shield %s and %s" % [lost[[500, false]], lost[[590, false]], lost[[500, true]], lost[[590, true]]],
+		[lost[[500, false]], lost[[590, false]], lost[[500, true]], lost[[590, true]]] == [[160], [160], [80], [80]])
+	_check("a fire bolt and a blow take 160 with it as without (%s, %s)" % [lost[[520, true]], lost[[0, true]]],
+		[lost[[520, false]], lost[[0, false]], lost[[520, true]], lost[[0, true]]] == [[160], [160], [160], [160]])
+	_learn(-1)
+	_fresh_party()
+
+
+## With a Guardian Angel the party that falls keeps half its gold and wakes with 1 hit point,
+## half its hit points or all of them, by the caster's mastery (0x453d82).
+func _guardian_angel() -> void:
+	var gold: int = int(g.party.Gold)
+	for mastery in [-1, 0, 1, 2]:
+		_fresh_party()
+		_learn(maxi(mastery, 0))
+		if mastery >= 0:
+			_cast(50)
+		_cast(38)       # another one, which goes too
+		if g.spells.is_asking():
+			g._unhandled_input(_key(KEY_1, false))
+		g.party.Gold = 1001
+		for m in g.team.members:
+			m.hp = 0
+		for n in range(1, 5):
+			g.team.begin(n, g.team.UNCONSCIOUS, g.time)
+		cb.party_down()
+		var full: Array = g.team.members.map(func(m: Dictionary) -> int: return int(m.full_hp))
+		var hp: Array = g.team.members.map(func(m: Dictionary) -> int: return int(m.hp))
+		var expect: Array = full.map(func(most: int) -> int: return [1, 1, most / 2, most][mastery + 1])
+		_check("the party falls %s: %d of 1001 gold and hit points %s of %s are left, and no active spell" % [
+			"without an angel" if mastery < 0 else "with one of %s" % MASTERIES[mastery], g.party.Gold, hp, full],
+			int(g.party.Gold) == (0 if mastery < 0 else 500) and hp == expect and not range(1, 5).any(_anything_on))
+		for i in 5:
+			await process_frame
+	herd = g.level.herd
+	g.party.Gold = gold
+	_learn(-1)
+	_fresh_party()
+
+
+## Which overlays lie over the frame, and where on the game's screen: the wide screen's middle
+## and right-hand parts moved back.
+func _icons() -> Dictionary:
+	var out := {}
+	for i in g.overlay.icons():
+		var shift: float = 0.0 if i.overlay == 10007 else g.overlay.wide if i.overlay > 10007 else g.overlay.wide / 2.0
+		out[int(i.overlay)] = out.get(int(i.overlay), []) + [i.at - Vector2(shift, 0.0)]
+	return out
+
+
+## The stars a cast shows on the faces, for the game's 96 ticks and in both looks, and the
+## icons of what lasts, each where the game has it (docs/FORMATS.md, "Active spells").
+func _active_look() -> void:
+	_fresh_party()
+	_learn(0)
+	var shown: Array = []
+	for row in [[3, 1020, [1, 2, 3, 4]], [46, 5010, [2]], [83, 8050, [1, 2, 3, 4]], [94, 1020, [1, 2, 3, 4]], [50, 0, []]]:
+		g.overlay.stars.clear()
+		_cast(row[0])
+		if g.spells.is_asking():
+			g._unhandled_input(_key(KEY_2, false))
+		var stars: Array = g.overlay.stars.map(func(s: Dictionary) -> Array: return [s.overlay, s.member])
+		if stars != row[2].map(func(n: int) -> Array: return [row[1], n]):
+			shown.append([SPELLS[row[0]][0], stars])
+	_check("Protection from Fire, Day of the Gods and Day of Protection show their stars on every face, Bless on the chosen one, Guardian Angel none (not: %s)" % [shown], shown.is_empty())
+	g.overlay.stars.clear()
+	_fresh_party()
+	_cast(46)
+	g._unhandled_input(_key(KEY_1, false))
+	var waited := 0
+	while not g.overlay.stars.is_empty() and waited < 120:
+		await process_frame
+		waited += 1
+	_check("they last 0.75 s (%d frames of 60 a second)" % waited, absi(waited - 45) <= 1)
+	var every: Array = [1020, 2020, 3020, 1040, 2050, 4020, 4040, 5010, 5030, 5060, 6000, 6030, 7020, 7060, 7080, 8050, 8070]
+	_check("every such overlay has 6 pictures with their stars measured", every.all(func(id: int) -> bool:
+		var pictures: Array = g.overlay._pictures(id)
+		return pictures.size() == 6 and pictures.all(func(p: Dictionary) -> bool: return not p.glints.is_empty())))
+	# The icons, by hand: the left upper corner of a picture of w x h around (x, y) is
+	# (x - w / 2 + 1, y + h / 2 - h + 1), and of the party's, which stand on y, (x - w / 2 + 1, y - h + 1).
+	_fresh_party()
+	_learn(2)
+	_cast(85)
+	_cast(94)
+	_cast(50)
+	var icons := _icons()
+	var where := {10000: Vector2(13.0, 449.0), 10001: Vector2(22.0, 461.0), 10002: Vector2(41.0, 469.0), 10003: Vector2(61.0, 460.0),
+		10004: Vector2(77.0, 464.0), 10007: Vector2(0.0, -8.0), 10009: Vector2(514.0, 232.0), 10010: Vector2(531.0, 232.0),
+		10011: Vector2(556.0, 232.0), 10012: Vector2(580.0, 232.0), 10013: Vector2(491.0, 232.0), 10014: Vector2(598.0, 232.0),
+		10015: Vector2(548.0, 21.0)}
+	var off := where.keys().filter(func(id: int) -> bool: return not icons.has(id) or icons[id][0] != where[id] or icons[id].size() != (4 if id < 10007 else 1))
+	_check("Hour of Power, Day of Protection and a Guardian Angel have their 13 icons where the game has them (not: %s)" % [off.map(func(id: int) -> Array: return [id, icons.get(id)])],
+		off.is_empty() and icons.size() == where.size())
+	for name: String in ["spells_active_stars", "spells_active_stars_original"]:
+		g.overlay.stars.clear()
+		_cast(85)
+		await _frames(20)
+		await _snap(name)
+		g._unhandled_input(_key(KEY_T))
+	_learn(-1)
+	_fresh_party()
+	_check("and none once they have ended", _icons().is_empty())

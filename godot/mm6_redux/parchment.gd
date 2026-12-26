@@ -1,8 +1,8 @@
 extends RefCounted
 ## The box the game shows while the right button is held (0x40f710): its parchment, tiled
-## from the box's corner, in its frame, at any size.  The creature's box (info.gd) and a
-## spell's description (spellbook.gd) lie on it.  Places are in pixels of the game's
-## 640x480 screen.
+## from the box's corner, in its frame, at any size.  The creature's box (info.gd), a
+## spell's description (spellbook.gd) and the boxes of the active spells (active_box.gd) lie
+## on it.  Places are in pixels of the game's 640x480 screen.
 
 const DIR := "res://assets/ui/info/"
 const PICS := ["parchment", "cornr_ul", "cornr_ur", "cornr_ll", "cornr_lr", "edge_top", "edge_btm", "edge_lf", "edge_rt"]

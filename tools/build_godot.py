@@ -100,7 +100,7 @@ LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x4
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
 COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
                     spell_hit=134, spell_fails=428, no_meteors=491, no_inferno=492, no_starburst=495,
-                    no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586)
+                    no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586, select_target=39)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
@@ -115,6 +115,7 @@ SPELLS, SPELL_OBJECTS, SPELL_SOUNDS, SPELL_COSTS = range(1, 100), 0x4BDBD4, 0x4C
 # Ice Blast's missile (3090) breaks into shards of its number + 2 (0x45caa6), and a shard
 # turns into the explosion before it, its number - 1 (0x45cb71).
 SHARD = 3092
+GLINTS = ("over01", "over02", "over03")        # the overlays that are nothing but stars (DSFT groups)
 NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
 BOUNCES = 0x80         # and it leaps up again from a level floor (0x46293d, 0x462fe7): Sparks' missile
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
@@ -238,9 +239,22 @@ SPELLBOOK_TEXTS = dict(exit=79, select=486, cast=485, quick=483, quick_none=484,
 # the font of the name, a line of global.txt, and per kind of creature ((number - 1) / 3)
 # how far down its picture stands in the box (int8, 0x4bd10c).
 INFO_PICS = ("parchment", "cornr_ul", "cornr_ur", "cornr_ll", "cornr_lr", "edge_top", "edge_btm", "edge_lf", "edge_rt",
-             "mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr")
+             "mhp_bg", "mhp_grn", "mhp_yel", "mhp_red", "mhp_capl", "mhp_capr", "ibground", "facemask")
 INFO_FONT = "comic"
-INFO_TEXTS = dict(hit_points=108)       # "Hit Points"
+# Lines of global.txt: the creature's box says "Hit Points".  The boxes of a member and of the
+# party's active spells (docs/FORMATS.md, "Active spells": 0x41a560, 0x41b4a0) say the rest: a
+# member in short; how long a spell still lasts (0x41a2f0); the names of the members' active
+# spells and of the party's; and the conditions 0-17, 17 being "Good" (named at 0x4458b7).
+# "ibground" is what lies under the picture of one of the party's, "facemask" the frame round the
+# face of the member (0x4864c2).
+INFO_TEXTS = dict(hit_points=108, the=429, spell_points=212, condition=47, quick_spell=172, none=153,
+                  active=450, active_party=451,
+                  day=56, days=57, hour=109, hours=110, minute=437, minutes=436, second=439, seconds=438,
+                  heroism=440, haste=441, stone_skin=442, bless=443, shield=279, luck=445, meditation=296,
+                  precision=447, speed=211, power=449,
+                  torch_light=452, wizard_eye=453, feather_fall=454, fly=455, water_walk=456, guardian_angel=457,
+                  fire=458, electricity=459, cold=460, poison=461, magic=462)
+INFO_CONDITIONS = (52, 241, 14, 4, 69, 117, 166, 65, 166, 65, 166, 65, 162, 231, 58, 220, 76, 98)
 INFO_OFFSETS = 0x4BD10C
 BOOK_FONT = "book2"                                    # the book's title
 GLYPH_GAP = 4         # empty source pixels around every letter while a font is enlarged
@@ -340,6 +354,34 @@ def upscale(src, dst, factor, wrap, padded=None):
     dst.parent.mkdir(parents=True, exist_ok=True)
     out.save(dst)
     return w, h, keyed
+
+
+def glints(src):
+    """The stars of a picture that has nothing else, for the viewer to draw anew: [x, y, reach,
+    colour, colour of the tips] each, where its middle is, how many pixels its four points reach
+    from there, and two colours as "rrggbb".  The largest come first, and a star has every pixel
+    its points or the square round its middle cover."""
+    im = np.array(Image.open(src).convert("RGBA"))
+    left = im[..., 3] > 0
+    h, w = left.shape
+
+    def reach(x, y):
+        n = 0
+        while all(0 <= a < w and 0 <= b < h and left[b, a] for a, b in
+                  ((x + n + 1, y), (x - n - 1, y), (x, y + n + 1), (x, y - n - 1))):
+            n += 1
+        return n
+    word = lambda x, y: "%02x%02x%02x" % tuple(im[y, x, :3])
+    out = []
+    while left.any():
+        n, y, x = max((reach(x, y), -int(y), -int(x)) for y, x in np.argwhere(left))
+        y, x = -y, -x
+        out.append([x, y, n, word(x, y), word(x, y - n)])
+        left[max(y - n, 0):y + n + 1, x] = False
+        left[y, max(x - n, 0):x + n + 1] = False
+        near = min(n, 1)
+        left[max(y - near, 0):y + near + 1, max(x - near, 0):x + near + 1] = False
+    return out
 
 
 def smooth_terrain(doc, blob):
@@ -1032,7 +1074,7 @@ class Build:
         return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
                     start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
                     skies=self.sky_lists(),
-                    creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(),
+                    creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(), overlays=self.overlays(),
                     combat_texts={k: lines.get(n, "") for k, n in COMBAT_TEXTS.items()})
 
     def sky_lists(self):
@@ -1132,6 +1174,21 @@ class Build:
                                **({"bounces": True} if o["flags"] & BOUNCES else {}),
                                **({"explosion": bursts[i]} if i in bursts else {}),
                                **({"light": [o["r"], o["g"], o["b"]]} if o["r"] or o["g"] or o["b"] else {}))
+        return out
+
+    def overlays(self):
+        """What the game lays over its screen (DOVERLAY.BIN), by number: the frames of each, for a
+        spell on a portrait, the icon of an active spell and more (docs/FORMATS.md, "Active
+        spells").  Those of stars alone (GLINTS) have the stars of each frame too, glints()."""
+        out = {}
+        for o in json.loads((self.ex / "tables" / "doverlay.json").read_text()):
+            frames, index = self.frames(o["sft"]), o["sft"]
+            if frames and self.sft[index]["group"].lower() in GLINTS:
+                for f in frames:
+                    f["glints"] = glints(self.ex / "sprites" / f"{self.sft[index]['sprite'].lower()}.png")
+                    index += 1
+            if frames:
+                out[str(o["id"])] = frames
         return out
 
     def spell_table(self):
@@ -1363,7 +1420,8 @@ class Build:
             upscale(icons / f"{name}.png", d / "menu" / f"{name}.png", self.factor, False)
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
-        (d / "info" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}))
+        (d / "info" / "texts.json").write_text(json.dumps(
+            dict({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}, conditions=[lines.get(n, "") for n in INFO_CONDITIONS])))
         return len(small) + 7 + len(ARCHES) + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
             + self.calendar(d, lines) + self.spellbook(d, lines)
 

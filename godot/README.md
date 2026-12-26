@@ -60,7 +60,7 @@ step afterwards only redoes what changed.
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
 | E / left click | use what the crosshair (with E, also the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
 | Ctrl + click | on a living creature: the selected member casts its quick spell at it, if that is a spell aimed at a creature, and never attacks; on anything else as a click without Ctrl |
-| Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); on a spell in the Spellbook: what it does; let go, it closes |
+| Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); on a spell in the Spellbook: what it does; with the free pointer, on a face: the member's hit points, spell points, condition, quick spell and active spells, and on the icons over the frame's lower right panel: the party's active spells (`active_box.gd`); let go, it closes |
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
 | F | the selected member casts its quick spell (the game's S, which walks back here); with none, or too few spell points for it, it attacks, as with Q |
 | Esc, Y, N | inside a building: back, or out. Where the game asks "Enter ...?": Y or Enter goes in, N or Esc stays |
@@ -68,7 +68,7 @@ step afterwards only redoes what changed.
 | R | the game's Rest screen, as the frame's tent opens it. On it: R Rest & Heal 8 Hours, D Wait until Dawn, H Wait 1 Hour, M Wait 5 Minutes; Esc or Exit Rest closes it |
 | C | the selected member's Spellbook, as the frame's Cast Spell button opens it; Esc or the Exit tab closes it, Tab turns the page |
 | T | the game's Calendar, as the frame's Calendar spine opens it; Esc or the Exit tab closes it (T does not, as in the game) |
-| 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer) |
+| 1 - 4 | select that member of the party, if it is ready (a click on a face does the same, with the free pointer); while a spell asks for a member, cast it on that one (Esc casts nothing) |
 | Tab | select the next member who is ready |
 | Shift | run |
 | Space | jump (up, when flying) |
@@ -85,7 +85,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+N | a sunset and stars in the sky at their hours / the game's sky, the day's clouds in the dark at night |
 | Shift+F | fly through walls; Space goes up, X down |
 | Shift+R | back to where you entered the map |
-| Shift+Tab | the date and hour, gold, food, each member's stats, skills and spells, what you carry, open quests |
+| Shift+Tab | the date and hour, gold, food, each member's stats, skills, spells and the numbers it fights with, what you carry, open quests |
 | Shift+H | hide the text |
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
@@ -150,7 +150,8 @@ Fighting
   Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
   17 conditions with the time each began; an Unconscious or Dead member shows the face
   for it. If none can act the party wakes a week later in New Sorpigal where the game
-  puts it, with 1 hit point each, no condition and its gold gone.
+  puts it, with 1 hit point each, no condition and its gold gone; a Guardian Angel saves
+  half the gold, and an Expert's or a Master's some or all of the hit points.
 - Models play their running, attack and flinch clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - Not the game's: a model creature that is killed falls as a ragdoll instead of playing its
@@ -186,9 +187,9 @@ The Spellbook
 - The right button held on a spell shows the game's box about it: its picture, name and
   school, what it does and what Normal, Expert and Master add, and the spell points it
   costs at the member's mastery, all as `spells.txt` has them.
-- The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells
-  and twenty-eight of the other schools (see "Spells" below), which nobody knows yet: press
-  Shift+K to try them. For any other spell the status bar says that it is not part of the
+- The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells,
+  twenty-eight of the other schools and nineteen that last (see "Spells" below). But for
+  Spirit Arrow and Serena's Meditation nobody knows them yet: press Shift+K to try them. For any other spell the status bar says that it is not part of the
   viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
@@ -278,6 +279,32 @@ Spells
   about, creatures are thrown about, and fifty rocks leap out of the ground, whose bursts
   hurt nobody. Then its blow falls. A member can cast it once a day, twice as an Expert and
   three times as a Master; the count begins anew at 3:00 and after a trip.
+- Nineteen spells last until a time on the clock (`active_spells.gd`; `docs/FORMATS.md`,
+  "Active spells"). With s for the skill, and three values for Normal, Expert and Master:
+
+  | Spell | School | What it does | Lasts | For |
+  |---|---|---|---|---|
+  | Protection from Fire, Electricity, Cold, Magic, Poison | Fire, Air, Water, Earth, Body | s, 2s or 3s more of that resistance | s hours | everyone |
+  | Haste | Fire | 25 points less recovery after a blow or a shot; a Weak member gets none, and who has had it is Weak when it runs out | 64 + s minutes, Master 64 + 3s | one member, everyone from Expert |
+  | Shield | Air | halves what creatures' arrows and laser bolts do | 64 + 5s minutes, Master 64 + 15s | one, everyone from Expert |
+  | Stone Skin, Bless, Heroism | Earth, Spirit, Spirit | s + 5 more armour class, attack, damage of a blow | as Shield | one, everyone from Expert |
+  | Lucky Day, Precision, Speed | Spirit, Mind, Body | 2s + 10, 3s + 10 or 3s + 10 more Luck, Accuracy, Speed | s hours | one, everyone at Master |
+  | Meditation, Power | Mind, Body | as much more Intellect and Personality, Might and Endurance | s hours | one, everyone at Master |
+  | Guardian Angel | Spirit | a party that falls keeps half its gold and wakes with 1 hit point, half of them or all | s hours | everyone |
+  | Day of the Gods | Light | 2s + 10, 3s + 10 or 4s + 10 more of all seven statistics | 2s, 3s or 4s hours | everyone |
+  | Hour of Power | Light | Bless, Heroism, Stone Skin, Shield and Haste | 64 + 10s, 15s or 60s minutes, its Haste 64 + 2s, 3s or 12s | everyone |
+  | Day of Protection | Dark | 2s, 3s or 4s more of all five resistances | s + 4 hours | everyone |
+
+- A spell for one member asks for it: "Select Target" stands in the status bar, the pointer is
+  a cross, the world and its clock stand still, and a click on a face or 1 - 4 casts it; Esc
+  casts nothing and costs nothing. As in the game the spell points are only looked at then, and the caster recovers
+  for 300 ticks (2.3 s), a little longer than after a cast on everyone.
+- Cast again, such a spell takes the place of the one there if it ends no sooner, also when
+  it is weaker. All of them end with a rest, a trip and the party's fall.
+- A cast shows stars on the faces of those it is for. While it lasts, Bless, Heroism, Haste,
+  Shield and Stone Skin have an icon beside each face, the protections, Feather Fall and
+  Wizard Eye one in the frame's right-hand panel, and a Guardian Angel hangs in the upper left
+  corner. Of Day of Protection's Feather Fall and Wizard Eye only the icons are there yet.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 15, 2000 more spell points, ten times what the dearest spell costs,
@@ -321,8 +348,8 @@ The creature's box
   yellow at two thirds, red at a third. A model creature shows its sprites here too, as
   the game has no other picture of it.
 - With the Horn of Ros in the party it also says the hit points, as in the game. The
-  lines for spells on the creature (Charmed, Slowed, ...) never show: there are no
-  spells. A creature that is someone (an NPC) would be named "Name the Profession" in
+  lines for spells on the creature (Charmed, Slowed, ...) never show: the viewer has none
+  of those yet. A creature that is someone (an NPC) would be named "Name the Profession" in
   the game; the maps' creatures here are none.
 - Food and gold are the party's and change as scripts change them.
 - The status bar names what the crosshair is on, as the game does for what the mouse is
@@ -665,8 +692,8 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells 37 can be cast: Spirit Arrow, Fire's eight attack spells and twenty-eight
-  attack spells of the other schools. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+- Of the 99 spells 56 can be cast: Spirit Arrow, Fire's eight attack spells, twenty-eight
+  attack spells of the other schools and nineteen spells that last. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
   picks its spell makes its first attack), and their special attacks (curses, poison,
   sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
@@ -684,7 +711,7 @@ Sound effects
   the item it may carry is not rolled. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
   Books of Learning it packs (each magic school's second spell) are left out: there are
-  no packs. Active spells, enchanted items and hired people, which the game's routines
+  no packs. Enchanted items and hired people, which the game's routines
   add to the members' numbers, count nothing yet, and nothing breaks an item. A blow
   does not roll a second weapon in the off hand, a dagger at Master does not triple one
   blow in ten, and no weapon slays a kind of creature: nobody has those yet. Turn-based
@@ -889,6 +916,12 @@ reaches. An animation with no line in `EFFECTS` and no redrawn picture is shown 
 as are a bow's arrow, a creature's own missiles that no built spell shares, and the redrawn ones
 in a checkout without `assets/spells_hd`. Prismatic Light shows nothing, as in the game.
 
+The stars that a spell that lasts shows on the faces are drawn anew too (`overlay.gd`): the build
+measures where each star of the game's pictures is, how far its points reach and its colours
+(`tools/build_godot.py`, `glints`), and the viewer draws a sharp star there that swells up and fades
+where the game changes pictures. The icons of the active spells are the game's, enlarged as the rest of the
+frame is.
+
 To give another spell its look, add its animation to `EFFECTS`, or to `SHEETS` in
 `tools/hd_spells.py`.
 
@@ -1040,7 +1073,9 @@ every map and prints how many of each it rolled. Add `--disable-vsync` before th
 for frame times that are not capped by the display. The runs show the bare world; the
 first one switches the frame on at the start to check it (layout, party, compass,
 status bar, the members' records on Shift+Tab and that the whole list fits the picture,
-small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png`,
+small map; after the Spellbook the boxes the right button shows on a face and on the party's icons,
+empty and with every spell in them, `00_active_member.png` and `00_active_party.png`, and the
+icons and stars in the frame, `00_active_icons.png` and `00_active_icons_original.png`) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png`,
 `00_party_list_original.png` and `02_d01_frame.png`. Early on a Fireball, its explosion and Rock
 Blast's boulder hang still before the party, high in the air, in high resolution and, after
 Shift+T, as the game's pictures (`00_spell_fireball_hd.png`, `00_spell_fireball_original.png`
@@ -1202,7 +1237,7 @@ Headless, it makes no sound.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the 37 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+casts the 56 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
 and Goblinwatch (about three minutes) and fails unless Shift+K teaches everyone what it should;
 each of the attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
@@ -1235,7 +1270,13 @@ refused with the game's line. Set as his quick spell it is what F casts until hi
 gone, and then F is his attack, as it is for a member with no quick spell; Ctrl+click casts
 it at the creature clicked, and does nothing with a spell that is not aimed at one, such as
 Armageddon; and F and Ctrl+click cast the attack spells of the other schools as quick spells
-(all but Prismatic Light and Moon Ray, which New Sorpigal by day refuses).
+(all but Prismatic Light and Moon Ray, which New Sorpigal by day refuses). Each of the
+nineteen spells that last, from the Spellbook and with F at each mastery, costs what it should, asks
+for a member or not, changes the numbers of those it is for by what it should, and nobody
+else's, and is all there a minute before its time is up and gone a minute after; while it asks,
+the world stands still and only a face, its key and Esc do anything; a rest, a wait, a trip and the
+party's fall end them as in the game; Shield halves arrows and laser bolts; a Guardian Angel
+saves half the gold; and the stars and icons are where the game has them.
 `-- --only spirit_arrow,indoors` runs some of its parts (their names are in its PARTS), to
 run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.
