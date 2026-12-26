@@ -179,11 +179,10 @@ nothing else stands in their way unless said. They have no test yet.
   the frame's tent), and the quest runner waits on it for a route's day, as a player
   does. An encounter can break a rest, and days without one make the party Weak, and
   worse. The Calendar shows the date (T). The Rest screen
-  has no hirelings lowering the food, and no creatures sent back when more than four
-  hours pass at once (issue #52). The light, the sky and the small map's arch follow the
+  has no hirelings lowering the food. The light, the sky and the small map's arch follow the
   hour; the game's fog and its music of the night are not built. Buildings keep their
-  opening hours, and the quest runner waits at a shut door. Timers run by the clock, and
-  the wells that fill again do. Missing besides: maps refilling after their "Refil Days".
+  opening hours, and the quest runner waits at a shut door. Timers run by the clock, the
+  wells that fill again do, and maps refill after their "Refil Days" (issue #52).
 - **What the game does in its own code.** One quest step is in no script: bit 117
   ("visited all the stables", #116). It has to be found in `MM6.exe`.
 - **Promotions and character classes.** The promotion quests (#111, #114, #118, #119 and

@@ -455,8 +455,8 @@ Light by the hour
   the party.
 - The arch over the small map has the hour's sky, indoors too: stars at night, a red dawn, the
   day, a lilac dusk. Nothing else changes indoors, as in the game.
-- An outdoor map has the game's first sky (`sky01`) when the party first comes to it, and
-  another of the game's sixteen when it comes back on another day of the month, one time in
+- An outdoor map has the game's first sky (`sky01`) when the party first comes to it or it
+  refills, and another of the game's sixteen on a return on another day of the month, one time in
   five one of the seldom ones, most of them heavy clouds.
 - Shift+L holds the light of 1 pm, for whoever wants to see the world at night. Shift+N shows
   a sunset and stars in the evening, at night and at dawn: the game has the pictures
@@ -542,8 +542,8 @@ Dungeons
   closed, and keep their texture aligned the way the game computes it.
 - Switches (including ones that move several doors and change their own picture),
   chests, teleporters, exits, floor and wall triggers, and scripts that run on
-  entering a map. A map remembers its doors, switches and script variables while the
-  viewer runs.
+  entering a map. A map remembers its doors, switches and script variables until it
+  refills.
 - Timers run a map's scripts by the game's clock (`docs/FORMATS.md`, "Timers"), outdoors
   too: every so many half minutes, each day at an hour from the day after the party came, or
   each week, month or year. A rest, a wait or a trip counts, once it is over; the clock and
@@ -568,8 +568,17 @@ Creatures
   size from the map's "Appear #" range, each member's strength rolled with the odds of
   the map's "Dif" setting, the first member on the spawn point and the others around it
   (0.64 m indoors, 1.28 m outdoors). So a fresh map differs from run to run; once
-  rolled it keeps its creatures while the viewer runs. Scripts that summon creatures
+  rolled it keeps its creatures until it refills. Scripts that summon creatures
   use the same rules.
+- A map refills when its Refill Days have gone by since it last did, the first visit
+  counted as the first time (`docs/FORMATS.md`, "Refills"): as the party comes to it, its
+  creatures are rolled again, its chests are full, its doors, switches and script variables
+  are as they were at first, and its wells are full. New Sorpigal takes 168 days, most
+  maps 672, the Arena one. It never happens under the party's feet.
+- Coming back to a map before that, everyone alive is back where they started, with their
+  full hit points, and the angered ones are peaceful again if their kind is; the dead stay
+  dead. The same happens round the party when more than four hours pass at once: when Exit
+  or Esc ends a long rest or wait early, and when the whole party falls in New Sorpigal.
 - Creatures are put down where the game's movement would leave them: lifted onto the
   ground if stored below it, dropped onto what is under them if stored in the air,
   flyers left at their height. Members of a group that overlap step apart once, since
@@ -581,8 +590,7 @@ Creatures
   distance from there plus a random share of its range would take. So it goes to and
   fro through its starting place. Range and speed are the monster table's: a peasant
   strays up to 51 m at 1.4 m a second, a goblin 26 m at 1.6. Only the 30 creatures
-  nearest to you within 102.4 m do this, as in the game; the others stand. A map you
-  come back to has everyone where they had walked to.
+  nearest to you within 102.4 m do this, as in the game; the others stand.
 - Nobody walks through a wall or a closed door, up a ledge higher than 0.3 m, off a
   drop higher than 0.5 m, up a steep slope, into another creature or into you, and
   outdoors nobody walks into water. Flying creatures keep their height and rise with
@@ -700,11 +708,8 @@ Sound effects
   fit the window, and opens on the map the party is in.
 - The Rest screen: hired people do not lower the food a rest takes. Indoors an encounter
   comes in where the party could see it, on a floor no higher than its own; the game takes
-  any place in the party's sector with a floor within 1024 units, up or down. In the
-  game, when Exit or Esc passes more than four hours of a rest or a wait at once, every
-  creature goes back to where it started with its full hit points, and the angered
-  ones are peaceful again if their kind is; here they stay where they are. A pressed button
-  shows for a tenth of a second, where the game shows it for a frame. A refusal has no
+  any place in the party's sector with a floor within 1024 units, up or down. A pressed
+  button shows for a tenth of a second, where the game shows it for a frame. A refusal has no
   word from the active member (the game's speech 13: there are no voices), and opening
   the screen does not stop the sounds that are playing, as the game does. There is no
   turn-based mode to refuse a rest in, and no Water Walk to refuse it over water.
@@ -721,8 +726,8 @@ Sound effects
   do not here. Routes whose map is not built say so.
 - Townsfolk in the street cannot be talked to: one that is used stops and looks at
   you, and that is all.
-- Maps never refill: the game rolls a map again after its "Refil Days". Item spawn points
-  (loot lying about) are not filled.
+- Item spawn points (loot lying about) are not filled, neither on a first visit nor when a
+  map refills, and the decorations that the game then gives something to find have nothing.
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
@@ -1048,7 +1053,13 @@ the day the party comes and the day after, one of each week, and New Sorpigal's 
 a first visit and after 23 and 24 hours away. Nicolai joins the party and slips away: not
 in the world nor while the Rest screen is open, but once it has closed, though no time has
 passed, and at the end of a trip by coach; not with somebody else hired, nor without his
-quest, nor where the game refuses to open the screen, nor for a rest before he joined. It checks the light of the hour: the night's
+quest, nor where the game refuses to open the screen, nor for a rest before he joined. New
+Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an emptied chest,
+a picked apple, the sky and the well of Luck are looked at on the last day before it is due, just
+after midnight on the day it is, 168 days after that, and with Shift+G on such a day, and a door of
+Goblinwatch on the last day before that refills and on the day itself. Who goes back is looked at
+after a whole rest, a wait of an hour and a rest cut short, a Town Portal and a ship within the
+map, the fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
 share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it

@@ -742,6 +742,11 @@ class Build:
         enc, *slots = [int(c.strip() or 0) for c in row[9:12]] if row else (0, 0, 0)
         return dict(chance=enc, slots=slots)
 
+    def refill_days(self, stem):
+        """The days after which the map refills, counted from its last refill ("Refil Days" of
+        MapStats, record + 0x1c: 0x48beb1 indoors, 0x46dac1 outdoors)."""
+        return int(self.stats[stem][5]) if stem in self.stats else 0
+
     # ---- one face the viewer builds itself -----------------------------------------
     def face(self, fid, f, V, inside, doors=()):
         idx = list(f.verts)
@@ -945,8 +950,9 @@ class Build:
         if start is None:
             start = self.entrance(stem)
         info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
-                    actors=actors, encounters=encounters, rest_encounter=self.rest_encounter(stem), spawns=spawns,
-                    faces=faces, events=events, chests=chests, sprites=swap_sprites,
+                    actors=actors, encounters=encounters, rest_encounter=self.rest_encounter(stem),
+                    refill_days=self.refill_days(stem), spawns=spawns, faces=faces, events=events,
+                    chests=chests, sprites=swap_sprites,
                     doors=[dict(id=x["id"], dir=x["direction"], length=x["length"], open_speed=x["openSpeed"],
                                 close_speed=x["closeSpeed"],
                                 # the delta file's state: 0 closed, 1 opening, 2 open, 3 closing

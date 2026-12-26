@@ -883,6 +883,31 @@ Timers (read from `MM6.exe`)
 - What a timer's script does shows as if the party had started it: `StatusText` (0x43d855) puts
   its line in the status bar for two seconds, over the one that is there.
 
+Refills (read from `MM6.exe`)
+- Loading a map passes today's day number (the days since the game began, plus 1) and the map's
+  Refill Days (`MapStats.txt`, "Refil Days"; + 0x1c of the map's record) to 0x48a9e0 indoors
+  (called at 0x4553cf) and 0x47bae0 outdoors (called at 0x469e4c).
+- The map's saved state begins with how often it has refilled and the day number of the last time
+  (0x5f7aa8 + 0x2c4 and + 0x2c8 indoors, + 0x604c8 and + 0x604cc of the map's record outdoors). The
+  map refills when today less that day is at least its Refill Days, or when that day is 0: the
+  party has never been there (0x48beb1-0x48beda, 0x46dac1-0x46dac9). So a first visit is a refill
+  too, the days are counted from the last refill, and a visit in between does not put it off.
+  They are days of the calendar: a map that is due on a day is due from its midnight on.
+- A refill takes the map's whole state from the game's own file again (`.dlv`, `.ddm`): creatures,
+  loose objects, chests, doors, the 200 bytes of map variables and the 56 of time. Of the old
+  state only what the party has seen of the map stays (875 bytes indoors, two blocks of 968
+  outdoors, 0x46dc47), and the count and the day are written anew.
+- The time of leaving is in those 56 bytes, and all 67 of the game's files have 0 there. So a map
+  that has refilled was never left: its refill timers are due at once ("Timers"), and its sky is
+  the first one ("The sky over an outdoor map").
+- Then the spawn points are filled, with creatures (0x455910) or with items (0x455ed0), indoors at
+  0x455471-0x4554b1 and outdoors at 0x469e7e-0x469ebe. And up to 125 decorations without an
+  event, of the kinds 0x76 to 0xb6 that 0x455220 picks out, each get a number rolled for their
+  kind (0x455050, kept in the bytes from 0x5b2347 on; what it starts is not traced).
+- Refilled or not, the creatures go back to where they started as the map is loaded (0x455447,
+  0x469e5b, "Creatures go back" under "Resting and waiting"), unless bit 0x2000 of 0x6107d8 is
+  set, and some loose objects go (0x409110).
+
 Nicolai slips away (read from `MM6.exe`)
 - Event 20 of `Global.evt` takes Nicolai (person 13) away from the party that sneaked him out of
   the castle (quest bit 90) and gives the quest to find him (bit 95). No topic and no other script
@@ -1376,15 +1401,23 @@ Resting and waiting (read from `MM6.exe`; the message switch is the one at 0x42b
   disease (conditions 10, 11) leaves a quarter of both, medium (8, 9) a third, light (6,
   7) half; Insane (+0x13a8) leaves no spell points. Last the faces (0x484980), and the
   byte 0x908d6c is set to 0. (Condition n is at member + 0x1380 + 8 x n.)
-- 0x408f80, called by 0x487980 when more than 240 minutes pass at once (on the Rest
-  screen only when Exit or Esc passes what is left; the steps are 6): every creature
-  that is not dying, dead or removed, and does not have both timers at +0x114 and +0x124
-  running, goes back to where it started (+0x92 to +0x7e) with its full hit points
-  (+0x5c to +0x28), stands (state 0, no speed), faces a random way unless it has a way
-  of its own, and goes through 0x44c140 (not traced); then every creature's hostility
-  (+0x3e) is set back to its kind's (0x56c19a + 72 x the monster's number). It is also
-  called at 0x455447 and 0x469e5b (taken to be loading a map, unless bit 0x2000 of the
-  dword 0x6107d8 is set), 0x454095, 0x425f5b and 0x42e751 (not traced).
+- Creatures go back (0x408f80): every creature that is not dying, dead or removed (states
+  4, 5 and 11), and has neither of the timers at +0x114 and +0x124 running, is put where
+  it started (+0x92 to +0x7e) with its full hit points (+0x5c to +0x28). It stands (state
+  0, no speed, its picture from 0x44c140) and faces the way at +0x6c, or if that is 0 a
+  random one, 256 + rand % 256 of 2048. Then the hostility (+0x3e) of every creature, those
+  passed over too, is set back to its kind's (0x56c19a + 72 x the monster's number). It is
+  called:
+  - by 0x487980 when more than 240 minutes pass at once. On the Rest screen that is only
+    when Exit or Esc passes what is left; the steps are 6;
+  - as a map is loaded, unless bit 0x2000 of the dword 0x6107d8 is set (0x455447,
+    0x469e5b; "Refills");
+  - when the whole party has fallen (0x454095), after the week. If it fell in New Sorpigal
+    the map is not loaded again (0x453efd), so nothing refills;
+  - as a Town Portal leaves for another map (0x42e751 from the book, 0x425f5b by the spell
+    below Master). To a town on the map one is in, it is passed over (0x42e66f, 0x425e59).
+  A trip does not call it (0x496180): a ship that lands on the map one is in, the Tsunami,
+  leaves the creatures where they are.
 - During a rest the selection (0x4d50e8) stays as it was, the gold frame with it, and
   the clock's routine wakes nobody (the Rest screen is up).
 - Elsewhere: a hit (0x47fee0) wakes the member hit (clears Asleep). The code at

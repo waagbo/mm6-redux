@@ -17,12 +17,19 @@ extends Node3D
 ## hostile and makes it stagger; low on hit points it runs, and at none it dies and leaves a
 ## body that can be searched.  combat.gd does the rolls.
 ##
+## Whoever is alive goes back to where it started, whole and as peaceful as its kind, as the
+## party comes to the map, when Exit or Esc passes more than four hours of a rest or a wait, and
+## when the whole party has fallen (0x408f80, `send_back`).
+##
 ## Not the game's:
 ## - A creature keeps the heading it walked in.  The game turns every creature that stands
 ##   or fidgets towards the party; here it turns to you only when you use it (E or a click),
 ##   and looks at you for a few seconds.
 ## - Creatures cast no spells: one whose roll picks its spell (Use%) makes its first attack.
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
+## - Whoever goes back faces one of the ways the game rolls.  In the game a creature that has a
+##   way of its own faces that (+ 0x6c), and one that either of two timers holds (+ 0x114,
+##   + 0x124) stays where it is; the viewer has no such creatures yet.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
 ## - A model creature that an explosion kills falls as a ragdoll (`_ragdoll`) instead of
@@ -165,7 +172,7 @@ func add(entry: Array) -> Creature:
 	c.start = c.place
 	if not c.kept.has("home"):
 		c.kept.home = c.place
-		# Any way, but the same one whenever this map is set up with this creature here.
+		# Any way, but the same one whenever the map is filled with this creature here.
 		c.kept.yaw = fposmod(c.place.x * 12.9898 + c.place.z * 78.233, TAU)
 	c.home = c.kept.home
 	c.heading = c.kept.yaw
@@ -174,7 +181,7 @@ func add(entry: Array) -> Creature:
 	c.radius = float(c.rec.radius)
 	c.left = rng.randf() * 2.0      # not all at once
 	c.kind = level.game.world.get("creatures", {}).get(String(c.rec.get("monster", "")).to_lower(), {})
-	c.hp = int(c.kept.get("hp", c.kind.get("hp", 1)))
+	c.hp = int(c.kept.get("hp", full_hp(c)))
 	var listed = level.game.models.get(String(c.rec.monster).to_lower())
 	if listed != null and _model(c, listed):
 		level.creatures.append(c.node)
@@ -188,6 +195,31 @@ func add(entry: Array) -> Creature:
 			p[0].seek(float(p[2]) * p[0].speed_scale, true)
 	all.append(c)
 	return c
+
+
+## Every living creature is back where it started, with its full hit points, standing, and turned
+## one of the 256 ways the game rolls; and every creature is as hostile as its kind is
+## (0x408f80, docs/FORMATS.md, "Creatures go back").  The dead stay where they fell.
+func send_back() -> void:
+	for c: Creature in all:
+		c.kept.erase("hst")
+		if not alive(c):
+			continue
+		c.kept.erase("hp")
+		c.hp = full_hp(c)
+		c.push = Vector3.ZERO
+		c.fighting = false
+		_stand(c, rng.randf() * 2.0)    # not all at once, as in add()
+		var way := float(256 + rng.randi() % 256) / 2048.0 * TAU
+		c.heading = atan2(cos(way), -sin(way))
+		c.facing = c.heading
+		c.kept.yaw = c.heading
+		c.place = c.home
+		c.start = c.home
+		c.entry[1] = c.home
+		c.node.position = c.home + Vector3(0.0, c.lift, 0.0)
+		if c.sprite == null:
+			c.node.rotation.y = c.facing
 
 
 ## The creature of a population entry, or null.
@@ -610,6 +642,10 @@ func kind(c: Creature) -> Dictionary:
 	return c.kind
 
 
+func full_hp(c: Creature) -> int:
+	return int(c.kind.get("hp", 1))
+
+
 func alive(c: Creature) -> bool:
 	return c.state != DYING and c.state != DEAD
 
@@ -754,7 +790,7 @@ func _fight(c: Creature, delta: float, party: Vector3) -> bool:
 		c.left = 0.0
 	var toward := atan2(to.x, to.z)
 	var share: float = FLEE_AT.get(String(c.kind.get("ai", "")).to_lower(), 0.0)
-	if share > 0.0 and c.hp < int(c.kind.get("hp", 1)) * share and not c.kept.get("stand_fast", false):
+	if share > 0.0 and c.hp < full_hp(c) * share and not c.kept.get("stand_fast", false):
 		if c.state != FLEE or c.left <= 0.0 or c.blocked:
 			c.state = FLEE
 			c.left = _pause()

@@ -171,11 +171,12 @@ an hour, or each week, month or year from the party's coming.
 _Avoid_: scheduled event, cron
 
 **Refill timer**:
-A timer that also runs as the party comes to a map for the first time, or after a day or more
-away: the wells that fill again.
+A timer that also runs as the party comes to a map for the first time, after a day or more
+away, or as the map refills: the wells that fill again.
 _Avoid_: refill (for a well), respawn timer
 
 **Refill**:
 A map's creatures, and whatever else the game restores with them, coming back once the
-map's Refill Days have passed since the party's last visit.
+map's Refill Days have passed since its last refill. The party's first visit counts as one; a
+visit in between does not put the next one off.
 _Avoid_: respawn, reset

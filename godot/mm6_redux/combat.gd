@@ -694,12 +694,14 @@ func treasure_gold(text: String) -> int:
 
 ## Everyone is down (0x488b1b, then 0x453ce3): a week passes (0x453d87), the gold is lost,
 ## every member wakes with 1 hit point and no condition, and the party stands in New
-## Sorpigal again, with the game's line about it.  (The game first plays its "losegame"
-## video; the viewer does not.)
+## Sorpigal again, with the game's line about it.  If it fell there, the map is not loaded
+## again (0x453efd): its creatures go back to where they started (0x454095), and nothing
+## refills.  (The game first plays its "losegame" video; the viewer does not.)
 func party_down() -> void:
 	clear()
 	var left: float = game.time     # the map is left as the party falls, before the week (0x453d42)
 	game.pass_time(WEEK * game.DAY)
+	game.level.herd.send_back()
 	game.party.Gold = 0
 	game.team.revive()
 	game.go(REVIVE.merged({left = left}), Callable(), true)

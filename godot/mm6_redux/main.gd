@@ -280,8 +280,11 @@ func sound(id: int, share := -1.0) -> void:
 # ---- maps ------------------------------------------------------------------------
 
 ## Replace the current map.  `at` = {pos: game coordinates, yaw, pitch}; without a pos, the
-## map's start marker.  `at.left` is when the party left the map it was on, if not now.
+## map's start marker.  `at.left` is when the party left the map it was on, if not now.  The map
+## the party is on already is only built again: it does not refill, and nobody on it goes back,
+## unless the party has just come and its creatures were still to be put down.
 func enter(map: String, at: Dictionary) -> void:
+	var stays: bool = level != null and level.map == map and (level.populated or level.stays)
 	if level != null:
 		saved[level.map] = level.snapshot(float(at.get("left", time)))
 		_world.remove_child(level)
@@ -293,7 +296,7 @@ func enter(map: String, at: Dictionary) -> void:
 	level = Level.new()
 	level.name = "Level"
 	_world.add_child(level)
-	level.setup(self, map, saved.get(map, {}))
+	level.setup(self, map, saved.get(map, {}), stays)
 	_apply_detail()
 	if overlay != null:
 		overlay.set_map(level)
@@ -534,8 +537,8 @@ func toggle_any_day() -> void:
 
 
 ## Switch an outdoor map between the game's own ground and the high resolution one, staying
-## where one is.  The map is built again; its state is carried over as on any return to it, and
-## its timers go on as if the party had never left.
+## where one is.  The map is built again as it is: it does not refill, its creatures stay where
+## they are, and its timers go on, for the party has not left it.
 func switch_terrain() -> void:
 	if level.inside or not Level.Terrain.available(level.map):
 		say("%s has no high resolution terrain (tools/hd_terrain.py makes one)." % level.info.title)
