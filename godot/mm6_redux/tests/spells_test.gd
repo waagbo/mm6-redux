@@ -562,13 +562,20 @@ func _weak_caster() -> void:
 	_ready_party()
 
 
+## A Goblin, or a Peasant where no Goblin will do, shown as a model `metres` away with nobody
+## else within `room` metres of it; none of `used`, and the one a spell cast now goes to.
 func _place_goblin(metres: float, used: Array, room := 3.0) -> RefCounted:
-	var gob = _model("Goblin", metres, used, room)
-	if gob == null:
-		gob = _model("Peasant", metres, used, room)
-	if not _check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null):
-		return null
-	await _frames(3)
+	var tried := used.duplicate()
+	var gob = null
+	while true:
+		gob = _model("Goblin", metres, tried, room)
+		if gob == null:
+			gob = _model("Peasant", metres, tried, room)
+		await _frames(3)
+		if gob == null or cb.picked() == gob:
+			break
+		tried.append(gob)       # a cast would go to another in view, who is nearer
+	_check("New Sorpigal has a creature shown as a model with a skeleton, alone, to cast at", gob != null)
 	return gob
 
 
@@ -694,8 +701,10 @@ func _struck_down() -> void:
 		herd.wound(lost, 9999)
 		await _frames(10)
 		var last: Vector3 = lost.place
-		var under := Transform3D(lost.trunk.global_basis, lost.trunk.global_position - Vector3(0.0, 4.0, 0.0))
-		PhysicsServer3D.body_set_state(lost.trunk.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, under)
+		# All of it: the trunk alone would be pulled back up by its limbs.
+		for pb: PhysicalBone3D in lost.ragdoll.get_children():
+			var under := Transform3D(pb.global_basis, pb.global_position - Vector3(0.0, 4.0, 0.0))
+			PhysicsServer3D.body_set_state(pb.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, under)
 		await _frames(5)
 		_check("one whose body gets under the ground lies where it was, as its death clip ends (body %s, %.2f m off)" % [lost.body, lost.place.distance_to(last)],
 			lost.ragdoll == null and lost.body == "death" and lost.place.distance_to(last) < 0.3)
