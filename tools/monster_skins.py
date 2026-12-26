@@ -38,7 +38,7 @@ MONSTERS = {
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
     "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4", "cleric": "Cleric",
-    "thief": "Thief",
+    "thief": "Thief", "monk": "Monk",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -51,8 +51,9 @@ TONE = {"druid"}
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
 CHROMA = {"cannibal_female": 24.0}
 # models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
-# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose): every material's colour in
-# the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames),
+# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose; the Monk: hands in a pink
+# that his sprite has not): every material's colour in the model's texture, its colour in the sprite's tiers A, B and C
+# (the middle of its lit pixels in the stand frames),
 # and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the feet)
 # and z. All three skins are then made from this table and the palettes are not asked
 ANY = 9.0
@@ -76,6 +77,12 @@ MATERIALS = {"cleric": [
     ((195, 145, 135), (221, 166, 149), (221, 166, 149), (221, 166, 149), None),     # skin
     ((176, 172, 172), (176, 172, 172), (176, 172, 172), (176, 172, 172), None),     # steel
     ((24, 18, 16), (24, 18, 16), (24, 18, 16), (24, 18, 16), ((-0.09, 0.08), (1.62, 1.83), (0.02, ANY))),       # hair
+], "monk": [
+    ((77, 33, 17), (68, 28, 9), (29, 33, 68), (92, 18, 18), None),                  # wool
+    ((109, 64, 43), (97, 44, 17), (46, 52, 97), (121, 29, 29), None),              # its lit threads
+    ((216, 198, 172), (179, 153, 132), (176, 176, 179), (203, 155, 155), None),     # cord
+    ((230, 166, 155), (161, 132, 106), (151, 151, 161), (185, 130, 130), None),     # hands
+    ((14, 4, 4), (12, 3, 3), (6, 7, 12), (22, 6, 6), None),                         # the dark in the hood
 ]}
 
 
