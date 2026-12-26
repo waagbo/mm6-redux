@@ -27,7 +27,8 @@ extends SceneTree
 
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
-const PARTS := ["learning", "fireball", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
+const Missile := preload("res://missile.gd")
+const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
@@ -132,7 +133,7 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	var does := {learning = _learning, fireball = _fireball, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
+	var does := {learning = _learning, fireball = _fireball, hd_look = _hd_look, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
 		costs = _costs, other_costs = _other_costs, flame_arrow = _flame_arrow,
 		magic_arrow_and_blades = _magic_arrow_and_blades, one_target = _one_target,
@@ -361,6 +362,88 @@ func _fireball() -> void:
 		moved.dot(away) > 0.3 and moved.dot(away) < 2.0 and gob.push.length() < 0.1)
 	_check("it stands on the ground again (%.2f m above it)" % (gob.place.y - g.level.on_ground(gob.place).y),
 		absf(gob.place.y - g.level.on_ground(gob.place).y) < 0.15)
+
+
+## How missile or explosion `node` is shown: "GAME", "REDRAWN" or "EFFECT".
+func _look_of(node: Node3D) -> String:
+	return Missile.Look.keys()[node.look]
+
+
+## The look of `node` in high resolution, after Shift+T, and after Shift+T again.
+func _looks(node: Node3D) -> Array:
+	var out := [_look_of(node)]
+	for press in 2:
+		g._unhandled_input(_key(KEY_T))
+		await process_frame
+		await process_frame
+		out.append(_look_of(node))
+	return out
+
+
+## Spells are shown in high resolution from the start, and Shift+T switches them to the
+## game's own pictures and back along with the textures, also what is in the air.  A Fireball
+## and its explosion are drawn as fire, and the explosion lasts the game's 6 pictures of 8
+## ticks; Rock Blast's boulder has redrawn pictures.  A crossbow's arrow has neither and stays
+## the game's.
+func _hd_look() -> void:
+	_ready_party()
+	_learn(2)
+	if await _place_goblin(12.0, []) == null:
+		return
+	_check("the viewer starts in high resolution", Level.hd_textures)
+	_cast(6)
+	await _frames(2)
+	var looks := await _looks(cb.missiles[0].node)
+	_check("a Fireball in the air is drawn as fire, by the game's picture after Shift+T, and as fire again (%s)" % [looks],
+		looks == ["EFFECT", "GAME", "EFFECT"])
+	while cb.bursts.is_empty() and not cb.missiles.is_empty():
+		await process_frame
+	var lasts: float = cb.bursts[0].left
+	looks = await _looks(cb.bursts[0].node)
+	_check("and so is its explosion (%s)" % [looks], looks == ["EFFECT", "GAME", "EFFECT"])
+	_check("which lasts the game's 48 ticks (%.3f s)" % lasts, absf(lasts - 0.375) < 0.02)
+	await _until_quiet(FLIGHT)
+	_cast(41)
+	await _frames(2)
+	looks = await _looks(cb.missiles[0].node)
+	_check("Rock Blast's boulder has redrawn pictures, and the game's after Shift+T (%s)" % [looks], looks == ["REDRAWN", "GAME", "REDRAWN"])
+	cb.clear()
+	g.team.choose(2)
+	g._unhandled_input(_key(KEY_Q, false))
+	await _frames(2)
+	looks = await _looks(cb.missiles[0].node)
+	_check("the arrow of Alexis's crossbow stays the game's (%s)" % [looks], looks == ["GAME", "GAME", "GAME"])
+	cb.clear()
+	_every_look()
+
+
+## Everything the built spells send and leave behind, their shards too, has a look in high
+## resolution, at every moment of its animation and from every side; but Prismatic Light
+## shows nothing, and what strikes at once sends nothing.
+func _every_look() -> void:
+	var plain: Array = []
+	var seen := 0
+	for spell in g.spells.BUILT:
+		# Armageddon's own object is never seen; the rocks it throws up are Rock Blast's.
+		var objects: Array = [int(g.spells.entry(spell).object) if spell != 98 else cb.Armageddon.ROCK, g.spells.shard(spell)]
+		for object in objects.duplicate():
+			objects.append(int(cb._object(object).get("explosion", 0)))
+		for object in objects:
+			var listed: Dictionary = cb._object(object)
+			if listed.is_empty() or listed.views[0][0].is_empty():
+				continue
+			seen += 1
+			var node := Missile.new()
+			node.setup(listed, g.level)
+			node.position = g.player.global_position + Vector3(0.0, 1.0, -3.0)
+			g.level.add_child(node)
+			for side in 8:
+				for k in ceili(node.lasts() / 0.0625):
+					node.turn(Vector3.FORWARD.rotated(Vector3.UP, side * TAU / 8.0), 0.0625)
+					if _look_of(node) == "GAME" and not plain.has([g.spells.entry(spell).name, node.picture]):
+						plain.append([g.spells.entry(spell).name, node.picture])
+			node.free()
+	_check("all %d things the built spells show have a look in high resolution (without: %s)" % [seen, plain], seen > 60 and plain.is_empty())
 
 
 ## A Weak caster's Fireball does a creature half the damage of the same roll (0x4318d4).

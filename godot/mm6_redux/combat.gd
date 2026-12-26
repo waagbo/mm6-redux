@@ -13,6 +13,7 @@ const Party := preload("res://party.gd")
 const Member := preload("res://member.gd")
 const Spells := preload("res://spells.gd")
 const Armageddon := preload("res://armageddon.gd")
+const Missile := preload("res://missile.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
@@ -340,9 +341,7 @@ func launch(object: int, from: Vector3, to: Vector3, what: Dictionary, speed := 
 	var listed := _object(object)
 	if listed.is_empty():
 		return
-	var node: Node3D = _herd().missile(listed)
-	node.position = from
-	game.level.add_child(node)
+	var node := _show(listed, from)
 	what.node = node
 	what.object = object
 	what.at = from
@@ -355,6 +354,15 @@ func launch(object: int, from: Vector3, to: Vector3, what: Dictionary, speed := 
 	what.bounces = bool(listed.get("bounces", false))
 	what.roams = Spells.does(what.get("spell", 0), "roams") or what.has("harmless")
 	missiles.append(what)
+
+
+## The missile or explosion `listed`, an entry of world.json "missiles", put into the world at `at`.
+func _show(listed: Dictionary, at: Vector3) -> Missile:
+	var node := Missile.new()
+	node.setup(listed, game.level)
+	node.position = at
+	game.level.add_child(node)
+	return node
 
 
 ## Object `object`'s entry of world.json "missiles", or {}.
@@ -392,7 +400,7 @@ func _process(delta: float) -> void:
 			mi.gone = true
 			continue
 		mi.node.position = mi.at
-		_herd().turn_missile(mi.node, mi.velocity, delta)
+		mi.node.turn(mi.velocity, delta)
 	# On the way some may have joined them (shards), or a burst have ended them all (the
 	# party down: clear()).
 	missiles = missiles.filter(func(mi: Dictionary) -> bool: return is_instance_valid(mi.node) and not mi.has("gone"))
@@ -404,7 +412,7 @@ func _process(delta: float) -> void:
 		if b.left <= 0.0:
 			b.node.queue_free()
 			continue
-		_herd().turn_missile(b.node, Vector3.FORWARD, delta, true)
+		b.node.turn(Vector3.FORWARD, delta, true)
 		showing.append(b)
 	bursts = showing
 
@@ -521,11 +529,9 @@ func _explode(object: int, at: Vector3) -> void:
 	var listed := _object(object)
 	if not listed.has("explosion"):
 		return
-	var node: Sprite3D = _herd().missile(_object(int(listed.explosion)))
-	node.position = at
-	game.level.add_child(node)
-	bursts.append({node = node, left = maxf(_herd().missile_time(node), TICK)})
-	_herd().turn_missile(node, Vector3.FORWARD, 0.0, true)
+	var node := _show(_object(int(listed.explosion)), at)
+	bursts.append({node = node, left = maxf(node.lasts(), TICK)})
+	node.turn(Vector3.FORWARD, 0.0, true)
 
 
 ## The party's arrow reaches creature `c`: the roll to hit, by range class from where it
