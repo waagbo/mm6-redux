@@ -5,8 +5,8 @@
 Where two things touch in the reference views, the generator fuses them and paints one with the other's colour. Nobody
 sees that on the model as it stands, but the rig cuts the two apart and every step shows it. The creature's file says
 in mend(skin) where it is painted wrong, in which colours, and what the right one is. This paints the patches in those
-colours over with the right one, the weave kept, and writes the texture back into assets/models/<name>.glb. Run it once,
-before monster_skins.py and build.py, so that the skins and the clips have it.
+colours over with the right one, the weave kept, and writes the texture back into assets/models/<name>.glb, or into the
+file's MODEL. Run it once, before monster_skins.py and build.py, so that the skins and the clips have it.
 
 mend(skin) returns [(where, [wrong colours], right colour)], and after these, if it is not the usual, how much lighter or
 darker than the right colour a texel may stay (painted()'s weave). where is either True for each vertex painted wrong,
@@ -33,19 +33,23 @@ RIM = 12        # texels round a wrong patch that are painted with it: its colou
 
 def welded(glb, corners, texture):
     """The model as build.py's Skin has it, places on y 0, edges and colours of the vertices welded over the seams; only
-    the colours are coarser, one texel for each triangle."""
+    the colours are coarser, one texel for each triangle. And out, the way the skin faces at each."""
     p, uv = glb.attr("POSITION").astype(float), glb.attr("TEXCOORD_0")
     p[:, 1] -= p[:, 1].min()
     _, first, weld = np.unique(np.round(p * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     own = weld.reshape(-1)[corners]
     middle = np.clip((uv[corners].mean(1) * len(texture)).astype(int), 0, len(texture) - 1)
-    colour, seen = np.zeros((len(first), 3)), np.zeros(len(first))
+    colour, seen, out = np.zeros((len(first), 3)), np.zeros(len(first)), np.zeros((len(first), 3))
+    at = p[first]
+    way = np.cross(at[own[:, 1]] - at[own[:, 0]], at[own[:, 2]] - at[own[:, 0]])
     for k in range(3):
         np.add.at(colour, own[:, k], texture[middle[:, 1], middle[:, 0]])
         np.add.at(seen, own[:, k], 1)
+        np.add.at(out, own[:, k], way)
     edges = np.unique(np.sort(np.concatenate([own[:, [0, 1]], own[:, [1, 2]], own[:, [2, 0]]]), 1), axis=0)
     edges, colour = edges[edges[:, 0] != edges[:, 1]], colour / np.maximum(seen, 1)[:, None]
-    return SimpleNamespace(at=p[first], edges=edges, colour=colour), own
+    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    return SimpleNamespace(at=at, edges=edges, colour=colour, out=out), own
 
 
 def with_gutter(drawn):
@@ -108,14 +112,15 @@ def main():
     ap.add_argument("--model", type=Path)
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
-    model = a.model or Path(f"assets/models/{a.name}.glb")
+    creature = importlib.import_module(a.name)
+    model = a.model or Path(getattr(creature, "MODEL", f"assets/models/{a.name}.glb"))
     glb = Glb(model)
     texture = Image.open(io.BytesIO(glb_texture(model))).convert("RGB")
     corners, drawn = triangles(glb, texture.width)
     drawn = with_gutter(drawn)
     out = np.asarray(texture, float)
     skin, own = welded(glb, corners, out)
-    for which, wrong, right, *weave in importlib.import_module(a.name).mend(skin):
+    for which, wrong, right, *weave in creature.mend(skin):
         if which.dtype == bool:
             there = np.concatenate([[False], which[own].sum(1) >= 2])[drawn]
         else:                                               # where all of these are above 0, between the vertices too

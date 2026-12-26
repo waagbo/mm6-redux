@@ -264,6 +264,14 @@ class Pose:
         parent = self.R(self.sk.parent[bone])
         self.hold(bone, between(parent @ (self.sk.head[child] - self.sk.head[bone]), direction) @ parent)
 
+    def squeeze(self, bone, across=1.0, high=1.0):
+        """Make a bone's skin, with all that hangs on it, `across` times as wide from its left to its right as it is at
+        rest, and `high` times as thick the other way: a sleeve pressed flat. After the bone is posed: what is posed
+        later does not know of it. The bone has to lie square to x at rest, or Blender cannot key it."""
+        up = np.cross(unit(self.sk.tail[bone] - self.sk.head[bone]), X)
+        S = np.eye(3) + (across - 1) * np.outer(X, X) + (high - 1) * np.outer(up, up)
+        self.local[bone] = self.local.get(bone, np.eye(4)) @ about(S, self.sk.head[bone])
+
     def lowest_skin(self, *bones):
         """The height of the lowest skin that those bones lead."""
         return min(float((self.world(b)[1, :3] @ self.sk.skin[b].T).min() + self.world(b)[1, 3]) for b in bones)

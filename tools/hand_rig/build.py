@@ -32,10 +32,16 @@ their skin, and HOLLOW {limb: the way it points} are limbs with an open end, a n
 A humanoid's file may also give:
 - CLOAK, a cloth.Cloak; METRE, the model units in a metre as the viewer draws him; WIND {clip: units a second he walks
   against}; and sort(skin), which names the cloak's skin as "cloak".
+- HIDDEN [(joint, joint, radius, radius)], limbs under a long habit that have no skin: the CLOAK, which then hangs from
+  the belt, falls over them as over a body, and a pose can stand on them (Pose.stand).
 - DAGGERS {clip: {side: (the middle of the fist, the way the blade points, the way its edge faces)}} at rest, for what
   only that clip shows in his hands, and BLADE, how long it is as a share of his height (../hold_dagger.py).
-cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), spider.py and bloodsucker.py
-are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make one.
+Any file may give MODEL, the model it is rigged from, when that is not <name>.glb, and STANDS, a clip whose first pose
+is how the creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and
+the generator can only build them open).
+cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), spider.py
+and bloodsucker.py are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make
+one.
 """
 import functools
 import importlib
@@ -181,7 +187,7 @@ class Body:
 
 def options():
     args = sys.argv[sys.argv.index("--") + 1:]
-    given = {"--model": None, "--out": "assets/models"}
+    given = {"--model": "", "--out": "assets/models"}
     plain = []
     while args:
         a = args.pop(0)
@@ -190,7 +196,7 @@ def options():
         else:
             plain.append(a)
     name = plain[0]
-    return name, plain[1:], Path(given["--model"] or f"assets/models/{name}.glb"), Path(given["--out"])
+    return name, plain[1:], given["--model"], Path(given["--out"])
 
 
 def only(*objects):
@@ -492,6 +498,17 @@ def export(path, obj, arm, animated):
                                                                         # tools/ (steady_weapon.Clip) expect that
 
 
+def standing(path, obj, arm):
+    """Write the model as the clip that is keyed now begins, without its skeleton."""
+    bpy.context.scene.frame_set(0)
+    posed = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    still = bpy.data.objects.new(path.stem, posed)
+    bpy.context.scene.collection.objects.link(still)
+    only(still)
+    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True, export_animations=False)
+    bpy.data.objects.remove(still)
+
+
 def outwards(mesh, weld, at):
     """Which way the welded skin faces at each of its vertices."""
     mesh.calc_loop_triangles()
@@ -515,8 +532,8 @@ def main():
     started = time.time()
     name, wanted, model, out = options()
     creature = importlib.import_module(name)
-    cloak = getattr(creature, "CLOAK", None)
-    obj = bare_model(model)
+    cloak, hidden, stands = (getattr(creature, n, None) for n in ("CLOAK", "HIDDEN", "STANDS"))
+    obj = bare_model(Path(model or getattr(creature, "MODEL", f"assets/models/{name}.glb")))
     at, weld, edges = welded(obj.data)
     if hasattr(creature, "LIMBS"):
         body = Body(creature, at, edges)
@@ -537,12 +554,16 @@ def main():
     bind(obj, arm, skin, weld)
     lead = skin.weights.argmax(1)
     sk.skin = {n: at[lead == j] for j, n in enumerate(sk.names) if (lead == j).any()}
+    if hidden:
+        hidden = cloth.limb_skin(sk.joints, hidden)
+        sk.skin |= {b: hidden[0][[k for k, of in enumerate(hidden[2]) if of == b]] for b in dict.fromkeys(hidden[2])}
     if skin.parted:
         cut(obj, skin, weld)
     clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
     if cloak:
         bare = clips.bare
-        cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare]), creature.METRE)
+        cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare], hidden),
+                    creature.METRE)
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)
@@ -550,6 +571,8 @@ def main():
         seconds, pose_at = creature.CLIPS[clip]
         clips.key(clip, seconds, pose_at, clip in creature.SETTLE)
         export(out / f"{name}_{clip}.glb", obj, arm, True)
+        if clip == stands:
+            standing(out / f"{name}.glb", obj, arm)
         if clip in getattr(creature, "DAGGERS", {}):
             shift = hold_dagger.give(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255,
                                      creature.BLADE)
