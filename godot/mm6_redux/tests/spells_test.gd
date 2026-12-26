@@ -1528,7 +1528,9 @@ func _aimed_fans() -> void:
 
 ## What one missile of each fan does at skill 10: Sparks 2 + the skill, Poison Spray 2 and 1-2
 ## for each point, Shrapmetal 6 and 1-6 (0x47f1c0, 0x47f23f, 0x47f4df).  At Normal the others
-## pass the Goblin on either side.  Sparks fall on their way, so it stands nearer.
+## pass the Goblin on either side; here they stop at what they meet, for a spark that a bank or
+## a wall beside the Goblin throws back can hit it too.  Sparks fall on their way, so it stands
+## nearer.
 func _fan_hits() -> void:
 	_ready_party()
 	_learn(0)
@@ -1550,6 +1552,9 @@ func _fan_hits() -> void:
 			gob.hp = 5000
 			var seen: Array = []
 			_cast(row[0])
+			for k in cb.missiles.size():
+				if k != cb.missiles.size() / 2:
+					cb.missiles[k].roams = false
 			seen = await _until_quiet(FLIGHT)
 			shown = shown and seen.any(func(at: Vector3) -> bool: return at.distance_to(herd.middle(gob)) < 1.5) == row[5] and g.sounds.heard.has(_sound(row[0]) + 1)
 			did.append(5000 - int(gob.hp))
