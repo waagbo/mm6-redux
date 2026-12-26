@@ -469,7 +469,7 @@ func _draw_stars(s: Dictionary, at: Vector2) -> void:
 		for g in p.get("glints", []):
 			var reach := (float(g[2]) + 0.5) * STAR_REACH * lerpf(0.6, 1.0, there)
 			var middle := Color(String(g[3]))
-			for layer in [[reach, Color(String(g[4])).lerp(middle, 0.6)], [reach * 0.6, middle.lightened(0.5)]]:
+			for layer in [[reach, Color(String(g[4])).lerp(middle, 0.6)], [reach * 0.6, middle.lightened(0.35)]]:
 				layer[1].a = sqrt(there)
 				var half := Vector2(layer[0], layer[0])
 				draw_texture_rect(_star, Rect2(corner + Vector2(g[0], g[1]) - half, half * 2.0), false, layer[1])

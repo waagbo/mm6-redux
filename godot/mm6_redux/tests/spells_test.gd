@@ -509,6 +509,8 @@ func _every_look() -> void:
 	var plain: Array = []
 	var seen := 0
 	for spell in g.spells.BUILT:
+		if g.spells.BUILT[spell].get("cast") == g.spells.Cast.ACTIVE:       # it lasts, and sends nothing
+			continue
 		# Armageddon's own object is never seen; the rocks it throws up are Rock Blast's.
 		var objects: Array = [int(g.spells.entry(spell).object) if spell != 98 else cb.Armageddon.ROCK, g.spells.shard(spell)]
 		for object in objects.duplicate():
