@@ -1034,7 +1034,7 @@ small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png
 `00_party_list_original.png` and `02_d01_frame.png`. Early on a Fireball, its explosion and Rock
 Blast's boulder hang still before the party, high in the air, in high resolution and, after
 Shift+T, as the game's pictures (`00_spell_fireball_hd.png`, `00_spell_fireball_original.png`
-and so on): both are equally large on the screen, to a quarter. With the frame on it also fights a little (`00_combat_arrow.png`,
+and so on): both are equally large on the screen, to a third. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
 goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members

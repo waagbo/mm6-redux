@@ -3956,8 +3956,9 @@ func _window_picture() -> Image:
 
 
 ## What spells show, hung before the party high in the air: in high resolution and, after
-## Shift+T, as the game has it.  Both are equally large on the screen: to a quarter, for the
-## edge of a fire is never twice the same.
+## Shift+T, as the game has it.  Both are equally large on the screen: to a third, for the
+## edge of a fire is never twice the same (of the 89 fires an explosion can be, the widest is
+## 1.28 times as wide as the game's).
 func _spell_looks() -> void:
 	var keep: Vector3 = g.player.global_position
 	var turn: Vector3 = g.player.camera.rotation
@@ -3998,7 +3999,7 @@ func _spell_looks() -> void:
 			continue
 		var by: Vector2 = sizes[0] / sizes[1]
 		_check("which are equally large on the screen (%s and %s pixels)" % sizes,
-			by.x > 0.8 and by.x < 1.25 and by.y > 0.8 and by.y < 1.25)
+			by.x > 0.75 and by.x < 1.33 and by.y > 0.75 and by.y < 1.33)
 	g.player.global_position = keep
 	g.player.camera.rotation = turn
 	g.player.reset_physics_interpolation()
@@ -4006,9 +4007,10 @@ func _spell_looks() -> void:
 	await _frames(3)
 
 
-## The width and height of what `node` changes in the picture, in pixels of one half the
-## window's size: the columns and rows in which at least three are clearly another colour
-## than without it.  Zero without a window.
+## The width and height, in pixels, of what `node` changes in the middle of the window: the
+## columns and rows in which at least two are clearly another colour than without it.  One alone
+## is a speck, which the game's pictures have; the tip of a thin ray is two wide.  Zero without
+## a window.
 func _size_on_screen(node: Node3D) -> Vector2:
 	var pictures: Array = []
 	for there in [true, false]:
@@ -4016,8 +4018,8 @@ func _size_on_screen(node: Node3D) -> Vector2:
 		var shown := await _window_picture()
 		if shown == null:
 			return Vector2.ZERO
-		shown.resize(shown.get_width() / 2, shown.get_height() / 2, Image.INTERPOLATE_BILINEAR)
-		pictures.append(shown)
+		var side := shown.get_height() / 2
+		pictures.append(shown.get_region(Rect2i((shown.get_width() - side) / 2, (shown.get_height() - side) / 2, side, side)))
 	node.visible = true
 	var columns := {}
 	var rows := {}
@@ -4031,7 +4033,7 @@ func _size_on_screen(node: Node3D) -> Vector2:
 	var size := Vector2.ZERO
 	for axis in 2:
 		var counts: Dictionary = [columns, rows][axis]
-		var full: Array = counts.keys().filter(func(at: int) -> bool: return counts[at] >= 3)
+		var full: Array = counts.keys().filter(func(at: int) -> bool: return counts[at] >= 2)
 		if not full.is_empty():
 			size[axis] = full.max() - full.min() + 1
 	return size
