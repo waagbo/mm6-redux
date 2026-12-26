@@ -14,6 +14,7 @@ const Member := preload("res://member.gd")
 const Spells := preload("res://spells.gd")
 const Armageddon := preload("res://armageddon.gd")
 const Missile := preload("res://missile.gd")
+const ActiveSpells := preload("res://active_spells.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
@@ -23,6 +24,7 @@ const MID_SHOT := 25.6      # from nearer than this one and a half times as hard
 const RANGE := 50.2         # metres (5020) a missile flies before it is gone without effect (0x45c754), all but Death Blossom's (0x45c70f)
 const BLOW_REACH := 51.52   # metres (5120 + 32): a creature's blow lands at the end of its swing if the party is this near (0x430b50)
 const ARROW := 500          # the object the party's bows shoot (spell 100, 0x422c9a)
+const SHOTS := [500, 590]   # a creature's arrow and its laser bolt: they roll to hit (0x431e5e), and Shield halves what they do (0x431f3e)
 const PARTY_HEIGHT := 1.75  # metres: a missile hits the party within it, and
 const SHOT_HIGH := 1.0 / 3.0        # the party's arrows start this share of it up (0x422c9a)
 const PARTY_BODY := 0.5     # metres from the party's middle line a missile must come to hit it (the viewer's own)
@@ -294,12 +296,17 @@ func creature_blow(c: RefCounted) -> void:
 	if c.place.distance_to(party) > BLOW_REACH or not game.level.sees(herd.eye(c), party + Vector3(0.0, PARTY_HEIGHT * 0.5, 0.0)):
 		return
 	var index: int = herd.choose_attack(c)
-	_strike_party(c, index, true)
+	_strike_party(c, index)
 
 
-## A blow or missile of creature `c` with its attack `index` reaches the party.
-func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
+## A blow of creature `c` with its attack `index` reaches the party, or its missile, object
+## `missile`.  Only blows, arrows and laser bolts roll to hit; anything else always hits
+## (0x431e5e).  The arrow or laser bolt that hits a member with Shield does half its damage,
+## before the member's resistance (0x431f3e).
+func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	var team: RefCounted = game.team
+	var shot := missile in SHOTS
+	var rolls := shot or missile == 0
 	var kind: Dictionary = _herd().kind(c)
 	var n: int = team.target(String(kind.get("prefers", "0")), rng)
 	if n == 0:
@@ -309,7 +316,10 @@ func _strike_party(c: RefCounted, index: int, rolls: bool) -> void:
 		return     # missed (0x421d50)
 	var attacks: Array = kind.get("attacks", [])
 	var type := "" if attacks.is_empty() else String(attacks[mini(index, attacks.size() - 1)].type)
-	team.hurt(n, on_member(n, creature_damage(kind, index), type), game.time)
+	var damage := creature_damage(kind, index)
+	if shot and m.active.has(ActiveSpells.On.SHIELD):
+		damage = damage >> 1
+	team.hurt(n, on_member(n, damage, type), game.time)
 	if rolls:
 		team.stun(n)
 	var struck: Array = m.get("struck", [108])
@@ -460,8 +470,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 		if mi.has("member"):
 			_arrow_lands(mi, c)
 		else:
-			# Only arrows and laser bolts roll to hit; anything else always hits (0x431e5e).
-			_strike_party(mi.creature, mi.index, mi.object in [500, 590])
+			_strike_party(mi.creature, mi.index, int(mi.object))
 	return true
 
 
@@ -698,8 +707,9 @@ func treasure_gold(text: String) -> int:
 	return roll(int(hit.get_string(1)), int(hit.get_string(2))) if hit != null else 0
 
 
-## Everyone is down (0x488b1b, then 0x453ce3): a week passes (0x453d87), the gold is lost,
-## every member wakes with 1 hit point and no condition, and the party stands in New
+## Everyone is down (0x488b1b, then 0x453ce3): a week passes (0x453d87), the gold is lost, or
+## half of it with a Guardian Angel (0x453dcd), every member wakes with 1 hit point, or more
+## with the angel, and no condition (party.gd, revive()), and the party stands in New
 ## Sorpigal again, with the game's line about it.  If it fell there, the map is not loaded
 ## again (0x453efd): its creatures go back to where they started (0x454095), and nothing
 ## refills.  (The game first plays its "losegame" video; the viewer does not.)
@@ -708,7 +718,7 @@ func party_down() -> void:
 	var left: float = game.time     # the map is left as the party falls, before the week (0x453d42)
 	game.pass_time(WEEK * game.DAY)
 	game.level.herd.send_back()
-	game.party.Gold = 0
+	game.party.Gold = int(game.party.get("Gold", 0)) / 2 if game.team.active.has(ActiveSpells.Over.GUARDIAN_ANGEL) else 0
 	game.team.revive()
 	game.go(REVIVE.merged({left = left}), Callable(), true)
 	game.say(_text("revived"), 4.0)

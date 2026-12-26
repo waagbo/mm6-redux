@@ -7,6 +7,7 @@ extends RefCounted
 ## play", "The member record", "Fighting" and "Conditions".
 
 const Member := preload("res://member.gd")
+const ActiveSpells := preload("res://active_spells.gd")
 
 const TICK := 1.0 / 128.0       # the game's clock, in seconds
 const REAL_TIME := 128.0 / 60.0 # ticks per point of a delay in real time (the double 2.1333 at 0x4b9318)
@@ -52,8 +53,10 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 ## spell's number, 0 for none; member + 0x152f), armageddons (how many it has cast since the
 ## day last counted, the byte at member + 0x1619), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
-## not held), bits (what scripts note of it)}
+## not held), bits (what scripts note of it), active (the active spells on it), over (the
+## party's)}
 var members: Array = []
+var active := ActiveSpells.new()    # the active spells on the whole party (0x908e34)
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
 var rules: Dictionary = {}
 var year := START_YEAR      # the clock's year, which the members' ages are counted to
@@ -68,6 +71,7 @@ var learned := -1           # the mastery Shift+K has given the members' schools
 
 func setup(party: Array) -> void:
 	members.clear()
+	active.end_all()
 	learned = -1
 	days_without_rest = 0
 	rng.randomize()
@@ -81,6 +85,8 @@ func setup(party: Array) -> void:
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		m.quick = 0
 		m.armageddons = 0
+		m.active = ActiveSpells.new()
+		m.over = active
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)
@@ -93,6 +99,28 @@ func setup(party: Array) -> void:
 ## they depend on changes, here its condition and its age.
 func refresh(n: int) -> void:
 	Member.work_out(members[n - 1], rules, worst(n), year)
+
+
+## The active spells whose time is up at the clock's time `now` end, once a frame
+## (0x488973-0x488a1f).  A member whose Haste runs out is Weak from now, also one who was Weak
+## already (0x4889c4).
+func run_out(now: float) -> void:
+	for n in range(1, members.size() + 1):
+		var over: Array = members[n - 1].active.run_out(now)
+		if over.has(ActiveSpells.On.HASTE):
+			set_since(n, WEAK, now)
+		elif not over.is_empty():
+			refresh(n)
+	active.run_out(now)
+
+
+## Every active spell ends, the party's and the members', and nobody is Weak for it: a rest
+## and a trip (0x484d40), and the party's fall (0x453e11, 0x453e52).
+func end_spells() -> void:
+	active.end_all()
+	for n in range(1, members.size() + 1):
+		members[n - 1].active.end_all()
+		refresh(n)
 
 
 ## The clock's year is `y`: the members' ages count to it.
@@ -408,15 +436,22 @@ func gain(exp: int) -> void:
 		m.exp = int(m.exp) + exp / sharing.size()
 
 
-## After every member was Unconscious or Dead (0x453e3d): every condition gone, 1 hit
-## point each, spell points as they were, the first member selected, no days without a rest
-## (0x453d8d).
+## After every member was Unconscious or Dead (0x453e3d): every condition and every active
+## spell gone, spell points as they were, the first member selected, no days without a rest
+## (0x453d8d).  Each has 1 hit point; if a Guardian Angel was with the party, cast by an
+## Expert, half of its full ones, by a Master all of them (0x453e65).
 func revive() -> void:
 	days_without_rest = 0
+	var angel := active.mastery(ActiveSpells.Over.GUARDIAN_ANGEL)
+	end_spells()
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
-		m.hp = 1
 		cure(n)
+		m.hp = 1
+		if angel == Member.Mastery.EXPERT:
+			m.hp = int(m.full_hp) / 2
+		elif angel == Member.Mastery.MASTER:
+			m.hp = int(m.full_hp)
 		m.recovery = 0.0
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
@@ -441,12 +476,13 @@ func end_bonuses(n: int) -> void:
 
 
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
-## member's bonuses end, and each who is not Dead, Stoned or Eradicated loses Unconscious,
-## Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
+## active spell and every member's bonuses end, and each who is not Dead, Stoned or Eradicated
+## loses Unconscious, Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
 ## then keeps back part of the points of a member who is poisoned, diseased or insane; here it
 ## gets them all.)  The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
 	days_without_rest = 0
+	end_spells()
 	for n in range(1, members.size() + 1):
 		end_bonuses(n)
 		if beyond_rest(n):

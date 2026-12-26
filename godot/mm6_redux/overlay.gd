@@ -6,9 +6,18 @@ extends Control
 ## the panel on the right stays at the right, the opening grows, and the plate with the
 ## status bar and the portraits stays in the middle under it, between two blank plates.  The pictures and both fonts are in res://assets/ui, made from the
 ## game's files by tools/build_godot.py; the positions below are measured from that art.
+##
+## Over the frame lie what the game calls overlays (docs/FORMATS.md, "Active spells"): the
+## stars a spell that lasts shows on the faces it is cast on (show_on_faces()), and the icons
+## of the active spells, beside the faces and over the party's panel (icons()).  The stars are
+## drawn anew in high resolution, or are the game's pictures, as Shift+T has it.
 
 const Sounds := preload("res://sounds.gd")
 const Daylight := preload("res://daylight.gd")
+const Level := preload("res://level.gd")
+const ActiveSpells := preload("res://active_spells.gd")
+const On := ActiveSpells.On
+const Over := ActiveSpells.Over
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # the opening the world is seen through
 const PLATE := Rect2(8.0, 352.0, 458.0, 128.0)      # the status bar and the portraits: one plate between two pillars
@@ -40,6 +49,20 @@ const CAST := Rect2(491.0, 399.0, 30.0, 61.0)       # the Cast Spell button (BUT
 const SPINE := Rect2(588.0, 263.0, 30.0, 87.0)      # the Calendar book's spine (BUTTBK4; 0x418a0d)
 const ZOOMS := [512, 1024, 2048]    # the game's steps: 65536 game units are this many screen pixels
 const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
+# The overlays (world.json "overlays"): where the stars' middle is on each face (0x4358f0), and
+# the icons of the active spells: [overlay, the middle's x on each face, y] of a member's, and
+# [overlay, the middle's x and the lowest row's y] of the party's (0x4354e0).
+const STARS_AT := [Vector2(51.0, 422.0), Vector2(163.0, 422.0), Vector2(276.0, 422.0), Vector2(388.0, 422.0)]
+const MEMBER_ICONS := {On.BLESS: [10000, [19.0, 132.0, 245.0, 357.0], 456.0], On.HEROISM: [10001, [31.0, 144.0, 257.0, 369.0], 468.0],
+	On.HASTE: [10002, [50.0, 163.0, 276.0, 388.0], 472.0], On.SHIELD: [10003, [69.0, 182.0, 295.0, 407.0], 468.0],
+	On.STONE_SKIN: [10004, [82.0, 195.0, 308.0, 420.0], 469.0]}
+const PARTY_ICONS := {Over.FEATHER_FALL: [10013, Vector2(500.0, 254.0)], Over.FIRE: [10009, Vector2(521.0, 254.0)],
+	Over.ELECTRICITY: [10010, Vector2(543.0, 254.0)], Over.COLD: [10011, Vector2(567.0, 254.0)],
+	Over.POISON: [10012, Vector2(588.0, 254.0)], Over.MAGIC: [10014, Vector2(610.0, 254.0)],
+	Over.WIZARD_EYE: [10015, Vector2(556.0, 30.0)]}
+const ANGEL := [10007, Vector2(23.0, 24.0)]     # the Guardian Angel's, and its middle: over the world, not on the panel
+const STAR_SIDE := 96       # pixels of the star that is drawn in high resolution,
+const STAR_REACH := 2.0     # and how much further its points go than the game's, fading out
 const Party := preload("res://party.gd")
 const GameFont := preload("res://font.gd")
 const AT_EASE := 1          # the expression of a face without a condition (0x4849da, not traced)
@@ -70,6 +93,10 @@ var _wall_a := PackedVector2Array()     # the indoor map's wall lines, in game u
 var _wall_b := PackedVector2Array()
 var _wall_z := PackedFloat32Array()
 var _shown: Array = []      # what the last drawing was made from
+var stars: Array = []       # the stars on the faces now: {overlay, member (1-4), at (seconds since they began)}
+var _overlays := {}         # overlay number -> its pictures: world.json's, with the texture of each (`tex`)
+var _timer := 0.0           # seconds the icons have been moving, while the world goes on
+var _star: Texture2D        # the star of the high resolution, white
 
 
 ## False for assets built before the frame was part of the build.
@@ -106,6 +133,7 @@ func setup(g: Node) -> void:
 		_faces.append(faces)
 	for n in ["lucida", "smallnum"]:
 		_fonts[n] = GameFont.new(n, _k)
+	_star = _drawn_star()
 
 
 ## Take the small map of the map that has just been entered.
@@ -261,7 +289,12 @@ func _centred(font: RefCounted, s: String, box: Rect2) -> void:
 
 # ---- drawing ---------------------------------------------------------------------------------
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not game.panel_open():       # what lies over the frame stands still with the world
+		_timer += delta
+		for s in stars:
+			s.at += delta
+		stars = stars.filter(func(s: Dictionary) -> bool: return s.at < _length(_pictures(s.overlay)))
 	if not visible or game.level == null:
 		return
 	var at := place()
@@ -274,7 +307,8 @@ func _process(_delta: float) -> void:
 		game.team.selected, frame_picture() if game.team.selected > 0 else 0,
 		range(1, _faces.size() + 1).map(func(n): return game.team.gem(n)),
 		game.team.members.map(func(m): return [int(m.hp), int(m.sp)]),
-		range(1, _faces.size() + 1).map(func(n): return game.team.worst(n))]
+		range(1, _faces.size() + 1).map(func(n): return game.team.worst(n)),
+		icons(), stars.map(func(s): return [s.member, s.at]), Level.hd_textures]
 	if now != _shown:
 		_shown = now
 		queue_redraw()
@@ -304,6 +338,10 @@ func _draw() -> void:
 			_put(_pic.get(gem, _pic.gem), at + GEM)
 		if game.team.selected == k + 1 and _pic.has("aframe1"):
 			_put(_pic["aframe%d" % frame_picture()], at + SELECTED)
+	for i in icons():
+		_put(i.picture.tex, i.at)
+	for s in stars:
+		_draw_stars(s, STARS_AT[s.member - 1] + mid)
 	_centred(_fonts.smallnum, str(int(game.party.get("Food", 0))), Rect2(FOOD.position + east, FOOD.size))
 	_centred(_fonts.smallnum, str(int(game.party.get("Gold", 0))), Rect2(GOLD.position + east, GOLD.size))
 	if status != "":
@@ -325,6 +363,126 @@ func face(n: int) -> Texture2D:
 	if e == DEAD_FACE and _pic.has("dead"):
 		return _pic.dead
 	return _faces[n - 1].get(e, _faces[n - 1][AT_EASE])
+
+
+# ---- what lies over the frame: the stars of a cast and the icons of the active spells ----------------
+
+## A spell that lasts is cast on `whom` (members 1-4): overlay `number` shows its stars on
+## their faces, once, over any that are still there.  A number without pictures shows nothing.
+func show_on_faces(number: int, whom: Array) -> void:
+	if not _pictures(number).is_empty():
+		for n in whom:
+			stars.append({overlay = number, member = n, at = 0.0})
+
+
+## The icons of the active spells on the screen now: {overlay, picture, at (its left upper corner
+## on the laid out screen)}.
+func icons() -> Array:
+	var out: Array = []
+	for k in game.team.members.size():
+		for place in MEMBER_ICONS:
+			var icon: Array = MEMBER_ICONS[place]
+			if game.team.members[k].active.has(place) and not _pictures(icon[0]).is_empty():
+				out.append(_icon(icon[0], Vector2(icon[1][k] + wide / 2.0, icon[2]), true))
+	for place in PARTY_ICONS:
+		var icon: Array = PARTY_ICONS[place]
+		if game.team.active.has(place) and not _pictures(icon[0]).is_empty():
+			out.append(_icon(icon[0], icon[1] + Vector2(wide, 0.0), false))
+	if game.team.active.has(Over.GUARDIAN_ANGEL) and not _pictures(ANGEL[0]).is_empty():
+		out.append(_icon(ANGEL[0], ANGEL[1], true))
+	return out
+
+
+func _icon(number: int, at: Vector2, centred: bool) -> Dictionary:
+	var picture := _picture_at(_pictures(number), fmod(_timer, _length(_pictures(number))))
+	return {overlay = number, picture = picture, at = _corner(picture, at, centred)}
+
+
+## True if the active spell in `place` of the party has an icon on its panel.
+func has_icon(place: int) -> bool:
+	return PARTY_ICONS.has(place) and not _pictures(PARTY_ICONS[place][0]).is_empty()
+
+
+## The icon of the active spell in `place` of the party (`of_party`) or of a member, drawn on
+## `on`, its middle and its lowest row at `foot`; nothing for one without.
+func draw_icon(on: CanvasItem, place: int, of_party: bool, foot: Vector2) -> void:
+	var known: Dictionary = PARTY_ICONS if of_party else MEMBER_ICONS
+	if known.has(place) and not _pictures(known[place][0]).is_empty():
+		var i := _icon(known[place][0], foot, false)
+		on.draw_texture_rect(i.picture.tex, Rect2(i.at, i.picture.tex.get_size() / _k), false)
+
+
+## The pictures of overlay `number`, each {tex, w, h, time, glints}; [] for one the build does
+## not have.
+func _pictures(number: int) -> Array:
+	if not _overlays.has(number):
+		var listed: Array = game.world.get("overlays", {}).get(str(number), [])
+		if listed.any(func(p: Dictionary) -> bool: return not ResourceLoader.exists("res://assets/" + String(p.file))):
+			listed = []
+		for p in listed:
+			p.tex = load("res://assets/" + String(p.file))
+		_overlays[number] = listed
+	return _overlays[number]
+
+
+static func _length(pictures: Array) -> float:
+	return pictures.reduce(func(sum: float, p: Dictionary) -> float: return sum + float(p.time), 0.0)
+
+
+static func _picture_at(pictures: Array, t: float) -> Dictionary:
+	for p in pictures:
+		t -= float(p.time)
+		if t < 0.0:
+			return p
+	return pictures[-1]
+
+
+## The left upper corner of a picture whose middle is at `at`, or with `centred` false whose
+## lowest row is (0x4918e0, 0x4361a0).
+static func _corner(p: Dictionary, at: Vector2, centred: bool) -> Vector2:
+	var low := at.y + (floorf(float(p.h) / 2.0) if centred else 0.0)
+	return Vector2(at.x - floorf(float(p.w) / 2.0) + 1.0, low - float(p.h) + 1.0)
+
+
+## The stars of a cast around `at`.  In high resolution each star of a picture swells up while
+## the one before fades and fades in its turn, so that they twinkle where the game changes
+## pictures; it is drawn twice, in the colour of its points and smaller in that of its middle.
+func _draw_stars(s: Dictionary, at: Vector2) -> void:
+	var pictures := _pictures(s.overlay)
+	if not Level.hd_textures:
+		var now := _picture_at(pictures, s.at)
+		_put(now.tex, _corner(now, at, true))
+		return
+	var began := 0.0
+	for p in pictures:
+		var lasts := float(p.time)
+		var there := 1.0 - absf(s.at - began - lasts / 2.0) / lasts      # 1 in the middle of its time, 0 in its neighbours' middles
+		began += lasts
+		if there <= 0.0:
+			continue
+		var corner := _corner(p, at, true) + Vector2(0.5, 0.5)
+		for g in p.get("glints", []):
+			var reach := (float(g[2]) + 0.5) * STAR_REACH * lerpf(0.6, 1.0, there)
+			var middle := Color(String(g[3]))
+			for layer in [[reach, Color(String(g[4])).lerp(middle, 0.6)], [reach * 0.6, middle.lightened(0.5)]]:
+				layer[1].a = sqrt(there)
+				var half := Vector2(layer[0], layer[0])
+				draw_texture_rect(_star, Rect2(corner + Vector2(g[0], g[1]) - half, half * 2.0), false, layer[1])
+
+
+## A star with four fine points and a soft middle, white, as large as its texture.
+static func _drawn_star() -> Texture2D:
+	var image := Image.create_empty(STAR_SIDE, STAR_SIDE, false, Image.FORMAT_RGBA8)
+	for y in STAR_SIDE:
+		for x in STAR_SIDE:
+			var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / STAR_SIDE * 2.0 - Vector2.ONE
+			var a := absf(p.x)
+			var b := absf(p.y)
+			var light := maxf((1.0 - a) * exp(-pow(b / (0.02 + 0.13 * (1.0 - a)), 2.0)), (1.0 - b) * exp(-pow(a / (0.02 + 0.13 * (1.0 - b)), 2.0)))
+			light += exp(-p.length_squared() / 0.05)
+			image.set_pixel(x, y, Color(1.0, 1.0, 1.0, minf(light, 1.0)))
+	image.generate_mipmaps()
+	return ImageTexture.create_from_image(image)
 
 
 ## A member's health and spell point bars, as tall as what is left of them (0x417c10): the

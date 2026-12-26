@@ -21,6 +21,7 @@ const Maps := preload("res://maps.gd")
 const Party := preload("res://party.gd")
 const Combat := preload("res://combat.gd")
 const Info := preload("res://info.gd")
+const ActiveBox := preload("res://active_box.gd")
 const Sounds := preload("res://sounds.gd")
 const Red := preload("res://shaders/red.gdshader")
 const REACH := 5.0          # how far the player can use things, in metres
@@ -76,6 +77,7 @@ var any_day := false        # Shift+C, the viewer's switch: coaches and ships le
 var house: Control          # the panel shown inside a building
 var overlay: Control        # the game's screen frame; null if the build has no res://assets/ui
 var info: Control           # the box a right click on a creature shows (info.gd); null if the build has none
+var active_box: Control     # the box a right click on a face or on the party's active spells shows (active_box.gd); null if the build has none
 var menu: Control           # the game's Escape menu and its Controls page; null if the build has none
 var book: Control           # the book of the Town Portal spell (M); null if the build has none
 var rest: Control           # the game's Rest screen (R, the frame's tent); null if the build has none
@@ -293,6 +295,7 @@ func enter(map: String, at: Dictionary) -> void:
 		combat.clear()
 	if info != null:
 		info.close()
+	spells.stop_asking()
 	level = Level.new()
 	level.name = "Level"
 	_world.add_child(level)
@@ -802,6 +805,11 @@ func _stage() -> void:
 		info.name = "Info"
 		screen.add_child(info)
 		info.setup(self)
+	if ActiveBox.available() and overlay != null:
+		active_box = ActiveBox.new()
+		active_box.name = "ActiveBox"
+		screen.add_child(active_box)
+		active_box.setup(self)
 	if Menu.available():
 		menu = Menu.new()
 		menu.name = "Menu"
@@ -944,11 +952,17 @@ func spellbook_open() -> bool:
 	return spellbook != null and spellbook.visible
 
 
-## A building, the menu, the book, the list of maps, the Rest screen, the Calendar or the
-## Spellbook is open: the world, its clock and what can be used in it wait.
+## The box of a member or of the party's active spells is open, while the right button is held.
+func active_box_open() -> bool:
+	return active_box != null and active_box.visible
+
+
+## A building, the menu, the book, the list of maps, the Rest screen, the Calendar, the
+## Spellbook or the box of the active spells is open, or a spell waits for the member it is
+## for: the world, its clock and what can be used in it wait.
 func panel_open() -> bool:
 	return house.visible or menu_open() or book_open() or maps_open() or rest_open() or calendar_open() \
-		or spellbook_open()
+		or spellbook_open() or active_box_open() or spells.is_asking()
 
 
 ## Not part of the game: the list of the built maps, to go straight to the start of one.
@@ -962,8 +976,18 @@ func maps_open() -> bool:
 	return maps != null and maps.visible
 
 
+## A spell asks for a member: the pointer is free to click a face, whatever mouse look says,
+## and looks like it, until the spell has its answer.
+func point_at_faces(on: bool) -> void:
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if on else Input.CURSOR_ARROW)
+	if on and not testing:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not on:
+		restore_mouse()
+
+
 ## Stop the world, or let it go on: it stands still behind the menu, the book,
-## the Rest screen, the Calendar and the Spellbook.
+## the Rest screen, the Calendar and the Spellbook, and while a spell asks for a member.
 func hold_world(on: bool) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
@@ -1135,6 +1159,7 @@ func _process(delta: float) -> void:
 		_look_at_timers()
 		_look_for_nicolai()
 	_count_day()
+	team.run_out(time)
 	_shine()
 	team.age_to(year())
 	if _message_time > 0.0:
@@ -1280,9 +1305,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			book.key(event)
 		return
+	if spells.is_asking():
+		_answer(event)
+		return
+	if active_box_open():       # until the right button is let go, whatever else is pressed
+		if _is_right_button(event) and not event.pressed:
+			active_box.close()
+		return
+	var free: bool = framed and not house.visible and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
+	if free and _is_right_button(event) and event.pressed and active_box != null and active_box.show_for(event.position):
+		return
 	# A click on one of the frame's own buttons, while the mouse is free, is not a click into the world.
-	if event is InputEventMouseButton and event.pressed and framed and not house.visible \
-			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and overlay.press(event.position):
+	if event is InputEventMouseButton and event.pressed and free and overlay.press(event.position):
 		return
 	if _ctrl_clicks(event) and not house.visible:
 		# On a living creature it casts the quick spell and nothing else (0x420b2d); on
@@ -1340,6 +1374,22 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_F11:
 				var full := get_window().mode == Window.MODE_FULLSCREEN
 				get_window().mode = Window.MODE_WINDOWED if full else Window.MODE_FULLSCREEN
+
+
+## While a spell asks for a member only a face, its key and Esc do anything (0x42adbe).
+func _answer(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and framed:
+		spells.asked(overlay.face_at(event.position))
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_ESCAPE:
+			spells.stop_asking()
+		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_4:
+			spells.asked(event.physical_keycode - KEY_1 + 1)
+
+
+## The right button goes down or up, and not for a Mac's Ctrl+click (_ctrl_clicks()).
+func _is_right_button(event: InputEvent) -> bool:
+	return event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT and not _ctrl_clicks(event)
 
 
 ## The mouse button goes down with Ctrl held.  Godot hands a Mac's Ctrl+click over as the

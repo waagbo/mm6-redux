@@ -8,9 +8,16 @@ extends RefCounted
 ## work_out() keeps the member's worst condition and age in it (`worst`, `age`), as the game
 ## reads them from the record and the clock; the other routines take them from there.
 ##
+## The record holds the member's active spells (`active`) and points at the party's (`over`),
+## active_spells.gd, which add to the numbers too.
+##
 ## Each routine is the game's, term by term.  Some terms come from what the viewer does not
-## keep yet and are 0 here, said where they are: active spells (0x483800), enchanted items
-## and artifacts (0x482e80), hired people (0x467f30) and broken items.
+## keep yet and are 0 here, said where they are: enchanted items and artifacts (0x482e80),
+## hired people (0x467f30) and broken items.
+
+const ActiveSpells := preload("res://active_spells.gd")
+const On := ActiveSpells.On
+const Over := ActiveSpells.Over
 
 # Stats, by the numbers the game's bonus routines take (0x483800, 0x482e80, 0x483930).
 const MIGHT := 0
@@ -27,6 +34,14 @@ const LEVEL := 14
 const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
+# The active spell of the member that adds its power to each (0x483800).
+const RAISED_BY := {MIGHT: On.MIGHT, INTELLECT: On.INTELLECT, PERSONALITY: On.PERSONALITY, ENDURANCE: On.ENDURANCE,
+	ACCURACY: On.ACCURACY, SPEED: On.SPEED, LUCK: On.LUCK, AC: On.STONE_SKIN, ATTACK: On.BLESS, SHOOT: On.BLESS,
+	DAMAGE: On.HEROISM}
+# And the party's that adds its power to each resistance (0x483800), by its name in `r.resistances`.
+const PROTECTED_BY := {"Fire": Over.FIRE, "Electricity": Over.ELECTRICITY, "Cold": Over.COLD, "Poison": Over.POISON,
+	"Magic": Over.MAGIC}
+const HASTE_SAVES := 25     # points of delay Haste takes off a blow's and a shot's recovery (0x481e26)
 const HANDFUL := 5          # describe() names up to this many spells; more it counts by school
 const GOOD := 17            # the worst condition (0x482d30) of a member without any (party.gd has their numbers)
 ## Masteries, the top two bits of a skill byte.
@@ -148,9 +163,9 @@ static func armour_class(m: Dictionary, r: Dictionary) -> int:
 ## Recovery after a blow or a shot (0x481a80), in the game's points of delay: the weapon's
 ## (the bow's for a shot; for a blow the hand's, or the off hand's when it is longer; a club's
 ## with none), the body armour's and the shield's (half at Expert, none at Master), less the
-## Speed bonus and the weapon skill's level at Expert for a sword, an axe or a bow; at least
-## 0.  (Haste takes 25 off and a weapon of swiftness 20: active spells and enchantments.)  A
-## blow's recovery is then at least 30 (0x42a237).
+## Speed bonus, the weapon skill's level at Expert for a sword, an axe or a bow, and 25 with
+## Haste; at least 0.  (An enchanted weapon of swiftness takes 20 off.)  A blow's recovery is
+## then at least 30 (0x42a237).
 static func recovery(m: Dictionary, r: Dictionary, ranged: bool) -> int:
 	var delays: Array = r.delays
 	var off := worn(m, r, Slot.OFF_HAND)
@@ -169,7 +184,8 @@ static func recovery(m: Dictionary, r: Dictionary, ranged: bool) -> int:
 		var s := _skill(m, int(weapon.group))
 		if int(s[1]) >= Mastery.EXPERT:
 			skilled = int(s[0])
-	return maxi(0, delay + armour + shield - bonus(r, stat(m, r, SPEED)) - skilled)
+	var haste := HASTE_SAVES if m.active.has(On.HASTE) else 0
+	return maxi(0, delay + armour + shield - bonus(r, stat(m, r, SPEED)) - skilled - haste)
 
 
 ## The attack bonus of a blow (0x47e270): the Accuracy bonus, the weapon skill, active
@@ -286,19 +302,20 @@ static func item_bonus(m: Dictionary, r: Dictionary, k: int) -> int:
 	return 0
 
 
-## What active spells add to stat `k` (0x483800): the power of the member's or the party's
-## spell that raises it.  The viewer keeps no active spells yet.
-static func spell_bonus(_m: Dictionary, _k: int) -> int:
-	return 0
+## What active spells add to stat `k` (0x483800): the power of the member's spell that raises
+## it.  (A resistance is raised by the party's: resistance().)
+static func spell_bonus(m: Dictionary, k: int) -> int:
+	return m.active.power(RAISED_BY[k]) if RAISED_BY.has(k) else 0
 
 
 ## Member `m`'s resistance to damage of the kind `by`, by the name combat.gd gives it (0x47f670):
-## the base and the bonus; 0 to what nothing resists.  (Active spells, items and hired people
-## add to it too; the viewer keeps none of them yet.)
+## the base, the bonus and the party's active spell against it; 0 to what nothing resists.
+## (Items and hired people add to it too; the viewer keeps neither yet.)
 static func resistance(m: Dictionary, r: Dictionary, by: String) -> int:
 	for k in r.resistances.size():
-		if by != "" and String(r.resistances[k]).to_lower().begins_with(by):
-			return int(m.resistances[k]) + int(m.bonus.resistances[k])
+		var name := String(r.resistances[k])
+		if by != "" and name.to_lower().begins_with(by):
+			return int(m.resistances[k]) + int(m.bonus.resistances[k]) + m.over.power(PROTECTED_BY[name])
 	return 0
 
 
@@ -455,7 +472,8 @@ static func _knows(m: Dictionary, r: Dictionary) -> String:
 
 
 ## Member `m`'s record in lines for the party's list (Shift+Tab): class, level and the
-## spells it knows, the worked-out stats, and the skills with their mastery.  With more than a
+## spells it knows, the worked-out stats, the skills with their mastery, and the numbers it
+## fights with.  With more than a
 ## HANDFUL of spells, schools of the same skill and mastery stand together: "Fire/Air Expert 4".
 static func describe(m: Dictionary, r: Dictionary) -> Array:
 	var stats: Array = []
@@ -474,4 +492,16 @@ static func describe(m: Dictionary, r: Dictionary) -> Array:
 			skills.append(r.skills[k] + at)
 		before = k
 	return ["%s, %s, level %d. Knows %s" % [m.name, m.cls, level(m, r), _knows(m, r)],
-		", ".join(stats), ", ".join(skills)]
+		", ".join(stats), ", ".join(skills), _fights(m, r)]
+
+
+## The worked-out numbers member `m` fights with: armour class, the blow and the shot, each with
+## its attack, damage and recovery, and the resistances.
+static func _fights(m: Dictionary, r: Dictionary) -> String:
+	var out := "Armour class %d" % m.ac
+	for way in [["blow", m.melee], ["shot", m.ranged]]:
+		if way[1] != null:
+			var dice: Array = way[1].dice
+			out += ", %s %+d for %dd%d%+d every %d" % [way[0], way[1].attack, dice[0], dice[1], dice[2], way[1].delay]
+	return out + ". Resists " + ", ".join(r.resistances.map(func(name: String) -> String:
+		return "%s %d" % [name, resistance(m, r, name.to_lower())]))
