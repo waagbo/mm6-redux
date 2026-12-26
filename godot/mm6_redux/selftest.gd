@@ -951,6 +951,7 @@ func _screen_frame() -> void:
 	await _light(o)
 	await _spellbook(o)
 	await _every_spell(o)
+	await _active_spells(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -2192,7 +2193,7 @@ func _numbers_in_a_fight() -> void:
 		for k in 120:
 			for m in t.members:
 				m.hp = 1000
-			g.combat._strike_party(c, 0, false)
+			g.combat._strike_party(c, 0, 520)       # a missile that always hits
 			for n in 4:
 				if int(t.members[n].hp) < 1000:
 					out[n].append(1000 - int(t.members[n].hp))
@@ -3473,6 +3474,102 @@ func _every_spell(o: Control) -> void:
 	g.team.choose(1)
 	g.clear_message()
 	await _frames(5)
+
+
+## The boxes of the active spells (active_box.gd), which the right button shows while it is held:
+## a member's on its face and the party's on the place of its icons in the frame, first with
+## nothing in them, then with every spell they can list; and the icons in the frame.  What the
+## spells do is tests/spells_test.gd's.
+func _active_spells(o: Control) -> void:
+	var b: Control = g.active_box
+	_check("the build has the boxes of the active spells", b != null)
+	if b == null:
+		return
+	g.team.setup(g.world.get("party", []))
+	g.clear_message()
+	await _drawn(2)
+	var mid := Vector2(o.wide / 2.0, 0.0)
+	var east := Vector2(o.wide, 0.0)
+	var press := func(at: Vector2, down: bool) -> void:     # `at` on the laid out screen
+		var right := InputEventMouseButton.new()
+		right.button_index = MOUSE_BUTTON_RIGHT
+		right.pressed = down
+		right.position = o.origin + at * o.unit
+		g._unhandled_input(right)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("the right button on Roderick's face opens his box, without a spell (%s)" % [b.lines()], b.visible and g.team.selected == 1
+		and b.lines() == ["Roderick the Paladin", "Hit Points : 31 / 31", "Spell Points : 7 / 7", "Condition: Good", "Quick Spell: None", "Active Spells: None"]
+		and b.box() == Rect2(Vector2(38.0, 60.0) + mid, Vector2(400.0, 162.0)))
+	var stood: float = g.time
+	await _drawn(20)
+	_check("the world and its clock stand still while it is held", g.time == stood and g._world.process_mode == Node.PROCESS_MODE_DISABLED)
+	g._unhandled_input(_key(KEY_C))
+	press.call(Vector2.ZERO, false)
+	_check("let go, wherever, it closes, no key having done anything, and the world goes on",
+		not b.visible and not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	var opens: Array = []
+	for at in [[Vector2(0.0, 352.0) + mid, 1], [Vector2(117.0, 479.0) + mid, 1], [Vector2(118.0, 400.0) + mid, 2], [Vector2(471.0, 400.0) + mid, 4],
+			[Vector2(60.0, 351.0) + mid, 0], [Vector2(489.0, 230.0) + east, 5], [Vector2(624.0, 254.0) + east, 5],
+			[Vector2(488.0, 240.0) + east, 0], [Vector2(500.0, 255.0) + east, 0]]:
+		press.call(at[0], true)
+		if b.whose != at[1]:
+			opens.append([at, b.whose])
+		press.call(at[0], false)
+	_check("faces and icons are found where the game has them (not: %s)" % [opens], opens.is_empty())
+	press.call(Vector2(550.0, 240.0) + east, true)
+	_check("on the icons' place the party's box says it has none (%s)" % [b.lines()],
+		b.lines() == ["Active Party Spells", "None"] and b.box() == Rect2(Vector2(38.0, 60.0) + mid, Vector2(400.0, 63.0)))
+	press.call(Vector2.ZERO, false)
+	# Serena, a Master at 10, casts Hour of Power, Day of the Gods, Day of Protection and a
+	# Guardian Angel; the times are docs/FORMATS.md's, by hand.
+	for spell in [85, 83, 94, 50]:
+		g.spells.cast({member = 3, skill = 10, mastery = 2}, spell, null)
+	g.team.members[0].quick = 45
+	g.team.begin(1, g.team.CURSED, g.time)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	var said: Array = b.lines()
+	_check("with everything on him Roderick's box lists ten spells and the time each has left (%s)" % [said],
+		said.slice(3) == ["Condition: Cursed", "Quick Spell: Spirit Arrow", "Active Spells: ", "Heroism, 11 Hours 4 Minutes", "Haste, 3 Hours 4 Minutes",
+			"Stoneskin, 11 Hours 4 Minutes", "Bless, 11 Hours 4 Minutes", "Shield, 11 Hours 4 Minutes", "Lucky Day, 1 Day 16 Hours",
+			"Meditation, 1 Day 16 Hours", "Precision, 1 Day 16 Hours", "Speed, 1 Day 16 Hours", "Power, 1 Day 16 Hours"]
+		and b.box().size == Vector2(400.0, 352.0))
+	var colours: Array = []
+	for hp in [int(g.team.members[0].full_hp) + 1, int(g.team.members[0].full_hp), int(g.team.members[0].full_hp) - 1, int(g.team.members[0].full_hp) / 4]:
+		g.team.members[0].hp = hp
+		colours.append(b.about()[1][1][1].to_html(false))
+	_check("his hit points are green above the full ones, white at them, yellow below and red from a quarter down (%s)" % [colours],
+		colours == ["00ff00", "ffffff", "ffff64", "ff0000"])
+	g.team.members[0].hp = 31
+	await _drawn(2)
+	await _snap("00_active_member")
+	press.call(Vector2.ZERO, false)
+	press.call(Vector2(550.0, 240.0) + east, true)
+	_check("and the party's its eight (%s)" % [b.lines()], b.lines() == ["Active Party Spells", "Guardian, 10 Hours", "Wizard Eye, 14 Hours",
+		"Feather Fall, 14 Hours", "Prot Fire, 14 Hours", "Prot Elec, 14 Hours", "Prot Cold, 14 Hours", "Prot Poison, 14 Hours", "Prot Magic, 14 Hours"]
+		and b.box().size == Vector2(400.0, 287.0))
+	await _drawn(2)
+	await _snap("00_active_party")
+	press.call(Vector2.ZERO, false)
+	var now: float = g.time
+	g.pass_time(12.0 * 60.0 + 58.5)
+	press.call(Vector2(550.0, 240.0) + east, true)
+	var late: Array = [b.lines()[3]]
+	g.pass_time(60.0)
+	late.append(b.lines()[3])
+	press.call(Vector2.ZERO, false)
+	_check("near their end it gives minutes, and in the last hour seconds too (%s)" % [late],
+		late == ["Feather Fall, 1 Hour 1 Minute", "Feather Fall, 1 Minute 30 Seconds"])
+	g.set_clock(now)
+	o.stars.clear()
+	g.spells.cast({member = 3, skill = 10, mastery = 2}, 83, null)
+	await _drawn(22)
+	await _snap("00_active_icons")
+	g.set_original_shape(true)
+	await _drawn(2)
+	await _snap("00_active_icons_original")
+	g.set_original_shape(false)
+	g.team.setup(g.world.get("party", []))
+	await _drawn(2)
 
 
 ## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.
