@@ -155,7 +155,8 @@ Fighting
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - Not the game's: a model creature that is killed falls as a ragdoll instead of playing its
   death clip, from the pose it was in. Its bones go to Godot's physics
-  (`PhysicalBoneSimulator3D`): the trunk and each long limb a capsule, joined at the joints.
+  (`PhysicalBoneSimulator3D`): the trunk and each long limb a capsule, joined at the joints,
+  and what a hand holds a shape of its own, so that it lies on the ground and not in it.
   An explosion throws it with the game's push; any other death topples it away from the party.
   It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
   where it lies. Once it lies still the physics lets go of it, and it lies the same when the

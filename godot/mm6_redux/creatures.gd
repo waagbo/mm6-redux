@@ -78,7 +78,9 @@ const LIMP_MOST := 10.0     # seconds after which it is left as it lies even so
 const LIMB := 0.12          # a bone at least this share of its skeleton's size long is a body of the ragdoll
 const LIMB_WIDTH := 0.25    # a limb's body is this share of its length thick, the trunk's (the root's) TRUNK_WIDTH
 const TRUNK_WIDTH := 0.3
-const SWING := 50.0         # degrees a ragdoll's limb bends from where it was at the joint, and
+const HELD := 0.1           # skin of a hand this share of the skeleton's size beyond its arm is something it holds
+const HELD_STEP := 4        # every so many points of the skin are looked at for that
+const SWING := 75.0         # degrees a ragdoll's limb bends from where it was at the joint, and
 const TWIST := 30.0         # turns about itself
 
 enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD }
@@ -148,6 +150,7 @@ var _skins := {}
 var _packed := {}           # scene path -> PackedScene: read when the map is set up, not when a body is first shown
 var _sets := {}             # monster name -> the prepared views of its sprite
 var _fits := {}             # scene path -> [scale, offset] that stands it on the ground at height 1
+var _hands := {}            # scene path -> what its hands hold: {bone of the arm: points round it, in the bone's frame}
 var _none: Array[RID] = []
 var _to := Vector3.ZERO     # where the step just tried leads
 var _push := Vector3.ZERO   # or, if it met something, the level direction that pushes it back
@@ -967,7 +970,9 @@ func _ragdoll(c: Creature) -> bool:
 	var sim := PhysicalBoneSimulator3D.new()
 	sk.add_child(sim)
 	var grown := sk.global_transform.basis.get_scale().x
-	for limb in _limbs(sk):
+	var limbs := _limbs(sk)
+	var held := _held(c, sk, limbs)
+	for limb in limbs:
 		var bone: int = limb[0]
 		var to: Vector3 = limb[1]       # from the bone to the end of its body, in the bone's own frame
 		var length := to.length() * grown
@@ -987,6 +992,12 @@ func _ragdoll(c: Creature) -> bool:
 		var up := Vector3.UP if absf(to.normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 		var along := Basis.looking_at(to, up)
 		pb.body_offset = Transform3D(along.scaled_local(Vector3.ONE / grown), to * 0.5)
+		if held.has(bone):      # what the hand holds lies on the ground too, and not in it
+			var hull := ConvexPolygonShape3D.new()
+			hull.points = pb.body_offset.affine_inverse() * (held[bone] as PackedVector3Array)
+			var grip := CollisionShape3D.new()
+			grip.shape = hull
+			pb.add_child(grip)
 		# The joint where the bone starts, its axis along the bone.
 		pb.joint_offset = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0.0, 0.0, length * 0.5))
 		if limb[2]:
@@ -1063,6 +1074,75 @@ static func _limbs(sk: Skeleton3D) -> Array:
 				todo.append_array(Array(sk.get_bone_children(k)))
 		if far > 0.0:
 			out.append([b, rest[b].affine_inverse() * tip, sk.get_bone_parent(b) == -1])
+	return out
+
+
+## What the hands of the shown body of creature `c` hold, a weapon, a shield, a staff or a bow, for
+## its skeleton `sk` and the bodies `limbs` of its ragdoll: {the bone of the body the hand
+## belongs to: the outermost points of it, in that bone's frame}.  It has no bone of its own: it is
+## the skin of a hand that is too far from the arm to be the hand itself.
+func _held(c: Creature, sk: Skeleton3D, limbs: Array) -> Dictionary:
+	var path: String = (c.stand if c.body == "stand" else c.clips[c.body]).scene
+	if _hands.has(path):
+		return _hands[path]
+	var reach := {}     # bone of a body -> the end of its body
+	var box := AABB(sk.get_bone_global_rest(0).origin, Vector3.ZERO)
+	for limb in limbs:
+		reach[limb[0]] = limb[1]
+	for b in sk.get_bone_count():
+		box = box.expand(sk.get_bone_global_rest(b).origin)
+	var points := {}
+	for mi: MeshInstance3D in c.bodies[c.body].find_children("*", "MeshInstance3D", true, false):
+		if mi.skin == null:
+			continue
+		var arm := {}       # the skin's joint -> [the bone of the body its hand belongs to, from the skin into that bone's frame]
+		for j in mi.skin.get_bind_count():
+			var b := mi.skin.get_bind_bone(j)
+			if b < 0:
+				b = sk.find_bone(mi.skin.get_bind_name(j))
+			var of := b
+			var hand := false
+			while of >= 0 and not reach.has(of):
+				hand = hand or sk.get_bone_name(of).containsn("hand")
+				of = sk.get_bone_parent(of)
+			if hand and of >= 0:
+				arm[j] = [of, sk.get_bone_global_rest(of).affine_inverse() * sk.get_bone_global_rest(b) * mi.skin.get_bind_pose(j)]
+		for surface in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(surface)
+			var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			@warning_ignore("integer_division")
+			var each := joints.size() / maxi(at.size(), 1)      # 4 or 8 joints a vertex
+			for v in range(0, at.size(), HELD_STEP):
+				var most := v * each
+				for k in range(most + 1, (v + 1) * each):
+					if weights[k] > weights[most]:
+						most = k
+				if not arm.has(joints[most]):
+					continue
+				var bone: int = arm[joints[most]][0]
+				var p: Vector3 = arm[joints[most]][1] * at[v]
+				var tip: Vector3 = reach[bone]
+				var off := p.distance_to(Geometry3D.get_closest_point_to_segment(p, Vector3.ZERO, tip))
+				if off > tip.length() * LIMB_WIDTH + HELD * box.get_longest_axis_size():
+					if not points.has(bone):
+						points[bone] = PackedVector3Array()
+					points[bone].append(p)
+	var out := {}
+	for bone: int in points:
+		var outermost := {}
+		for x in [-1, 0, 1]:
+			for y in [-1, 0, 1]:
+				for z in [-1, 0, 1]:
+					var best: Vector3 = points[bone][0]
+					for p: Vector3 in points[bone]:
+						if p.dot(Vector3(x, y, z)) > best.dot(Vector3(x, y, z)):
+							best = p
+					outermost[best] = true
+		if outermost.size() >= 4:
+			out[bone] = PackedVector3Array(outermost.keys())
+	_hands[path] = out
 	return out
 
 

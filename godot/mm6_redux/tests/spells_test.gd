@@ -591,7 +591,7 @@ func _ragdoll() -> void:
 ## A creature that no explosion kills falls as a ragdoll too.
 func _struck_down() -> void:
 	_ready_party()
-	var gob = await _place_goblin(3.0, [])
+	var gob = await _place_target(3.0)
 	if gob == null:
 		return
 	var party: Vector3 = g.player.global_position
@@ -610,6 +610,8 @@ func _struck_down() -> void:
 		rested > 0.0 and gob.state == herd.DEAD and head.y - g.level.on_ground(head).y < 0.6)
 	var away := Vector3(stood.x - party.x, 0.0, stood.z - party.z).normalized()
 	_check("it fell away from the party (its head %.2f m that way)" % away.dot(head - stood), away.dot(head - stood) > 0.0)
+	var lowest := _held_over_ground(gob)
+	_check("the scimitar in its hand lies on the ground, not in it (its lowest point %.2f m above it)" % lowest, lowest > -0.2 and lowest < 0.6)
 	# The physics has let go of it, and nothing moves it any more.
 	await _frames(60)
 	_check("it lies still, and the physics has let go of it (%.3f m)" % _bone_at(gob, "Head").distance_to(head),
@@ -656,6 +658,19 @@ func _bone_at(c, named: String) -> Vector3:
 		if sk.get_bone_name(b).ends_with(named):
 			return sk.global_transform * sk.get_bone_global_pose(b).origin
 	return Vector3.INF
+
+
+## How far the lowest point of what the hands of creature `c` hold is above the ground there; INF
+## if they hold nothing.
+func _held_over_ground(c) -> float:
+	var sk: Skeleton3D = herd._skeleton(c, c.body)
+	var held: Dictionary = herd._hands.get(c.clips[c.body].scene, {})
+	var lowest := INF
+	for bone: int in held:
+		for p: Vector3 in held[bone]:
+			var at: Vector3 = sk.global_transform * sk.get_bone_global_pose(bone) * p
+			lowest = minf(lowest, at.y - g.level.on_ground(at).y)
+	return lowest
 
 
 ## The length of a thigh and a shin of creature `c` as it is shown, and at rest in the model.
