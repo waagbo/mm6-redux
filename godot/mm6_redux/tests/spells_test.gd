@@ -31,11 +31,11 @@ const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const Member := preload("res://member.gd")
 const Missile := preload("res://missile.gd")
-const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "struck_down", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
+const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
-	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "party_falls", "indoors"]
+	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "struck_down", "party_falls", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -136,7 +136,7 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	var does := {learning = _learning, fireball = _fireball, hd_look = _hd_look, weak_caster = _weak_caster, ragdoll = _ragdoll, struck_down = _struck_down, blast = _party_in_blast,
+	var does := {learning = _learning, fireball = _fireball, hd_look = _hd_look, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
 		costs = _costs, other_costs = _other_costs, flame_arrow = _flame_arrow,
 		magic_arrow_and_blades = _magic_arrow_and_blades, one_target = _one_target,
@@ -147,7 +147,7 @@ func _run() -> void:
 		sun_ray = _sun_ray, moon_ray = _moon_ray, armageddon = _armageddon,
 		left_in_armageddon = _left_in_armageddon, free_spells = _free_spells,
 		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
-		party_falls = _party_falls, indoors = _indoors}
+		struck_down = _struck_down, party_falls = _party_falls, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -588,7 +588,8 @@ func _ragdoll() -> void:
 		not herd.all.has(gob))
 
 
-## A creature that no explosion kills falls as a ragdoll too.
+## A creature that no explosion kills falls as a ragdoll too.  Near the last of the parts, for it
+## leaves two bodies and goes to another map and back, after which others stand elsewhere.
 func _struck_down() -> void:
 	_ready_party()
 	var gob = await _place_target(3.0)
@@ -751,9 +752,12 @@ func _meteors() -> void:
 	await _snap("spells_meteors")
 	for mi in cb.missiles:
 		falling = falling or mi.velocity.y < -10.0
-	var gaps: Array = []        # from each burst to the edge of its reach, from the Goblin then; below 0 within it
+	# From each burst to the edge of its reach, from the Goblin then; below 0 within it.  A wall
+	# shields it from any (it may stand by a house).
+	var gaps: Array = []
 	var booms := await _until_quiet(600, func(at: Vector3) -> void:
-		gaps.append(herd.middle(gob).distance_to(at) - 5.12 - float(gob.radius)))
+		var sees: bool = cb._sees_burst(gob.place + Vector3(0.0, cb.BLAST_SIGHT, 0.0), at)
+		gaps.append(herd.middle(gob).distance_to(at) - 5.12 - float(gob.radius) if sees else INF))
 	await _snap("spells_meteors_burst")
 	_check("Meteor Shower: a Master's 16 meteors (object 1080), from at least 25 m above the target (%d, lowest %.1f m), with sound 10080" % [count, high],
 		count == 16 and high >= 24.5 and g.sounds.heard.has(10080))
@@ -765,7 +769,7 @@ func _meteors() -> void:
 	# (Each hit pushes it, so whether one at the very edge of the reach counts is not sure.)
 	var inside := gaps.filter(func(gap: float) -> bool: return gap < -0.5).size()
 	var edge := gaps.filter(func(gap: float) -> bool: return gap < 0.5).size()
-	_check("the Goblin under them is hurt, 18 for each meteor that bursts within its reach (%d, %d within it, %d more at its edge)" % [hp - gob.hp, inside, edge - inside],
+	_check("the Goblin under them is hurt, 18 for each meteor that bursts within its reach and sight (%d, %d within it, %d more at its edge)" % [hp - gob.hp, inside, edge - inside],
 		inside > 0 and (hp - gob.hp) % 18 == 0 and hp - gob.hp >= 18 * inside and hp - gob.hp <= 18 * edge)
 	# With nobody in view they fall 2048 units before the party, though it looks at the sky.
 	_ready_party()
