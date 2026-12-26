@@ -230,7 +230,6 @@ The same for `outd2` and its four dungeons (`coverage.py outd2`).
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
-| Novice, Initiate, Master Monk | `Monk` | still a sprite | `t2` Temple of the Fist, `t4` Temple of the Sun |
 | Cobra, King Cobra, Queen Cobra | `Cobra` | old model, HD pending; no rig, so no walking, running or attack | `t3` Temple of Tsantsa |
 | Defender, Sentinel, Guardian of VARN | `Jackalman` | old model, HD pending | `d04` Hall of the Fire Lord (one placed) |
 | Minotaur, Minotaur Mage, Minotaur King | `Minotaur` | old model, HD pending | `t4` |

@@ -227,8 +227,8 @@ class JointedLeg:
 
 
 class Pose:
-    """local[bone]: its turn about its rest joint in its parent's frame; a bone's world turn is its parent's
-    world times its own."""
+    """local[bone]: its turn about its rest joint in its parent's frame, and how it is squeezed, if it is; a bone's
+    world turn is its parent's world times its own."""
 
     def __init__(self, skeleton):
         self.sk = skeleton
@@ -263,6 +263,14 @@ class Pose:
         """Turn a bone the shortest way so that its child's joint lies along `direction`."""
         parent = self.R(self.sk.parent[bone])
         self.hold(bone, between(parent @ (self.sk.head[child] - self.sk.head[bone]), direction) @ parent)
+
+    def squeeze(self, bone, across=1.0, high=1.0):
+        """Make a bone's skin, with all that hangs on it, `across` times as wide from its left to its right as it is at
+        rest, and `high` times as thick the other way: a sleeve pressed flat. After the bone is posed: what is posed
+        later does not know of it. The bone has to lie square to x at rest, or Blender cannot key it."""
+        up = np.cross(unit(self.sk.tail[bone] - self.sk.head[bone]), X)
+        S = np.eye(3) + (across - 1) * np.outer(X, X) + (high - 1) * np.outer(up, up)
+        self.local[bone] = self.local.get(bone, np.eye(4)) @ about(S, self.sk.head[bone])
 
     def lowest_skin(self, *bones):
         """The height of the lowest skin that those bones lead."""
@@ -403,11 +411,18 @@ class Pose:
         """Bring a wrist to a place, or as near as the arm reaches, with the elbow towards `pole`; the hand goes with the
         forearm."""
         up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
+        upper, lower = self.halves(side, wrist, pole)
+        self.point(up, low, upper)
+        self.point(low, hand, lower)
+
+    def halves(self, side, wrist, pole):
+        """The ways of the upper arm and the forearm that bring a wrist to a place, or as near as the arm reaches, with
+        the elbow towards `pole`."""
+        up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
         a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
         b = np.linalg.norm(self.sk.head[hand] - self.sk.head[low])
         upper, end = two_bones(a, b, np.asarray(wrist, float) - self.joint(up), pole, 0.998)
-        self.point(up, low, upper)
-        self.point(low, hand, end - a * upper)
+        return upper, end - a * upper
 
     def arms(self, u, table):
         """Arms that hold nothing at share u of a clip. table: side -> [(share, the way of the upper arm, of the

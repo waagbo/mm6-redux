@@ -11,6 +11,7 @@ falls: points held at their distances, pulled down, blown by the wind he walks a
 ground. The coarse one is the bones: each follows the fine points round it, and shares the skin with its neighbours.
 """
 import math
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -59,12 +60,15 @@ class Cloak:
     the bones, this one among them, whose skin the shoulders of the garment go with;
     middle: (x, z) of the axis it goes round; shoulders: the height from which `down` counts; held: the `down` above
     which it is one with that bone; columns, rows: where the coarse net has its bones; stem: (columns, rows) of those
-    that the others hang on, a chain down each column, so that the viewer's ragdoll has some long bones to throw."""
+    that the others hang on, a chain down each column, so that the viewer's ragdoll has some long bones to throw; closed:
+    it goes all the way round, so that where its mesh is too coarse to tell where a point of the fine net lies, a wider
+    look round tells it, and the net has no holes."""
 
-    def __init__(self, name, hangs_on, *, lies_on, middle, shoulders, held, columns, rows, stem):
+    def __init__(self, name, hangs_on, *, lies_on, middle, shoulders, held, columns, rows, stem, closed=False):
         self.name, self.hangs_on, self.lies_on = name, hangs_on, list(lies_on)
         self.middle, self.shoulders, self.held = middle, shoulders, held
         self.columns, self.rows, self.stem = np.array(columns, float), np.array(rows, float), stem
+        self.closed = closed
 
     def flat(self, at):
         """(round, down) of places on it."""
@@ -98,6 +102,8 @@ class Cloak:
         for i, down in enumerate(downs):
             for j, around in enumerate(rounds):
                 place = self.place(around, down, FINE)
+                if place is None and self.closed and down <= self.lay[1].max():
+                    place = self.place(around, down, (2 * FINE[0], 1.5 * FINE[1]))
                 if place is not None:
                     self.cell[i, j] = len(points)
                     points.append(place)
@@ -381,7 +387,7 @@ class Cloak:
                 way = now - q[j]
                 out = (way * n[j]).sum(1)
                 beside = np.sqrt(np.maximum((way * way).sum(1) - out * out, 0))
-                deep = np.where((out < self.gap) & (beside < 0.06) & (out > -0.10), self.gap - out, 0)
+                deep = np.where((out < self.gap) & (beside < 0.06) & (out > -0.10) & self.body.shown[j], self.gap - out, 0)
                 off = deep[:, None] * n[j]
                 off[:, 1] += np.maximum(floor + 0.002 - now[:, 1], 0)
                 some = (deep > 0) | (now[:, 1] < floor + 0.002)
@@ -404,11 +410,38 @@ class Cloak:
                 pose.local[name] = np.linalg.inv(pose.world(pose.sk.parent[name])) @ m
 
 
+APART = 0.035           # between the places on a hidden limb
+
+
+def limb_skin(joints, limbs):
+    """at, out and bones: places on limbs that a garment hides, as rounded rods, their ways out, and the bone of each.
+    limbs: (the joint each starts at, which is its bone, the joint it ends at, its radius at the one and at the other)."""
+    at, out, bones = [], [], []
+    for a, b, ra, rb in limbs:
+        start, way = np.array(joints[a], float), np.array(joints[b], float) - joints[a]
+        long = np.linalg.norm(way)
+        way = way / long
+        side = np.cross(way, [1.0, 0, 0] if abs(way[0]) < 0.9 else [0, 1.0, 0])
+        side /= np.linalg.norm(side)
+        for k in np.linspace(0, 1, 2 + int(long / APART)):
+            r = ra + (rb - ra) * k
+            rings = [(0.0, 1.0)] + ([(-0.7, 0.7), (-1.0, 0.0)] if k == 0 else [(0.7, 0.7), (1.0, 0.0)] if k == 1 else [])
+            for up, wide in rings:                          # the two ends are domes
+                around = np.linspace(0, 2 * math.pi, max(1, round(2 * math.pi * r * wide / APART)), endpoint=False)
+                for t in around:
+                    n = up * way + wide * (math.cos(t) * side + math.sin(t) * np.cross(way, side))
+                    at.append(start + way * long * k + r * n)
+                    out.append(n)
+                    bones.append(a)
+    return SimpleNamespace(at=np.array(at), out=np.array(out), bones=bones)
+
+
 class Wearer:
     """The skin that a cloak lies on: places on it, their ways out, and how the bones move them. Skin that faces inwards,
-    a hem's lining, is left out."""
+    a hem's lining, is left out. rods: the limbs that the garment hides and that have no skin of their own (limb_skin),
+    all of which count."""
 
-    def __init__(self, skeleton, at, out, weights):
+    def __init__(self, skeleton, at, out, weights, rods=None):
         self.sk = skeleton
         lead = weights.argmax(1)
         head = np.array([skeleton.head[n] for n in skeleton.names])[lead]
@@ -426,6 +459,12 @@ class Wearer:
         way = out[keep]
         way = (way[beside] * ((way[beside] * way[:, None]).sum(-1, keepdims=True) > 0.5)).sum(1)
         self.out = way / np.linalg.norm(way, axis=1, keepdims=True)
+        if rods:
+            self.small = np.append(self.small, np.zeros(len(rods.at), bool))
+            self.at, self.out = np.concatenate([self.at, rods.at]), np.concatenate([self.out, rods.out])
+            own = np.eye(len(skeleton.names))[[skeleton.names.index(b) for b in rods.bones]]
+            self.weights = np.concatenate([self.weights, own])
+        self.shown = np.arange(len(self.at)) < keep.sum()   # what a hidden limb grazes shows nowhere: it stays as it falls
         self.moved = np.flatnonzero(self.weights.max(0) > 0)
 
     def posed(self, pose):
