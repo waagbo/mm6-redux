@@ -2148,7 +2148,8 @@ func _scripts_on_members(_o: Control) -> void:
 	_check("the third day without a rest leaves the bonuses, the fourth ends them, but not the age's (%d days)" % t.days_without_rest,
 		third and t.days_without_rest == 4 and _unblessed() and _ages() == ages.map(func(years: int) -> int: return years + 5))
 	# Shift+K's 2000 spell points and 50 of every statistic stay until its fourth press.  Of the
-	# full points the statistics give 8 (Roderick, Alexis) and 21 (Serena, Zoltan).
+	# full points the statistics give 8 (Roderick, Alexis) and 21 (Serena, Zoltan); 2 of
+	# Roderick's Might are _blessed()'s, for good.
 	t.setup(g.world.get("party", []))
 	g._unhandled_input(_viewer_key(KEY_K))
 	_script(_blessed())
@@ -2158,8 +2159,8 @@ func _scripts_on_members(_o: Control) -> void:
 	for press in 3:
 		g._unhandled_input(_viewer_key(KEY_K))
 	_check("Shift+K's 2000 spell points and 50 of every statistic outlast a rest (%s; %s) and go with its fourth press" % [learnt, strong],
-		learnt == [2015, 2015, 2043, 2043] and strong == "Might 67, Intellect 55, Personality 65, Endurance 65, Accuracy 65, Speed 63, Luck 56"
-		and t.describe(1)[1] == "Might 17, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6" and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
+		learnt == [2015, 2015, 2043, 2043] and strong == "Might 69, Intellect 55, Personality 65, Endurance 65, Accuracy 65, Speed 63, Luck 56"
+		and t.describe(1)[1] == "Might 19, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6" and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food
