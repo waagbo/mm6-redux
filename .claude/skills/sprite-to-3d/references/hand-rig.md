@@ -8,7 +8,8 @@ It builds three kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
-  "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls".
+  "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls"; for
+  one in a habit to the floor, or with folded arms, the Monk (`monk.py`): "A habit, and folded arms".
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
@@ -53,7 +54,9 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
 
    Choose vertices by place **and** by colour (`s.saturation`, `s.colour`): a box alone also takes the little toe
    beside a shield's tip. End with `s.soften` over each border, or the skin rips there instead of bending.
-4. **Key the clips.** The pose of frame k of n is met in the middle of its share, (k + 0.5) / n. Write directions
+4. **Key the clips.** The pose of frame k of n is met in the middle of its share, (k + 0.5) / n. Take n and the names of
+   the frames from `sprite_poses.py`: a flinch may begin with the stance frame, and the dead frame is not one of the
+   death's n but the pose it ends in. The Monk's two were first keyed a frame too early for that. Write directions
    in the world as the sprite shows them. Attack, flinch and fidget start and end in the stance (`none` in the
    tables); a death does not return.
 5. **Measure and look, in rounds.** `clip_hits.py` and `clip_skin.py` with `--models <scratch>/out`, then the clip
@@ -146,6 +149,35 @@ them. All of it is worked out at build time; the clips hold plain bone keys.
 - **What stays**: grazes of up to 16 triangles at a single moment where an arm turns fast under the cloak or his back hits it on
   the ground. `clip_skin.py` counts the whole net as one limb. More than that is worth another way for the arm: how the
   cloth falls turns on small things, so build four or so variants side by side and take the calmest.
+
+## A habit, and folded arms
+
+What the Monk taught. His habit hides legs and feet, so the generator builds a closed skirt with nothing in it, and in
+the stance his arms are folded with the hands in the sleeves, which it can only build fused to the chest.
+
+- **Build him with open arms and fold them in the rig.** The reference sheet shows an attack frame with the arms off the
+  body. That model is kept in `assets/models/source/` and named in `MODEL`; `STANDS` names the clip whose first pose is
+  written as `<name>.glb`, so that the model without a skeleton stands folded too.
+- **Folded arms** are two wide sleeves in the place of one. `p.squeeze` makes a forearm flatter and narrower along its own
+  axes, and the hand is shrunk and drawn back into the sleeve. `SHUT` says where the wrists lie and how much is
+  squeezed. The cuffs then lie in each other, which `clip_skin.py` reports as the forearms crossing in every clip;
+  see with `look.py` that the bar is closed from the front, both sides and above. Such a bone has scale keys: read a clip
+  with them, or the hands look as if they came through.
+- **Legs that nobody sees.** `HIDDEN` gives the thighs and shins as capsules. The habit is a `Cloak` that hangs from the
+  belt (`shoulders` at the waist, `closed`) and falls over them, and `p.stand` and the walk use them as if they had skin.
+- **The hem stays down.** Measure it on the skin, key by key, and not on the net: its lowest corner stays at 0 while
+  another part rises 15 cm. What lifted it was, in turn: feet among the hidden limbs (leave them out), a heel or a foot
+  lifted as for bare legs (1 cm and 8 degrees are enough), a run gait that kicks back (use the walk's at the run's
+  speed), too soft a hold on the shape (`HOLD`), and the last push off the hidden limbs, which `cloth.py` now leaves out.
+- **Every hem corner belongs to the cloth.** Sixteen corners counted as body, being farther out than `sort` looked, made
+  the cloth burst at 25 units a second. When "moves on at" is large, look for skin that `sort` missed first.
+- **Paint by the way the skin faces.** The hood is a thin shell: its dark inside and brown outside lie 1 cm apart, and so
+  do cuff and hand. In `mend(s)`, `s.out` tells them apart where place cannot.
+- **Falling inside a habit.** On his knees the hidden legs carry him, and the hips went up again as he tipped over them. Let
+  the thighs swing out to the side first, and print the hips' height: it should only fall. A wide sleeve hangs a hand's
+  breadth below its wrist, so on the ground lay it on its side, or it props the shoulder up.
+- **An arm that passes close by its shoulder whips**: the elbow turns over in two or three keys. Print how far each wrist
+  is from its shoulder, keep that above a third of the arm, and give the elbow's way a row in between.
 
 **A weapon that only one clip shows** (the Thief's daggers) is not in the model. `DAGGERS` in his file hangs one in each fist
 of that clip. The viewer lays the body's texture on every mesh and places a model by the box round all of them, so
