@@ -83,11 +83,12 @@ static func age(m: Dictionary, year: int) -> int:
 ## Stat `k` as the game works it out (0x47d960 Might, 0x47daa0, 0x47dbe0, 0x47dd20, 0x47de60
 ## Accuracy, 0x47dfa0 Speed, 0x47e0e0 Luck): the base times its share by age, times its share
 ## by the worst condition, plus active spells, items and the bonus field.  (Luck also gets 5,
-## 20 or 10 from three kinds of hired people, 0x47e0f4.)
+## 20 or 10 from three kinds of hired people, 0x47e0f4.)  `raised` is the viewer's own: what
+## Shift+K adds (party.gd, learn()).
 static func stat(m: Dictionary, r: Dictionary, k: int) -> int:
 	var v := int(m.stats[k]) * age_share(r, k, int(m.age)) / 100
 	v = v * int(r.condition_shares[k][int(m.worst)]) / 100
-	return v + spell_bonus(m, k) + item_bonus(m, r, k) + int(m.bonus.stats[k])
+	return v + spell_bonus(m, k) + item_bonus(m, r, k) + int(m.bonus.stats[k]) + int(m.get("raised", 0))
 
 
 ## A stat's share by age, in percent (0x482d80): by the band the age falls in.

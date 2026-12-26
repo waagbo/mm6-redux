@@ -2084,7 +2084,7 @@ func _scripts_on_members(_o: Control) -> void:
 	_check("Compare Skill26 asks for Perception: Alexis has it at 1, Roderick not at all", _is(1, "Skill26", 1) and _is(0, "Skill26", 0) and _asks(5, "Skill26", 1))
 	var fire: Array = []
 	for mastery in 3:       # Zoltan's Fire at 10, Normal, Expert and Master
-		t.learn(mastery, 10)
+		t.learn(mastery, 10, 0)
 		fire.append([10, 74, 138].map(func(value: int) -> bool: return _is(3, "Skill12", value)))
 	_check("Expert counts 64 more and Master 128: 10, 74 and 138 for Fire at 10", fire == [[true, false, false], [false, true, false], [false, false, true]])
 	_script([{"op": "ForPlayer", "who": 3}, {"op": "Subtract", "var": "Skill12", "value": 4}])
@@ -2147,15 +2147,19 @@ func _scripts_on_members(_o: Control) -> void:
 	r.close()
 	_check("the third day without a rest leaves the bonuses, the fourth ends them, but not the age's (%d days)" % t.days_without_rest,
 		third and t.days_without_rest == 4 and _unblessed() and _ages() == ages.map(func(years: int) -> int: return years + 5))
-	# Shift+K's 2000 spell points stay until it is pressed again.
+	# Shift+K's 2000 spell points and 50 of every statistic stay until its fourth press.  Of the
+	# full points the statistics give 8 (Roderick, Alexis) and 21 (Serena, Zoltan).
 	t.setup(g.world.get("party", []))
 	g._unhandled_input(_viewer_key(KEY_K))
 	_script(_blessed())
 	t.rest_and_heal()
 	var learnt := _spell_points()
-	g._unhandled_input(_viewer_key(KEY_K))
-	_check("Shift+K's 2000 spell points outlast a rest (%s) and go with its second press" % [learnt],
-		learnt == [2007, 2007, 2022, 2022] and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
+	var strong: String = t.describe(1)[1]
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+	_check("Shift+K's 2000 spell points and 50 of every statistic outlast a rest (%s; %s) and go with its fourth press" % [learnt, strong],
+		learnt == [2015, 2015, 2043, 2043] and strong == "Might 67, Intellect 55, Personality 65, Endurance 65, Accuracy 65, Speed 63, Luck 56"
+		and t.describe(1)[1] == "Might 17, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6" and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food
@@ -3390,20 +3394,21 @@ func _viewer_key(code: Key) -> InputEventKey:
 	return e
 
 
-## Shift+K, the viewer's own, for trying spells: after a press everyone knows every
-## spell of the schools their class can learn, at Expert 15.  Each has a tab for each of
-## those schools, Zoltan's Fire page is full, and the party's list still fits; the second
-## press brings back the records they had.  (What the press gives is
+## Shift+K, the viewer's own, for trying spells: after three presses everyone knows every
+## spell of the schools their class can learn, at Master 15.  Each has a tab for each of
+## those schools, Zoltan's Fire page is full, and the party's list still fits; the fourth
+## press brings back the records they had.  (What each press gives is
 ## tests/spells_test.gd's.)
 func _every_spell(o: Control) -> void:
 	var b: Control = g.spellbook
 	if b == null:
 		return
 	var keep: Array = g.team.members.map(func(m: Dictionary) -> Dictionary: return m.duplicate(true))
-	g._unhandled_input(_viewer_key(KEY_K))
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
 	await _drawn(2)
-	_check("Shift+K teaches everyone their schools' spells at Expert, and the status bar says so (%s)" % o.status,
-		o.status == "Everyone knows every spell of their schools, at Expert 15")
+	_check("three presses of Shift+K teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
+		o.status == "Everyone knows every spell of their schools, at Master 15")
 	var tabs: Array = []
 	for n in range(1, 5):
 		g.team.members[n - 1].recovery = 0.0
@@ -3455,11 +3460,11 @@ func _every_spell(o: Control) -> void:
 	g.show_party()
 	_check("in it stands how many spells of each school each knows, not their names, and the schools of one mastery together",
 		g.last_message.contains("Zoltan, Sorcerer, level 1. Knows 11 Fire, 11 Air, 11 Water, 11 Earth, 11 Light, 11 Dark spells")
-		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Expert 15, Meditation Normal 1")
+		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Master 15, Meditation Normal 1")
 		and not g.last_message.contains("Incinerate"))
 	g.clear_message()
 	g._unhandled_input(_viewer_key(KEY_K))
-	_check("the second press brings back the records they had", range(4).all(func(n: int) -> bool:
+	_check("the fourth press brings back the records they had", range(4).all(func(n: int) -> bool:
 		return ["skills", "spells", "bonus", "full_sp", "sp"].all(func(k: String) -> bool: return g.team.members[n][k] == keep[n][k])))
 	for n in 4:
 		g.team.members[n].recovery = keep[n].recovery

@@ -17,7 +17,8 @@ const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
 const LEARNED_SKILL := 15   # Shift+K, the viewer's own: the skill it gives in each school,
-const LEARNED_SP := 2000    # and the spell points it adds: ten times the dearest spell's cost
+const LEARNED_SP := 2000    # the spell points it adds: ten times the dearest spell's cost,
+const LEARNED_STATS := 50   # and what it adds to each of the seven statistics
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
@@ -104,18 +105,21 @@ func age_to(y: int) -> void:
 
 
 ## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
-## their classes can learn, at LEARNED_SKILL and Expert, with LEARNED_SP more spell points and
-## all of them full.  The next time each has what it had before again.
-func learn_or_forget() -> void:
-	if learned < 0:
-		learn(Member.Mastery.EXPERT)
+## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
+## Master, with LEARNED_SP more spell points and LEARNED_STATS more of every statistic.  The
+## fourth time each has what it had before again.
+func learn_next() -> void:
+	if learned < Member.Mastery.MASTER:
+		learn(learned + 1)
 	else:
 		forget()
 
 
 ## Every member knows every spell of its class's schools, each school at `skill` with `mastery`,
-## until forget().
-func learn(mastery: int, skill := LEARNED_SKILL) -> void:
+## and has all its spell points, until forget().  `stats` is added to each of its statistics,
+## apart from its bonuses, which scripts ask for and a rest ends; what that adds to its full
+## hit points it has too.
+func learn(mastery: int, skill := LEARNED_SKILL, stats := LEARNED_STATS) -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
@@ -123,12 +127,13 @@ func learn(mastery: int, skill := LEARNED_SKILL) -> void:
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
 		Member.learn_schools(m, rules, skill, mastery)
-		refresh(n)
+		_raise(n, stats)
 		m.sp = int(m.full_sp)
 	learned = mastery
 
 
-## Each member has the skills, spells, quick spell and spell points it had before learn() again.
+## Each member has the skills, spells, quick spell, statistics and spell points it had before
+## learn() again.
 func forget() -> void:
 	if learned < 0:
 		return
@@ -140,8 +145,19 @@ func forget() -> void:
 		m.sp = m.own.sp
 		m.erase("own")
 		m.bonus.sp -= LEARNED_SP
-		refresh(n)
+		_raise(n, 0)
 	learned = -1
+
+
+## Member `n` has `stats` more of every statistic than its own.  Its hit points go up and down
+## with its full ones, but that neither fells it nor brings it round.
+func _raise(n: int, stats: int) -> void:
+	var m: Dictionary = members[n - 1]
+	var full := int(m.full_hp)
+	m.raised = stats
+	refresh(n)
+	if int(m.hp) > 0:
+		m.hp = clampi(int(m.hp) + int(m.full_hp) - full, 1, maxi(int(m.hp), int(m.full_hp)))
 
 
 ## Member `n`'s record for the party's list (Shift+Tab), in lines.
