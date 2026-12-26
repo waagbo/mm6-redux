@@ -871,6 +871,9 @@ what is in the air (`missile.gd`). There are two kinds:
   makes the sheet and its prompt, and cuts the pictures out of the answer. **The detail in
   them is the image model's; it is not in the game.**
 
+Before and after: `docs/spells_hd.png` (a Fireball, its explosion, Sun Ray's star, a Cold Beam and
+Rock Blast's boulder in the self-test; the game's pictures above, the high resolution look below).
+
 Neither changes how large a missile or explosion is, how fast it goes, how long it lasts or whom it
 reaches. An animation with no line in `EFFECTS` and no redrawn picture is shown with the game's,
 as are a bow's arrow, a creature's own missiles that no built spell shares, and the redrawn ones
