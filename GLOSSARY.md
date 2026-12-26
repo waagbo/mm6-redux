@@ -150,6 +150,12 @@ _Avoid_: spell of the day, daily limit, charge
 One of the seven missiles that Ice Blast's breaks into where it stops.
 _Avoid_: splinter, fragment
 
+**Look**:
+How a missile or an explosion is shown: with the game's own picture, or in high resolution,
+where it is an effect (fire, ice, lightning, smoke, poison) or a redrawn picture (what has a
+shape). Its size, its speed and how long it lasts are the same in every look.
+_Avoid_: skin, style, graphics
+
 **Book of Learning**:
 An item that teaches a member one spell of a school it has.
 _Avoid_: spellbook (for the item), tome

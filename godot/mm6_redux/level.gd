@@ -80,7 +80,8 @@ var _board_shapes := {}     # decoration index -> its collision shapes, off whil
 var sprite_count := 0       # creatures still shown as sprites
 
 ## Show the upscaled textures of res://textures_hd (tools/hd_textures.py) where there is
-## one, instead of the enlarged originals of res://assets/textures.  Kept from map to map.
+## one, instead of the enlarged originals of res://assets/textures; the rooms (room.gd) and the
+## spells (missile.gd) follow it.  Kept from map to map.
 static var hd_textures := true
 
 ## Show the high resolution ground of res://terrain_hd (tools/hd_terrain.py) on outdoor maps

@@ -16,7 +16,8 @@ extends SceneTree
 ## minute after midnight, when Dark spells are free, and after noon, when Light spells are.  And
 ## Roderick's own Spirit Arrow, what it does, and what stops it; the same as his quick spell,
 ## set in the Spellbook, which F casts until his points are gone and Ctrl+click casts at a
-## creature; and a creature's fire bolt that hits the ground.
+## creature; and a creature's fire bolt that hits the ground.  And that everything these spells
+## show has a look in high resolution, which Shift+T switches also in the air (missile.gd).
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##

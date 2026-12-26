@@ -862,11 +862,12 @@ what is in the air (`missile.gd`). There are two kinds:
   poison, which have no shape of their own. `EFFECTS` in `missile.gd` has a line for each of
   the game's animations: what it is (a ball, a cloud, a flame, rays, a splash), its colours, taken
   from the game's pictures, and a few settings. How far on it is follows from which of the
-  game's pictures is due, and its height and place from what is drawn in that picture.
-- **Redrawn pictures** (`assets/spells_hd`, 66 of them): arrows, the gauntlet, the boulder and its
-  shards, blades, swarms and swirls, which have one. The game's are 40 to 200 pixels wide
+  game's pictures is due, and its height and place from what is drawn in that picture (but for
+  two in which the build measured a stray speck too; `EFFECTS` says how large those are).
+- **Redrawn pictures** (`assets/spells_hd`, 66 of them): arrows, the gauntlet, the boulder and the
+  stones it bursts into, blades, swarms and swirls, which have one. The game's are 30 to 200 pixels wide
   and grainy, so an upscaler has nothing to go by; an image model (Gemini "nano banana 3",
-  through ElevenLabs) draws them anew over the game's, 36 on a sheet. `tools/hd_spells.py`
+  through ElevenLabs) draws them anew over the game's, up to 36 on a sheet. `tools/hd_spells.py`
   makes the sheet and its prompt, and cuts the pictures out of the answer. **The detail in
   them is the image model's; it is not in the game.**
 

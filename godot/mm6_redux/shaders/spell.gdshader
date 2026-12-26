@@ -17,10 +17,9 @@ uniform vec3 speck : source_color = vec3(1.0);
 uniform float age = 0.0;        // how far on the game's animation is, 0 to 1
 uniform float clock = 0.0;      // seconds
 uniform float seed = 0.0;       // no two alike
-uniform vec2 quad = vec2(1.0);  // the square, in the game's pixels
-uniform float unit = 0.01;      // metres to each of them
+uniform vec2 quad = vec2(1.0);  // the square, in metres, as are
 uniform float middle = 0.0;     // how far above the middle of the square what is drawn has its own, and
-uniform float radius = 0.5;     // half its height, both in the game's pixels
+uniform float radius = 0.5;     // half its height
 uniform float wide = 1.0;       // its width to its height
 uniform float tongue = 0.3;     // how far flames eat into the edge
 uniform float rise = 0.0;
@@ -38,8 +37,6 @@ uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest;
 
 const float PULL = 0.6;         // it is drawn this share of its radius nearer, in front of whom it hits, without looking larger
 const float SOFT = 0.35;        // and fades into what it touches over this share
-
-varying float metres;
 
 float hash(vec3 p) {
 	p = fract(p * vec3(0.1031, 0.1030, 0.0973));
@@ -81,16 +78,18 @@ float lightning(vec3 q) {
 
 void vertex() {
 	vec3 mid = (MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	metres = radius * unit;
-	vec3 at = mid + vec3(VERTEX.xy * quad * unit, 0.0);
-	VERTEX = at * (1.0 - min(PULL * metres / max(length(mid), 0.01), 0.6));     // towards the camera: the same place in the picture
+	vec3 at = mid + vec3(VERTEX.xy * quad, 0.0);
+	VERTEX = at * (1.0 - min(PULL * radius / max(length(mid), 0.01), 0.6));     // towards the camera: the same place in the picture
 	NORMAL = vec3(0.0, 0.0, 1.0);
 }
 
 void fragment() {
-	vec2 p = (vec2(UV.x - 0.5, 0.5 - UV.y) * quad - vec2(0.0, middle)) / max(radius, 0.5);
+	vec2 p = (vec2(UV.x - 0.5, 0.5 - UV.y) * quad - vec2(0.0, middle)) / max(radius, 0.005);
 	p.x /= wide;
 	float r = length(p);
+	if (r > 1.6) {      // nothing of it reaches so far
+		discard;
+	}
 	vec2 way = r > 0.001 ? p / r : vec2(0.0, 1.0);
 	float heat = 0.0;       // where in the colours
 	float cover = 0.0;      // how much there is of it here
@@ -115,7 +114,7 @@ void fragment() {
 		vec3 q = vec3(p * mix(1.9, 1.5, age), seed + clock * 0.6);
 		float warp = fbm(q + 5.2, 4);
 		float f = fbm(q + vec3(warp * 2.2, warp * 1.7, 0.0), 6);
-		float d = 1.03 + (f - 0.5) * 1.0 - r * (1.0 + ring * age * 0.6);
+		float d = 1.03 + (f - 0.5) * 1.0 - length(p * vec2(1.0 + ring * age * 0.9, 1.0 + ring * age * 0.15));      // inside a ring what is left stands up
 		cover = smoothstep(0.0, 0.10, d);
 		float hole = mix(1.1, 0.68, smoothstep(0.6, 1.0, age));       // it breaks up from its edge, and stays thick where it is
 		cover *= smoothstep(hole + 0.04, hole - 0.04, f + r * 0.16);
@@ -153,12 +152,12 @@ void fragment() {
 		cover = smoothstep(0.10, 0.55, heat) * smoothstep(1.2, 1.05, r);
 		hides = smoke;
 	} else {
-		float out_ = 0.34 + 0.62 * pow(noise(vec3(way * 5.0, seed)), 1.3) + 0.55 * pow(noise(vec3(way * 11.0, seed + 5.0)), 2.0);      // splinters of many lengths
+		float reach = 0.34 + 0.62 * pow(noise(vec3(way * 5.0, seed)), 1.3) + 0.55 * pow(noise(vec3(way * 11.0, seed + 5.0)), 2.0);      // splinters of many lengths
 		float streak = fbm(vec3(way * 8.0, r * 3.2 - clock * 0.5 + seed), 4);
 		float f = fbm(vec3(p * 5.0, seed + 9.0), 5);
 		float torn = smoothstep(0.35, 1.0, age);
 		float grain = mix(f, streak, 0.45);
-		cover = smoothstep(0.0, 0.06, min(out_, 1.08) - r + (f - 0.5) * 0.35) * smoothstep(0.0, 0.05, grain - mix(0.22, 0.50, torn) - r * 0.10);
+		cover = smoothstep(0.0, 0.06, min(reach, 1.08) - r + (f - 0.5) * 0.35) * smoothstep(0.0, 0.05, grain - mix(0.22, 0.50, torn) - r * 0.10);
 		float shine = smoothstep(0.62, 0.78, noise(vec3(p * 10.0, seed + 3.0)));
 		heat = clamp(0.66 - r * 0.42 - age * 0.12 + (grain - 0.5) * 2.4 + shine * 0.22, 0.0, 1.0);
 		hides = smoke;
@@ -176,16 +175,16 @@ void fragment() {
 			cell.z += floor(clock * 7.0 + hash(cell) * 7.0);
 			vec2 in_cell = fract(g) - 0.5 - (vec2(hash(cell), hash(cell + 7.0)) - 0.5) * 0.7;
 			float size = mix(0.06, 0.34, pow(hash(cell + 13.0), 2.0)) * clamp(1.5 - r, 0.7, 1.4);
-			float dot_ = smoothstep(size, size * 0.4, length(in_cell)) * step(1.0 - specks * clamp(1.7 - 1.5 * r, 0.0, 1.0) * mix(0.6, 1.4, age), hash(cell + 3.0));
-			light = mix(light, speck * 1.4, dot_);
-			cover = max(cover, dot_);
-			solid = mix(solid, 1.0, dot_);
+			float speckle = smoothstep(size, size * 0.4, length(in_cell)) * step(1.0 - specks * clamp(1.7 - 1.5 * r, 0.0, 1.0) * mix(0.6, 1.4, age), hash(cell + 3.0));
+			light = mix(light, speck * 1.4, speckle);
+			cover = max(cover, speckle);
+			solid = mix(solid, 1.0, speckle);
 		}
 	}
 
 	// Soft where it goes into the ground, a wall or a body.
 	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, texture(depth, SCREEN_UV).r, 1.0);
-	float near = smoothstep(0.0, SOFT * max(metres, 0.05), VERTEX.z - behind.z / behind.w);
+	float near = smoothstep(0.0, SOFT * max(radius, 0.05), VERTEX.z - behind.z / behind.w);
 	ALBEDO = light * near;
 	ALPHA = cover * solid * near;
 }

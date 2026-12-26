@@ -3,9 +3,9 @@
 arrows, a gauntlet, blades, rocks, swirls.  (Fire, ice, lightning, smoke and poison have
 none: the viewer draws them itself, godot/mm6_redux/shaders/spell.gdshader.)
 
-The game's are 40 to 200 pixels wide and grainy, too small for an upscaler: Topaz gave a
+The game's are 30 to 200 pixels wide and grainy, too small for an upscaler: Topaz gave a
 boulder the skin of a lizard.  So an image model redraws them (Google "nano banana 3" through
-ElevenLabs, 4K, 1:1, transparent background), 36 on a sheet, with the game's as a guide for
+ElevenLabs, 4K, 1:1, transparent background), up to 36 on a sheet, with the game's as a guide for
 where everything is and how large.  Copied too closely the redraw keeps the grain, so the
 guide is softened first and the prompt asks for every pixel anew.
 
@@ -44,8 +44,9 @@ def letters(stem, which="abcdef"):
     return [stem + c for c in which]
 
 
-# Each sheet: the grey it stands on, and its rows, [the pictures of one animation, what they
-# show].  Things that are lit stand on light grey, things that glow on black.
+# Each sheet: the grey it stands on, and its rows, (the pictures, what they show).  A row is one
+# animation, or two short ones.  The first sheet, on light grey, has what is lit and has dark
+# edges; the second, on black, what glows, and the swarm.
 SHEETS = [
     (200, [
         (["gnt1", "gnt2", "gnt3", "gnt4", "gnt5", "gnt6"],
@@ -106,10 +107,11 @@ def picture(name):
 
 def places(names, row):
     """Where each picture of an animation lies on the guide: (name, picture, scale, left, top) of its whole
-    canvas.  All have the scale at which the largest fills its cell, so they stay equally large
-    to one another, and each stands in its cell as in the game about the middle they share."""
+    canvas.  Those of an animation have the scale at which its largest fills a cell, so they stay
+    equally large to one another, and each stands in its cell as in the game about the middle
+    they share."""
     ims = [picture(n) for n in names]
-    # an arrow from another side in the same row is an animation of its own
+    # what has another canvas in the same row, as an arrow from another side, is an animation of its own
     groups = {}
     for n, im in zip(names, ims):
         groups.setdefault(im.shape, []).append(im)

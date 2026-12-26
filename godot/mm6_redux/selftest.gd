@@ -3955,9 +3955,9 @@ func _window_picture() -> Image:
 	return g.get_viewport().get_texture().get_image()
 
 
-## What spells show, hung before the party high in the air in the middle of its animation:
-## in high resolution and, after Shift+T, as the game has it.  Both are equally large on the
-## screen: to a quarter, for the edge of a fire is never twice the same.
+## What spells show, hung before the party high in the air: in high resolution and, after
+## Shift+T, as the game has it.  Both are equally large on the screen: to a quarter, for the
+## edge of a fire is never twice the same.
 func _spell_looks() -> void:
 	var keep: Vector3 = g.player.global_position
 	var turn: Vector3 = g.player.camera.rotation
@@ -3968,17 +3968,23 @@ func _spell_looks() -> void:
 	g.player.camera.rotation = Vector3.ZERO
 	g.player.reset_physics_interpolation()
 	await _drawn(2)
-	for what in [["1050", "fireball", "A Fireball", "EFFECT"], ["1051", "explosion", "Its explosion", "EFFECT"],
-			["4070", "boulder", "Rock Blast's boulder", "REDRAWN"]]:
+	# Each: the object, its picture's name, what it is, its look, and which frame of it.  Sun
+	# Ray's first has a stray speck, that makes it look far higher to the build than it is.
+	for what in [["1050", "fireball", "A Fireball", "EFFECT", 3], ["1051", "explosion", "Its explosion", "EFFECT", 3],
+			["8090", "sun_ray", "Sun Ray's star", "EFFECT", 0], ["3010", "cold_beam", "A Cold Beam", "EFFECT", 0],
+			["4070", "boulder", "Rock Blast's boulder", "REDRAWN", 3]]:
 		var listed: Dictionary = g.world.missiles[what[0]]
 		var node := Missile.new()
 		node.setup(listed, g.level)
 		node.position = g.player.camera.global_position - g.player.camera.global_transform.basis.z * 6.0
 		g.level.add_child(node)
-		var frames: int = listed.views[0][0].size()
+		var frames: Array = listed.views[0][0]
+		var moment := float(frames[what[4]].time) / 2.0
+		for frame in frames.slice(0, what[4]):
+			moment += float(frame.time)
 		var looks: Array = []
 		var sizes: Array = []
-		node.turn(Vector3.BACK, node.lasts() * (floorf(frames / 2.0) + 0.5) / frames, true)
+		node.turn(Vector3.BACK, moment, true)
 		for look in ["hd", "original"]:
 			looks.append(Missile.Look.keys()[node.look])
 			await _snap("00_spell_%s_%s" % [what[1], look])
