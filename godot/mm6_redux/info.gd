@@ -146,8 +146,8 @@ func lines() -> Array:
 func _process(delta: float) -> void:
 	if who == null:
 		return
-	# Gone (searched), or a building, the menu, the book or the list of maps is in front.
-	if not game.level.herd.all.has(who) or game.house.visible or game.menu_open() or game.book_open() or game.maps_open():
+	# Gone (searched), or a panel is in front, or a spell asks for a member.
+	if not game.level.herd.all.has(who) or game.panel_open():
 		close()
 		return
 	_clock += delta

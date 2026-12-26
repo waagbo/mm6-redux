@@ -7,6 +7,7 @@ extends RefCounted
 ## play", "The member record", "Fighting" and "Conditions".
 
 const Member := preload("res://member.gd")
+const ActiveSpells := preload("res://active_spells.gd")
 
 const TICK := 1.0 / 128.0       # the game's clock, in seconds
 const REAL_TIME := 128.0 / 60.0 # ticks per point of a delay in real time (the double 2.1333 at 0x4b9318)
@@ -16,8 +17,9 @@ const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
-const LEARNED_SKILL := 10   # Shift+K, the viewer's own: the skill it gives in each school,
-const LEARNED_SP := 200     # and the spell points it adds: the dearest spell's cost
+const LEARNED_SKILL := 15   # Shift+K, the viewer's own: the skill it gives in each school,
+const LEARNED_SP := 2000    # the spell points it adds: ten times the dearest spell's cost,
+const LEARNED_STATS := 50   # and what it adds to each of the seven statistics
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
@@ -51,8 +53,10 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 ## spell's number, 0 for none; member + 0x152f), armageddons (how many it has cast since the
 ## day last counted, the byte at member + 0x1619), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
-## not held), bits (what scripts note of it)}
+## not held), bits (what scripts note of it), active (the active spells on it),
+## party_active (the party's)}
 var members: Array = []
+var active := ActiveSpells.new()    # the active spells on the whole party (0x908e34)
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
 var rules: Dictionary = {}
 var year := START_YEAR      # the clock's year, which the members' ages are counted to
@@ -67,6 +71,7 @@ var learned := -1           # the mastery Shift+K has given the members' schools
 
 func setup(party: Array) -> void:
 	members.clear()
+	active.end_all()
 	learned = -1
 	days_without_rest = 0
 	rng.randomize()
@@ -80,6 +85,8 @@ func setup(party: Array) -> void:
 		m.exp = 0          # experience gained in play (the game starts each member at 251-350)
 		m.quick = 0
 		m.armageddons = 0
+		m.active = ActiveSpells.new()
+		m.party_active = active
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)
@@ -94,6 +101,28 @@ func refresh(n: int) -> void:
 	Member.work_out(members[n - 1], rules, worst(n), year)
 
 
+## The active spells whose time is up at the clock's time `now` end, once a frame
+## (0x488973-0x488a1f).  A member whose Haste runs out is Weak from now, also one who was Weak
+## already (0x4889c4).
+func run_out(now: float) -> void:
+	for n in range(1, members.size() + 1):
+		var ended: Array = members[n - 1].active.run_out(now)
+		if ended.has(ActiveSpells.OnMember.HASTE):
+			set_since(n, WEAK, now)
+		elif not ended.is_empty():
+			refresh(n)
+	active.run_out(now)
+
+
+## Every active spell ends, the party's and the members', and nobody is Weak for it: a rest
+## and a trip (0x484d40), and the party's fall (0x453e11, 0x453e52).
+func end_spells() -> void:
+	active.end_all()
+	for n in range(1, members.size() + 1):
+		members[n - 1].active.end_all()
+		refresh(n)
+
+
 ## The clock's year is `y`: the members' ages count to it.
 func age_to(y: int) -> void:
 	if y == year:
@@ -105,27 +134,58 @@ func age_to(y: int) -> void:
 
 ## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
 ## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
-## Master, with LEARNED_SP more spell points and all of them full.  The fourth time each has
-## the skills, spells, quick spell and spell points it had before again.
+## Master, with LEARNED_SP more spell points and LEARNED_STATS more of every statistic.  The
+## fourth time each has what it had before again.
 func learn_next() -> void:
+	if learned < Member.Mastery.MASTER:
+		learn(learned + 1)
+	else:
+		forget()
+
+
+## Every member knows every spell of its class's schools, each school at `skill` with `mastery`,
+## and has all its spell points, until forget().  `stats` is added to each of its statistics,
+## apart from its bonuses, which scripts ask for and a rest ends; what that adds to its full
+## hit points it has too.
+func learn(mastery: int, skill := LEARNED_SKILL, stats := LEARNED_STATS) -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
 			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
-		if learned < Member.Mastery.MASTER:
-			Member.learn_schools(m, rules, LEARNED_SKILL, learned + 1)
-			refresh(n)
-			m.sp = int(m.full_sp)
-		else:
-			m.spells = m.own.spells
-			m.quick = m.own.quick
-			m.sp = m.own.sp
-			m.erase("own")
-			m.bonus.sp -= LEARNED_SP
-			refresh(n)
-	learned = learned + 1 if learned < Member.Mastery.MASTER else -1
+		Member.learn_schools(m, rules, skill, mastery)
+		_raise(n, stats)
+		m.sp = int(m.full_sp)
+	learned = mastery
+
+
+## Each member has the skills, spells, quick spell, statistics and spell points it had before
+## learn() again.
+func forget() -> void:
+	if learned < 0:
+		return
+	for n in range(1, members.size() + 1):
+		var m: Dictionary = members[n - 1]
+		m.skills = m.own.skills
+		m.spells = m.own.spells
+		m.quick = m.own.quick
+		m.sp = m.own.sp
+		m.erase("own")
+		m.bonus.sp -= LEARNED_SP
+		_raise(n, 0)
+	learned = -1
+
+
+## Member `n` has `stats` more of every statistic than its own.  Its hit points go up and down
+## with its full ones, but that neither fells it nor brings it round.
+func _raise(n: int, stats: int) -> void:
+	var m: Dictionary = members[n - 1]
+	var full := int(m.full_hp)
+	m.raised = stats
+	refresh(n)
+	if int(m.hp) > 0:
+		m.hp = clampi(int(m.hp) + int(m.full_hp) - full, 1, maxi(int(m.hp), int(m.full_hp)))
 
 
 ## Member `n`'s record for the party's list (Shift+Tab), in lines.
@@ -376,15 +436,22 @@ func gain(exp: int) -> void:
 		m.exp = int(m.exp) + exp / sharing.size()
 
 
-## After every member was Unconscious or Dead (0x453e3d): every condition gone, 1 hit
-## point each, spell points as they were, the first member selected, no days without a rest
-## (0x453d8d).
+## After every member was Unconscious or Dead (0x453e3d): every condition and every active
+## spell gone, spell points as they were, the first member selected, no days without a rest
+## (0x453d8d).  Each has 1 hit point; if a Guardian Angel was with the party, cast by an
+## Expert, half of its full ones, by a Master all of them (0x453e65).
 func revive() -> void:
 	days_without_rest = 0
+	var angel := active.mastery(ActiveSpells.OnParty.GUARDIAN_ANGEL)
+	end_spells()
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
-		m.hp = 1
 		cure(n)
+		m.hp = 1
+		if angel == Member.Mastery.EXPERT:
+			m.hp = int(m.full_hp) / 2
+		elif angel == Member.Mastery.MASTER:
+			m.hp = int(m.full_hp)
 		m.recovery = 0.0
 	_acted = [false, false, false, false]
 	selected = 1 if not members.is_empty() else 0
@@ -409,12 +476,13 @@ func end_bonuses(n: int) -> void:
 
 
 ## Rest and heal (0x484d40, a rest at its start, and every trip through 0x496180): every
-## member's bonuses end, and each who is not Dead, Stoned or Eradicated loses Unconscious,
-## Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
+## active spell and every member's bonuses end, and each who is not Dead, Stoned or Eradicated
+## loses Unconscious, Drunk, Asleep, Afraid and Weak, and has its full hit points and spell points.  (The game
 ## then keeps back part of the points of a member who is poisoned, diseased or insane; here it
 ## gets them all.)  The days without a rest are counted from here again (0x485113).
 func rest_and_heal() -> void:
 	days_without_rest = 0
+	end_spells()
 	for n in range(1, members.size() + 1):
 		end_bonuses(n)
 		if beyond_rest(n):

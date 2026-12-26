@@ -32,8 +32,9 @@ extends Node3D
 ##   + 0x124) stays where it is; the viewer has no such creatures yet.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
-## - A model creature that an explosion kills falls as a ragdoll (`_ragdoll`) instead of
-##   playing its death clip.  The push that throws it is the game's (combat.gd, `_burst`).
+## - A model creature with a skeleton that is killed falls as a ragdoll (`_ragdoll`) instead of
+##   playing its death clip, and lies as it fell.  The push of an explosion that throws it is the
+##   game's (combat.gd, `_burst`); any other death topples it away from the party.
 
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const L_WORLD := 1          # the level's layer of solid things
@@ -70,11 +71,16 @@ const FRAMES := 30.0        # ... of which the viewer counts this many a second 
 const SHAKEN := 0.1         # seconds a creature staggers on after Armageddon last threw it about, the viewer's own
 const STILL := 0.05         # metres a second below which a push has died away
 const L_LIMP := 16          # the layer of a ragdoll's bodies: they lie on the world, and nothing looks for them
-const LIMP := 2.0           # seconds a creature thrown down as a ragdoll is dying, before it is dead
+const TOPPLE := 2.0         # metres a second the top of a creature that no explosion throws falls away from the party with, its feet none
+const RESTING := 0.1        # metres a second below which every body of a ragdoll has to stay ...
+const REST_FOR := 0.5       # ... for this many seconds before it is left as it lies
+const LIMP_MOST := 10.0     # seconds after which it is left as it lies even so
 const LIMB := 0.12          # a bone at least this share of its skeleton's size long is a body of the ragdoll
 const LIMB_WIDTH := 0.25    # a limb's body is this share of its length thick, the trunk's (the root's) TRUNK_WIDTH
 const TRUNK_WIDTH := 0.3
-const SWING := 50.0         # degrees a ragdoll's limb bends from where it was at the joint, and
+const HELD := 0.1           # skin of a hand this share of the skeleton's size beyond its arm is something it holds
+const HELD_STEP := 4        # every so many points of the skin are looked at for that
+const SWING := 75.0         # degrees a ragdoll's limb bends from where it was at the joint, and
 const TWIST := 30.0         # turns about itself
 
 enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD }
@@ -130,6 +136,9 @@ class Creature extends RefCounted:
 	var push := Vector3.ZERO    # metres a second an explosion pushes it with, dying away (combat.gd)
 	var ragdoll: PhysicalBoneSimulator3D = null     # model: the physics that has its body, once an explosion killed it
 	var trunk: PhysicalBone3D = null    # the ragdoll's root body, which `place` follows
+	var trunk_was := Vector3.ZERO       # where that was a frame ago
+	var limp_for := 0.0     # seconds it has been a ragdoll
+	var still_for := 0.0    # seconds all of it has lain still
 
 
 var level: Node3D
@@ -141,6 +150,7 @@ var _skins := {}
 var _packed := {}           # scene path -> PackedScene: read when the map is set up, not when a body is first shown
 var _sets := {}             # monster name -> the prepared views of its sprite
 var _fits := {}             # scene path -> [scale, offset] that stands it on the ground at height 1
+var _hands := {}            # scene path -> what its hands hold: {bone of the arm: points round it, in the bone's frame}
 var _none: Array[RID] = []
 var _to := Vector3.ZERO     # where the step just tried leads
 var _push := Vector3.ZERO   # or, if it met something, the level direction that pushes it back
@@ -190,9 +200,9 @@ func add(entry: Array) -> Creature:
 		level.sprite_count += 1
 	if c.kept.get("dead", false):       # a body, as it was left
 		c.state = DEAD
-		if c.sprite == null and _show(c, "death") != null and c.players.has("death"):
-			var p: Array = c.players["death"]
-			p[0].seek(float(p[2]) * p[0].speed_scale, true)
+		if c.sprite == null and not _lie(c):
+			c.kept.erase("lies")
+			_lie_as_clip(c)
 	all.append(c)
 	return c
 
@@ -281,10 +291,7 @@ static func clips_of(monster: String) -> Dictionary:
 ## Make `kind` ("stand", "walking", "fidget", "attack", "flinch", "death") the body that is
 ## shown, its clip from the start; null if there is none.
 func _show(c: Creature, kind: String) -> Node3D:
-	if not c.bodies.has(kind):
-		var src: Dictionary = c.stand if kind == "stand" else c.clips.get(kind, {})
-		c.bodies[kind] = _body(c, src, kind) if not src.is_empty() else null
-	var want: Node3D = c.bodies[kind]
+	var want := _made(c, kind)
 	if want == null:
 		return null
 	if c.body != kind:
@@ -298,6 +305,14 @@ func _show(c: Creature, kind: String) -> Node3D:
 			var p: Array = c.players[kind]
 			p[0].play(p[1])
 	return want
+
+
+## The body `kind`, made when it is first asked for; null if there is none.
+func _made(c: Creature, kind: String) -> Node3D:
+	if not c.bodies.has(kind):
+		var src: Dictionary = c.stand if kind == "stand" else c.clips.get(kind, {})
+		c.bodies[kind] = _body(c, src, kind) if not src.is_empty() else null
+	return c.bodies[kind]
 
 
 ## One body: the scene at the height of the sprite's drawn figure, standing on the holder's
@@ -487,7 +502,7 @@ func _process(delta: float) -> void:
 	var eye: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else party
 	for c: Creature in all:
 		if c.ragdoll != null:
-			_limp(c)
+			_limp(c, delta)
 		elif c.push != Vector3.ZERO:
 			_drift(c, delta)
 		if c.sprite != null:
@@ -499,7 +514,7 @@ func _process(delta: float) -> void:
 			# degrees as the creature turns to its left (side 2 is drawn showing its right flank).
 			c.side = posmod(roundi(angle_difference(atan2(to.x, to.z), c.facing) / (TAU / 8.0)), 8)
 			_picture(c, delta)
-		elif c.ragdoll == null:
+		elif c.ragdoll == null and not c.kept.has("lies"):
 			var off := angle_difference(c.facing, c.heading)
 			if absf(off) > 0.0001:
 				c.facing += clampf(off, -TURN * delta, TURN * delta)
@@ -670,8 +685,7 @@ func eye(c: Creature) -> Vector3:
 
 
 ## Damage done to `c` by the party.  True if it killed it.  An explosion (`push`, in metres
-## a second, possibly none) also pushes it, as the game sets its speed (0x431a42); a model
-## that it kills falls as a ragdoll.
+## a second, possibly none) also pushes it, as the game sets its speed (0x431a42).
 func wound(c: Creature, damage: int, push: Variant = null) -> bool:
 	if not alive(c):
 		return false
@@ -680,7 +694,7 @@ func wound(c: Creature, damage: int, push: Variant = null) -> bool:
 	if push != null:
 		c.push = push
 	if c.hp <= 0:
-		_die(c, push != null)
+		_die(c)
 		return true
 	_got_hit(c)
 	return false
@@ -723,10 +737,13 @@ func _kin(c: Creature) -> int:
 	return -1 if PEASANTS.has(k) else k
 
 
-func _die(c: Creature, thrown := false) -> void:
+## It is dying for as long as its death clip or its dying pictures run, and then dead, also when
+## it falls as a ragdoll instead of showing them.
+func _die(c: Creature) -> void:
 	c.state = DYING
-	c.left = LIMP if thrown and _ragdoll(c) else _length(c, "death", "die")
+	c.left = _length(c, "death", "die")
 	c.kept.dead = true
+	_ragdoll(c)
 	_sound(c, 1)
 
 
@@ -752,7 +769,7 @@ func _sound(c: Creature, which: int) -> void:
 ## How long one of its animations runs: a model's clip, or the frames of a sprite's.
 func _length(c: Creature, clip: String, view: String) -> float:
 	if c.sprite == null:
-		if _show(c, clip) != null and c.players.has(clip):
+		if _made(c, clip) != null and c.players.has(clip):
 			return float(c.players[clip][2])
 		return 0.5
 	if not c.views.has(view):
@@ -930,8 +947,9 @@ func _drift(c: Creature, delta: float) -> void:
 
 
 ## The body of model creature `c` falls as a ragdoll: its bones are given to the physics
-## engine, each long one a capsule joined to the next, and thrown with its push.  They lie
-## on the world and are in nobody's way.  The body shown, if it has a skeleton; a standing
+## engine, each long one a capsule joined to the next, and thrown with its push, or without one
+## toppled away from the party.  They lie on the world and are in nobody's way until they lie
+## still (`_leave_lying`).  The body shown, if it has a skeleton; a standing
 ## model has none, so then its flinch clip's (or death clip's) body, from the start of the
 ## clip.  False if the model has no skeleton at all.
 func _ragdoll(c: Creature) -> bool:
@@ -952,7 +970,9 @@ func _ragdoll(c: Creature) -> bool:
 	var sim := PhysicalBoneSimulator3D.new()
 	sk.add_child(sim)
 	var grown := sk.global_transform.basis.get_scale().x
-	for limb in _limbs(sk):
+	var limbs := _limbs(sk)
+	var held := _held(c, sk, limbs)
+	for limb in limbs:
 		var bone: int = limb[0]
 		var to: Vector3 = limb[1]       # from the bone to the end of its body, in the bone's own frame
 		var length := to.length() * grown
@@ -972,6 +992,12 @@ func _ragdoll(c: Creature) -> bool:
 		var up := Vector3.UP if absf(to.normalized().dot(Vector3.UP)) < 0.99 else Vector3.FORWARD
 		var along := Basis.looking_at(to, up)
 		pb.body_offset = Transform3D(along.scaled_local(Vector3.ONE / grown), to * 0.5)
+		if held.has(bone):      # what the hand holds lies on the ground too, and not in it
+			var hull := ConvexPolygonShape3D.new()
+			hull.points = pb.body_offset.affine_inverse() * (held[bone] as PackedVector3Array)
+			var grip := CollisionShape3D.new()
+			grip.shape = hull
+			pb.add_child(grip)
 		# The joint where the bone starts, its axis along the bone.
 		pb.joint_offset = Transform3D(Basis(Vector3.UP, PI / 2.0), Vector3(0.0, 0.0, length * 0.5))
 		if limb[2]:
@@ -989,10 +1015,15 @@ func _ragdoll(c: Creature) -> bool:
 		sim.free()
 		return false
 	sim.physical_bones_start_simulation()
-	for pb in sim.get_children():
-		(pb as PhysicalBone3D).linear_velocity = c.push
+	var away: Vector3 = c.place - level.game.player.global_position
+	away = Vector3(away.x, 0.0, away.z).normalized() * TOPPLE
+	for pb: PhysicalBone3D in sim.get_children():
+		var at := sk.global_transform * sk.get_bone_global_pose(pb.get_bone_id()).origin
+		var high := clampf((at.y - c.node.position.y) / c.size, 0.0, 1.0)
+		pb.linear_velocity = c.push if c.push != Vector3.ZERO else away * high
 	c.push = Vector3.ZERO
 	c.ragdoll = sim
+	c.trunk_was = sk.global_transform * sk.get_bone_global_pose(c.trunk.get_bone_id()) * c.trunk.body_offset.origin
 	return true
 
 
@@ -1046,13 +1077,153 @@ static func _limbs(sk: Skeleton3D) -> Array:
 	return out
 
 
-## A ragdoll's creature lies where its trunk is: on what is under it.
-func _limp(c: Creature) -> void:
+## What the hands of the shown body of creature `c` hold, a weapon, a shield, a staff or a bow, for
+## its skeleton `sk` and the bodies `limbs` of its ragdoll: {the bone of the body the hand
+## belongs to: the outermost points of it, in that bone's frame}.  It has no bone of its own: it is
+## the skin of a hand that is too far from the arm to be the hand itself.
+func _held(c: Creature, sk: Skeleton3D, limbs: Array) -> Dictionary:
+	var path: String = (c.stand if c.body == "stand" else c.clips[c.body]).scene
+	if _hands.has(path):
+		return _hands[path]
+	var reach := {}     # bone of a body -> the end of its body
+	var box := AABB(sk.get_bone_global_rest(0).origin, Vector3.ZERO)
+	for limb in limbs:
+		reach[limb[0]] = limb[1]
+	for b in sk.get_bone_count():
+		box = box.expand(sk.get_bone_global_rest(b).origin)
+	var points := {}
+	for mi: MeshInstance3D in c.bodies[c.body].find_children("*", "MeshInstance3D", true, false):
+		if mi.skin == null:
+			continue
+		var arm := {}       # the skin's joint -> [the bone of the body its hand belongs to, from the skin into that bone's frame]
+		for j in mi.skin.get_bind_count():
+			var b := mi.skin.get_bind_bone(j)
+			if b < 0:
+				b = sk.find_bone(mi.skin.get_bind_name(j))
+			var of := b
+			var hand := false
+			while of >= 0 and not reach.has(of):
+				hand = hand or sk.get_bone_name(of).containsn("hand")
+				of = sk.get_bone_parent(of)
+			if hand and of >= 0:
+				arm[j] = [of, sk.get_bone_global_rest(of).affine_inverse() * sk.get_bone_global_rest(b) * mi.skin.get_bind_pose(j)]
+		for surface in mi.mesh.get_surface_count():
+			var arrays := mi.mesh.surface_get_arrays(surface)
+			var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var joints: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			@warning_ignore("integer_division")
+			var each := joints.size() / maxi(at.size(), 1)      # 4 or 8 joints a vertex
+			for v in range(0, at.size(), HELD_STEP):
+				var most := v * each
+				for k in range(most + 1, (v + 1) * each):
+					if weights[k] > weights[most]:
+						most = k
+				if not arm.has(joints[most]):
+					continue
+				var bone: int = arm[joints[most]][0]
+				var p: Vector3 = arm[joints[most]][1] * at[v]
+				var tip: Vector3 = reach[bone]
+				var off := p.distance_to(Geometry3D.get_closest_point_to_segment(p, Vector3.ZERO, tip))
+				if off > tip.length() * LIMB_WIDTH + HELD * box.get_longest_axis_size():
+					if not points.has(bone):
+						points[bone] = PackedVector3Array()
+					points[bone].append(p)
+	var out := {}
+	for bone: int in points:
+		var outermost := {}
+		for x in [-1, 0, 1]:
+			for y in [-1, 0, 1]:
+				for z in [-1, 0, 1]:
+					var best: Vector3 = points[bone][0]
+					for p: Vector3 in points[bone]:
+						if p.dot(Vector3(x, y, z)) > best.dot(Vector3(x, y, z)):
+							best = p
+					outermost[best] = true
+		if outermost.size() >= 4:
+			out[bone] = PackedVector3Array(outermost.keys())
+	_hands[path] = out
+	return out
+
+
+## A ragdoll's creature lies where its trunk is: on what is under it.  Once all of it lies still
+## it is left so.  One whose trunk got through a wall or the ground could not be searched, so
+## that lies where it last was, as its death clip ends.
+func _limp(c: Creature, delta: float) -> void:
 	if not is_instance_valid(c.trunk):
 		return
 	var at := c.trunk.global_position
+	if not _cast(c.trunk_was, at, _scenery).is_empty():
+		_drop_ragdoll(c)
+		c.node.position = c.place + Vector3(0.0, c.lift, 0.0)
+		_lie_as_clip(c)
+		return
+	c.trunk_was = at
 	var under := _cast(at + Vector3(0.0, 0.3, 0.0), at - Vector3(0.0, 3.0, 0.0), _scenery)
 	c.place = under.position if not under.is_empty() else at
+	c.limp_for += delta
+	c.still_for += delta
+	for pb: PhysicalBone3D in c.ragdoll.get_children():
+		if pb.linear_velocity.length() > RESTING:
+			c.still_for = 0.0
+			break
+	if not under.is_empty() and (c.still_for >= REST_FOR or c.limp_for >= LIMP_MOST):
+		_leave_lying(c)
+
+
+## The ragdoll of creature `c` has come to rest: its pose is kept (`kept.lies`, also for a return
+## to the map) and the physics lets go of it.
+func _leave_lying(c: Creature) -> void:
+	var sk := c.ragdoll.get_parent() as Skeleton3D
+	var to_sk := sk.global_transform.affine_inverse()
+	var fell := {}      # bone -> where its body has it, in the skeleton
+	for pb: PhysicalBone3D in c.ragdoll.get_children():
+		fell[pb.get_bone_id()] = to_sk * pb.global_transform * pb.body_offset.affine_inverse()
+	var poses := {}     # bone -> its pose
+	var todo: Array = [[-1, Transform3D.IDENTITY]]      # [bone, where it is]
+	while not todo.is_empty():
+		var above: Array = todo.pop_back()
+		for b in (sk.get_parentless_bones() if above[0] == -1 else sk.get_bone_children(above[0])):
+			var is_at: Transform3D = fell.get(b, above[1] * sk.get_bone_pose(b))
+			poses[b] = above[1].affine_inverse() * is_at
+			todo.append([b, is_at])
+	c.kept.lies = {body = c.body, clip_at = c.players[c.body][0].current_animation_position if c.players.has(c.body) else 0.0,
+		from_place = c.node.position - c.place, facing = c.node.rotation.y, poses = poses}
+	_drop_ragdoll(c)
+	_lie(c)
+
+
+## Lay model creature `c` down as its ragdoll came to rest.  False if none did.
+func _lie(c: Creature) -> bool:
+	var lies: Dictionary = c.kept.get("lies", {})
+	if lies.is_empty() or _show(c, lies.body) == null:
+		return false
+	var sk := _skeleton(c, lies.body)
+	if sk == null:
+		return false
+	if c.players.has(c.body):
+		c.players[c.body][0].seek(lies.clip_at, true)
+		c.players[c.body][0].pause()
+	for b: int in lies.poses:
+		sk.set_bone_pose(b, lies.poses[b])
+	c.node.position = c.place + lies.from_place
+	c.node.rotation.y = lies.facing
+	return true
+
+
+## Show model creature `c` as its death clip ends.
+func _lie_as_clip(c: Creature) -> void:
+	if _show(c, "death") != null and c.players.has("death"):
+		var p: Array = c.players["death"]
+		p[0].seek(float(p[2]) * p[0].speed_scale, true)
+
+
+func _drop_ragdoll(c: Creature) -> void:
+	c.ragdoll.physical_bones_stop_simulation()
+	c.ragdoll.get_parent().remove_child(c.ragdoll)
+	c.ragdoll.queue_free()
+	c.ragdoll = null
+	c.trunk = null
 
 
 # ---- walking ----------------------------------------------------------------------------------

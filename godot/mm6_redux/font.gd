@@ -31,13 +31,14 @@ func step() -> float:
 	return height - 3.0
 
 
-## How wide `s` is (0x442dd0): the space before its first letter does not count.
-func width(s: String) -> float:
+## How wide `s` is (0x442dd0): the space before its first letter does not count.  `starts` as
+## for draw().
+func width(s: String, starts := true) -> float:
 	var w := 0.0
 	for i in s.length():
 		var g = glyphs.get(s.unicode_at(i))
 		if g != null:
-			w += g[2] + g[4] + (g[3] if i > 0 else 0)
+			w += g[2] + g[4] + (g[3] if i > 0 or not starts else 0)
 	return w
 
 

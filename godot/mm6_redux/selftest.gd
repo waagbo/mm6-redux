@@ -951,6 +951,7 @@ func _screen_frame() -> void:
 	await _light(o)
 	await _spellbook(o)
 	await _every_spell(o)
+	await _active_spells(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
 	await _frames(2)
@@ -2083,14 +2084,14 @@ func _scripts_on_members(_o: Control) -> void:
 	t.setup(g.world.get("party", []))
 	_check("Compare Skill26 asks for Perception: Alexis has it at 1, Roderick not at all", _is(1, "Skill26", 1) and _is(0, "Skill26", 0) and _asks(5, "Skill26", 1))
 	var fire: Array = []
-	for press in 3:         # Shift+K: Zoltan's Fire at 10, Normal, Expert and Master
-		g._unhandled_input(_viewer_key(KEY_K))
+	for mastery in 3:       # Zoltan's Fire at 10, Normal, Expert and Master
+		t.learn(mastery, 10, 0)
 		fire.append([10, 74, 138].map(func(value: int) -> bool: return _is(3, "Skill12", value)))
 	_check("Expert counts 64 more and Master 128: 10, 74 and 138 for Fire at 10", fire == [[true, false, false], [false, true, false], [false, false, true]])
 	_script([{"op": "ForPlayer", "who": 3}, {"op": "Subtract", "var": "Skill12", "value": 4}])
 	_check("Subtract Skill12 4 leaves Zoltan Fire at 6, Master still (%s)" % t.describe(4)[2],
 		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
-	g._unhandled_input(_viewer_key(KEY_K))
+	t.forget()
 	g.clear_message()
 	# Set and Add of a skill, by hand from 0x440fa1 and 0x441d89: Alexis's Perception, 1 at first.
 	t.setup(g.world.get("party", []))
@@ -2147,16 +2148,20 @@ func _scripts_on_members(_o: Control) -> void:
 	r.close()
 	_check("the third day without a rest leaves the bonuses, the fourth ends them, but not the age's (%d days)" % t.days_without_rest,
 		third and t.days_without_rest == 4 and _unblessed() and _ages() == ages.map(func(years: int) -> int: return years + 5))
-	# Shift+K's 200 spell points stay until its fourth press.
+	# Shift+K's 2000 spell points and 50 of every statistic stay until its fourth press.  Of the
+	# full points the statistics give 8 (Roderick, Alexis) and 21 (Serena, Zoltan); 2 of
+	# Roderick's Might are _blessed()'s, for good.
 	t.setup(g.world.get("party", []))
 	g._unhandled_input(_viewer_key(KEY_K))
 	_script(_blessed())
 	t.rest_and_heal()
 	var learnt := _spell_points()
+	var strong: String = t.describe(1)[1]
 	for press in 3:
 		g._unhandled_input(_viewer_key(KEY_K))
-	_check("Shift+K's 200 spell points outlast a rest (%s) and go with its fourth press" % [learnt],
-		learnt == [207, 207, 222, 222] and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
+	_check("Shift+K's 2000 spell points and 50 of every statistic outlast a rest (%s; %s) and go with its fourth press" % [learnt, strong],
+		learnt == [2015, 2015, 2043, 2043] and strong == "Might 69, Intellect 55, Personality 65, Endurance 65, Accuracy 65, Speed 63, Luck 56"
+		and t.describe(1)[1] == "Might 19, Intellect 5, Personality 15, Endurance 15, Accuracy 15, Speed 13, Luck 6" and t.members.map(func(m: Dictionary) -> int: return int(m.full_sp)) == [7, 7, 22, 22])
 	t.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	g.party.Food = food
@@ -2188,7 +2193,7 @@ func _numbers_in_a_fight() -> void:
 		for k in 120:
 			for m in t.members:
 				m.hp = 1000
-			g.combat._strike_party(c, 0, false)
+			g.combat._strike_party(c, 0, 520)       # a missile that always hits
 			for n in 4:
 				if int(t.members[n].hp) < 1000:
 					out[n].append(1000 - int(t.members[n].hp))
@@ -3392,7 +3397,7 @@ func _viewer_key(code: Key) -> InputEventKey:
 
 
 ## Shift+K, the viewer's own, for trying spells: after three presses everyone knows every
-## spell of the schools their class can learn, at Master 10.  Each has a tab for each of
+## spell of the schools their class can learn, at Master 15.  Each has a tab for each of
 ## those schools, Zoltan's Fire page is full, and the party's list still fits; the fourth
 ## press brings back the records they had.  (What each press gives is
 ## tests/spells_test.gd's.)
@@ -3405,7 +3410,7 @@ func _every_spell(o: Control) -> void:
 		g._unhandled_input(_viewer_key(KEY_K))
 	await _drawn(2)
 	_check("three presses of Shift+K teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
-		o.status == "Everyone knows every spell of their schools, at Master 10")
+		o.status == "Everyone knows every spell of their schools, at Master 15")
 	var tabs: Array = []
 	for n in range(1, 5):
 		g.team.members[n - 1].recovery = 0.0
@@ -3457,7 +3462,7 @@ func _every_spell(o: Control) -> void:
 	g.show_party()
 	_check("in it stands how many spells of each school each knows, not their names, and the schools of one mastery together",
 		g.last_message.contains("Zoltan, Sorcerer, level 1. Knows 11 Fire, 11 Air, 11 Water, 11 Earth, 11 Light, 11 Dark spells")
-		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Master 10, Meditation Normal 1")
+		and g.last_message.contains("Dagger Normal 1, Fire/Air/Water/Earth/Light/Dark Master 15, Meditation Normal 1")
 		and not g.last_message.contains("Incinerate"))
 	g.clear_message()
 	g._unhandled_input(_viewer_key(KEY_K))
@@ -3469,6 +3474,129 @@ func _every_spell(o: Control) -> void:
 	g.team.choose(1)
 	g.clear_message()
 	await _frames(5)
+
+
+## The boxes of the active spells (active_box.gd), which the right button shows while it is held:
+## a member's on its face and the party's on the place of its icons in the frame, first with
+## nothing in them, then with every spell they can list; and the icons in the frame.  What the
+## spells do is tests/spells_test.gd's.
+func _active_spells(o: Control) -> void:
+	var b: Control = g.active_box
+	_check("the build has the boxes of the active spells", b != null)
+	if b == null:
+		return
+	g.team.setup(g.world.get("party", []))
+	g.clear_message()
+	await _drawn(2)
+	var mid := Vector2(o.wide / 2.0, 0.0)
+	var east := Vector2(o.wide, 0.0)
+	var press := func(at: Vector2, down: bool) -> void:     # `at` on the laid out screen
+		var right := InputEventMouseButton.new()
+		right.button_index = MOUSE_BUTTON_RIGHT
+		right.pressed = down
+		right.position = o.origin + at * o.unit
+		g._unhandled_input(right)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("the right button on Roderick's face opens his box, without a spell (%s)" % [b.lines()], b.visible and g.team.selected == 1
+		and b.lines() == ["Roderick the Paladin", "Hit Points : 31 / 31", "Spell Points : 7 / 7", "Condition: Good", "Quick Spell: None", "Active Spells: None"]
+		and b.box() == Rect2(Vector2(38.0, 60.0) + mid, Vector2(400.0, 162.0)))
+	var stood: float = g.time
+	await _drawn(20)
+	_check("the world and its clock stand still while it is held", g.time == stood and g._world.process_mode == Node.PROCESS_MODE_DISABLED)
+	g._unhandled_input(_key(KEY_C))
+	press.call(Vector2.ZERO, false)
+	_check("let go, wherever, it closes, no key having done anything, and the world goes on",
+		not b.visible and not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	var opens: Array = []
+	for at in [[Vector2(0.0, 352.0) + mid, 1], [Vector2(117.0, 479.0) + mid, 1], [Vector2(118.0, 400.0) + mid, 2], [Vector2(471.0, 400.0) + mid, 4],
+			[Vector2(472.0, 400.0) + mid, 0], [Vector2(60.0, 351.0) + mid, 0], [Vector2(489.0, 230.0) + east, 5], [Vector2(625.0, 255.0) + east, 5],
+			[Vector2(488.0, 240.0) + east, 0], [Vector2(500.0, 229.0) + east, 0], [Vector2(626.0, 240.0) + east, 0], [Vector2(500.0, 256.0) + east, 0]]:
+		press.call(at[0], true)
+		if b.whose != at[1]:
+			opens.append([at, b.whose])
+		press.call(at[0], false)
+	_check("faces and icons are found where the game has them (not: %s)" % [opens], opens.is_empty())
+	g.house.visible = true
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("in a building neither opens", not b.visible)
+	press.call(Vector2.ZERO, false)
+	g.house.visible = false
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	g.let_go()
+	_check("a window that is left lets the button go too", not b.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
+	press.call(Vector2(550.0, 240.0) + east, true)
+	_check("on the icons' place the party's box says it has none (%s)" % [b.lines()],
+		b.lines() == ["Active Party Spells", "None"] and b.box() == Rect2(Vector2(38.0, 60.0) + mid, Vector2(400.0, 63.0)))
+	press.call(Vector2.ZERO, false)
+	# Serena, a Master at 10, casts Hour of Power, Day of the Gods, Day of Protection and a
+	# Guardian Angel; the times are docs/FORMATS.md's, by hand.
+	for spell in [85, 83, 94, 50]:
+		g.spells.cast({member = 3, skill = 10, mastery = 2}, spell, null)
+	g.team.members[0].quick = 45
+	g.team.begin(1, g.team.CURSED, g.time)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	var said: Array = b.lines()
+	_check("with everything on him Roderick's box lists ten spells and the time each has left (%s)" % [said],
+		said.slice(3) == ["Condition: Cursed", "Quick Spell: Spirit Arrow", "Active Spells: ", "Heroism, 11 Hours 4 Minutes", "Haste, 3 Hours 4 Minutes",
+			"Stoneskin, 11 Hours 4 Minutes", "Bless, 11 Hours 4 Minutes", "Shield, 11 Hours 4 Minutes", "Lucky Day, 1 Day 16 Hours",
+			"Meditation, 1 Day 16 Hours", "Precision, 1 Day 16 Hours", "Speed, 1 Day 16 Hours", "Power, 1 Day 16 Hours"]
+		and b.box().size == Vector2(400.0, 352.0))
+	var colours: Array = []
+	for hp in [int(g.team.members[0].full_hp) + 1, int(g.team.members[0].full_hp), int(g.team.members[0].full_hp) - 1, int(g.team.members[0].full_hp) / 4]:
+		g.team.members[0].hp = hp
+		colours.append(b.about()[1][1][1].to_html(false))
+	_check("his hit points are green above the full ones, white at them, yellow below and red from a quarter down (%s)" % [colours],
+		colours == ["00ff00", "ffffff", "ffff64", "ff0000"])
+	g.team.members[0].hp = 31
+	colours = []
+	for c in [g.team.GOOD, g.team.CURSED, g.team.ASLEEP, g.team.DEAD]:
+		g.team.cure(1)
+		if c != g.team.GOOD:
+			g.team.begin(1, c, g.time)
+		colours.append(b.about()[3][1][1].to_html(false))
+	_check("his condition is white for Good, and green, amber and red as it is worse (%s)" % [colours], colours == ["ffffff", "00ff00", "e1cd23", "ff2300"])
+	g.team.cure(1)
+	await _drawn(2)
+	await _snap("00_active_member")
+	g.set_original_shape(true)
+	await _drawn(2)
+	_check("in 4:3 the box is where the game has it (%s)" % b.box(), b.box().position == Vector2(38.0, 60.0))
+	await _snap("00_active_member_original")
+	g.set_original_shape(false)
+	await _drawn(2)
+	press.call(Vector2.ZERO, false)
+	press.call(Vector2(550.0, 240.0) + east, true)
+	_check("and the party's its eight (%s)" % [b.lines()], b.lines() == ["Active Party Spells", "Guardian, 10 Hours", "Wizard Eye, 14 Hours",
+		"Feather Fall, 14 Hours", "Prot Fire, 14 Hours", "Prot Elec, 14 Hours", "Prot Cold, 14 Hours", "Prot Poison, 14 Hours", "Prot Magic, 14 Hours"]
+		and b.box().size == Vector2(400.0, 287.0))
+	await _drawn(2)
+	await _snap("00_active_party")
+	press.call(Vector2.ZERO, false)
+	var now: float = g.time
+	g.pass_time(15.0 * 60.0 + 54.5)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("a day and no whole hour is given with its seconds (%s)" % b.lines()[-1], b.lines()[-1] == "Power, 1 Day 30 Seconds")
+	press.call(Vector2.ZERO, false)
+	g.set_clock(now)
+	g.pass_time(12.0 * 60.0 + 58.5)
+	press.call(Vector2(550.0, 240.0) + east, true)
+	var late: Array = [b.lines()[3]]
+	g.pass_time(60.0)
+	late.append(b.lines()[3])
+	press.call(Vector2.ZERO, false)
+	_check("near their end it gives minutes, and in the last hour seconds too (%s)" % [late],
+		late == ["Feather Fall, 1 Hour 1 Minute", "Feather Fall, 1 Minute 30 Seconds"])
+	g.set_clock(now)
+	o.stars.clear()
+	g.spells.cast({member = 3, skill = 10, mastery = 2}, 83, null)
+	await _drawn(22)
+	await _snap("00_active_icons")
+	g.set_original_shape(true)
+	await _drawn(2)
+	await _snap("00_active_icons_original")
+	g.set_original_shape(false)
+	g.team.setup(g.world.get("party", []))
+	await _drawn(2)
 
 
 ## Click the Rest screen's button `name` where the screen draws it, as the window hands the click over.

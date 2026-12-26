@@ -141,6 +141,12 @@ A spell that lasts: it changes a member's or the whole party's numbers until the
 the clock when it ends.
 _Avoid_: buff, effect, enchantment (for a spell)
 
+**Overlay**:
+A small picture or animation of the game's that lies over the screen for a spell: the stars
+of a cast on the faces it is for, or the icon of an active spell. (The code's `overlay.gd`
+draws them, and the frame under them.)
+_Avoid_: badge, status icon, sparkle
+
 **Daily spell**:
 A spell a member can cast only a few times a day, by its mastery, such as Armageddon. The
 count begins anew when the clock passes 3:00 and after a trip.
@@ -153,7 +159,8 @@ _Avoid_: splinter, fragment
 **Look**:
 How a missile or an explosion is shown: with the game's own picture, or in high resolution,
 where it is an effect (fire, ice, lightning, smoke, poison) or a redrawn picture (what has a
-shape). Its size, its speed and how long it lasts are the same in every look.
+shape). Its size, its speed and how long it lasts are the same in every look. The stars of
+a cast have both looks too; the icons of the active spells have only the game's.
 _Avoid_: skin, style, graphics
 
 **Book of Learning**:
