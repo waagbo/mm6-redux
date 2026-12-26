@@ -193,39 +193,36 @@ func _click_book(at: Vector2) -> void:
 	g.spellbook._gui_input(click)
 
 
-## Press Shift+K until the members have learnt their schools' spells at `mastery`, 0 Normal,
-## 1 Expert or 2 Master, at skill 10; -1: until they have the record they started with.
+## The members know their schools' spells at `mastery`, 0 Normal, 1 Expert or 2 Master, at skill
+## 10, with Shift+K's spell points; -1: they have the record they started with.
 func _learn(mastery: int) -> void:
-	for press in 4:
-		if g.team.learned == mastery:
-			return
-		g._unhandled_input(_key(KEY_K))
+	if mastery < 0:
+		g.team.forget()
+	elif g.team.learned != mastery:
+		g.team.learn(mastery, 10)
 
 
-## Shift+K: each press teaches every member all the spells of the schools its class can
-## learn, at skill 10, Normal, then Expert, then Master, with the spell points for any of
-## them; the fourth brings back the record the game starts with.
+## Shift+K: a press teaches every member all the spells of the schools its class can learn, at
+## Expert 15, with 2000 spell points more; the second brings back the record the game starts with.
 func _learning() -> void:
 	var own: Array = g.team.members.map(func(m: Dictionary) -> Dictionary: return m.duplicate(true))
 	# Which schools (0 Fire ... 8 Dark) a Paladin, an Archer, a Cleric and a Sorcerer can learn.
 	var schools := [[4, 5, 6], [0, 1, 2, 3], [4, 5, 6, 7, 8], [0, 1, 2, 3, 7, 8]]
-	for press in 3:
-		g._unhandled_input(_key(KEY_K))
-		var word: String = MASTERIES[press]
-		var right := true
-		for n in 4:
-			var m: Dictionary = g.team.members[n]
-			for school in 9:
-				var can: bool = schools[n].has(school)
-				right = right and m.skills[12 + school].map(func(v) -> int: return int(v)) == ([10, press] if can else [0, 0])
-				for k in range(1, 12):
-					right = right and m.spells.has(school * 11 + k) == can
-			right = right and int(m.full_sp) == int(own[n].full_sp) + 200 and int(m.sp) == int(m.full_sp)
-			right = right and m.skills.slice(0, 12) == own[n].skills.slice(0, 12) and m.skills.slice(21) == own[n].skills.slice(21)
-		_check("press %d of Shift+K: every member knows all the spells of its class's schools at %s 10, with 200 spell points more, and the status bar says so (%s)" % [
-			press + 1, word, g.last_message], right and g.last_message.contains(word + " 10"))
 	g._unhandled_input(_key(KEY_K))
-	_check("the fourth press brings back the record they started with (%s)" % g.last_message, range(4).all(func(n: int) -> bool:
+	var right := true
+	for n in 4:
+		var m: Dictionary = g.team.members[n]
+		for school in 9:
+			var can: bool = schools[n].has(school)
+			right = right and m.skills[12 + school].map(func(v) -> int: return int(v)) == ([15, 1] if can else [0, 0])
+			for k in range(1, 12):
+				right = right and m.spells.has(school * 11 + k) == can
+		right = right and int(m.full_sp) == int(own[n].full_sp) + 2000 and int(m.sp) == int(m.full_sp)
+		right = right and m.skills.slice(0, 12) == own[n].skills.slice(0, 12) and m.skills.slice(21) == own[n].skills.slice(21)
+	_check("Shift+K: every member knows all the spells of its class's schools at Expert 15, with 2000 spell points more, and the status bar says so (%s)" % g.last_message,
+		right and g.last_message.contains("Expert 15"))
+	g._unhandled_input(_key(KEY_K))
+	_check("the second press brings back the record they started with (%s)" % g.last_message, range(4).all(func(n: int) -> bool:
 		return ["skills", "spells", "bonus", "full_sp", "sp"].all(func(k: String) -> bool: return g.team.members[n][k] == own[n][k])))
 
 
@@ -2282,15 +2279,15 @@ func _quick_spell() -> void:
 	_check("the emblem clears Roderick's quick spell and the selection, with sound 203; the tab then sets nothing, with 203 too, and the book stays (%s)" % [g.sounds.heard],
 		cleared and int(m.quick) == 0 and g.spellbook.visible and g.sounds.heard == [203, 203])
 	g._unhandled_input(_key(KEY_ESCAPE, false))
-	# Shift+K's fourth press brings back the quick spell each had, and takes one learnt from it.
+	# Shift+K's second press brings back the quick spell each had, and takes one learnt from it.
 	_set_quick(RODERICK, SPIRIT_ARROW_AT)
-	_learn(2)
+	g._unhandled_input(_key(KEY_K))
 	_set_quick(RODERICK, BLESS_AT)
 	_set_quick(ZOLTAN, SPELLS[6][1], TAB)
 	var learnt: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
-	_learn(-1)
+	g._unhandled_input(_key(KEY_K))
 	var back: Array = g.team.members.map(func(each: Dictionary) -> int: return int(each.quick))
-	_check("Bless and Fireball, learnt from Shift+K, can be quick spells (%s) until its fourth press brings back Spirit Arrow and none (%s)" % [learnt, back],
+	_check("Bless and Fireball, learnt from Shift+K, can be quick spells (%s) until its second press brings back Spirit Arrow and none (%s)" % [learnt, back],
 		learnt == [46, 0, 0, 6] and back == [45, 0, 0, 0])
 	# While the member recovers F does nothing.
 	m.sp = 7

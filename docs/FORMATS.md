@@ -1192,7 +1192,7 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
     of the stats, armour class and level at +0x16 to +0x34 but not the age's, those of
     the resistances at +0x1256 to +0x1266, the bytes +0x1570 to +0x157b), and the dwords
     +0x38 to +0x58 and +0x1368 to +0x1378 (not identified). The viewer ends every bonus
-    but the age's here, at a rest and on a trip, and leaves the 200 spell points of its
+    but the age's here, at a rest and on a trip, and leaves the 2000 spell points of its
     own Shift+K. Then, if the member is not Dead, Stoned or Eradicated: rand() % 100 <
     5 x days makes it Dead, with 0 hit points and spell points; if not, a second rand() %
     100 < 10 x days makes it Insane, unless it is.
@@ -1283,7 +1283,7 @@ What scripts read and change of a member (read from `MM6.exe`; the viewer's `eve
   other limits, such as a base below 15 and a count kept by the map (`oute3` 110).
 - Add HasFullHP and HasFullSP also clear the member's bonus to its full hit points
   (+0x1578, +0x1579) or spell points (+0x157a, +0x157b): 0x44153f, 0x4415a4. Nothing in
-  the viewer gives that bonus but Shift+K, whose 200 spell points stay.
+  the viewer gives that bonus but Shift+K, whose 2000 spell points stay.
 - `Skill28` (Thievery) has no case in any of the four: Compare is false and the rest do
   nothing. No script asks for it.
 - Set of hit points below 1 leaves the member as it is; the clock's routine makes it

@@ -1384,7 +1384,7 @@ func debug_key(key: Key) -> bool:
 		KEY_P:
 			set_music(not music_on)
 		KEY_K:
-			team.learn_next()
+			team.learn_or_forget()
 			say("Everyone knows every spell of their schools, at %s %d" % [team.rules.masteries[team.learned], team.LEARNED_SKILL]
 				if team.learned >= 0 else "Everyone knows their own spells again", 2.0)
 		_:

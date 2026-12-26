@@ -90,7 +90,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
-| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 10 and Normal, with 200 spell points more; again for Expert, for Master, and for what they knew before |
+| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at Expert 15, with 2000 spell points more; again for what they knew before |
 | Shift+T | the high resolution textures, rooms and spells / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
@@ -279,9 +279,8 @@ Spells
   three times as a Master; the count begins anew at 3:00 and after a trip.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
-  can learn, at skill 10, and 200 more spell points, as many as the dearest spell costs;
-  each press goes on from Normal to Expert to Master and back to what they had, their
-  quick spells too.
+  can learn, at Expert 15, and 2000 more spell points, ten times what the dearest spell
+  costs; a second press gives them back what they had, their quick spells too.
 - A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
   strikes; with none, missiles fly straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
@@ -1118,10 +1117,10 @@ member who still recovers. The Set Quick Spell tab and the emblem say what they 
 the quick spell's name changes its colour (`00_spellbook_quick.png`,
 `00_spellbook_quick_selected.png`); the right button shows a spell's box at the game's
 place, with its texts where the game writes them (`00_spellbook_description.png`,
-`00_spellbook_description_low.png`). Three presses of Shift+K must then give each member the tabs of
+`00_spellbook_description_low.png`). Shift+K must then give each member the tabs of
 its class's schools and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
 party's list on the picture in both shapes (`00_party_list_full.png`,
-`00_party_list_full_original.png`); a fourth must bring the starting records back. Outside those checks the creatures keep
+`00_party_list_full_original.png`); a second press must bring the starting records back. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part

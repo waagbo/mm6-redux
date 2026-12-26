@@ -16,8 +16,8 @@ const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
-const LEARNED_SKILL := 10   # Shift+K, the viewer's own: the skill it gives in each school,
-const LEARNED_SP := 200     # and the spell points it adds: the dearest spell's cost
+const LEARNED_SKILL := 15   # Shift+K, the viewer's own: the skill it gives in each school,
+const LEARNED_SP := 2000    # and the spell points it adds: ten times the dearest spell's cost
 const START_YEAR := 1165    # the clock's year at day 0
 # The game's conditions of a member, by their number: each is kept with the clock's time
 # when it began, 0 while the member does not have it (member + 0x1380 + 8 x n).  0x4458b7
@@ -104,28 +104,44 @@ func age_to(y: int) -> void:
 
 
 ## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
-## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
-## Master, with LEARNED_SP more spell points and all of them full.  The fourth time each has
-## the skills, spells, quick spell and spell points it had before again.
-func learn_next() -> void:
+## their classes can learn, at LEARNED_SKILL and Expert, with LEARNED_SP more spell points and
+## all of them full.  The next time each has what it had before again.
+func learn_or_forget() -> void:
+	if learned < 0:
+		learn(Member.Mastery.EXPERT)
+	else:
+		forget()
+
+
+## Every member knows every spell of its class's schools, each school at `skill` with `mastery`,
+## until forget().
+func learn(mastery: int, skill := LEARNED_SKILL) -> void:
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
 			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
-		if learned < Member.Mastery.MASTER:
-			Member.learn_schools(m, rules, LEARNED_SKILL, learned + 1)
-			refresh(n)
-			m.sp = int(m.full_sp)
-		else:
-			m.spells = m.own.spells
-			m.quick = m.own.quick
-			m.sp = m.own.sp
-			m.erase("own")
-			m.bonus.sp -= LEARNED_SP
-			refresh(n)
-	learned = learned + 1 if learned < Member.Mastery.MASTER else -1
+		Member.learn_schools(m, rules, skill, mastery)
+		refresh(n)
+		m.sp = int(m.full_sp)
+	learned = mastery
+
+
+## Each member has the skills, spells, quick spell and spell points it had before learn() again.
+func forget() -> void:
+	if learned < 0:
+		return
+	for n in range(1, members.size() + 1):
+		var m: Dictionary = members[n - 1]
+		m.skills = m.own.skills
+		m.spells = m.own.spells
+		m.quick = m.own.quick
+		m.sp = m.own.sp
+		m.erase("own")
+		m.bonus.sp -= LEARNED_SP
+		refresh(n)
+	learned = -1
 
 
 ## Member `n`'s record for the party's list (Shift+Tab), in lines.
