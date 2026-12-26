@@ -17,6 +17,14 @@ SHOULDER = 0.35         # how much of the way from a wing's root to the knot of 
 STRAY = 0.25            # a part whose tip is farther than this from every limb's is a shred of the trunk (a spike)
 
 
+def facing(at, own):
+    """The way out of the skin at each of its vertices. own: the three vertices of each triangle."""
+    way, out = np.cross(at[own[:, 1]] - at[own[:, 0]], at[own[:, 2]] - at[own[:, 0]]), np.zeros((len(at), 3))
+    for k in range(3):
+        np.add.at(out, own[:, k], way)
+    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+
+
 class Surface:
     """The welded mesh as places joined by edges."""
 

@@ -11,7 +11,7 @@ mesh, skin and animation are untouched; a second run does nothing.
 A creature rigged by hand (tools/hand_rig) says in its own file which hands hold one in which clip, and how
 (DAGGERS); build.py then puts them there through give(), once, in the clip it has just written. They take their colours
 from the character's own texture, because the viewer lays that over every mesh of a model, and the clip's root is moved
-so that the body keeps its place.
+so that the body keeps its place. build.py also uses place(), for a creature that does not stand as it is modelled.
 """
 import argparse
 from pathlib import Path
@@ -134,6 +134,25 @@ def boxed(glb):
     return (np.min(corners, 0) + np.max(corners, 0)) / 2 * [1, 0, 1]
 
 
+def move(glb, shift):
+    """Move the body by `shift`, in the model's units, through the whole of its clip."""
+    root = next(i for i, n in enumerate(glb.doc["nodes"]) if n.get("name") == "Hips")
+    above = [i for i, n in enumerate(glb.doc["nodes"]) if root in n.get("children", [])]
+    turn = np.linalg.inv(rest_world(glb, above[0])[:3, :3]) if above else np.eye(3)
+    clip = glb.doc["animations"][0]
+    channel = next(c for c in clip["channels"] if c["target"] == {"node": root, "path": "translation"})
+    out = clip["samplers"][channel["sampler"]]["output"]
+    glb.put(out, glb.get(out) + turn @ shift)
+
+
+def place(path, still):
+    """Move a clip so that the viewer, which puts the middle of each file's box at rest on the creature's place, shows
+    the body where `still`, the model that stands, has it."""
+    glb = Glb(path)
+    move(glb, boxed(glb) - boxed(Glb(still)))
+    glb.save(path)
+
+
 def give(path, hands, texture, share=BLADE):
     """Put a dagger in each of `hands` of a clip that build.py wrote. hands: side -> (the middle of the fist, the way the
     blade points, the way its edge faces), in the rest pose. The daggers would shift the box by which the viewer
@@ -147,13 +166,7 @@ def give(path, hands, texture, share=BLADE):
         edge = edge - np.dot(edge, along) * along
         hold(glb, side + "Hand", np.asarray(palm, float), along, edge / np.linalg.norm(edge), height, share, looks)
     shift = boxed(glb) - before
-    root = next(i for i, n in enumerate(glb.doc["nodes"]) if n.get("name") == "Hips")
-    above = [i for i, n in enumerate(glb.doc["nodes"]) if root in n.get("children", [])]
-    turn = np.linalg.inv(rest_world(glb, above[0])[:3, :3]) if above else np.eye(3)
-    clip = glb.doc["animations"][0]
-    channel = next(c for c in clip["channels"] if c["target"] == {"node": root, "path": "translation"})
-    out = clip["samplers"][channel["sampler"]]["output"]
-    glb.put(out, glb.get(out) + turn @ shift)
+    move(glb, shift)
     glb.save(path)
     return shift
 

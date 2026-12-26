@@ -227,8 +227,8 @@ class JointedLeg:
 
 
 class Pose:
-    """local[bone]: its turn about its rest joint in its parent's frame; a bone's world turn is its parent's
-    world times its own."""
+    """local[bone]: its turn about its rest joint in its parent's frame, and how it is squeezed, if it is; a bone's
+    world turn is its parent's world times its own."""
 
     def __init__(self, skeleton):
         self.sk = skeleton
@@ -411,11 +411,18 @@ class Pose:
         """Bring a wrist to a place, or as near as the arm reaches, with the elbow towards `pole`; the hand goes with the
         forearm."""
         up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
+        upper, lower = self.halves(side, wrist, pole)
+        self.point(up, low, upper)
+        self.point(low, hand, lower)
+
+    def halves(self, side, wrist, pole):
+        """The ways of the upper arm and the forearm that bring a wrist to a place, or as near as the arm reaches, with
+        the elbow towards `pole`."""
+        up, low, hand = (side + b for b in ("Arm", "ForeArm", "Hand"))
         a = np.linalg.norm(self.sk.head[low] - self.sk.head[up])
         b = np.linalg.norm(self.sk.head[hand] - self.sk.head[low])
         upper, end = two_bones(a, b, np.asarray(wrist, float) - self.joint(up), pole, 0.998)
-        self.point(up, low, upper)
-        self.point(low, hand, end - a * upper)
+        return upper, end - a * upper
 
     def arms(self, u, table):
         """Arms that hold nothing at share u of a clip. table: side -> [(share, the way of the upper arm, of the

@@ -6,7 +6,8 @@ Where two things touch in the reference views, the generator fuses them and pain
 sees that on the model as it stands, but the rig cuts the two apart and every step shows it. The creature's file says
 in mend(skin) where it is painted wrong, in which colours, and what the right one is. This paints the patches in those
 colours over with the right one, the weave kept, and writes the texture back into assets/models/<name>.glb, or into the
-file's MODEL. Run it once, before monster_skins.py and build.py, so that the skins and the clips have it.
+file's MODEL. Run it once, before monster_skins.py and build.py, so that the skins and the clips have it. With STANDS in
+the file, build.py comes before monster_skins.py: it writes the <name>.glb that the skins are made from.
 
 mend(skin) returns [(where, [wrong colours], right colour)], and after these, if it is not the usual, how much lighter or
 darker than the right colour a texel may stay (painted()'s weave). where is either True for each vertex painted wrong,
@@ -25,6 +26,7 @@ from PIL import Image, ImageFilter
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parent.parent)]
 from fix_rig import Glb
+from limbs import facing
 from monster_skins import glb_texture, shade, triangles
 
 GUTTER = 8      # texels round each piece of the texture that are painted with it, for the smaller mipmaps
@@ -39,17 +41,13 @@ def welded(glb, corners, texture):
     _, first, weld = np.unique(np.round(p * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     own = weld.reshape(-1)[corners]
     middle = np.clip((uv[corners].mean(1) * len(texture)).astype(int), 0, len(texture) - 1)
-    colour, seen, out = np.zeros((len(first), 3)), np.zeros(len(first)), np.zeros((len(first), 3))
-    at = p[first]
-    way = np.cross(at[own[:, 1]] - at[own[:, 0]], at[own[:, 2]] - at[own[:, 0]])
+    colour, seen = np.zeros((len(first), 3)), np.zeros(len(first))
     for k in range(3):
         np.add.at(colour, own[:, k], texture[middle[:, 1], middle[:, 0]])
         np.add.at(seen, own[:, k], 1)
-        np.add.at(out, own[:, k], way)
     edges = np.unique(np.sort(np.concatenate([own[:, [0, 1]], own[:, [1, 2]], own[:, [2, 0]]]), 1), axis=0)
     edges, colour = edges[edges[:, 0] != edges[:, 1]], colour / np.maximum(seen, 1)[:, None]
-    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
-    return SimpleNamespace(at=at, edges=edges, colour=colour, out=out), own
+    return SimpleNamespace(at=p[first], edges=edges, colour=colour, out=facing(p[first], own)), own
 
 
 def with_gutter(drawn):

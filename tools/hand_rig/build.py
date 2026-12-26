@@ -2,8 +2,8 @@
 
     blender -b -P tools/hand_rig/build.py -- cannibal_female [clip ...] [--model X.glb] [--out DIR]
 
-Reads assets/models/<name>.glb and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and one
-<name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
+Reads assets/models/<name>.glb (or the file's MODEL) and tools/hand_rig/<name>.py, and writes <name>_rigged.glb and
+one <name>_<clip>.glb per clip to assets/models (or --out), in the layout every creature has. It takes 5 to
 25 seconds, up to 110 with much cloth, and no credits, so change a number in the creature's file and run it again.
 How it works:
 
@@ -38,7 +38,8 @@ A humanoid's file may also give:
   only that clip shows in his hands, and BLADE, how long it is as a share of his height (../hold_dagger.py).
 Any file may give MODEL, the model it is rigged from, when that is not <name>.glb, and STANDS, a clip whose first pose
 is how the creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and
-the generator can only build them open).
+the generator can only build them open). Its box is another one than the clips' at rest, and the viewer places a file by
+its box, so the clips are moved to where <name>.glb stands.
 cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), spider.py
 and bloodsucker.py are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make
 one.
@@ -514,11 +515,7 @@ def outwards(mesh, weld, at):
     mesh.calc_loop_triangles()
     corners = np.empty(len(mesh.loop_triangles) * 3, int)
     mesh.loop_triangles.foreach_get("vertices", corners)
-    own = weld[corners].reshape(-1, 3)
-    way, out = np.cross(at[own[:, 1]] - at[own[:, 0]], at[own[:, 2]] - at[own[:, 0]]), np.zeros((len(at), 3))
-    for k in range(3):
-        np.add.at(out, own[:, k], way)
-    return out / np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-12)
+    return limbs.facing(at, weld[corners].reshape(-1, 3))
 
 
 def ground(name, at):
@@ -554,25 +551,30 @@ def main():
     bind(obj, arm, skin, weld)
     lead = skin.weights.argmax(1)
     sk.skin = {n: at[lead == j] for j, n in enumerate(sk.names) if (lead == j).any()}
-    if hidden:
-        hidden = cloth.limb_skin(sk.joints, hidden)
-        sk.skin |= {b: hidden[0][[k for k, of in enumerate(hidden[2]) if of == b]] for b in dict.fromkeys(hidden[2])}
+    rods = cloth.limb_skin(sk.joints, hidden) if hidden else None
+    if rods:
+        sk.skin |= {b: rods.at[[of == b for of in rods.bones]] for b in dict.fromkeys(rods.bones)}
     if skin.parted:
         cut(obj, skin, weld)
     clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
     if cloak:
         bare = clips.bare
-        cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare], hidden),
+        cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare], rods),
                     creature.METRE)
     bpy.context.scene.render.fps = FPS
     out.mkdir(parents=True, exist_ok=True)
     export(out / f"{name}_rigged.glb", obj, arm, False)
-    for clip in wanted or creature.CLIPS:
+    todo, still = wanted or list(creature.CLIPS), out / f"{name}.glb"
+    if stands and (stands in todo or not still.exists()):           # first, for the other clips are placed by it
+        todo = [stands, *(c for c in todo if c != stands)]
+    for clip in todo:
         seconds, pose_at = creature.CLIPS[clip]
         clips.key(clip, seconds, pose_at, clip in creature.SETTLE)
         export(out / f"{name}_{clip}.glb", obj, arm, True)
         if clip == stands:
-            standing(out / f"{name}.glb", obj, arm)
+            standing(still, obj, arm)
+        if stands:
+            hold_dagger.place(out / f"{name}_{clip}.glb", still)
         if clip in getattr(creature, "DAGGERS", {}):
             shift = hold_dagger.give(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255,
                                      creature.BLADE)
