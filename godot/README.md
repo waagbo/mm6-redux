@@ -151,8 +151,18 @@ Fighting
   17 conditions with the time each began; an Unconscious or Dead member shows the face
   for it. If none can act the party wakes a week later in New Sorpigal where the game
   puts it, with 1 hit point each, no condition and its gold gone.
-- Models play their running, attack, flinch and death clips where they have them; the
+- Models play their running, attack and flinch clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
+- Not the game's: a model creature that is killed falls as a ragdoll instead of playing its
+  death clip, from the pose it was in. Its bones go to Godot's physics
+  (`PhysicalBoneSimulator3D`): the trunk and each long limb a capsule, joined at the joints.
+  An explosion throws it with the game's push; any other death topples it away from the party.
+  It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
+  where it lies. Once it lies still the physics lets go of it, and it lies the same when the
+  party comes back to the map. It is dying for as long as its death clip runs.
+  The death clip is still what the models without a skeleton show (bat, cobra, dragon,
+  drake), a body that got through the ground or a wall, and one that was still falling when
+  the party left the map.
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
   explosion, as in the game: fire, lightning, cold, poison, energy, magic and rock each
   have their own pictures. Arrows just stop.
@@ -292,12 +302,9 @@ Spells
   down than 22.5 degrees keeps to that; the game pulls the view back within them at once.
 - Not the game's: Inferno, Prismatic Light and Moon Ray strike a creature whose middle can
   be seen; the game takes each that has a pixel in the picture.
-- Not the game's: a model creature an explosion kills falls as a ragdoll instead of
-  playing its death clip. Its bones go to Godot's physics (`PhysicalBoneSimulator3D`): the
-  trunk and each long limb a capsule, joined at the joints, thrown with the game's push.
-  It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
-  where it lies. Models without a skeleton (bat, cobra, dragon, drake)
-  and the game's sprites play their dying pictures and slide with the push instead.
+- A model creature an explosion kills is thrown as a ragdoll with that push ("Fighting").
+  Models without a skeleton (bat, cobra, dragon, drake) and the game's sprites play their
+  dying pictures and slide with the push instead.
 
 The creature's box
 - Holding the right button on a creature (at the crosshair, or under the free pointer,
@@ -1212,7 +1219,9 @@ after noon, and only then; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
 pushes the creature away; it and its explosion are drawn in high resolution, by the game's
 pictures after Shift+T, and in high resolution again, and everything else the built spells show has such a look too; one that kills a model throws it down as a ragdoll that keeps
-its size, comes to rest on the ground and can be searched; a Fireball bursting near the
+its size, comes to rest on the ground and can be searched; a blow that kills one makes it a
+ragdoll too, which falls away from the party and lies the same when the party comes back to
+the map, and one that gets under the ground lies where it was; a Fireball bursting near the
 party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
 the time of the burst; a Weak caster's Fireball does a creature half the same roll;
 Meteor Shower drops 16 meteors that fall and burst on the ground; a creature's fire bolt

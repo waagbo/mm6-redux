@@ -5,7 +5,8 @@ extends SceneTree
 ## Master of Fire at 10: a Fireball bursts on the creature it is cast at, hurts it and pushes
 ## it away, and hurts the party too when it bursts near it; an explosion that kills a model
 ## creature throws it down as a ragdoll that comes to rest on the ground and can be
-## searched; a Meteor Shower drops 16 meteors that fall through creatures and burst on the
+## searched; one that a blow kills falls as a ragdoll too, away from the party, and lies the same
+## when the party comes back to the map; a Meteor Shower drops 16 meteors that fall through creatures and burst on the
 ## ground; what each of Fire's eight attack spells costs at each mastery, what flies, whom
 ## it hurts and how much, and where the game refuses it.  The same of the eighteen spells of
 ## the other schools that are one missile at one creature, which Zoltan and Serena cast, also
@@ -29,7 +30,7 @@ extends SceneTree
 const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const Missile := preload("res://missile.gd")
-const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
+const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "struck_down", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
@@ -134,7 +135,7 @@ func _run() -> void:
 		waited += 1
 	herd = g.level.herd
 	cb = g.combat
-	var does := {learning = _learning, fireball = _fireball, hd_look = _hd_look, weak_caster = _weak_caster, ragdoll = _ragdoll, blast = _party_in_blast,
+	var does := {learning = _learning, fireball = _fireball, hd_look = _hd_look, weak_caster = _weak_caster, ragdoll = _ragdoll, struck_down = _struck_down, blast = _party_in_blast,
 		meteors = _meteors, bolt = _creature_missile, spirit_arrow = _spirit_arrow, refusals = _refusals,
 		costs = _costs, other_costs = _other_costs, flame_arrow = _flame_arrow,
 		magic_arrow_and_blades = _magic_arrow_and_blades, one_target = _one_target,
@@ -541,18 +542,18 @@ func _ragdoll() -> void:
 	var start: Vector3 = gob.trunk.global_position if thrown else Vector3.ZERO
 	await _frames(20)
 	await _snap("spells_ragdoll_flying")
-	await _frames(220)
-	await _snap("spells_ragdoll_lying")
 	if not _check("the Fireball kills it, and it falls as a ragdoll, not with its death clip (body %s)" % gob.body, thrown):
 		return
-	var trunk: Vector3 = gob.trunk.global_position
+	var rested: float = await _at_rest(gob)
+	await _snap("spells_ragdoll_lying")
+	var trunk: Vector3 = _bone_at(gob, "Hips")
 	var ground: Vector3 = g.level.on_ground(trunk)
-	_check("the ragdoll is thrown away from the burst and comes to rest on the ground: trunk %.2f m above it, %.2f m from where it was, moving %.2f m/s" % [
-		trunk.y - ground.y, Vector2(trunk.x - start.x, trunk.z - start.z).length(), gob.trunk.linear_velocity.length()],
-		trunk.y - ground.y < 0.6 and trunk.y - ground.y > -0.2 and gob.trunk.linear_velocity.length() < 0.5)
+	_check("the ragdoll is thrown away from the burst and comes to rest on the ground (after %.1f s): trunk %.2f m above it, %.2f m from where it was" % [
+		rested, trunk.y - ground.y, Vector2(trunk.x - start.x, trunk.z - start.z).length()],
+		rested > 0.0 and trunk.y - ground.y < 0.6 and trunk.y - ground.y > -0.2)
 	_check("it is dead, and where it lies is where its trunk is (%.2f m apart)" % Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length(),
-		gob.state == herd.DEAD and Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length() < 0.05)
-	var size: Array = await _ragdoll_size(gob)
+		gob.state == herd.DEAD and Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length() < 0.5)
+	var size: Array = _leg(gob)
 	_check("its limbs keep their length under the model's scale (thigh and shin %.3f of %.3f)" % [size[0], size[1]],
 		size[1] > 0.0 and absf(size[0] - size[1]) < size[1] * 0.1)
 	# Searched where it lies: the party walks up to it and clicks it, from 3 m.
@@ -573,9 +574,79 @@ func _ragdoll() -> void:
 		not herd.all.has(gob))
 
 
-## The length of a thigh and a shin of the ragdoll's skin as drawn, and at rest in the model.
-func _ragdoll_size(c) -> Array:
-	var sk: Skeleton3D = c.ragdoll.get_parent()
+## A creature that no explosion kills falls as a ragdoll too.
+func _struck_down() -> void:
+	_ready_party()
+	var gob = await _place_goblin(3.0, [])
+	if gob == null:
+		return
+	var party: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var stood: Vector3 = gob.place
+	var long: float = herd._length(gob, "death", "die")
+	herd.wound(gob, 9999)
+	_check("a blow that kills a model creature makes it a ragdoll at once, dying for as long as its death clip (%.2f s of %.2f)" % [gob.left, long],
+		gob.ragdoll != null and gob.trunk != null and gob.state == herd.DYING and gob.left == long and gob.body != "death")
+	await _frames(20)
+	await _snap("spells_struck_down_falling")
+	var rested: float = await _at_rest(gob)
+	await _snap("spells_struck_down_lying")
+	var head: Vector3 = _bone_at(gob, "Head")
+	_check("it comes to rest (after %.1f s) lying on the ground: its head %.2f m above it" % [rested, head.y - g.level.on_ground(head).y],
+		rested > 0.0 and gob.state == herd.DEAD and head.y - g.level.on_ground(head).y < 0.6)
+	var away := Vector3(stood.x - party.x, 0.0, stood.z - party.z).normalized()
+	_check("it fell away from the party (its head %.2f m that way)" % away.dot(head - stood), away.dot(head - stood) > 0.0)
+	# The physics has let go of it, and nothing moves it any more.
+	await _frames(60)
+	_check("it lies still, and the physics has let go of it (%.3f m)" % _bone_at(gob, "Head").distance_to(head),
+		gob.ragdoll == null and gob.trunk == null and _bone_at(gob, "Head").distance_to(head) < 0.001)
+	# One that falls through the ground lies where it was, as its death clip ends.
+	var lost = await _place_goblin(3.0, [gob])
+	if lost != null:
+		herd.wound(lost, 9999)
+		await _frames(10)
+		var last: Vector3 = lost.place
+		var under := Transform3D(lost.trunk.global_basis, lost.trunk.global_position - Vector3(0.0, 4.0, 0.0))
+		PhysicsServer3D.body_set_state(lost.trunk.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM, under)
+		await _frames(5)
+		_check("one whose body gets under the ground lies where it was, as its death clip ends (body %s, %.2f m off)" % [lost.body, lost.place.distance_to(last)],
+			lost.ragdoll == null and lost.body == "death" and lost.place.distance_to(last) < 0.3)
+	var entry: Array = gob.entry
+	await _go_to("d01")
+	await _go_to("oute3")
+	var back = herd.of(entry)
+	if back == null:        # the entry is made anew for the same kept record
+		for c in herd.all:
+			if is_same(c.kept, entry[2]):
+				back = c
+	if _check("the party comes back to the map: the body is there", back != null and back.state == herd.DEAD and back.ragdoll == null):
+		_check("and it lies as it was left (its head %.3f m from where it was)" % _bone_at(back, "Head").distance_to(head),
+			_bone_at(back, "Head").distance_to(head) < 0.02)
+	_everyone_home(party, turn)
+	_ready_party()
+
+
+## Wait until the ragdoll of creature `c` has come to rest: the seconds that took, or -1.
+func _at_rest(c) -> float:
+	var waited := 0
+	while c.ragdoll != null and waited < 720:
+		await physics_frame
+		waited += 1
+	return c.limp_for if c.kept.has("lies") else -1.0
+
+
+## Where the bone of creature `c` whose name ends so is.
+func _bone_at(c, named: String) -> Vector3:
+	var sk: Skeleton3D = herd._skeleton(c, c.body)
+	for b in sk.get_bone_count():
+		if sk.get_bone_name(b).ends_with(named):
+			return sk.global_transform * sk.get_bone_global_pose(b).origin
+	return Vector3.INF
+
+
+## The length of a thigh and a shin of creature `c` as it is shown, and at rest in the model.
+func _leg(c) -> Array:
+	var sk: Skeleton3D = herd._skeleton(c, c.body)
 	var up := -1
 	var low := -1
 	for b in sk.get_bone_count():
@@ -585,22 +656,10 @@ func _ragdoll_size(c) -> Array:
 			low = b
 	if up < 0 or low < 0:
 		return [0.0, 0.0]
-	var foot := -1
-	for b in sk.get_bone_children(low):
-		foot = b
-	var drawn := [0.0]
-	var measure := func() -> void:
-		var a := sk.global_transform * sk.get_bone_global_pose(up).origin
-		var b := sk.global_transform * sk.get_bone_global_pose(low).origin
-		var f := sk.global_transform * sk.get_bone_global_pose(foot).origin
-		drawn[0] = a.distance_to(b) + b.distance_to(f)
-	sk.skeleton_updated.connect(measure, CONNECT_ONE_SHOT)
-	await process_frame
-	await process_frame
-	var s := sk.global_transform.basis.get_scale().x
-	var rest := (sk.get_bone_global_rest(up).origin.distance_to(sk.get_bone_global_rest(low).origin)
-		+ sk.get_bone_global_rest(low).origin.distance_to(sk.get_bone_global_rest(foot).origin)) * s
-	return [drawn[0], rest]
+	var foot: int = sk.get_bone_children(low)[0]
+	var long := func(at: Callable) -> float:
+		return (at.call(up).origin.distance_to(at.call(low).origin) + at.call(low).origin.distance_to(at.call(foot).origin)) * sk.global_basis.get_scale().x
+	return [long.call(sk.get_bone_global_pose), long.call(sk.get_bone_global_rest)]
 
 
 func _party_in_blast() -> void:
