@@ -189,6 +189,9 @@ the stance his arms are folded with the hands in the sleeves, which it can only 
 - **Compare a death with the sprite at one scale.** `clip_sheet.py` enlarges every sprite frame to fill its tile, so the
   sheet showed a small heap as large as a body stretched out: he ended nearly twice as wide as the sprite, and it looked
   right. Measure each frame's height and width against the standing one's, and the clip's at the same moments.
+- **In the viewer he falls as a ragdoll**, not with this clip (`godot/README.md`, "Fighting"), so look at that too: put one
+  on open ground (`herd.add([record, place])`), kill him (`herd.wound(c, 9999)`) and take pictures as he falls and lies.
+  The physics gives a squeezed forearm its full size back; the hand stays drawn in, so his sleeves end without hands.
 - **An arm that passes close by its shoulder whips**: the elbow turns over in two or three keys. Print how far each wrist
   is from its shoulder, keep that above a third of the arm, and give the elbow's way a row in between.
 
