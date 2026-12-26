@@ -52,11 +52,11 @@ session working in it.
   `textures_bump/`, `.godot/`. The repository is public and the game's files are
   copyrighted, so they and the data decoded from them are never committed.
   `make init`, `make build` and `make hd` make all of it again.
-- Creature models, upscaled textures and wide room pictures in `assets/models/`,
-  `assets/textures_hd/` and `assets/houses_hd/` are Git LFS files (`.gitattributes`). They are AI-generated, inspired by the game
+- Creature models, upscaled textures, wide room pictures and redrawn spell pictures in
+  `assets/models/`, `assets/textures_hd/`, `assets/houses_hd/` and `assets/spells_hd/` are Git LFS files (`.gitattributes`). They are AI-generated, inspired by the game
   rather than copied from it, and are meant to be published. They cost credits to
   make: commit every new or changed one with the feature that made it. The Godot folders `models/`,
-  `textures_hd/` and `houses_hd/` hold symlinks into `assets/`; commit the links and the
+  `textures_hd/`, `houses_hd/` and `spells_hd/` hold symlinks into `assets/`; commit the links and the
   `.import` files (`houses_hd/` has none: Godot does not import it).
 
 ## Agent skills
