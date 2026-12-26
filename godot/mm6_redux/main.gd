@@ -987,7 +987,8 @@ func point_at_faces(on: bool) -> void:
 
 
 ## Stop the world, or let it go on: it stands still behind the menu, the book,
-## the Rest screen, the Calendar and the Spellbook, and while a spell asks for a member.
+## the Rest screen, the Calendar, the Spellbook and the box of the active spells, and while a
+## spell asks for a member.
 func hold_world(on: bool) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED if on else Node.PROCESS_MODE_INHERIT
 
@@ -1310,7 +1311,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if active_box_open():       # until the right button is let go, whatever else is pressed
 		if _is_right_button(event) and not event.pressed:
-			active_box.close()
+			let_go()
 		return
 	var free: bool = framed and not house.visible and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED
 	if free and _is_right_button(event) and event.pressed and active_box != null and active_box.show_for(event.position):
@@ -1385,6 +1386,21 @@ func _answer(event: InputEvent) -> void:
 			spells.stop_asking()
 		elif event.physical_keycode >= KEY_1 and event.physical_keycode <= KEY_4:
 			spells.asked(event.physical_keycode - KEY_1 + 1)
+
+
+## The window is not the one in use any more, and may never hear that the right button was let
+## go: it counts as let go.  (Not in the self-test, whose window may lie behind others.)
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and not testing:
+		let_go()
+
+
+## The right button is up: the box it held open closes.
+func let_go() -> void:
+	if active_box_open():
+		active_box.close()
+	if info != null:
+		info.close()
 
 
 ## The right button goes down or up, and not for a Mac's Ctrl+click (_ctrl_clicks()).

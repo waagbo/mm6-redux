@@ -8,16 +8,16 @@ extends RefCounted
 ## work_out() keeps the member's worst condition and age in it (`worst`, `age`), as the game
 ## reads them from the record and the clock; the other routines take them from there.
 ##
-## The record holds the member's active spells (`active`) and points at the party's (`over`),
-## active_spells.gd, which add to the numbers too.
+## The record holds the member's active spells (`active`) and points at the party's
+## (`party_active`), active_spells.gd, which add to the numbers too.
 ##
 ## Each routine is the game's, term by term.  Some terms come from what the viewer does not
 ## keep yet and are 0 here, said where they are: enchanted items and artifacts (0x482e80),
 ## hired people (0x467f30) and broken items.
 
 const ActiveSpells := preload("res://active_spells.gd")
-const On := ActiveSpells.On
-const Over := ActiveSpells.Over
+const OnMember := ActiveSpells.OnMember
+const OnParty := ActiveSpells.OnParty
 
 # Stats, by the numbers the game's bonus routines take (0x483800, 0x482e80, 0x483930).
 const MIGHT := 0
@@ -35,12 +35,12 @@ const ATTACK := 15
 const DAMAGE := 16
 const SHOOT := 19
 # The active spell of the member that adds its power to each (0x483800).
-const RAISED_BY := {MIGHT: On.MIGHT, INTELLECT: On.INTELLECT, PERSONALITY: On.PERSONALITY, ENDURANCE: On.ENDURANCE,
-	ACCURACY: On.ACCURACY, SPEED: On.SPEED, LUCK: On.LUCK, AC: On.STONE_SKIN, ATTACK: On.BLESS, SHOOT: On.BLESS,
-	DAMAGE: On.HEROISM}
+const RAISED_BY := {MIGHT: OnMember.MIGHT, INTELLECT: OnMember.INTELLECT, PERSONALITY: OnMember.PERSONALITY, ENDURANCE: OnMember.ENDURANCE,
+	ACCURACY: OnMember.ACCURACY, SPEED: OnMember.SPEED, LUCK: OnMember.LUCK, AC: OnMember.STONE_SKIN, ATTACK: OnMember.BLESS, SHOOT: OnMember.BLESS,
+	DAMAGE: OnMember.HEROISM}
 # And the party's that adds its power to each resistance (0x483800), by its name in `r.resistances`.
-const PROTECTED_BY := {"Fire": Over.FIRE, "Electricity": Over.ELECTRICITY, "Cold": Over.COLD, "Poison": Over.POISON,
-	"Magic": Over.MAGIC}
+const PROTECTED_BY := {"Fire": OnParty.FIRE, "Electricity": OnParty.ELECTRICITY, "Cold": OnParty.COLD, "Poison": OnParty.POISON,
+	"Magic": OnParty.MAGIC}
 const HASTE_SAVES := 25     # points of delay Haste takes off a blow's and a shot's recovery (0x481e26)
 const HANDFUL := 5          # describe() names up to this many spells; more it counts by school
 const GOOD := 17            # the worst condition (0x482d30) of a member without any (party.gd has their numbers)
@@ -184,7 +184,7 @@ static func recovery(m: Dictionary, r: Dictionary, ranged: bool) -> int:
 		var s := _skill(m, int(weapon.group))
 		if int(s[1]) >= Mastery.EXPERT:
 			skilled = int(s[0])
-	var haste := HASTE_SAVES if m.active.has(On.HASTE) else 0
+	var haste := HASTE_SAVES if m.active.has(OnMember.HASTE) else 0
 	return maxi(0, delay + armour + shield - bonus(r, stat(m, r, SPEED)) - skilled - haste)
 
 
@@ -315,7 +315,7 @@ static func resistance(m: Dictionary, r: Dictionary, by: String) -> int:
 	for k in r.resistances.size():
 		var name := String(r.resistances[k])
 		if by != "" and name.to_lower().begins_with(by):
-			return int(m.resistances[k]) + int(m.bonus.resistances[k]) + m.over.power(PROTECTED_BY[name])
+			return int(m.resistances[k]) + int(m.bonus.resistances[k]) + m.party_active.power(PROTECTED_BY[name])
 	return 0
 
 
@@ -473,8 +473,8 @@ static func _knows(m: Dictionary, r: Dictionary) -> String:
 
 ## Member `m`'s record in lines for the party's list (Shift+Tab): class, level and the
 ## spells it knows, the worked-out stats, the skills with their mastery, and the numbers it
-## fights with.  With more than a
-## HANDFUL of spells, schools of the same skill and mastery stand together: "Fire/Air Expert 4".
+## fights with.  With more than a HANDFUL of spells, schools of the same skill and mastery
+## stand together: "Fire/Air Expert 4".
 static func describe(m: Dictionary, r: Dictionary) -> Array:
 	var stats: Array = []
 	for k in 7:

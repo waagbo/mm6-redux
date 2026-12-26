@@ -317,7 +317,7 @@ func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	var attacks: Array = kind.get("attacks", [])
 	var type := "" if attacks.is_empty() else String(attacks[mini(index, attacks.size() - 1)].type)
 	var damage := creature_damage(kind, index)
-	if shot and m.active.has(ActiveSpells.On.SHIELD):
+	if shot and m.active.has(ActiveSpells.OnMember.SHIELD):
 		damage = damage >> 1
 	team.hurt(n, on_member(n, damage, type), game.time)
 	if rolls:
@@ -718,7 +718,7 @@ func party_down() -> void:
 	var left: float = game.time     # the map is left as the party falls, before the week (0x453d42)
 	game.pass_time(WEEK * game.DAY)
 	game.level.herd.send_back()
-	game.party.Gold = int(game.party.get("Gold", 0)) / 2 if game.team.active.has(ActiveSpells.Over.GUARDIAN_ANGEL) else 0
+	game.party.Gold = int(game.party.get("Gold", 0)) / 2 if game.team.active.has(ActiveSpells.OnParty.GUARDIAN_ANGEL) else 0
 	game.team.revive()
 	game.go(REVIVE.merged({left = left}), Callable(), true)
 	game.say(_text("revived"), 4.0)

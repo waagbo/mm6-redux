@@ -20,8 +20,8 @@ const Member := preload("res://member.gd")
 
 const Party := preload("res://party.gd")
 const ActiveSpells := preload("res://active_spells.gd")
-const On := ActiveSpells.On
-const Over := ActiveSpells.Over
+const OnMember := ActiveSpells.OnMember
+const OnParty := ActiveSpells.OnParty
 const Sounds := preload("res://sounds.gd")
 
 # How a spell is cast: one missile at the target, or whoever is there the way the party looks
@@ -39,8 +39,10 @@ const HOURS := [0, [60, 60, 60]]            # an hour for each point of skill
 const FOR_A_FIGHT := [64, [5, 5, 15]]       # what lasts for a fight or two
 const BRACING := [5, [1, 1, 1]]             # what Stone Skin, Bless and Heroism add
 const RAISING := [10, [2, 3, 3]]            # what the spells that raise a statistic add
-const STATISTICS := [On.LUCK, On.INTELLECT, On.PERSONALITY, On.ACCURACY, On.SPEED, On.MIGHT, On.ENDURANCE]
-const HASTE := {on = [On.HASTE], power = POWERLESS, lasts = [64, [1, 1, 3]]}
+const PROTECTING := [0, [1, 2, 3]]          # what the protections add to a resistance
+const AN_HOUR := [64, [10, 15, 60]]         # what the Hour of Power leaves lasts, but for its Haste
+const STATISTICS := [OnMember.LUCK, OnMember.INTELLECT, OnMember.PERSONALITY, OnMember.ACCURACY, OnMember.SPEED, OnMember.MIGHT, OnMember.ENDURANCE]
+const HASTE := {on_member = [OnMember.HASTE], power = POWERLESS, lasts = [64, [1, 1, 3]]}
 const FIRST_STARS := 1020        # the stars over the faces for a spell without any of its own: the game's first overlay (0x4361a0)
 # The spells that are built, by the game's numbers, with what each does:
 #   damage   [add, dice, least, most] (0x47f0a0): `add`, and what each of the dice gives,
@@ -64,15 +66,16 @@ const FIRST_STARS := 1020        # the stars over the faces for a spell without 
 #   indoors  and it is refused outdoors with this one;
 #   hours    it is only cast in these hours, from the first until the second.
 # Of a spell that lasts, Cast.ACTIVE:
-#   gives    what it leaves, each {on or over, power, lasts}: the places it takes in a member's
-#            active spells (On) or in the party's (Over), how strong it is and how long it lasts;
+#   gives    what it leaves, each {on_member or on_party, power, lasts}: the places it takes in a
+#            member's active spells (OnMember) or in the party's (OnParty), how strong it is and how
+#            long it lasts;
 #   for_all  the mastery from which it is for everyone; below that it asks for one member
 #            (the bytes at 0x42244c).  Without it, it is always for everyone;
 #   shows    the overlay it shows on the faces of those it is for, where that is not its own
 #            object: 0 for none.
 const BUILT := {
 	2: {damage = [0, 1, 1, 8], rolls = true},                               # Flame Arrow (0x47f0c3)
-	3: {cast = Cast.ACTIVE, gives = [{over = [Over.FIRE], power = [0, [1, 2, 3]], lasts = HOURS}]},      # Protection from Fire (0x4236e3)
+	3: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.FIRE], power = PROTECTING, lasts = HOURS}]},      # Protection from Fire (0x4236e3)
 	4: {damage = [0, SKILL, 1, 4]},                                         # Fire Bolt (0x47f0df)
 	5: {cast = Cast.ACTIVE, gives = [HASTE], for_all = Member.Mastery.EXPERT},     # Haste (0x42379f)
 	6: {damage = [0, SKILL, 1, 6], bursts = true},                          # Fireball (0x47f10a)
@@ -82,49 +85,49 @@ const BUILT := {
 	10: {damage = [12, SKILL, 1, 1], cast = Cast.IN_VIEW, indoors = "no_inferno"},         # Inferno (0x47f173; 0x424142)
 	11: {damage = [15, SKILL, 1, 15]},                                      # Incinerate (0x47f181)
 	13: {damage = [0, 1, 2, 6]},                                            # Static Charge (0x47f1a7)
-	14: {cast = Cast.ACTIVE, gives = [{over = [Over.ELECTRICITY], power = [0, [1, 2, 3]], lasts = HOURS}]},      # Protection from Electricity (0x42439d)
+	14: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.ELECTRICITY], power = PROTECTING, lasts = HOURS}]},      # Protection from Electricity (0x42439d)
 	15: {damage = [2, SKILL, 1, 1], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, roams = true},       # Sparks (0x47f1c0; 0x424467)
-	17: {cast = Cast.ACTIVE, gives = [{on = [On.SHIELD], power = POWERLESS, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},      # Shield (0x42472a)
+	17: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.SHIELD], power = POWERLESS, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},      # Shield (0x42472a)
 	18: {damage = [0, SKILL, 1, 8]},                                        # Lightning Bolt (0x47f1ce)
 	20: {damage = [10, SKILL, 1, 10]},                                      # Implosion (0x47f1f9)
 	22: {damage = [20, SKILL, 1, 1], cast = Cast.METEORS, bursts = true, through = true, outdoors = "no_starburst"}, # Starburst (0x47f36f; 0x424ab3)
 	24: {damage = [0, 2, 1, 3]},                                            # Cold Beam (0x47f21f)
-	25: {cast = Cast.ACTIVE, gives = [{over = [Over.COLD], power = [0, [1, 2, 3]], lasts = HOURS}]},      # Protection from Cold (0x424f99)
+	25: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.COLD], power = PROTECTING, lasts = HOURS}]},      # Protection from Cold (0x424f99)
 	26: {damage = [2, SKILL, 1, 2], cast = Cast.FAN, sends = [1, 3, 5], at_target = true},     # Poison Spray (0x47f23f; 0x425063)
 	28: {damage = [0, SKILL, 1, 7]},                                        # Ice Bolt (0x47f269)
 	30: {damage = [9, SKILL, 0, 8], half_up = true},                        # Acid Burst (0x47f290)
 	32: {damage = [12, SKILL, 1, 2], shards = 3092},                        # Ice Blast (0x47f2b4)
 	35: {damage = [0, 1, 3, 8], rolls = true},                              # Magic Arrow (0x47f2de)
-	36: {cast = Cast.ACTIVE, gives = [{over = [Over.MAGIC], power = [0, [1, 2, 3]], lasts = HOURS}]},     # Protection from Magic (0x426087)
+	36: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.MAGIC], power = PROTECTING, lasts = HOURS}]},     # Protection from Magic (0x426087)
 	37: {damage = [5, SKILL, 1, 3]},                                        # Deadly Swarm (0x47f2f7)
-	38: {cast = Cast.ACTIVE, gives = [{on = [On.STONE_SKIN], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},    # Stone Skin (0x426151)
+	38: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.STONE_SKIN], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},    # Stone Skin (0x426151)
 	39: {damage = [0, SKILL, 1, 5], rolls = true, half_up = true},          # Blades (0x47f31d)
 	41: {damage = [0, SKILL, 1, 8], cast = Cast.AHEAD, bursts = true, roams = true},       # Rock Blast (0x47f344; 0x426405)
 	43: {damage = [20, SKILL, 1, 1], cast = Cast.LOB, bursts = true, far = true, outdoors = "spell_fails"},        # Death Blossom (0x47f36f; 0x426575)
 	44: {share = [25, 2]},                                                  # Mass Distortion (0x47f37d)
 	45: {damage = [0, 1, 1, 6], rolls = true},                              # Spirit Arrow (0x47f3a4)
-	46: {cast = Cast.ACTIVE, gives = [{on = [On.BLESS], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},         # Bless (0x4266e4)
-	48: {cast = Cast.ACTIVE, gives = [{on = [On.LUCK], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Lucky Day (0x42698d)
-	50: {cast = Cast.ACTIVE, gives = [{over = [Over.GUARDIAN_ANGEL], power = POWERLESS, lasts = HOURS}], shows = 0},      # Guardian Angel (0x426b97)
-	51: {cast = Cast.ACTIVE, gives = [{on = [On.HEROISM], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},       # Heroism (0x426c21)
-	56: {cast = Cast.ACTIVE, gives = [{on = [On.INTELLECT, On.PERSONALITY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Meditation (0x427359)
+	46: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.BLESS], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},         # Bless (0x4266e4)
+	48: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.LUCK], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Lucky Day (0x42698d)
+	50: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.GUARDIAN_ANGEL], power = POWERLESS, lasts = HOURS}], shows = 0},      # Guardian Angel (0x426b97)
+	51: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.HEROISM], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},       # Heroism (0x426c21)
+	56: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.INTELLECT, OnMember.PERSONALITY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Meditation (0x427359)
 	58: {damage = [5, SKILL, 1, 2]},                                        # Mind Blast (0x47f3bb)
-	59: {cast = Cast.ACTIVE, gives = [{on = [On.ACCURACY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},  # Precision (0x4275cd)
+	59: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.ACCURACY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},  # Precision (0x4275cd)
 	65: {damage = [12, SKILL, 1, 12]},                                      # Psychic Shock (0x47f3e5)
-	69: {cast = Cast.ACTIVE, gives = [{over = [Over.POISON], power = [0, [1, 2, 3]], lasts = HOURS}]},    # Protection from Poison (0x427ebb)
+	69: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.POISON], power = PROTECTING, lasts = HOURS}]},    # Protection from Poison (0x427ebb)
 	70: {damage = [8, SKILL, 1, 2]},                                        # Harm (0x47f40b)
-	73: {cast = Cast.ACTIVE, gives = [{on = [On.SPEED], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},     # Speed (0x428114)
-	75: {cast = Cast.ACTIVE, gives = [{on = [On.MIGHT, On.ENDURANCE], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Power (0x4283b8)
+	73: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.SPEED], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},     # Speed (0x428114)
+	75: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.MIGHT, OnMember.ENDURANCE], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Power (0x4283b8)
 	76: {damage = [30, SKILL, 1, 5], half_up = true},                       # Flying Fist (0x47f435)
 	82: {damage = [16, SKILL, 1, 16], undead = true},                       # Destroy Undead (0x47f45b)
-	83: {cast = Cast.ACTIVE, gives = [{on = STATISTICS, power = [10, [2, 3, 4]], lasts = [0, [120, 180, 240]]}]},     # Day of the Gods (0x428a43)
+	83: {cast = Cast.ACTIVE, gives = [{on_member = STATISTICS, power = [10, [2, 3, 4]], lasts = [0, [120, 180, 240]]}]},     # Day of the Gods (0x428a43)
 	84: {damage = [25, SKILL, 1, 1], cast = Cast.IN_VIEW, indoors = "no_prismatic_light"}, # Prismatic Light (0x47f485; 0x428c23)
-	85: {cast = Cast.ACTIVE, gives = [{on = [On.BLESS, On.HEROISM, On.STONE_SKIN], power = BRACING, lasts = [64, [10, 15, 60]]},       # Hour of Power (0x428da4)
-		{on = [On.SHIELD], power = POWERLESS, lasts = [64, [10, 15, 60]]}, {on = [On.HASTE], power = POWERLESS, lasts = [64, [2, 3, 12]]}]},
+	85: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.BLESS, OnMember.HEROISM, OnMember.STONE_SKIN], power = BRACING, lasts = AN_HOUR},       # Hour of Power (0x428da4)
+		{on_member = [OnMember.SHIELD], power = POWERLESS, lasts = AN_HOUR}, {on_member = [OnMember.HASTE], power = POWERLESS, lasts = [64, [2, 3, 12]]}]},
 	87: {damage = [20, SKILL, 1, 20], outdoors = "spell_fails", hours = DAY},              # Sun Ray (0x47f493; 0x423323)
 	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
 	92: {damage = [6, SKILL, 1, 6], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, half_up = true},     # Shrapmetal (0x47f4df; 0x429445)
-	94: {cast = Cast.ACTIVE, gives = [{over = [Over.FIRE, Over.COLD, Over.ELECTRICITY, Over.MAGIC, Over.POISON, Over.FEATHER_FALL, Over.WIZARD_EYE],
+	94: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.FIRE, OnParty.COLD, OnParty.ELECTRICITY, OnParty.MAGIC, OnParty.POISON, OnParty.FEATHER_FALL, OnParty.WIZARD_EYE],
 		power = [0, [2, 3, 4]], lasts = [240, [60, 60, 60]]}], shows = FIRST_STARS},        # Day of Protection (0x4295fe)
 	96: {damage = [0, SKILL, 1, 4], cast = Cast.MOON_RAY, outdoors = "no_moon_ray", hours = NIGHT},        # Moon Ray (0x42988f; 0x4297a1)
 	97: {damage = [0, SKILL, 1, 25], bursts = true},                        # Dragon Breath (0x47f52d)
@@ -143,9 +146,9 @@ const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, E
 const METEOR_HIGH := 25.0   # metres above the target the meteors start (2500 units, 0x43ee0d), and
 const METEOR_HIGHER := 10.0 # up to this much higher (rand % 1000, 0x43eec6)
 const METEOR_SPREAD := 512  # units: each meteor after the first falls at a spot up to this far beside the target (0x43ef8f)
+const METEORS_AHEAD := 20.48        # metres (2048 units) before the party they fall with no target (0x423ddd)
 const ASKED_DELAY := 300.0 / Party.REAL_TIME    # the least recovery after a spell cast on a chosen member: 300 ticks (0x42c3a7, 0x482c80)
 const ASKING := 2.0         # seconds "Select Target" stands in the status bar
-const METEORS_AHEAD := 20.48        # metres (2048 units) before the party they fall with no target (0x423ddd)
 
 var game: Node
 var asking := {}            # {member, spell}: who waits to be told whom to cast it on, or {}
@@ -407,11 +410,11 @@ func _give(what: Dictionary) -> void:
 	for part in rule.gives:
 		var power := _by_skill(part.power, what)
 		var until: float = game.time + _by_skill(part.lasts, what)
-		for place in part.get("over", []):
+		for place in part.get("on_party", []):
 			team.active.begin(place, until, power, int(what.mastery))
 		for n in whom:
-			for place in part.get("on", []):
-				if place != On.HASTE or not team.has(n, Party.WEAK):
+			for place in part.get("on_member", []):
+				if place != OnMember.HASTE or not team.has(n, Party.WEAK):
 					team.members[n - 1].active.begin(place, until, power, int(what.mastery))
 	for n in whom:
 		team.refresh(n)

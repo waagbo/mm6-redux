@@ -150,7 +150,8 @@ Fighting
   Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
   17 conditions with the time each began; an Unconscious or Dead member shows the face
   for it. If none can act the party wakes a week later in New Sorpigal where the game
-  puts it, with 1 hit point each, no condition and its gold gone.
+  puts it, with 1 hit point each, no condition and its gold gone; a Guardian Angel saves
+  half the gold, and an Expert's or a Master's some or all of the hit points.
 - Models play their running, attack and flinch clips where they have them; the
   game's sprites play their attack, stagger, dying and dead pictures from every side.
 - Not the game's: a model creature that is killed falls as a ragdoll instead of playing its
@@ -294,9 +295,9 @@ Spells
   | Hour of Power | Light | Bless, Heroism, Stone Skin, Shield and Haste | 64 + 10s, 15s or 60s minutes, its Haste 64 + 2s, 3s or 12s | everyone |
   | Day of Protection | Dark | 2s, 3s or 4s more of all five resistances | s + 4 hours | everyone |
 
-- A spell for one member asks for it: "Select Target" stands in the status bar, the world and
-  its clock stand still, and a click on a face or 1 - 4 casts it; Esc casts nothing and costs
-  nothing. As in the game the spell points are only looked at then, and the caster recovers
+- A spell for one member asks for it: "Select Target" stands in the status bar, the pointer is
+  a cross, the world and its clock stand still, and a click on a face or 1 - 4 casts it; Esc
+  casts nothing and costs nothing. As in the game the spell points are only looked at then, and the caster recovers
   for 300 ticks (2.3 s), a little longer than after a cast on everyone.
 - Cast again, such a spell takes the place of the one there if it ends no sooner, also when
   it is weaker. All of them end with a rest, a trip and the party's fall.

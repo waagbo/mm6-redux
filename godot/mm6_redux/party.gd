@@ -53,8 +53,8 @@ const PREFERS := {K = "Knight", P = "Paladin", A = "Archer", D = "Druid", C = "C
 ## spell's number, 0 for none; member + 0x152f), armageddons (how many it has cast since the
 ## day last counted, the byte at member + 0x1619), hp, sp,
 ## recovery (seconds, 0 = ready), conditions (the clock's time each began, by number, 0 =
-## not held), bits (what scripts note of it), active (the active spells on it), over (the
-## party's)}
+## not held), bits (what scripts note of it), active (the active spells on it),
+## party_active (the party's)}
 var members: Array = []
 var active := ActiveSpells.new()    # the active spells on the whole party (0x908e34)
 ## The tables the numbers are worked out from (world.json "party_rules"), set before setup().
@@ -86,7 +86,7 @@ func setup(party: Array) -> void:
 		m.quick = 0
 		m.armageddons = 0
 		m.active = ActiveSpells.new()
-		m.over = active
+		m.party_active = active
 		members.append(m)
 		refresh(members.size())
 		m.hp = int(m.full_hp)
@@ -106,10 +106,10 @@ func refresh(n: int) -> void:
 ## already (0x4889c4).
 func run_out(now: float) -> void:
 	for n in range(1, members.size() + 1):
-		var over: Array = members[n - 1].active.run_out(now)
-		if over.has(ActiveSpells.On.HASTE):
+		var ended: Array = members[n - 1].active.run_out(now)
+		if ended.has(ActiveSpells.OnMember.HASTE):
 			set_since(n, WEAK, now)
-		elif not over.is_empty():
+		elif not ended.is_empty():
 			refresh(n)
 	active.run_out(now)
 
@@ -442,7 +442,7 @@ func gain(exp: int) -> void:
 ## Expert, half of its full ones, by a Master all of them (0x453e65).
 func revive() -> void:
 	days_without_rest = 0
-	var angel := active.mastery(ActiveSpells.Over.GUARDIAN_ANGEL)
+	var angel := active.mastery(ActiveSpells.OnParty.GUARDIAN_ANGEL)
 	end_spells()
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]

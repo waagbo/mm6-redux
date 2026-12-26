@@ -475,8 +475,9 @@ The screen frame (the game draws at 640x480)
     unconscious, `dead` when dead.
   - The whole party down (0x488b1b, then 0x453ce3): the "losegame" video, a week passes,
     the gold is lost (half kept with Guardian Angel), every condition and buff is cleared,
-    each member has 1 hit point, spell points stay, the first is selected, and the party
-    stands in New Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
+    each member has 1 hit point (more with an Expert's or a Master's Guardian Angel; see
+    "Active spells"), spell points stay, the first is selected, and the party stands in New
+    Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
     its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
     P% an item of level k, and the body is gone.
@@ -765,8 +766,9 @@ The screen frame (the game draws at 640x480)
       at x 500 (10013), Fire 521 (10009), Electricity 543 (10010), Cold 567 (10011), Poison 588
       (10012), Magic 610 (10014); and Wizard Eye's at (556, 30) (10015).
   - The right button, held (0x4113c0; the clock stands still meanwhile), opens a box at (38,
-    60), 400 wide, in arrus.fnt: below y 351 member x / 118's, unless the party is in a house,
-    and at x 489-625, y 230-255 the party's.
+    60), 400 wide, in arrus.fnt: below y 351 member x / 118's, and at x 489-625, y 230-255 the
+    party's. Both only while no other screen is up (0x4bcdd8 is 0; a house is 13) and 0x5f811c
+    is negative (not traced).
     - The member's (0x41a560) is 162 high and 19 more for each spell. The face is at (24, 24)
       in `facemask` at (22, 22). From (120, 22), 16 apart: "%s the %s" (`global.txt` 429) in
       RGB(255, 255, 155); hit points (108) and spell points (212), "now / full", now in green

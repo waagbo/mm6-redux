@@ -7,10 +7,9 @@ extends Control
 ## parchment (parchment.gd), laid out in pixels of the game's 640x480 screen, at the frame's
 ## scale.  The world and its clock stand still while one is open (main.gd, panel_open()).
 
-const Party := preload("res://party.gd")
 const ActiveSpells := preload("res://active_spells.gd")
-const On := ActiveSpells.On
-const Over := ActiveSpells.Over
+const OnMember := ActiveSpells.OnMember
+const OnParty := ActiveSpells.OnParty
 const GameFont := preload("res://font.gd")
 const Parchment := preload("res://parchment.gd")
 const DIR := "res://assets/ui/info/"
@@ -19,7 +18,7 @@ const WIDE := 400.0
 const TICKS := 256          # of the game's clock in one of its minutes
 const FACES := Rect2(0.0, 352.0, 472.0, 128.0)      # the faces' part of the screen, a member every
 const FACE_STEP := 118.0                            # this many pixels
-const ICONS := Rect2(489.0, 230.0, 136.0, 25.0)     # and the party's icons'
+const ICONS := Rect2(489.0, 230.0, 137.0, 26.0)     # and the party's icons', x 489-625 and y 230-255
 const NAME_COLOUR := Color8(255, 255, 155)
 const GREEN := Color8(0, 255, 0)
 const YELLOW := Color8(255, 255, 100)
@@ -38,20 +37,20 @@ const MEMBER_LIST := 134.0
 const MEMBER_STEP := 19.0
 # The spells on a member in the order of the list: [place, or places of which it takes any,
 # its word in texts.json].
-const ON_MEMBER := [[[On.HEROISM], "heroism"], [[On.HASTE], "haste"], [[On.STONE_SKIN], "stone_skin"], [[On.BLESS], "bless"],
-	[[On.SHIELD], "shield"], [[On.LUCK], "luck"], [[On.INTELLECT, On.PERSONALITY], "meditation"], [[On.ACCURACY], "precision"],
-	[[On.SPEED], "speed"], [[On.MIGHT, On.ENDURANCE], "power"]]
+const ON_MEMBER := [[[OnMember.HEROISM], "heroism"], [[OnMember.HASTE], "haste"], [[OnMember.STONE_SKIN], "stone_skin"], [[OnMember.BLESS], "bless"],
+	[[OnMember.SHIELD], "shield"], [[OnMember.LUCK], "luck"], [[OnMember.INTELLECT, OnMember.PERSONALITY], "meditation"], [[OnMember.ACCURACY], "precision"],
+	[[OnMember.SPEED], "speed"], [[OnMember.MIGHT, OnMember.ENDURANCE], "power"]]
 # The party's box, and the spells on the party in the order of its list: [place, word, colour].
 const PARTY_HIGH := 63.0
 const PARTY_TITLE := 12.0
 const PARTY_LIST := 40.0
 const PARTY_STEP := 28.0
-const ON_PARTY := [[Over.TORCH_LIGHT, "torch_light", Color8(255, 85, 0)], [Over.FLY, "fly", Color8(150, 212, 255)],
-	[Over.WATER_WALK, "water_walk", Color8(0, 128, 255)], [Over.GUARDIAN_ANGEL, "guardian_angel", Color8(255, 255, 128)],
-	[Over.WIZARD_EYE, "wizard_eye", Color8(150, 212, 255)], [Over.FEATHER_FALL, "feather_fall", Color8(150, 212, 255)],
-	[Over.FIRE, "fire", Color8(255, 85, 0)], [Over.ELECTRICITY, "electricity", Color8(150, 212, 255)],
-	[Over.COLD, "cold", Color8(0, 128, 255)], [Over.POISON, "poison", Color8(255, 128, 128)],
-	[Over.MAGIC, "magic", Color8(150, 100, 80)]]
+const ON_PARTY := [[OnParty.TORCH_LIGHT, "torch_light", Color8(255, 85, 0)], [OnParty.FLY, "fly", Color8(150, 212, 255)],
+	[OnParty.WATER_WALK, "water_walk", Color8(0, 128, 255)], [OnParty.GUARDIAN_ANGEL, "guardian_angel", Color8(255, 255, 128)],
+	[OnParty.WIZARD_EYE, "wizard_eye", Color8(150, 212, 255)], [OnParty.FEATHER_FALL, "feather_fall", Color8(150, 212, 255)],
+	[OnParty.FIRE, "fire", Color8(255, 85, 0)], [OnParty.ELECTRICITY, "electricity", Color8(150, 212, 255)],
+	[OnParty.COLD, "cold", Color8(0, 128, 255)], [OnParty.POISON, "poison", Color8(255, 128, 128)],
+	[OnParty.MAGIC, "magic", Color8(150, 100, 80)]]
 const NAME_X := 52.0            # where a spell's name starts,
 const ICON_X := 32.0            # the middle of its icon,
 const TIME_END := WIDE - 20.0   # and where its time ends
@@ -222,7 +221,7 @@ func _draw_member() -> void:
 
 func _draw_party() -> void:
 	var listed := spells()
-	_font.draw_centred(self, PackedStringArray([about()[0][0][0]]), 0.0, WIDE, PARTY_TITLE)
+	_font.draw_centred(self, PackedStringArray([texts.active_party]), 0.0, WIDE, PARTY_TITLE)
 	if listed.is_empty():
 		_font.draw_centred(self, PackedStringArray([texts.none]), 0.0, WIDE, PARTY_LIST)
 	for i in listed.size():

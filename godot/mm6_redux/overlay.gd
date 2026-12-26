@@ -16,8 +16,8 @@ const Sounds := preload("res://sounds.gd")
 const Daylight := preload("res://daylight.gd")
 const Level := preload("res://level.gd")
 const ActiveSpells := preload("res://active_spells.gd")
-const On := ActiveSpells.On
-const Over := ActiveSpells.Over
+const OnMember := ActiveSpells.OnMember
+const OnParty := ActiveSpells.OnParty
 const SCREEN := Vector2(640.0, 480.0)
 const VIEW := Rect2(8.0, 8.0, 460.0, 344.0)         # the opening the world is seen through
 const PLATE := Rect2(8.0, 352.0, 458.0, 128.0)      # the status bar and the portraits: one plate between two pillars
@@ -53,13 +53,13 @@ const FACINGS := ["E", "NE", "N", "NW", "W", "SW", "S", "SE"]
 # the icons of the active spells: [overlay, the middle's x on each face, y] of a member's, and
 # [overlay, the middle's x and the lowest row's y] of the party's (0x4354e0).
 const STARS_AT := [Vector2(51.0, 422.0), Vector2(163.0, 422.0), Vector2(276.0, 422.0), Vector2(388.0, 422.0)]
-const MEMBER_ICONS := {On.BLESS: [10000, [19.0, 132.0, 245.0, 357.0], 456.0], On.HEROISM: [10001, [31.0, 144.0, 257.0, 369.0], 468.0],
-	On.HASTE: [10002, [50.0, 163.0, 276.0, 388.0], 472.0], On.SHIELD: [10003, [69.0, 182.0, 295.0, 407.0], 468.0],
-	On.STONE_SKIN: [10004, [82.0, 195.0, 308.0, 420.0], 469.0]}
-const PARTY_ICONS := {Over.FEATHER_FALL: [10013, Vector2(500.0, 254.0)], Over.FIRE: [10009, Vector2(521.0, 254.0)],
-	Over.ELECTRICITY: [10010, Vector2(543.0, 254.0)], Over.COLD: [10011, Vector2(567.0, 254.0)],
-	Over.POISON: [10012, Vector2(588.0, 254.0)], Over.MAGIC: [10014, Vector2(610.0, 254.0)],
-	Over.WIZARD_EYE: [10015, Vector2(556.0, 30.0)]}
+const MEMBER_ICONS := {OnMember.BLESS: [10000, [19.0, 132.0, 245.0, 357.0], 456.0], OnMember.HEROISM: [10001, [31.0, 144.0, 257.0, 369.0], 468.0],
+	OnMember.HASTE: [10002, [50.0, 163.0, 276.0, 388.0], 472.0], OnMember.SHIELD: [10003, [69.0, 182.0, 295.0, 407.0], 468.0],
+	OnMember.STONE_SKIN: [10004, [82.0, 195.0, 308.0, 420.0], 469.0]}
+const PARTY_ICONS := {OnParty.FEATHER_FALL: [10013, Vector2(500.0, 254.0)], OnParty.FIRE: [10009, Vector2(521.0, 254.0)],
+	OnParty.ELECTRICITY: [10010, Vector2(543.0, 254.0)], OnParty.COLD: [10011, Vector2(567.0, 254.0)],
+	OnParty.POISON: [10012, Vector2(588.0, 254.0)], OnParty.MAGIC: [10014, Vector2(610.0, 254.0)],
+	OnParty.WIZARD_EYE: [10015, Vector2(556.0, 30.0)]}
 const ANGEL := [10007, Vector2(23.0, 24.0)]     # the Guardian Angel's, and its middle: over the world, not on the panel
 const STAR_SIDE := 96       # pixels of the star that is drawn in high resolution,
 const STAR_REACH := 2.0     # and how much further its points go than the game's, fading out
@@ -370,7 +370,7 @@ func face(n: int) -> Texture2D:
 ## A spell that lasts is cast on `whom` (members 1-4): overlay `number` shows its stars on
 ## their faces, once, over any that are still there.  A number without pictures shows nothing.
 func show_on_faces(number: int, whom: Array) -> void:
-	if not _pictures(number).is_empty():
+	if _is_known(number):
 		for n in whom:
 			stars.append({overlay = number, member = n, at = 0.0})
 
@@ -382,13 +382,13 @@ func icons() -> Array:
 	for k in game.team.members.size():
 		for place in MEMBER_ICONS:
 			var icon: Array = MEMBER_ICONS[place]
-			if game.team.members[k].active.has(place) and not _pictures(icon[0]).is_empty():
+			if game.team.members[k].active.has(place) and _is_known(icon[0]):
 				out.append(_icon(icon[0], Vector2(icon[1][k] + wide / 2.0, icon[2]), true))
 	for place in PARTY_ICONS:
 		var icon: Array = PARTY_ICONS[place]
-		if game.team.active.has(place) and not _pictures(icon[0]).is_empty():
+		if game.team.active.has(place) and _is_known(icon[0]):
 			out.append(_icon(icon[0], icon[1] + Vector2(wide, 0.0), false))
-	if game.team.active.has(Over.GUARDIAN_ANGEL) and not _pictures(ANGEL[0]).is_empty():
+	if game.team.active.has(OnParty.GUARDIAN_ANGEL) and _is_known(ANGEL[0]):
 		out.append(_icon(ANGEL[0], ANGEL[1], true))
 	return out
 
@@ -400,14 +400,14 @@ func _icon(number: int, at: Vector2, centred: bool) -> Dictionary:
 
 ## True if the active spell in `place` of the party has an icon on its panel.
 func has_icon(place: int) -> bool:
-	return PARTY_ICONS.has(place) and not _pictures(PARTY_ICONS[place][0]).is_empty()
+	return PARTY_ICONS.has(place) and _is_known(PARTY_ICONS[place][0])
 
 
 ## The icon of the active spell in `place` of the party (`of_party`) or of a member, drawn on
 ## `on`, its middle and its lowest row at `foot`; nothing for one without.
 func draw_icon(on: CanvasItem, place: int, of_party: bool, foot: Vector2) -> void:
 	var known: Dictionary = PARTY_ICONS if of_party else MEMBER_ICONS
-	if known.has(place) and not _pictures(known[place][0]).is_empty():
+	if known.has(place) and _is_known(known[place][0]):
 		var i := _icon(known[place][0], foot, false)
 		on.draw_texture_rect(i.picture.tex, Rect2(i.at, i.picture.tex.get_size() / _k), false)
 
@@ -423,6 +423,11 @@ func _pictures(number: int) -> Array:
 			p.tex = load("res://assets/" + String(p.file))
 		_overlays[number] = listed
 	return _overlays[number]
+
+
+## True if the build has the pictures of overlay `number`.
+func _is_known(number: int) -> bool:
+	return not _pictures(number).is_empty()
 
 
 static func _length(pictures: Array) -> float:

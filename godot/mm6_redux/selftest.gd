@@ -3509,13 +3509,21 @@ func _active_spells(o: Control) -> void:
 		not b.visible and not g.spellbook_open() and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
 	var opens: Array = []
 	for at in [[Vector2(0.0, 352.0) + mid, 1], [Vector2(117.0, 479.0) + mid, 1], [Vector2(118.0, 400.0) + mid, 2], [Vector2(471.0, 400.0) + mid, 4],
-			[Vector2(60.0, 351.0) + mid, 0], [Vector2(489.0, 230.0) + east, 5], [Vector2(624.0, 254.0) + east, 5],
-			[Vector2(488.0, 240.0) + east, 0], [Vector2(500.0, 255.0) + east, 0]]:
+			[Vector2(472.0, 400.0) + mid, 0], [Vector2(60.0, 351.0) + mid, 0], [Vector2(489.0, 230.0) + east, 5], [Vector2(625.0, 255.0) + east, 5],
+			[Vector2(488.0, 240.0) + east, 0], [Vector2(500.0, 229.0) + east, 0], [Vector2(626.0, 240.0) + east, 0], [Vector2(500.0, 256.0) + east, 0]]:
 		press.call(at[0], true)
 		if b.whose != at[1]:
 			opens.append([at, b.whose])
 		press.call(at[0], false)
 	_check("faces and icons are found where the game has them (not: %s)" % [opens], opens.is_empty())
+	g.house.visible = true
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("in a building neither opens", not b.visible)
+	press.call(Vector2.ZERO, false)
+	g.house.visible = false
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	g.let_go()
+	_check("a window that is left lets the button go too", not b.visible and g._world.process_mode == Node.PROCESS_MODE_INHERIT)
 	press.call(Vector2(550.0, 240.0) + east, true)
 	_check("on the icons' place the party's box says it has none (%s)" % [b.lines()],
 		b.lines() == ["Active Party Spells", "None"] and b.box() == Rect2(Vector2(38.0, 60.0) + mid, Vector2(400.0, 63.0)))
@@ -3540,8 +3548,22 @@ func _active_spells(o: Control) -> void:
 	_check("his hit points are green above the full ones, white at them, yellow below and red from a quarter down (%s)" % [colours],
 		colours == ["00ff00", "ffffff", "ffff64", "ff0000"])
 	g.team.members[0].hp = 31
+	colours = []
+	for c in [g.team.GOOD, g.team.CURSED, g.team.ASLEEP, g.team.DEAD]:
+		g.team.cure(1)
+		if c != g.team.GOOD:
+			g.team.begin(1, c, g.time)
+		colours.append(b.about()[3][1][1].to_html(false))
+	_check("his condition is white for Good, and green, amber and red as it is worse (%s)" % [colours], colours == ["ffffff", "00ff00", "e1cd23", "ff2300"])
+	g.team.cure(1)
 	await _drawn(2)
 	await _snap("00_active_member")
+	g.set_original_shape(true)
+	await _drawn(2)
+	_check("in 4:3 the box is where the game has it (%s)" % b.box(), b.box().position == Vector2(38.0, 60.0))
+	await _snap("00_active_member_original")
+	g.set_original_shape(false)
+	await _drawn(2)
 	press.call(Vector2.ZERO, false)
 	press.call(Vector2(550.0, 240.0) + east, true)
 	_check("and the party's its eight (%s)" % [b.lines()], b.lines() == ["Active Party Spells", "Guardian, 10 Hours", "Wizard Eye, 14 Hours",
@@ -3551,6 +3573,11 @@ func _active_spells(o: Control) -> void:
 	await _snap("00_active_party")
 	press.call(Vector2.ZERO, false)
 	var now: float = g.time
+	g.pass_time(15.0 * 60.0 + 54.5)
+	press.call(Vector2(60.0, 420.0) + mid, true)
+	_check("a day and no whole hour is given with its seconds (%s)" % b.lines()[-1], b.lines()[-1] == "Power, 1 Day 30 Seconds")
+	press.call(Vector2.ZERO, false)
+	g.set_clock(now)
 	g.pass_time(12.0 * 60.0 + 58.5)
 	press.call(Vector2(550.0, 240.0) + east, true)
 	var late: Array = [b.lines()[3]]
