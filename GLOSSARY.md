@@ -186,3 +186,15 @@ A map's creatures, and whatever else the game restores with them, coming back on
 map's Refill Days have passed since its last refill. The party's first visit counts as one; a
 visit in between does not put the next one off.
 _Avoid_: respawn, reset
+
+### Quests
+
+**Council quest**:
+One of the eight quests that win the party the way to the Oracle: one for each of the six
+lords with a seat on the High Council, and the two that expose the traitor among its members.
+_Avoid_: main quest, lord's quest (the lords give promotion quests too)
+
+**Carried item**:
+The one item that a creature placed on a map has with it, the same in every game. The party
+gets it by searching the creature's body.
+_Avoid_: loot, drop, treasure (what a body gives by chance)
