@@ -91,7 +91,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
 | Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 10 and Normal, with 200 spell points more; again for Expert, for Master, and for what they knew before |
-| Shift+T | the high resolution textures / the game's own |
+| Shift+T | the high resolution textures, rooms and spells / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
 
@@ -852,6 +852,32 @@ beside the menu.
 
 The pictures are read as they are; Godot does not import that folder.
 
+## High resolution spells
+
+What the built spells send and leave behind, their missiles, explosions and shards, has a high
+resolution look, which the viewer starts with; Shift+T switches it with the textures, also for
+what is in the air (`missile.gd`). There are two kinds:
+
+- **Drawn by a shader** (`shaders/spell.gdshader`): fire, ice, lightning, smoke and
+  poison, which have no shape of their own. `EFFECTS` in `missile.gd` has a line for each of
+  the game's animations: what it is (a ball, a cloud, a flame, rays, a splash), its colours, taken
+  from the game's pictures, and a few settings. How far on it is follows from which of the
+  game's pictures is due, and its height and place from what is drawn in that picture.
+- **Redrawn pictures** (`assets/spells_hd`, 66 of them): arrows, the gauntlet, the boulder and its
+  shards, blades, swarms and swirls, which have one. The game's are 40 to 200 pixels wide
+  and grainy, so an upscaler has nothing to go by; an image model (Gemini "nano banana 3",
+  through ElevenLabs) draws them anew over the game's, 36 on a sheet. `tools/hd_spells.py`
+  makes the sheet and its prompt, and cuts the pictures out of the answer. **The detail in
+  them is the image model's; it is not in the game.**
+
+Neither changes how large a missile or explosion is, how fast it goes, how long it lasts or whom it
+reaches. An animation with no line in `EFFECTS` and no redrawn picture is shown with the game's,
+as are a bow's arrow, a creature's own missiles that no built spell shares, and the redrawn ones
+in a checkout without `assets/spells_hd`. Prismatic Light shows nothing, as in the game.
+
+To give another spell its look, add its animation to `EFFECTS`, or to `SHEETS` in
+`tools/hd_spells.py`.
+
 ## High resolution terrain
 
     .venv/bin/python tools/hd_terrain.py --map oute3      # fills godot/mm6_redux/terrain_hd/oute3
@@ -1001,7 +1027,10 @@ for frame times that are not capped by the display. The runs show the bare world
 first one switches the frame on at the start to check it (layout, party, compass,
 status bar, the members' records on Shift+Tab and that the whole list fits the picture,
 small map) and saves `00_frame.png`, `00_frame_entrance.png`, `00_party_list.png`,
-`00_party_list_original.png` and `02_d01_frame.png`. With the frame on it also fights a little (`00_combat_arrow.png`,
+`00_party_list_original.png` and `02_d01_frame.png`. Early on a Fireball, its explosion and Rock
+Blast's boulder hang still before the party, high in the air, in high resolution and, after
+Shift+T, as the game's pictures (`00_spell_fireball_hd.png`, `00_spell_fireball_original.png`
+and so on): both are equally large on the screen, to a quarter. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
 goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members
@@ -1177,7 +1206,8 @@ comes back; each spell for outdoors, indoors, the day or the night is refused el
 at other hours; Dark spells are free in the minute after midnight and Light spells in the one
 after noon, and only then; a Fireball flies at
 its speed, bursts on the creature with its explosion and sounds, does its damage and
-pushes the creature away; one that kills a model throws it down as a ragdoll that keeps
+pushes the creature away; it and its explosion are drawn in high resolution, by the game's
+pictures after Shift+T, and in high resolution again, and everything else the built spells show has such a look too; one that kills a model throws it down as a ragdoll that keeps
 its size, comes to rest on the ground and can be searched; a Fireball bursting near the
 party hurts every member, and one it takes below 1 hit point falls Unconscious or Dead at
 the time of the burst; a Weak caster's Fireball does a creature half the same roll;

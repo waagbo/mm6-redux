@@ -4,6 +4,7 @@ extends RefCounted
 
 const Sounds := preload("res://sounds.gd")
 const Creatures := preload("res://creatures.gd")
+const Missile := preload("res://missile.gd")
 
 ## Where New Sorpigal is seen from at each hour of the light, and towards what; y above the ground.
 const LIGHT_VIEW := [Vector3(-60.0, 1.7, 100.0), Vector3(-160.0, 12.0, 104.0)]
@@ -46,6 +47,7 @@ func run(game: Node, out_dir: String) -> void:
 	await _walk(3.0)
 	_check("walks forward (%.1f m in 3 s)" % from.distance_to(g.player.global_position),
 		from.distance_to(g.player.global_position) > 10.0)
+	await _spell_looks()
 
 	# ---- Goblinwatch is locked until the town hall clerk hands over the key
 	await _aim_at_event(101, 3.0)
@@ -3933,16 +3935,100 @@ func _drawn(count: int) -> void:
 ## stops drawing: the frame is then drawn on demand.  Without a window (--headless) there
 ## is nothing to save; the checks still run, and the picture is counted as skipped.
 func _snap(name: String) -> void:
+	var shown := await _window_picture()
+	if shown == null:
+		stale += 1
+	else:
+		shown.save_png(dir.path_join(name + ".png"))
+
+
+## What the window shows, or null without one.
+func _window_picture() -> Image:
 	var drawn := Engine.get_frames_drawn()
 	for i in 4:
 		await g.get_tree().process_frame
 	if Engine.get_frames_drawn() == drawn:
 		if DisplayServer.get_name() == "headless":      # nothing is drawn at all: no picture
-			stale += 1
-			return
+			return null
 		RenderingServer.force_draw()        # the window is covered or on another desktop: draw this frame anyway
 		forced += 1
-	g.get_viewport().get_texture().get_image().save_png(dir.path_join(name + ".png"))
+	return g.get_viewport().get_texture().get_image()
+
+
+## What spells show, hung before the party high in the air in the middle of its animation:
+## in high resolution and, after Shift+T, as the game has it.  Both are equally large on the
+## screen: to a quarter, for the edge of a fire is never twice the same.
+func _spell_looks() -> void:
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.camera.rotation
+	var press := _key(KEY_T)
+	press.shift_pressed = true
+	g.hold_world(true)
+	g.player.global_position += Vector3(0.0, 40.0, 0.0)
+	g.player.camera.rotation = Vector3.ZERO
+	g.player.reset_physics_interpolation()
+	await _drawn(2)
+	for what in [["1050", "fireball", "A Fireball", "EFFECT"], ["1051", "explosion", "Its explosion", "EFFECT"],
+			["4070", "boulder", "Rock Blast's boulder", "REDRAWN"]]:
+		var listed: Dictionary = g.world.missiles[what[0]]
+		var node := Missile.new()
+		node.setup(listed, g.level)
+		node.position = g.player.camera.global_position - g.player.camera.global_transform.basis.z * 6.0
+		g.level.add_child(node)
+		var frames: int = listed.views[0][0].size()
+		var looks: Array = []
+		var sizes: Array = []
+		node.turn(Vector3.BACK, node.lasts() * (floorf(frames / 2.0) + 0.5) / frames, true)
+		for look in ["hd", "original"]:
+			looks.append(Missile.Look.keys()[node.look])
+			await _snap("00_spell_%s_%s" % [what[1], look])
+			sizes.append(await _size_on_screen(node))
+			g._unhandled_input(press)
+			node.turn(Vector3.BACK, 0.0, true)
+		node.free()
+		_check("%s is shown in high resolution, and with Shift+T as the game's picture (%s)" % [what[2], looks], looks == [what[3], "GAME"])
+		if sizes[1] == Vector2.ZERO:
+			print("SKIP  how large it is drawn: no window to see it in")
+			continue
+		var by: Vector2 = sizes[0] / sizes[1]
+		_check("which are equally large on the screen (%s and %s pixels)" % sizes,
+			by.x > 0.8 and by.x < 1.25 and by.y > 0.8 and by.y < 1.25)
+	g.player.global_position = keep
+	g.player.camera.rotation = turn
+	g.player.reset_physics_interpolation()
+	g.hold_world(false)
+	await _frames(3)
+
+
+## The width and height of what `node` changes in the picture, in pixels of one half the
+## window's size: the columns and rows in which at least three are clearly another colour
+## than without it.  Zero without a window.
+func _size_on_screen(node: Node3D) -> Vector2:
+	var pictures: Array = []
+	for there in [true, false]:
+		node.visible = there
+		var shown := await _window_picture()
+		if shown == null:
+			return Vector2.ZERO
+		shown.resize(shown.get_width() / 2, shown.get_height() / 2, Image.INTERPOLATE_BILINEAR)
+		pictures.append(shown)
+	node.visible = true
+	var columns := {}
+	var rows := {}
+	for y in pictures[0].get_height():
+		for x in pictures[0].get_width():
+			var a: Color = pictures[0].get_pixel(x, y)
+			var b: Color = pictures[1].get_pixel(x, y)
+			if absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b) > 0.25:
+				columns[x] = columns.get(x, 0) + 1
+				rows[y] = rows.get(y, 0) + 1
+	var size := Vector2.ZERO
+	for axis in 2:
+		var counts: Dictionary = [columns, rows][axis]
+		var full: Array = counts.keys().filter(func(at: int) -> bool: return counts[at] >= 3)
+		if not full.is_empty():
+			size[axis] = full.max() - full.min() + 1
+	return size
 
 
 func _walk(seconds: float) -> void:
@@ -4284,17 +4370,20 @@ func _free_pointer() -> void:
 
 
 ## Press and let go of a key or a mouse button through Godot's input, as a player does.
+## Godot hands it on once a drawn frame, and several physics steps can pass without one.
 func _tap(event: InputEvent) -> void:
 	var down = event.duplicate()
 	down.pressed = true
 	Input.parse_input_event(down)
 	await _frames(3)
+	await _drawn(2)
 	var up = event.duplicate()
 	up.pressed = false
 	if up is InputEventKey and up.physical_keycode == KEY_ALT:
 		up.alt_pressed = false
 	Input.parse_input_event(up)
 	await _frames(3)
+	await _drawn(2)
 
 
 ## The viewer's own keys need Shift; without it they leave everything as it was (but for C and

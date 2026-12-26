@@ -188,9 +188,10 @@ func _draw_effect(frame: Array, near: Array, share: float) -> void:
 ## [how far on it is, 0 to 1; half the height of what is drawn, and how far its middle is above
 ## the picture's, both in the game's pixels] of a frame.
 func _state(frame: Array) -> Array:
-	var high := float(frame[2].body[0])
-	return [clampf(float(_name(frame).unicode_at(_name(frame).length() - 1) - "a".unicode_at(0)) / float(String(_effect.last).unicode_at(0) - "a".unicode_at(0)), 0.0, 1.0),
-		high / 2.0, float(frame[2].body[1]) + high / 2.0 - float(frame[2].h) / 2.0]
+	var letter := _name(frame).right(1)
+	var age := inverse_lerp("a".unicode_at(0), String(_effect.last).unicode_at(0), letter.unicode_at(0))
+	var half := float(frame[2].body[0]) / 2.0
+	return [clampf(age, 0.0, 1.0), half, float(frame[2].body[1]) + half - float(frame[2].h) / 2.0]
 
 
 ## The square, with what `_effect` says.
