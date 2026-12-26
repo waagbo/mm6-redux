@@ -553,8 +553,13 @@ func _weak_caster() -> void:
 		g.player.camera.rotation = look
 		g.player.reset_physics_interpolation()
 		await _frames(3)
-		cb.rng.seed = 21
 		_cast(6)
+		# The same dice until it bursts, whatever others roll while it flies.
+		for waited in FLIGHT:
+			if cb.missiles.is_empty():
+				break
+			cb.rng.seed = 21
+			await physics_frame
 		await _until_quiet(FLIGHT)
 		done.append(500 - int(gob.hp))
 	_check("Weak, Zoltan's Fireball does the %s half the damage of the same roll (%d, then %d)" % [gob.title, done[0], done[1]],
@@ -2761,6 +2766,13 @@ func _raising() -> void:
 	g.last_message = ""
 	g._unhandled_input(_key(KEY_TAB))
 	_check("and the party's list says so", g.last_message.contains("Speed 43"))
+	# With the 50 of Shift+K, at its skill of 15: 13 + 50 + 2 x 15 + 10.
+	_fresh_party()
+	g.team.learn(0)
+	_cast(73)
+	g._unhandled_input(_key(KEY_1, false))
+	_check("on top of Shift+K's 50 it makes 103 (%d)" % Member.stat(m, g.team.rules, Member.SPEED), Member.stat(m, g.team.rules, Member.SPEED) == 103)
+	g.team.learn(0, 10, 0)
 	_fresh_party()
 	_learn(2)
 	for spell in [38, 46, 51, 94, 5]:
@@ -2768,7 +2780,13 @@ func _raising() -> void:
 	g._unhandled_input(_key(KEY_TAB))
 	# Roderick: a Longsword's 3d3 with armour class 14, attack 2, damage 2 and recovery 120 of his own.
 	_check("it also gives the numbers he fights with (%s)" % g.team.describe(RODERICK)[3], g.last_message.contains(
-		"Armour class 29, blow +17 for 3d3+17 every 95. Resists Fire 40, Electricity 40, Cold 40, Poison 40, Magic 40"))
+		"Armour class 29, blow +17 for 3d3+17 every 95. Resists all kinds 40\n"))
+	_fresh_party()
+	_check("and without spells his own (%s)" % g.team.describe(RODERICK)[3], g.team.describe(RODERICK)[3] == "Armour class 14, blow +2 for 3d3+2 every 120")
+	for spell in [3, 25, 36]:
+		g.team.members[ZOLTAN - 1].skills[12 + _school(spell)] = [5 if spell == 36 else 10, 2]
+		_cast(spell)
+	_check("what he resists stands together where it is as much (%s)" % g.team.describe(RODERICK)[3], g.team.describe(RODERICK)[3].ends_with(". Resists Fire/Cold 30, Magic 15"))
 	g.clear_message()
 	_learn(-1)
 	_fresh_party()

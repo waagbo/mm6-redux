@@ -496,12 +496,20 @@ static func describe(m: Dictionary, r: Dictionary) -> Array:
 
 
 ## The worked-out numbers member `m` fights with: armour class, the blow and the shot, each with
-## its attack, damage and recovery, and the resistances.
+## its attack, damage and recovery, and what it resists, equal ones together, so that the list
+## fits 4:3: "Fire/Cold 20, Magic 10", or "all kinds 40".
 static func _fights(m: Dictionary, r: Dictionary) -> String:
 	var out := "Armour class %d" % m.ac
 	for way in [["blow", m.melee], ["shot", m.ranged]]:
 		if way[1] != null:
 			var dice: Array = way[1].dice
-			out += ", %s %+d for %dd%d%+d every %d" % [way[0], way[1].attack, dice[0], dice[1], dice[2], way[1].delay]
-	return out + ". Resists " + ", ".join(r.resistances.map(func(name: String) -> String:
-		return "%s %d" % [name, resistance(m, r, name.to_lower())]))
+			out += ", %s %+d for %dd%d%s every %d" % [way[0], way[1].attack, dice[0], dice[1],
+				"%+d" % dice[2] if int(dice[2]) != 0 else "", way[1].delay]
+	var kinds := {}     # how much -> what is resisted so
+	for name: String in r.resistances:
+		var points := resistance(m, r, name.to_lower())
+		if points != 0:
+			kinds[points] = kinds.get(points, []) + [name]
+	var resists := kinds.keys().map(func(points: int) -> String:
+		return "%s %d" % ["all kinds" if kinds[points].size() == r.resistances.size() else "/".join(kinds[points]), points])
+	return out + ("" if resists.is_empty() else ". Resists " + ", ".join(resists))
