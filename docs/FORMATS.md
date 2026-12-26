@@ -1230,14 +1230,17 @@ Conditions (read from `MM6.exe`; the viewer's `party.gd`)
     its worst's number (0x482d30) is at least the value. Set (0x441025) and Add (0x441e23)
     end every condition (0x24 dwords from member + 0x1380); Subtract (0x442a16) does
     nothing.
-  - Every fountain that gives a permanent statistic then Sets a condition, value 0, on
-    the drinker, the first time and every time after: severe disease (`Condition11`) in
-    `outb2`, Dead (`Condition14`) in `outc1` and `outb1`, Eradicated (`Condition16`) in
-    `outb1` and `outb3` (the seven statistics of Dragonsand's south island). By the code
-    above that gives the drinker the condition; the scripts may have meant to end it,
-    which is Subtract. Also a failed search of `GLOBAL.EVT` event 442 leaves the member
-    Dead (439's Weak), and the cauldron of `d19` a member who is not Cursed. Only
-    `icons.lod` holds the scripts. The viewer does as the code says.
+  - Eight wells and fountains that raise a member's statistics or resistances for good by 5
+    or 10 then Set a condition, value 0, on the drinker, the first time and every time after:
+    severe disease (`Condition11`) in `outb2` (events 101 and 102), Dead (`Condition14`) in
+    `outc1` (106, 107) and `outb1` (105), Eradicated (`Condition16`) in `outb1` (103) and
+    `outb3` (100, 101). By the code above that gives the drinker the condition, and it is
+    meant to: a [walkthrough of the game](https://rpggamers.com/walkthrough/might-and-magic-vi-solution)
+    says the same of all eight. The seven that give 2 Set no condition, and the Shrine of the
+    Gods (`outb3`, 103: 20 to every statistic and resistance) Sets `MainCondition`, which ends
+    them all.
+  - A failed search of `GLOBAL.EVT` event 442 also leaves the member Dead (439's Weak), and so
+    does the cauldron of `d19` a member who is not Cursed. Only `icons.lod` holds the scripts.
 
 What scripts read and change of a member (read from `MM6.exe`; the viewer's `events.gd`,
 `party.gd` and `member.gd`)
