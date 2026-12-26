@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from cloth import Cloak
-from posing import SIDES, X, Y, Z, about, curve, gait, rot, smooth, through, two_bones, unit
+from posing import SIDES, X, Y, Z, about, curve, elbow, gait, rot, smooth, through
 
 MODEL = "assets/models/source/monk_open.glb"
 STANDS = "fidget"
@@ -30,6 +30,7 @@ for _name, _at in {"UpLeg": (0.10, 0.95, DEEP), "Leg": (0.105, 0.51, -0.11), "Fo
 EXTRA_BONES = []
 HIDDEN = [(s + a, s + b, ra, rb) for s in SIDES for a, b, ra, rb in (
     ("UpLeg", "Leg", 0.075, 0.06), ("Leg", "Foot", 0.06, 0.055))]          # no feet: they would kick up the hem
+SOLES = 0.09 - 0.055            # so far above the ground the hidden shins end as he stands
 LEGS = [s + b for s in SIDES for b in ("UpLeg", "Leg", "Foot", "ToeBase")]
 REST = {k: np.array(v, float) for k, v in JOINTS.items()}
 
@@ -75,13 +76,13 @@ def in_wrist(at, side):
 
 
 # the colours in the model's texture, as MATERIALS in tools/monster_skins.py has them
-WOOL, LIT, HAND, ROPE, DARK = (77, 33, 17), (109, 64, 43), (230, 166, 155), (216, 198, 172), (14, 4, 4)
+WOOL, LIT, HAND, CORD, DARK = (77, 33, 17), (109, 64, 43), (230, 166, 155), (216, 198, 172), (14, 4, 4)
 
 
 def mend(s):
     """What the generator painted wrong, for mend.py: it carried the wool of the sleeves on over the wrists in them, and
     lined the hood with it where the sprite has nothing but dark. The way the skin faces tells wrist from sleeve and
-    lining from hood."""
+    lining from hood. On the back of the cuffs it is the other way round, hand and cord on the sleeve; place tells them."""
     x, y, z = s.at.T
     wool = (40, 16, 9), WOOL, LIT, (150, 100, 80)
     inwards = np.array([MID, 1.62, -0.05]) - s.at
@@ -94,7 +95,7 @@ def mend(s):
         mine = sign * x - 0.2
         out += [(np.stack([deep, away + 0.2, z - 0.07, mine], 1), wool, HAND, 0.05),
                 (np.stack([-deep, off[:, 1] - 0.038, z - CUFF[side] + 0.04, CUFF[side] + 0.003 - z, mine], 1),
-                 (HAND, ROPE), LIT)]
+                 (HAND, CORD), LIT)]
     return out
 
 
@@ -134,22 +135,19 @@ def arms(p, u, table, seat=None):
     sleeve's upper side, how far the hand is bent back, how far the arms are folded)]; None is as they are modelled. seat:
     a turn and a shift that the places and ways go through, for arms that go with a body that leans."""
     for s, rows in table.items():
-        up, low, hand = (s + b for b in ("Arm", "ForeArm", "Hand"))
-        head = p.sk.head
-        rest = head[hand], unit(head[low] - (head[up] + head[hand]) / 2), Y, 0, 0
+        low, hand = s + "ForeArm", s + "Hand"
+        rest = p.sk.head[hand], elbow(p.sk.joints, s), Y, 0, 0
         rows = [(r[0], *(rest[k] if r[k + 1] is None else r[k + 1] for k in range(5))) for r in rows]
         place, pole, roof, bent, shut = (through(u, [(r[0], r[k]) for r in rows]) for k in range(1, 6))
         if seat is not None:
             place, pole, roof = (seat @ np.append(place, 1))[:3], seat[:3, :3] @ pole, seat[:3, :3] @ roof
         shut = float(shut)          # folded, the shoulders come forward, the sleeve lies flat on the chest and the hand is
         p.turn(s + "Shoulder", rot(Y, -10 * SIDES[s] * shut))                                       # drawn into it
-        a, b = (np.linalg.norm(head[j] - head[i]) for i, j in ((up, low), (low, hand)))
-        upper, end = two_bones(a, b, place - p.joint(up), pole, 0.998)
-        p.arm(s, upper, end - a * upper, roof, Y)
+        p.arm(s, *p.halves(s, place, pole), roof, Y)
         p.turn(hand, rot(X, -float(bent)))
         p.squeeze(low, *(1 + (k - 1) * shut for k in SHUT[s][1]))
         inside = float(smooth(shut / 0.6))
-        p.local[hand] = p.local[hand] @ about((1 - 0.8 * inside) * np.eye(3), head[hand], (0, 0, -0.06 * inside))
+        p.local[hand] = p.local[hand] @ about((1 - 0.8 * inside) * np.eye(3), p.sk.head[hand], (0, 0, -0.06 * inside))
 
 
 FOLDED = {s: (SHUT[s][0], (sign * 0.85, -0.45, -0.05), Y, 0, 1) for s, sign in SIDES.items()}
@@ -171,7 +169,7 @@ WIND = {"walking": WALK_SPEED * METRE, "running": RUN_SPEED * METRE}
 
 
 def walking(p, u):
-    u = (u + 0.23) % 1      # the sprite's walk starts with the right foot on its way forward
+    u = (u + 0.23) % 1      # where the hem swings as the sprite's does: out over the right leg first
     gait(p, u, stride=WALK_SPEED * METRE * WALK, duty=0.40, lift=0.012, drop=0.015, bob=0.010, sway=0.010, lean=2, twist=4,
          tilt=1.5, spine_twist=4, heel=8, narrow=0.03)
     folded(p)
@@ -203,7 +201,7 @@ def attack(p, u):
         "Right": [(0, *FOLDED["Right"]), (0.083, (-0.155, 1.19, 0.125), (-0.9, -0.3, -0.2), Y, 0, 0.08),
                   (0.25, (-0.23, 1.23, 0.15), (-0.8, -0.5, -0.2), (-0.7, 0.7, 0), 10, 0),
                   (0.42, (-0.31, 1.24, 0.08), (-0.6, -0.8, -0.1), (0, 0.5, -0.85), 58, 0),
-                  (0.58, (-0.35, 1.34, 0.05), (-0.6, -0.8, -0.1), (0, 0.3, -0.95), 35, 0),
+                  (0.58, (-0.38, 1.42, 0.05), (-0.6, -0.8, -0.1), (0, 0.3, -0.95), 35, 0),
                   (0.75, None, None, None, 0, 0),
                   (0.92, (-0.24, 1.22, 0.10), (-0.9, -0.2, -0.3), (-0.3, 0.9, 0.3), -15, 0.1),
                   (1, *FOLDED["Right"])],
@@ -242,11 +240,15 @@ def fidget(p, u):
 
 def death(p, u):
     # five frames and the dead one: both hands come out (1) and go up beside the hood as he sinks straight down inside the
-    # habit (2, 3), he tips over to his right (4) and falls on his face (5); dead in a heap, the arms out
-    p.body(bow=float(curve(u, (0, 0), (0.10, 0), (0.30, -3), (0.50, 0), (0.63, 30), (0.83, 70), (0.97, 90), (1, 90))),
-           twist=float(curve(u, (0, 0), (0.30, 0), (0.50, -8), (0.63, -25), (0.83, -35), (1, -38))),
+    # habit (2, 3), he tips over to his right (4) and falls on his face (5); dead in a heap, the arms out. The sprite's
+    # habit never spreads to the side: he falls forward over his knees, and his legs trail out of sight behind him
+    p.body(shift=curve(u, (0, (0, 0, 0)), (0.50, (0, 0, 0)), (0.63, (0, 0, 0.06)), (0.83, (0, 0, 0.22)),
+                       (0.97, (0, 0, 0.28)), (1, (0, 0, 0.28))),
+           bow=float(curve(u, (0, 0), (0.10, 0), (0.30, 2), (0.50, 14), (0.63, 32), (0.71, 48), (0.83, 72), (0.97, 90),
+                           (1, 90))),
+           twist=float(curve(u, (0, 0), (0.30, 0), (0.50, -6), (0.71, -16), (0.97, -20), (1, -20))),
            tilt=float(curve(u, (0, 0), (0.30, 4), (0.50, 9), (0.63, 12), (0.83, 5), (0.97, 0), (1, 0))),
-           spine=curve(u, (0, (0, 0, 0)), (0.30, (-4, 0, 5)), (0.50, (4, 0, 9)), (0.63, (18, 0, 10)), (0.83, (4, 0, 5)),
+           spine=curve(u, (0, (0, 0, 0)), (0.30, (-4, 0, 5)), (0.50, (6, 0, 9)), (0.63, (18, 0, 10)), (0.83, (6, 0, 5)),
                        (0.97, (-3, 0, 0)), (1, (-3, 0, 0))),
            neck=curve(u, (0, (0, 0, 0)), (0.30, (-4, 0, 3)), (0.50, (6, -5, 4)), (0.63, (10, -5, 0)), (0.83, (-12, 0, 0)),
                       (0.97, (-16, 0, 0)), (1, (-16, 0, 0))))
@@ -257,30 +259,31 @@ def death(p, u):
         (0, *straight, *flat),
         (0.10, (0.05 * sign, -0.80, 0.60), (0, -0.80, -0.60), *flat),
         (0.30, (0.08 * sign, -0.48, 0.88), (0, -0.62, -0.78), (0, -0.5, 0.86), (0, 0.86, 0.5)),
-        (0.50, (0.10 * sign, -0.60, 0.80), (0, -0.06, -1), *under),
-        (0.63, (0.12 * sign, -0.52, 0.80), (0.1, 0.0, -1), *under),
-        (0.71, (0.12 * sign + 0.6, -0.48, 0.55), (0.3, 0, -0.95), (0.35, -0.1, -0.93), (0, -1, 0.1)),
-        (0.83, (0.12 * sign + 0.85, -0.36, 0.05), (0.4, 0, -0.92), (0.35, -0.1, -0.93), (0, -1, 0.1)),
-        (0.97, (0.14 * sign + 0.70, -0.16, -0.60), (0.5, 0.02, -0.86), (0.55, 0, -0.83), (0, -1, 0)),
-        (1, (0.14 * sign + 0.70, -0.16, -0.60), (0.5, 0.02, -0.86), (0.55, 0, -0.83), (0, -1, 0))]
+        (0.50, (0.20 * sign, -0.90, 0.40), (0, -0.06, -1), *under),
+        (0.61, (0.32 * sign, -0.85, -0.05), (0.05, 0, -1), *under),               # the knees part, to let the hips by
+        (0.70, (0.25 * sign + 0.08, -0.60, -0.70), (0.10, 0, -1), *under),
+        (0.83, (0.15 * sign + 0.14, -0.30, -0.93), (0.15, 0, -0.99), *under),
+        (0.97, (0.05 * sign + 0.20, -0.14, -0.97), (0.20, 0, -0.98), *under),
+        (1, (0.05 * sign + 0.20, -0.14, -0.97), (0.20, 0, -0.98), *under)]
         for s, sign in SIDES.items()})
     p.stand(*(b for b in LEGS if b in p.sk.skin), "Hips", "Spine", "Spine1", "Spine2", "Head")
+    p.local["Hips"][1, 3] += SOLES * (1 - smooth(u / 0.10))     # standing, he is that much higher than on his shins' ends
     # a sleeve hangs a hand's breadth below its wrist: on the ground it lies on its side
     arms(p, u, {
         "Right": [(0, *FOLDED["Right"]), (0.10, (-0.155, 1.05, 0.125), (-0.9, -0.3, -0.2), Y, 0, 0.08),
-                  (0.30, (-0.33, 1.10, 0.02), (-0.8, -0.7, 0.1), (0, 0.3, -0.95), 5, 0),
+                  (0.30, (-0.37, 1.11, 0.02), (-0.8, -0.7, 0.1), (0, 0.3, -0.95), 5, 0),
                   (0.50, (-0.52, 0.86, 0.04), (-0.7, -0.8, 0.1), (0.2, 0.3, -0.9), 5, 0),
-                  (0.63, (-0.62, 0.52, 0.12), (-0.7, -0.5, -0.4), (0.2, 0.7, -0.7), 10, 0),
-                  (0.83, (-0.76, 0.24, 0.24), (-0.4, 0.3, -0.8), (0.4, 0.7, 0.6), 0, 0),
-                  (0.97, (-0.80, 0.12, 0.34), (-0.3, 0.2, -0.9), (0.6, 0.35, 0.7), 0, 0),
-                  (1, (-0.80, 0.12, 0.34), (-0.3, 0.2, -0.9), (0.6, 0.35, 0.7), 0, 0)],
+                  (0.70, (-0.56, 0.50, 0.36), (-0.7, -0.4, -0.5), (0.2, 0.7, -0.7), 10, 0),
+                  (0.85, (-0.56, 0.24, 0.64), (-0.75, 0.2, -0.5), (0.5, 0.7, 0), 10, 0),
+                  (0.97, (-0.56, 0.12, 0.78), (-0.8, 0.5, -0.3), (0.85, 0.5, -0.15), 25, 0),
+                  (1, (-0.56, 0.12, 0.78), (-0.8, 0.5, -0.3), (0.85, 0.5, -0.15), 25, 0)],
         "Left": [(0, *FOLDED["Left"]), (0.10, (0.12, 1.11, 0.18), (0.9, -0.3, -0.2), Y, 0, 0.08),
                  (0.30, (0.20, 1.13, 0.04), (0.8, -0.7, 0.1), (0, 0.3, -0.95), 5, 0),
-                 (0.50, (0.22, 1.04, 0.05), (0.8, -0.6, 0.1), (0, 0.3, -0.95), 5, 0),
-                 (0.67, (0.32, 0.82, 0.36), (0.9, -0.35, -0.1), (0.2, 0.6, -0.8), 5, 0),
-                 (0.83, (0.24, 0.36, 0.56), (0.9, 0.1, 0), (0.5, 0.8, -0.3), 0, 0),
-                 (0.97, (0.12, 0.13, 0.72), (0.9, 0.2, 0.2), (0.85, 0.35, 0.4), 28, 0),
-                 (1, (0.12, 0.13, 0.72), (0.9, 0.2, 0.2), (0.85, 0.35, 0.4), 28, 0)]})
+                 (0.50, (0.22, 1.10, 0.08), (0.8, -0.6, 0.1), (0, 0.3, -0.95), 5, 0),
+                 (0.70, (0.20, 0.74, 0.62), (0.9, -0.35, -0.1), (0.2, 0.6, -0.8), 5, 0),
+                 (0.85, (0.10, 0.40, 0.88), (0.9, 0.1, 0), (0.5, 0.8, -0.3), 0, 0),
+                 (0.97, (0.03, 0.13, 1.02), (0.9, 0.2, 0.1), (0.85, 0.35, 0.4), 28, 0),
+                 (1, (0.03, 0.13, 1.02), (0.9, 0.2, 0.1), (0.85, 0.35, 0.4), 28, 0)]})
 
 
 CLIPS = {"walking": (WALK, walking), "running": (RUN, running), "attack": (0.75, attack), "flinch": (0.625, flinch),
