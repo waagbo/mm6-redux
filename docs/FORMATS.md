@@ -758,8 +758,9 @@ The screen frame (the game draws at 640x480)
       animations of six pictures, 16 ticks each: yellow, green-white and red-white stars.
     - While it lasts each member's Bless is at x 19, 132, 245, 357, y 456 (10000), Heroism at
       31, 144, 257, 369, y 468 (10001), Haste at 50, 163, 276, 388, y 472 (10002), Shield at
-      69, 182, 295, 407, y 468 (10003), Stone Skin at 82, 195, 308, 420, y 469 (10004), and the
-      party's Guardian Angel at (23, 24) (10007).
+      69, 182, 295, 407, y 468 (10003), Stone Skin at 82, 195, 308, 420, y 469 (10004). The
+      party's Guardian Angel is at (23, 24) (10007), its Water Walk at (40, 326) (10005,
+      0x42543d) and its Fly at (447, 17) (10008, 0x424a57): over the world.
     - 0x4354e0 draws the party's on the frame's panel, their lowest row on y 254: Feather Fall
       at x 500 (10013), Fire 521 (10009), Electricity 543 (10010), Cold 567 (10011), Poison 588
       (10012), Magic 610 (10014); and Wizard Eye's at (556, 30) (10015).
