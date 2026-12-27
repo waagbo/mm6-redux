@@ -38,7 +38,7 @@ MONSTERS = {
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
     "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4", "cleric": "Cleric",
-    "thief": "Thief",
+    "thief": "Thief", "monk": "Monk", "lich": "Lich",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -51,10 +51,12 @@ TONE = {"druid"}
 # than its brightness when the nearest palette colours are looked for. 1, as for the others, tints the feathers
 CHROMA = {"cannibal_female": 24.0}
 # models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
-# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose): every material's colour in
-# the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand frames),
-# and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the feet)
-# and z. All three skins are then made from this table and the palettes are not asked
+# Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose; the Monk: hands in a pink
+# that his sprite has not; the Lich: a cuirass as grey as the bracers, which change where it does not): every material's
+# colour in the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand
+# frames), and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the
+# feet) and z. All three skins are then made from this table and the palettes are not asked. A material that is right as it is
+# (the Lich's bones) stands there with its own colour four times, so that no other one's takes hold of it
 ANY = 9.0
 MATERIALS = {"cleric": [
     ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape
@@ -76,6 +78,35 @@ MATERIALS = {"cleric": [
     ((195, 145, 135), (221, 166, 149), (221, 166, 149), (221, 166, 149), None),     # skin
     ((176, 172, 172), (176, 172, 172), (176, 172, 172), (176, 172, 172), None),     # steel
     ((24, 18, 16), (24, 18, 16), (24, 18, 16), (24, 18, 16), ((-0.09, 0.08), (1.62, 1.83), (0.02, ANY))),       # hair
+], "monk": [
+    ((77, 33, 17), (68, 28, 9), (29, 33, 68), (92, 18, 18), None),                  # wool
+    ((109, 64, 43), (97, 44, 17), (46, 52, 97), (121, 29, 29), None),              # its lit threads
+    ((216, 198, 172), (179, 153, 132), (176, 176, 179), (203, 155, 155), None),     # cord
+    ((230, 166, 155), (161, 132, 106), (151, 151, 161), (185, 130, 130), None),     # hands
+    ((14, 4, 4), (12, 3, 3), (6, 7, 12), (22, 6, 6), None),                         # the dark in the hood
+], "lich": [
+    ((91, 90, 94), (104, 104, 114), (92, 122, 48), (170, 30, 30), ((0.19, ANY), (0.88, 1.14), (-ANY, ANY))),  # bracers
+    ((91, 90, 94), (104, 104, 114), (92, 122, 48), (170, 30, 30), ((-ANY, -0.19), (0.88, 1.14), (-ANY, ANY))),
+    ((95, 91, 89), (104, 95, 86), (92, 102, 50), (140, 60, 48), ((-0.08, 0.08), (1.48, 1.56), (-ANY, ANY))),  # collar
+    ((108, 103, 103), (108, 103, 103), (95, 112, 70), (150, 80, 76), ((-0.09, 0.09), (0.97, 1.15), (0.08, ANY))),    # buckle
+    ((133, 129, 124), (133, 129, 124), (112, 136, 78), (172, 62, 60),               # studs on the boots
+     ((-0.16, 0.16), (0.32, 0.38), (-0.01, ANY))),
+    ((77, 108, 118), (77, 108, 118), (100, 135, 55), (190, 45, 45), None),          # stones on chest and crown
+    ((107, 97, 97), (107, 97, 97), (107, 97, 97), (107, 97, 97), None),             # cuirass
+    ((149, 85, 64), (175, 94, 68), (175, 94, 68), (175, 94, 68), ((-0.12, 0.12), (1.25, 1.50), (0.05, ANY))),  # its marks
+    ((96, 50, 33), (130, 67, 45), (130, 67, 45), (130, 67, 45), ((-0.20, 0.20), (1.25, 1.56), (-ANY, -0.05))),
+    ((17, 7, 5), (28, 19, 18), (28, 19, 18), (28, 19, 18), ((-ANY, ANY), (1.20, 1.60), (-ANY, ANY))),  # its shoulders
+    ((10, 7, 5), (10, 7, 5), (10, 7, 5), (10, 7, 5), None),                         # belt
+    ((203, 179, 145), (203, 179, 145), (203, 179, 145), (203, 179, 145), None),     # bones
+    ((193, 172, 141), (58, 56, 62), (58, 56, 62), (58, 56, 62), ((-0.062, 0.062), (0.999, 1.014), (-0.092, 0.047))),  # belt's inside
+    ((201, 81, 42), (226, 55, 38), (226, 55, 38), (226, 55, 38), ((-0.06, 0.06), (1.65, 1.71), (0.03, ANY))),  # eyes
+    ((191, 159, 78), (191, 159, 78), (191, 159, 78), (191, 159, 78), None),         # crown
+    ((131, 115, 113), (188, 160, 152), (188, 160, 152), (188, 160, 152),            # its prongs
+     ((-ANY, ANY), (1.74, ANY), (-ANY, ANY))),
+    ((142, 117, 77), (142, 117, 77), (142, 117, 77), (142, 117, 77), None),         # sleeves, loincloth
+    ((52, 15, 5), (52, 15, 5), (52, 15, 5), (52, 15, 5), None),                     # boots
+    ((104, 41, 16), (104, 41, 16), (104, 41, 16), (104, 41, 16), None),             # their tops
+    ((219, 13, 6), (219, 13, 6), (219, 13, 6), (219, 13, 6), None),                 # red marks on both
 ]}
 
 

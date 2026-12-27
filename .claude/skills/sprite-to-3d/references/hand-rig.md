@@ -8,7 +8,9 @@ It builds three kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
-  "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls".
+  "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls"; for
+  one in a habit to the floor, or with folded arms, the Monk (`monk.py`): "A habit, and folded arms"; for bare bones,
+  or a part that comes off, the Lich (`lich.py`): "Bare bones, and a head that comes off".
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
@@ -21,7 +23,7 @@ needs it.
 
 | File | What it is |
 |---|---|
-| `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the seven `.glb` files |
+| `build.py` | Blender side: welds the mesh, weights it, runs the creature's file, writes the rigged model and the six clips |
 | `posing.py` | Turns, limbs that reach, tables of key poses for arms, wrists, fists and legs, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
 | `cloth.py` | A cloak round the whole body, that falls as cloth over the posed clip. No Blender |
@@ -53,7 +55,9 @@ $B -b -P tools/hand_rig/build.py -- <name>                                      
 
    Choose vertices by place **and** by colour (`s.saturation`, `s.colour`): a box alone also takes the little toe
    beside a shield's tip. End with `s.soften` over each border, or the skin rips there instead of bending.
-4. **Key the clips.** The pose of frame k of n is met in the middle of its share, (k + 0.5) / n. Write directions
+4. **Key the clips.** The pose of frame k of n is met in the middle of its share, (k + 0.5) / n. Take n and the names of
+   the frames from `sprite_poses.py`: a flinch may begin with the stance frame, and the dead frame is not one of the
+   death's n but the pose it ends in. The Monk's two were first keyed a frame too early for that. Write directions
    in the world as the sprite shows them. Attack, flinch and fidget start and end in the stance (`none` in the
    tables); a death does not return.
 5. **Measure and look, in rounds.** `clip_hits.py` and `clip_skin.py` with `--models <scratch>/out`, then the clip
@@ -92,7 +96,8 @@ What the Cleric taught: a cape to the floor, a tunic to the knees and a staff.
   (`bare`), the outer layer being right behind it.
 - **Mend the paint first.** Cut free, a calf shows the cape's red. `mend(s)` in the creature's file lists which
   vertices are painted wrong, in which colours, and the right one; run `mend.py <name>` once on the installed model,
-  before `monster_skins.py` and the last build. It writes over the model: keep the download. Where a patch's edge
+  before `monster_skins.py` and the last build (with `STANDS`: mend, build, and then the skins, which are made from the
+  `<name>.glb` that the build writes). It writes over the model: keep the download. Where a patch's edge
   shows, give measures instead of a yes or no for each vertex: the edge then runs between the vertices (the Thief).
 - **Bones.** Each piece hangs on two chains, left and right, from the bone it is fastened to (`EXTRA_BONES`). Weigh it by
   height along the chain, and from the left chain to the right over some width (`weigh`).
@@ -151,6 +156,72 @@ them. All of it is worked out at build time; the clips hold plain bone keys.
 of that clip. The viewer lays the body's texture on every mesh and places a model by the box round all of them, so
 `hold_dagger.py` takes the colours from the body's texture and moves the clip to make up for the bigger box.
 `clip_hits.py` tests each of them against the body.
+
+## A habit, and folded arms
+
+What the Monk taught. His habit hides legs and feet, so the generator builds a closed skirt with nothing in it, and in
+the stance his arms are folded with the hands in the sleeves, which it can only build fused to the chest.
+
+- **Build him with open arms and fold them in the rig.** The reference sheet shows an attack frame with the arms off the
+  body. That model is kept in `assets/models/source/` and named in `MODEL`; `STANDS` names the clip whose first pose is
+  written as `<name>.glb`, so that the model without a skeleton stands folded too. The viewer places each file by the
+  middle of its own box at rest, and open arms make another box than folded ones: he jumped 10 cm whenever a clip began.
+  `build.py` moves every clip to where the standing model is (`hold_dagger.place`).
+- **Folded arms** are two wide sleeves in the place of one. `p.squeeze` makes a forearm flatter and narrower along its own
+  axes, and the hand is shrunk and drawn back into the sleeve. `SHUT` says where the wrists lie and how much is
+  squeezed. The cuffs then lie in each other, which `clip_skin.py` reports as the forearms crossing in every clip;
+  see with `look.py` that the bar is closed from the front, both sides and above. Such a bone has scale keys: read a clip
+  with them, or the hands look as if they came through.
+- **Legs that nobody sees.** `HIDDEN` gives the thighs and shins as capsules. The habit is a `Cloak` that hangs from the
+  belt (`shoulders` at the waist, `closed`) and falls over them, and `p.stand` puts him down on them as if they had skin.
+  `SETTLE` stays empty for such a body: it does not count cloth, and would let him down until his trunk touches.
+- **The hem stays down.** Measure it on the skin, key by key, and not on the net: its lowest corner stays at 0 while
+  another part rises 15 cm. What lifted it was, in turn: feet among the hidden limbs (leave them out), a heel or a foot
+  lifted as for bare legs (1 cm and 8 degrees are enough), a run gait that kicks back (use the walk's at the run's
+  speed), too soft a hold on the shape (`HOLD`), and the last push off the hidden limbs, which `cloth.py` now leaves out.
+- **Every hem corner belongs to the cloth.** Sixteen corners counted as body, being farther out than `sort` looked, made
+  the cloth burst at 25 units a second. When "moves on at" is large, look for skin that `sort` missed first.
+- **Paint by the way the skin faces.** The hood is a thin shell: its dark inside and brown outside lie 1 cm apart, and so
+  do cuff and hand. In `mend(s)`, `s.out` tells them apart where place cannot.
+- **Falling inside a habit.** On his knees the hidden legs carry him, and the hips went up again as he tipped over them.
+  Let him kneel upright, part the knees a little and fall forward between them with the legs trailing behind, and print
+  the hips' height: it should only fall. A wide sleeve hangs a hand's breadth below its wrist, so on the ground lay it on
+  its side, or it props the shoulder up.
+- **Compare a death with the sprite at one scale.** `clip_sheet.py` enlarges every sprite frame to fill its tile, so the
+  sheet showed a small heap as large as a body stretched out: he ended nearly twice as wide as the sprite, and it looked
+  right. Measure each frame's height and width against the standing one's, and the clip's at the same moments.
+- **In the viewer he falls as a ragdoll**, not with this clip (`godot/README.md`, "Fighting"), so look at that too: put one
+  on open ground (`herd.add([record, place])`), kill him (`herd.wound(c, 9999)`) and take pictures as he falls and lies.
+  The physics gives a squeezed forearm its full size back; the hand stays drawn in, so his sleeves end without hands.
+- **An arm that passes close by its shoulder whips**: the elbow turns over in two or three keys. Print how far each wrist
+  is from its shoulder, keep that above a third of the arm, and give the elbow's way a row in between.
+
+## Bare bones, and a head that comes off
+
+What the Lich taught: a skeleton in a cuirass, with a loincloth, whose crown and head leave the body as he dies.
+
+- **Every bone is one stiff piece.** `sort(s)` names the pieces, each goes to its bone whole (`s.give`), and `s.part` cuts
+  two where they meet. Nothing blends but the cuirass's waist, the neck, the boots and the cloth. Draw the pieces in
+  colour from all sides first: a cut leaves a clean ring only where the border between two pieces is one.
+- **A joint that opens shows what closes it.** A flat patch at a bent knee looks like a sawn bone. `swell` closes the
+  upper piece with a round end instead (0.025 at the knee, 0.015 at the elbow). `like` gives the skin whose colour the
+  closing gets: the rim of an arm hole is painted partly as sleeve, partly as shadow.
+- **A ring round something** (a crown on a skull) leaves two rings in it when it is cut off. `wall` closes them with one
+  wall from ring to ring; the crown's own side stays open (`bare`), as it is a band. Where the generator filled the
+  front between the two, count that filling to the crown, and the wall becomes the forehead.
+- **A part that comes off** needs only a bone of its own and `Pose.loose`: a share of the way from where its
+  parent carries it to a place in the world, so it leaves without a jump. Leave it out of `p.stand`, or the body is held
+  up by the head. Lift a crown straight off the skull before it tilts, and give its way as an offset from the skull's
+  middle, or it leaves through the bone. In the viewer it stays on: the ragdoll makes bodies only of bones long enough (`LIMB` in
+  `creatures.gd`), and a head is not.
+- **A narrow loincloth over bare thighs.** Only what lies under its width pushes it, or a thigh kicked out sideways lifts
+  it level; and its halves may lag behind each other by 12 degrees at most (`TORN`), or it stretches between them.
+- **What `clip_skin.py` says of him.** Stiff ends that turn about one point cross at every joint, in every clip ("one limb
+  folding"), and so do the heads of the thighs under the belt and the sleeves in the arm holes. Those stay; look at each
+  joint at its widest bend instead. Hands, boots and the two legs must still be clear.
+- **Look from below too** when the death lifts the legs: the generator had painted the inside of the belt as bone.
+- **Most of him does not change with the tier.** A row in `MATERIALS` with one colour four times keeps a material as it
+  is, and keeps its neighbour's colour off it. The sprite's own lit colours for everything washed him out.
 
 ## A body that is not humanoid
 
@@ -221,8 +292,9 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   roll with the upper arm so that neither joint is wrung.
 - **Cloth over a raised thigh.** Test the cloth against the leg from its middle down, not at its root: a
   point just below the root clears a raised thigh only when the cloth stands out like a shelf.
-- **Death.** Name the clip in `SETTLE` (a flyer's not: "A flyer"), which lets the body down onto the ground. Then check that each limb lies
-  on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
+- **Death.** Name the clip in `SETTLE`, which lets the body down onto the ground (not a flyer's: "A flyer"; nor that of
+  a body whose legs are hidden: "A habit"; nor that of one that is off the ground as it falls, or loses a part: "Bare
+  bones"; `p.stand` puts those down). Then check that each limb lies on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
 - **A shield or a hem that reaches the ground** lifts the whole body, in every clip, and the feet hover. It shows
   as a "highest" above 0% in `keep_ground.py --measure`, in a clip without a jump. Aim the arm or the cloth higher.
 

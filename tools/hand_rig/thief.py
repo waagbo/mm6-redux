@@ -48,7 +48,6 @@ def sort(s):
     together with it only at the left bracer, before the chest and in the collar. Each piece is sure of the skin that
     lies well inside it, and the rest goes to the piece it is nearest to along the surface."""
     x, y, z = s.at.T
-    surface, every = Surface(s.at, s.edges), np.ones(len(x), bool)
     off = np.abs(x - MID)
     wide = np.interp(y, [1.10, 1.30, 1.40, 1.50], [0.345, 0.325, 0.285, 0.245])
     out = np.hypot(off / wide, z / np.interp(y, [1.4, 1.5], [0.155, 0.13]))         # 1 is between body and cloak
@@ -67,8 +66,7 @@ def sort(s):
     collar = (y > 1.46) & (y < 1.555)                       # its two layers, and the neck in it
     cloak, body = cloak | collar & (ring > 1.0), body | collar & (ring < 0.8)
     sure = {"cloak": cloak, "body": body}
-    far = {name: surface.distance(np.flatnonzero(where), every) for name, where in sure.items()}
-    nearest = np.stack(list(far.values())).argmin(0)
+    nearest = Surface(s.at, s.edges).nearest(sure)
     nearest[(x > 0.3325) & (y > 0.965) & (y < 1.026) & (z > 0.07) & (z < 0.11)] = 0     # a shred of cloak on the bracer
     return {name: nearest == k for k, name in enumerate(sure)}
 

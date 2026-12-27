@@ -1,0 +1,61 @@
+# Testing
+
+Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE.md) lists them: `make selftest` for the viewer, `make quests` as well for anything a quest goes through. Each must pass, but for the [known failures](#known-failures). There is no CI: a person or an agent starts every run on a machine that has the game.
+
+![Testing](testing/testing.drawio.svg)
+
+## Test types
+
+`<godot>` is `python3 tools/queue.py -- ~/Applications/Godot_4.7.2.app/Contents/MacOS/Godot`: every run waits its turn in the queue that all sessions share. `make queue` shows who runs and who waits.
+
+| Type | Command | Runs | Catches | Fakes |
+| ---- | ------- | ---- | ------- | ----- |
+| Self-test (`selftest.gd`) | `make selftest` | before a merge that changes the viewer or a tool feeding the build; its window must stay visible | a rule, a screen or a number that no longer matches the game | the party is put in place, the clock and dice are set, creatures keep a truce, sounds are noted and not played |
+| Quest tests (`tests/quests_test.gd`) | `make quests`; a few with `QUESTS="83 126"` or `WHERE="d06"` | before a merge that touches scripts, buildings, doors, travel, collision or the party's start | a quest that a player can no longer walk through from New Game to its end | creatures stand still and are peaceful, the party has 1000 food, an earlier quest is taken as solved |
+| Focused tests (`tests/`) | `<godot> --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd`; `<godot> --headless --path godot/mm6_redux -s tests/stairs_test.gd`, the same with `music_test.gd` | by hand, after a change to spells, to the player's walking or to the music | a wrong cost, missile or damage of a spell; a step that cannot be climbed; a map with the wrong track | the caster, its target and its dice are set up; the stairs are built by the test |
+| Ground checks (`selftest.gd`) | `<godot> --headless --path godot/mm6_redux -- --map oute3 --terrain <folder>`; for relief, `--bump-shots <folder>` in place of `--terrain <folder>`. Without `--headless` they also save pictures | after `make hd`, or a change to the ground or relief | high resolution ground that one falls through or that moves creatures; a surface without relief | nothing |
+| Creature checks (`.claude/skills/sprite-to-3d/scripts`) | `.venv/bin/python <scripts>/check_model.py goblin`, then `clip_hits.py` and `clip_skin.py` the same way | after a creature's model, rig or clip changes | a missing clip, a length unlike the sprite's, a weapon through the body, a torn skin | nothing: they read the model files, without the viewer. `clip_hits.py` and `clip_skin.py` list findings to look at and never fail |
+
+## Coverage
+
+| Part | Self-test | Quest tests | Other tests | By hand | Not covered |
+| ---- | --------- | ----------- | ----------- | ------- | ----------- |
+| Main | clock, timetable, coach, ship and foot travel, Town Portal, New Game, the viewer's keys | trips over several maps | music on every built map | | coach and ship routes that no test takes |
+| Screens | places, words and buttons of every screen, in wide and 4:3 windows | talking to people, waiting on the Rest screen | the Spellbook, as spells are cast from it | | how they look: the self-test saves a picture of each, and no step asks anyone to open them |
+| Fighting | members' numbers, blow, shot, death, conditions, days without rest | | the 37 spells that are built, bursts, ragdolls | | a creature that flees when it is low on hit points |
+| Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 17 maps | walking and finding the way on 17 maps | the high resolution ground; relief | the look of the ground | 46 of the 67 maps are never walked in; the frame time is printed, not judged |
+| Event scripts | members' numbers and conditions, dates, quests, items | dialogue of the quests played | | | what the viewer cannot do is skipped with a note in the log, and no test counts the notes |
+| Viewer assets | each picture, sound and list a check needs is there | | relief for every surface of a map | | |
+| Asset build, Decoder | only through what the viewer shows | | | | neither has a test of its own |
+| Artwork tools | | | clips, collisions, skin | each clip against its sprite | |
+| FAQ | | | | | nothing checks that its texts are true or that the page opens |
+
+Nobody listens either: every test is silent, so a sound that is played but wrong to the ear goes unnoticed.
+
+## Known failures
+
+These fail on `main` too, by which high resolution ground is there (`make hd` makes it). Anything else that fails is new.
+
+| Test | When | What fails |
+| ---- | ---- | ---------- |
+| Self-test | with the high resolution ground of New Sorpigal | "using the body searches it" |
+| Self-test | without it | "20 m from a hostile Goblin R does not open the Rest screen", and "where the game refuses R, near a hostile creature, he stays" |
+| Quest tests | with the high resolution ground of Castle Ironfist | quest 86, "Find Lord Kilburn's Shield", cannot reach the edge of the map; it is solved on the game's own ground: `<godot> --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd -- 86 --original-terrain` |
+
+Two checks of the self-test also fail once in a while, by chance: "a standing creature makes its gesture" and "every creature has ground or floor under it". Run it again: a failure that stays is real.
+
+## Manual checks
+
+### The ground looks right
+
+When: the high resolution ground of a map is made or changed.
+
+1. Follow step 4 of the [hd-terrain skill](../.claude/skills/hd-terrain/SKILL.md): it saves each view with both grounds and stacks them with `compare.py`.
+2. It passes when nothing in the skill's list of faults shows: the shore keeps its ragged outline, land and water are where the game has them, and nothing floats or is buried.
+
+### A creature matches its sprite
+
+When: a creature's model, rig or clip is made or changed.
+
+1. Follow step 5 of the [sprite-to-3d skill](../.claude/skills/sprite-to-3d/SKILL.md): it makes one sheet for each clip, the sprite's frames above the model's.
+2. It passes when the skill's four criteria hold in every sheet: true to the original, every pose there, nothing collides, and an archer fetches its arrow.

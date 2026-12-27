@@ -202,7 +202,6 @@ creature.
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
 | Ghost, Evil Spirit, Specter | `Ghost` | still a sprite | `d11` Corlagon's Estate, also called up by event 71 |
-| Lich, Greater Lich, Power Lich | `Lich` | still a sprite | `d11` |
 | Ooze, Acidic Ooze, Corrosive Ooze | `Ooze` | still a sprite | `d06` Dragoons' Caverns |
 | Bat, Giant Bat, Vampire Bat | `Bat` | old model, HD pending; no rig, so no walking, running or attack | `d05` Snergle's Caverns |
 | Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf` | old model, HD pending | `d05`: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
@@ -230,7 +229,6 @@ The same for `outd2` and its four dungeons (`coverage.py outd2`).
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
-| Novice, Initiate, Master Monk | `Monk` | still a sprite | `t2` Temple of the Fist, `t4` Temple of the Sun |
 | Cobra, King Cobra, Queen Cobra | `Cobra` | old model, HD pending; no rig, so no walking, running or attack | `t3` Temple of Tsantsa |
 | Defender, Sentinel, Guardian of VARN | `Jackalman` | old model, HD pending | `d04` Hall of the Fire Lord (one placed) |
 | Minotaur, Minotaur Mage, Minotaur King | `Minotaur` | old model, HD pending | `t4` |
