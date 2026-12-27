@@ -191,7 +191,7 @@ costs. In short:
 | Jointed legs (spider, insect) | The service refuses them. Hand-built, as the Spider (`references/hand-rig.md`, "A body that is not humanoid") |
 | Wings (bat, dragon) | The service refuses them. Hand-built, as the Blood Sucker (`references/hand-rig.md`, "A flyer") |
 | No limbs (ooze) | The service refuses it. Hand-built, as the Ooze (`references/hand-rig.md`, "A body without limbs") |
-| Snake, blob, ghost | The service refuses them. Hand-built: write the solve for its body in `posing.py` first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
+| Snake, ghost | The service refuses them. Hand-built: write the solve for its body in `posing.py` first. Until then flinch, fidget and death are made by moving the whole model, and walking, running and attack are missing (say so) |
 | Shoots a bow | By the service, as "holds a weapon", then `references/archers.md` |
 
 Whatever the route, the creature ends with `<name>_rigged.glb`, `_walking.glb`,

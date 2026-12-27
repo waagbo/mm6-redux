@@ -46,8 +46,8 @@ Any file may give:
 - SEEN, how many times as high as the body the sprite's picture is, for a flat one that is drawn from above: the viewer
   makes a model as high as the picture. WET, how rough its skin is, from 0 to 1.
 cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), lich.py
-(bare bones, cut where they meet), spider.py, bloodsucker.py and ooze.py (no limbs) are the examples to start from; references/hand-rig.md
-in the sprite-to-3d skill is the way to make one.
+(bare bones, cut where they meet), spider.py, bloodsucker.py and ooze.py (no limbs) are the examples to start from;
+references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
@@ -264,7 +264,7 @@ def welded(mesh):
 
 def marked(obj, tall):
     """Add three points in a row, a triangle without any area, `tall` times as high as the body: nothing shows, but the
-    viewer makes a model as high as the sprite's picture, and a flat body that is drawn from above is lower than that."""
+    viewer makes a model as high as the sprite's picture, and a flat body drawn from above is lower than that."""
     bm = bmesh.new()
     bm.from_mesh(obj.data)
     own = bm.verts.layers.deform.active
@@ -586,7 +586,7 @@ class Clips:
         for f, pose in enumerate(poses):
             pose_at(pose, f / frames)
         flow(poses, loop=name in LOOPS)
-        self.off = self.net.follow(name in LOOPS) if self.net else 0.0
+        self.off = self.net.follow(name in LOOPS) if self.net else None
         if self.cloak:      # the body lands by its own skin, for the cloak must not carry it, and the cloak falls round it
             for pose in poses:
                 self.land(pose, settle, self.bare)
@@ -716,8 +716,11 @@ def main():
                                      creature.BLADE)
             print(f"RIG   {clip}: daggers in hand, the body moved by {np.round(shift, 3).tolist()} to keep its place")
         clips.clear()
-        print(f"RIG   {clip}: {seconds:.4g} s"
-              + (f", the skin within {clips.off / np.ptp(at[:, 1]) * 100:.0f}% of its height of the shape" if net else ""))
+        print(f"RIG   {clip}: {seconds:.4g} s")
+        if net:
+            off = clips.off / np.ptp(at[:, 1])
+            print(f"RIG   {clip}: the skin is {off.max():.0%} of its height off the shape at worst, and at the worst key "
+                  f"{(off > 0.1).mean(1).max():.0%} of it more than a tenth")
     print(f"RIG   {name} written to {out} in {time.time() - started:.1f} s")
 
 

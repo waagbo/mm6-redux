@@ -283,7 +283,8 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
 
 - **The clips say nothing of bones.** The file gives a `NET` (how far its bones are apart, on the top and underneath) and
   each clip calls `NET.mould(pose, shape)`, where `shape` takes places on the body at rest and gives where they go.
-  The bones follow it, and the build says how far the skin is from the shape at worst. Try the hardest clip on a
+  The bones follow it, and the build says how far the skin is from the shape at worst, and how much of it is far
+  off. What the shape folds or stretches most is the worst; look at it in a close-up. Try the hardest clip on a
   plain slab of the sprite's measures before paying for a sheet.
 - **Write the shape in the sprite's pixels.** The Ooze's is drawn from about 10 degrees above, so a place's height in the
   picture is y + 26 - 0.17 z. Side views give z, the front view x.
@@ -296,7 +297,8 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
   `clip_hits.py` says SINKS at a single moment, look there for a shape that jumps.
 - **A flat body's size.** The viewer makes a model as high as the sprite's picture, and a picture from above is higher
   than a slab is. `SEEN` adds a mark that nobody sees at that height (the Ooze: 87 pixels for a slab of 43); without it
-  the slab would become a mound three times as high as it should be. `WET` is how rough the skin is, 0.25 for slime.
+  the slab would become twice as large each way. The checks give their shares of the height with the mark, so for
+  the Ooze's own height each counts double: 1% there is 2% of the slab. `WET` is how rough the skin is, 0.25 for slime.
 - **Keep a thin floor.** Where the top sinks (a crater, a puddle), leave a fifth of the height above the underside, or
   the two cross.
 
@@ -332,5 +334,6 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
   checked then (the Goblin, the female Cannibal) show crossings now that nobody had seen.
 - For a net of bones every arm counts as a limb and the rest as one more. A handful of triangle pairs beside an arm's
   disc, on the rim, is a pucker of the skin (the Ooze's walk: 6 of 56,000 triangles); more than that is a fold.
+  An arm is one part to it, so it cannot tell when an arm passes through itself: look at a hoop from several sides.
 - `CROSSES` between cloth or feathers and the thigh under them is contact, if a close-up shows the one lying on the
   other. A calf on its own thigh in a run is flesh folding. A shin through the other leg is a fault.

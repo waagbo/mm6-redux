@@ -12,24 +12,28 @@ import numpy as np
 from blob import Arm, Net, Tube, bell
 from posing import curve, looped, smooth
 
-MODEL = "assets/models/source/ooze_flat.glb"
+MODEL = "assets/models/source/ooze_flat.glb"      # the generator's, by turn_y.py: -90 degrees, then 1.4714 1.468 1
 STANDS = "fidget"
 PX = 1.626 / 252                # the slab is 252 pixels wide in the front view
-SEEN = 87 / 43                  # the picture is as high as the slab is deep: 87 pixels, where the slab is 43 high
-WET = 0.25
+SEEN = 87 / 43                  # the picture is 87 pixels high, for it shows the top of the slab too, which is 43 high
+WET = 0.25                      # slime
 JOINTS = {"Body": (0, 15 * PX, 0), "BodyEnd": (0, 40 * PX, 0)}
 BONES = [("Body", "Body", "BodyEnd", None)]
 
 
 def knob(name, x, z, edge):
-    return Arm(name, (x * PX, z * PX), [(r * edge * PX, n) for r, n in ((0.09, 5), (0.24, 6), (0.52, 7), (1.0, 9))], 0.62 * edge * PX,
-               12 * PX, [0.8 * edge * PX, 0.5 * edge * PX, 0.2 * edge * PX])
+    """A small arm, whose disc is `edge` wide from its middle."""
+    edge *= PX
+    return Arm(name, (x * PX, z * PX), [(r * edge, n) for r, n in ((0.09, 5), (0.24, 6), (0.52, 7), (1.0, 9))],
+               0.62 * edge, 12 * PX, [0.8 * edge, 0.5 * edge, 0.2 * edge])
 
 
-RINGS = ((3.5, 6), (7, 7), (11, 7), (16, 8), (22, 8), (29, 9), (37, 10), (47, 11), (58, 12), (72, 14))
-TENTACLE = Arm("Arm", (12 * PX, 10 * PX), [(r * PX, n) for r, n in RINGS], 46 * PX, 12 * PX, [r * PX for r in (45, 26, 10)])
+RINGS = ((3.5, 6), (7, 7), (11, 7), (16, 8), (22, 8), (29, 9), (37, 10), (46, 11), (56, 12), (67, 14))
+TENTACLE = Arm("Arm", (12 * PX, 10 * PX), [(r * PX, n) for r, n in RINGS], 46 * PX, 12 * PX,
+               [r * PX for r in (45, 26, 10)])
 BACK, LEFT, RIGHT = knob("Back", -52, -72, 34), knob("Left", -88, -4, 29), knob("Right", 84, -48, 25)
-NET = Net("Slab", 32 * PX, 45 * PX, [TENTACLE, BACK, LEFT, RIGHT])
+NET = Net("Slab", 28 * PX, 34 * PX, [TENTACLE, BACK, LEFT, RIGHT])
+SOON = 0.045                    # the share of a clip in which an arm goes from a mound to its first pose
 
 
 def skin(s):
@@ -40,17 +44,28 @@ def moment(k, frames=6):
     return (k + 0.5) / frames
 
 
-def poses(u, rows, frames=6, soon=0.045):
+def pieces(line):
+    """A line's pieces as rows of (how long and which way it goes in the front view, how far it goes forward)."""
+    x, y, z = np.diff(line, axis=0).T
+    return np.stack([np.hypot(x, y), np.unwrap(np.arctan2(y, x)), z], 1)
+
+
+def poses(u, rows):
     """What a table of an arm's poses gives at a share of the clip: (tube, how much of it has grown). Each row is one
     frame of the sprite: the line from root to tip and how thick it is there, or None where there is none yet. It comes
-    up and goes down as a low mound that stands upright, `soon` before the first of the rows and after the last."""
-    there = [(moment(k, frames), *r) for k, r in enumerate(rows) if r]
+    up and goes down as a low mound that stands upright, SOON before the first of the rows and after the last. Between
+    two of them its pieces turn: if their ends went straight, a tip that swings over would shrink through its arm."""
+    there = [(moment(k), *r) for k, r in enumerate(rows) if r]
     (x, _, z), n = there[0][1][0], len(there[0][1])
     mound = [(x, 24 + 6 * k / (n - 1), z) for k in range(n)], np.linspace(there[0][2][0], 0.55 * there[0][2][0], n)
     first, last = there[0][0], there[-1][0]
-    rows = [(first - soon, *mound), *there, (last + soon, *mound)]
-    line, thick = (curve(u, *((r[0], np.array(r[k], float)) for r in rows)) for k in (1, 2))
-    return Tube(line, thick), float(curve(u, (max(0, first - 3 * soon), 0), (first - soon, 1), (last + soon, 1), (1, 0)))
+    rows = [(first - SOON, *mound), *there, (last + SOON, *mound)]
+    root, bends, thick = (curve(u, *((when, np.array(of(line, thick), float)) for when, line, thick in rows))
+                          for of in (lambda line, _: line[0], lambda line, _: pieces(line), lambda _, thick: thick))
+    long, way, ahead = bends.T
+    line = root + np.cumsum([(0, 0, 0), *zip(long * np.cos(way), long * np.sin(way), ahead)], axis=0)
+    much = curve(u, (max(0, first - 3 * SOON), 0), (first - SOON, 1), (last + SOON, 1), (1, 0))
+    return Tube(line * PX, thick * PX), float(much)
 
 
 def shape(p, change):
@@ -60,8 +75,8 @@ def shape(p, change):
 
 def arms(at, grown):
     """The places with those arms grown out of the slab: [(arm, tube, much)]. Their discs do not overlap."""
-    return at + sum((arm.grown(at * PX, Tube(tube.line[::4] * PX, tube.thick[::4] * PX), much) / PX - at
-                     for arm, tube, much in grown if much > 0), np.zeros_like(at))
+    return at + sum((arm.grown(at * PX, tube, much) / PX - at for arm, tube, much in grown if much > 0),
+                    np.zeros_like(at))
 
 
 def bulge(at, spot, wide, push):
@@ -79,13 +94,14 @@ WHERE = [62, 66, 64, 57, 47, 55]                # the middle of that heap
 
 
 def heaving(u, strong=1.0):
-    behind, before, under, where = (float(looped(u, v)) * s for v, s in ((BEHIND, strong), (BEFORE, strong), (UNDER, strong), (WHERE, 1)))
+    behind, before, under = (float(looped(u, v)) * strong for v in (BEHIND, BEFORE, UNDER))
+    where = float(looped(u, WHERE))
 
     def change(at):
         x, y, z = at.T
         high = np.clip(y / 32, 0, 1.2)
         side = 1 - 0.3 * (x / 126) ** 2
-        rear, front = (bell(np.maximum(np.abs(z - at) - 14, 0), 54) * side for at in (-57, where))
+        rear, front = (bell(np.maximum(np.abs(z - middle) - 14, 0), 54) * side for middle in (-57, where))
         up = rear * behind * (38 + 24 * high) + front * (under * 56 * (1 - high) + before * 60 * high)
         # the rim: behind it leaves the ground, and in front it stands on three lobes with hollows between them
         hollow = smooth(0.4 - 0.65 * np.cos(2 * np.pi * (x - 6) / 74))
@@ -106,12 +122,18 @@ def running(p, u):
 # --- the attack: an arm rises out of the middle, curls over, whips round in a hoop and sinks back
 
 ATTACK = [
-    ([(6, 24, 6), (5, 27, 5), (3, 30, 4), (0, 32, 3), (-4, 34, 2), (-8, 35, 1), (-12, 36, 0)], [42, 36, 31, 28, 26, 24, 22]),
-    ([(14, 28, 10), (18, 58, 10), (7, 82, 10), (8, 98, 10), (21, 113, 10), (19, 129, 12), (6, 146, 14)], [42, 33, 27, 25, 23, 20, 17]),
-    ([(12, 28, 10), (8, 62, 10), (0, 88, 10), (4, 106, 12), (18, 118, 15), (36, 119, 19), (46, 111, 23)], [38, 29, 25, 24, 24, 24, 23]),
-    ([(16, 28, 8), (13, 60, -2), (-10, 88, -8), (-8, 118, 4), (24, 134, 22), (64, 122, 44), (70, 82, 62)], [38, 27, 19, 18, 21, 25, 27]),
-    ([(12, 28, 10), (8, 62, 10), (1, 88, 10), (2, 106, 10), (10, 122, 11), (24, 134, 13), (40, 138, 16)], [38, 29, 25, 24, 23, 22, 22]),
-    ([(14, 28, 10), (16, 54, 10), (8, 74, 10), (14, 90, 10), (20, 104, 10), (14, 117, 13), (6, 129, 16)], [42, 34, 28, 25, 24, 21, 17]),
+    ([(6, 24, 6), (5, 27, 5), (3, 30, 4), (0, 32, 3), (-4, 34, 2), (-8, 35, 1), (-12, 36, 0)],
+     [42, 36, 31, 28, 26, 24, 22]),
+    ([(14, 28, 10), (18, 58, 10), (7, 82, 10), (8, 98, 10), (21, 113, 10), (19, 129, 12), (6, 146, 14)],
+     [42, 33, 27, 25, 23, 20, 17]),
+    ([(12, 28, 10), (8, 62, 10), (0, 88, 10), (4, 106, 12), (18, 118, 15), (36, 119, 19), (46, 111, 23)],
+     [38, 29, 25, 24, 24, 24, 23]),
+    ([(16, 28, 8), (13, 60, -2), (-10, 88, -8), (-8, 118, 4), (24, 134, 22), (64, 122, 44), (70, 82, 62)],
+     [38, 27, 19, 18, 21, 25, 27]),
+    ([(12, 28, 10), (8, 62, 10), (1, 88, 10), (2, 106, 10), (10, 122, 11), (24, 134, 13), (40, 138, 16)],
+     [38, 29, 25, 24, 23, 22, 22]),
+    ([(14, 28, 10), (16, 54, 10), (8, 74, 10), (14, 90, 10), (20, 104, 10), (14, 117, 13), (6, 129, 16)],
+     [42, 34, 28, 25, 24, 21, 17]),
 ]
 
 
@@ -121,9 +143,12 @@ def attack(p, u):
 
 # --- the flinch: knobs thrown up all over, highest in the third and the fourth frame
 
-HUMP = [(12, 26, 8), (14, 28, 7), (17, 30, 7), (20, 32, 6), (23, 34, 6), (26, 35, 6), (29, 36, 6)], [44, 40, 36, 32, 29, 26, 23]
-BENT = [(12, 28, 10), (10, 45, 8), (10, 58, 8), (24, 68, 8), (40, 76, 8), (34, 88, 8), (20, 94, 8)], [34, 23, 20, 18, 18, 18, 17]
-HOOK = [(14, 28, 10), (12, 42, 8), (14, 52, 8), (20, 59, 8), (29, 62, 8), (38, 60, 8), (45, 55, 8)], [40, 31, 26, 22, 20, 19, 18]
+HUMP = ([(12, 26, 8), (14, 28, 7), (17, 30, 7), (20, 32, 6), (23, 34, 6), (26, 35, 6), (29, 36, 6)],
+        [44, 40, 36, 32, 29, 26, 23])
+BENT = ([(12, 28, 10), (10, 44, 8), (10, 56, 8), (24, 66, 8), (40, 75, 8), (36, 90, 10), (21, 100, 11)],
+        [34, 23, 19, 17, 17, 17, 16])
+HOOK = ([(14, 28, 10), (12, 42, 8), (14, 52, 8), (20, 59, 8), (29, 62, 8), (38, 60, 8), (45, 55, 8)],
+        [40, 31, 26, 22, 20, 19, 18])
 STUB = [(-52, 24, -72), (-51, 27, -71), (-50, 30, -70), (-49, 33, -69)], [24, 19, 16, 14]
 THROWN = [(-52, 26, -72), (-48, 40, -68), (-45, 51, -66), (-43, 62, -64)], [25, 16, 15, 20]
 SUNK = [(-54, 26, -72), (-52, 32, -70), (-49, 38, -68), (-44, 42, -66)], [26, 21, 19, 17]
@@ -134,13 +159,13 @@ BUD = [(82, 24, -48), (81, 30, -48), (82, 35, -48), (87, 36, -47)], [18, 13, 12,
 KNOBS = [(TENTACLE, [None, HUMP, BENT, BENT, HOOK, HUMP]), (BACK, [None, STUB, THROWN, THROWN, SUNK, STUB]),
          (LEFT, [None, None, CLUSTER, CLUSTER, LOW, None]), (RIGHT, [None, None, TWIG, TWIG, BUD, None])]
 #          frame: a     b     c  d  e     f
-SMALLER = (0, 0.15, 1, 1, 0.55, 0.15)
+LUMPY = (0, 0.15, 1, 1, 0.55, 0.15)              # how far the lobes of the rim are out
 LOBES = [((-120, 18, -22), 40, (-18, 15, 0)), ((-108, 10, 84), 42, (-20, 9, 8)), ((-38, 16, 126), 52, (0, 15, 12)),
          ((116, 16, -10), 34, (14, 15, 0)), ((62, 16, 120), 50, (6, 15, 10)), ((14, 26, 76), 50, (0, 15, 0))]
 
 
 def flinch(p, u):
-    much = float(curve(u, (0, 0), *((moment(k), v) for k, v in enumerate(SMALLER)), (1, 0)))
+    much = float(curve(u, (0, 0), *((moment(k), v) for k, v in enumerate(LUMPY)), (1, 0)))
 
     def change(at):
         out = arms(at, [(arm, *poses(u, rows)) for arm, rows in KNOBS])
@@ -203,4 +228,4 @@ def death(p, u):
 
 CLIPS = {"fidget": (0.75, fidget), "walking": (0.75, walking), "running": (0.5, running), "attack": (0.75, attack),
          "flinch": (0.75, flinch), "death": (0.625, death)}
-SETTLE = ()
+SETTLE = set()          # none: the shapes keep to the ground by themselves
