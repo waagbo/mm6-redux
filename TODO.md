@@ -195,14 +195,13 @@ nothing else stands in their way unless said. They have no test yet.
 What the coverage report of the `sprite-to-3d` skill lists as not an HD model yet
 (`coverage.py outd3`; issue #54). Each wants an HD model with a rig and all six clips. An old
 model is redone, rig and clips included. Bodies the rigging service cannot take (Bat, Cobra,
-Ghost, Ooze) get a hand-built rig from `tools/hand_rig`. It can do legs, as the Spider's, and
-wings, as the Blood Sucker's; a snake's body, a blob and a ghost are to be added with the
-creature.
+Ghost) get a hand-built rig from `tools/hand_rig`. It can do legs, as the Spider's, and
+wings, as the Blood Sucker's, and a body without limbs, as the Ooze's; a snake's body and a ghost
+are to be added with the creature.
 
 | Creatures (the three tiers) | Kind | Shown as | Where |
 |---|---|---|---|
 | Ghost, Evil Spirit, Specter | `Ghost` | still a sprite | `d11` Corlagon's Estate, also called up by event 71 |
-| Ooze, Acidic Ooze, Corrosive Ooze | `Ooze` | still a sprite | `d06` Dragoons' Caverns |
 | Bat, Giant Bat, Vampire Bat | `Bat` | old model, HD pending; no rig, so no walking, running or attack | `d05` Snergle's Caverns |
 | Dwarf, Dwarf Warrior, Dwarf Lord | `Dwarf` | old model, HD pending | `d05`: Snergle is a Dwarf Lord, and his door (event 9) calls up more |
 | Fighter, Soldier, Veteran | `FighterChain` | old model, HD pending | `d06` |

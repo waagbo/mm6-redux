@@ -71,6 +71,10 @@ class Glb:
                 np.array([np.linalg.inv(m)[:3, 3] for m in inverse]),
                 [slot.get(above.get(n), -1) for n in skin["joints"]])
 
+    def top(self):
+        """The node of the skeleton's top joint: the hips, or the root of a body that has none."""
+        return self.doc["skins"][0]["joints"][self.joints()[2].index(-1)]
+
     def save(self, path):
         doc = json.dumps(self.doc, separators=(",", ":")).encode()
         doc += b" " * (-len(doc) % 4)

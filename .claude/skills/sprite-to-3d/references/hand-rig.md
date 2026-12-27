@@ -4,7 +4,7 @@
 rigging service. It costs no credits, a rebuild takes 5 to 25 seconds (with much cloth 90 to 110; name one clip
 to build only that, and build several clips side by side), and every pose is written down as numbers read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
-It builds three kinds of body:
+It builds four kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
@@ -15,9 +15,9 @@ It builds three kinds of body:
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
   not humanoid" first, then "A flyer".
+- **A body without limbs**, that swells, sinks and runs. The Ooze (`ooze.py`) is the example: "A body without limbs".
 
-A snake's body on the ground, a blob and a ghost have no solve in `posing.py` yet: add it with the first creature that
-needs it.
+A snake's body on the ground and a ghost have no solve in `posing.py` yet: add it with the first creature that needs it.
 
 ## The files
 
@@ -27,6 +27,7 @@ needs it.
 | `posing.py` | Turns, limbs that reach, tables of key poses for arms, wrists, fists and legs, a hand round a staff, a walk and a crawl whose feet stand still, hanging cloth, a wing, a bending neck or tail, curves through key poses. No Blender |
 | `limbs.py` | Finds the limbs of a body that is not a humanoid, their centre lines and how bones share their skin. No Blender |
 | `cloth.py` | A cloak round the whole body, that falls as cloth over the posed clip. No Blender |
+| `blob.py` | A net of bones over a body without limbs, moved by a function of places, and arms that grow out of it. No Blender |
 | `<name>.py` | One creature kind: its joints and bones, `skin(s)`, the clips and `SETTLE`. Copy the example of its kind |
 | `mend.py` | Repaints, in the model's own texture, what the generator painted in the colour of what it touches |
 | `look.py` | Close-up pictures of a model or a clip at any moment, with a grid for reading joints |
@@ -276,6 +277,41 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   that every part lies down, both wings too, and that the body rises no higher than the sprite's on the way.
   A tail that lashes from one side to the other passes straight down and lifts the whole body; curl it up for that moment.
 
+## A body without limbs
+
+What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its middle and bursts.
+
+- **The clips say nothing of bones.** The file gives a `NET` (how far its bones are apart, on the top and underneath) and
+  each clip calls `NET.mould(pose, shape)`, where `shape` takes places on the body at rest and gives where they go.
+  The bones follow it, and the build says how far the skin is from the shape at worst, and how much of it is far
+  off. What the shape folds or stretches most is the worst; look at it in a close-up. Try the hardest clip on a
+  plain slab of the sprite's measures before paying for a sheet.
+- **Write the shape in the sprite's pixels.** The Ooze's is drawn from about 10 degrees above, so a place's height in the
+  picture is y + 26 - 0.17 z. Side views give z, the front view x.
+- **An arm** (`Arm`, `Tube`) takes the skin of a disc on the top. Discs must not overlap. It ends in half a ball round
+  the last place of its line, so the tip is that much farther. Let it come up as a mound that stands upright and bend
+  it only when it has wholly grown: skin that is half flat turns inside out when an arm leans over. Between two poses
+  its pieces must turn (`pieces` in `ooze.py`): when the points of its line went straight, a tip that swung over shrank
+  through its own arm, and a thorn shot out of the Ooze between two of the sprite's frames. No check said so. Read
+  the columns between the sprite's frames too, and expect a distance from the shape that jumps in the build's report.
+- **All bones start at the root's point.** So the viewer finds no body to make a ragdoll of and shows the death clip,
+  where bones at their own places would give it a stiff board that tips over. The price is that a bone which turns
+  far from one key to the next swings its skin through the floor between them. `Net.follow` spreads such turns; if
+  `clip_hits.py` says SINKS at a single moment, look there for a shape that jumps.
+- **A flat body's size.** The viewer makes a model as high as the sprite's picture, and a picture from above is higher
+  than a slab is. `SEEN` adds a mark that nobody sees at that height (the Ooze: 87 pixels for a slab of 43); without it
+  the slab would become twice as large each way. The checks give their shares of the height with the mark, so for
+  the Ooze's own height each counts double: 1% there is 2% of the slab. `WET` is how rough the skin is, 0.25 for slime.
+- **No coarser meshes for the distance** in the clips that stretch the skin (the Ooze's attack, flinch and death): set
+  `meshes/generate_lods=false` in their `.import` files. Godot judges by the skin at rest which triangles nobody will
+  miss, and drops those that `finer` cut for the arm; seven metres away its tip was a prism.
+- **Normals of its own for each of those clips** (`STRETCHED` in the creature's file, `normals.py`). Godot turns a
+  normal with the bone's matrix as it is, so where a bone stretches the skin, the skin is shaded with its lumps too
+  steep: the Ooze's arm was 55 degrees off on average and looked like crumpled foil, now it is 15. The clip sheets do
+  not show this, because Blender works the normals out anew: look at the arm in the viewer, close up.
+- **Keep a thin floor.** Where the top sinks (a crater, a puddle), leave a fifth of the height above the underside, or
+  the two cross.
+
 ## What to know about each clip
 
 - **Walking.** The viewer plays the clip at speed / 1.4, so a second of it covers 1.4 m whatever the creature.
@@ -306,5 +342,8 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   the Goblin's figures) and by `look.py` at the worst place it names.
 - `CROSSES` counts knees and elbows since the Spider; before that a joint's skin was left out, and creatures
   checked then (the Goblin, the female Cannibal) show crossings now that nobody had seen.
+- For a net of bones every arm counts as a limb and the rest as one more. A handful of triangle pairs beside an arm's
+  disc, on the rim, is a pucker of the skin (the Ooze's walk: 6 of 56,000 triangles); more than that is a fold.
+  An arm is one part to it, so it cannot tell when an arm passes through itself: look at a hoop from several sides.
 - `CROSSES` between cloth or feathers and the thigh under them is contact, if a close-up shows the one lying on the
   other. A calf on its own thigh in a run is flesh folding. A shin through the other leg is a fault.

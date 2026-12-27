@@ -32,6 +32,7 @@ from fix_rig import Glb, plan
 from steady_weapon import Clip
 
 ALLOWED = 0.01          # share of the height a body may go below its ground before it is lifted
+HIDDEN = 0.01           # a bone that a clip makes this small shows and hides a thing (an arrow), which is not body
 
 
 def lowest(clip, world, glb, keep):
@@ -88,21 +89,17 @@ def main():
             if any(n.endswith("Hand") for n in names):           # a four-legged body holds nothing
                 for _, _, weapon in plan(glb)[3].values():
                     keep &= ~weapon
-            # bones that are scaled in the clip (an archer's arrow, shown and hidden) are not body
-            scaled = {c["target"]["node"] for c in animation["channels"] if c["target"]["path"] == "scale"
-                      and np.abs(glb.get(animation["samplers"][c["sampler"]]["output"]) - 1).max() > 1e-3}
+            things = {c["target"]["node"] for c in animation["channels"] if c["target"]["path"] == "scale"
+                      and glb.get(animation["samplers"][c["sampler"]]["output"]).min() < HIDDEN}
             joints, weights = glb.attr("JOINTS_0"), glb.attr("WEIGHTS_0")
             skin = glb.doc["skins"][0]["joints"]
             for j, n in enumerate(skin):
-                if n in scaled:
+                if n in things:
                     keep &= ~((joints == j) & (weights > 0)).any(1)
-            animation = dict(animation, channels=[c for c in animation["channels"] if c["target"]["path"] != "scale"])
             pos = glb.attr("POSITION")[keep]
             height = float(pos[:, 1].max() - pos[:, 1].min())
             clip = Clip(glb, animation)
-            rest = Clip(glb, animation)
-            rest.q, rest.t = clip.rest[None], np.array([n.get("translation", [0, 0, 0]) for n in glb.doc["nodes"]],
-                                                        float)[None]
+            rest = clip.at_rest()
             ground = lowest(rest, rest.world(), glb, keep)[0] - listed.get(name, {}).get("hover", 0) * height
             world = clip.world()
             below = ground - lowest(clip, world, glb, keep)
@@ -123,7 +120,7 @@ def main():
             lift = np.clip(below - ALLOWED * height, 0, None) - drop
             nodes = glb.doc["nodes"]
             above = {c: i for i, n in enumerate(nodes) for c in n.get("children", [])}
-            hips = next(j for j in skin if above.get(j) not in skin)   # the skeleton's top: Hips, or a beast's root
+            hips = glb.top()
             parent = world[:, above[hips], :3, :3] if hips in above else np.tile(np.eye(3), (len(world), 1, 1))
             step = np.linalg.solve(parent, np.stack([np.zeros_like(lift), lift, np.zeros_like(lift)], 1)[..., None])[..., 0]
             channel = next((c for c in animation["channels"]
