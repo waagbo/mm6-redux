@@ -7,10 +7,10 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 
 ## Where things stand
 
-The game has 52 quests (`quests.txt`, the quest bits with a text). 22 have a scenario:
-14 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+The game has 52 quests (`quests.txt`, the quest bits with a text). 23 have a scenario:
+15 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
-#107, #114, #120, #122, #140 and #219, then those through the maps built last
+#107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
 Haven, which a party first reaches on foot: `_walk_to_free_haven()` takes the way #86
 proves, over the edges of Castle Ironfist and Bootleg Bay.
@@ -31,6 +31,11 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
 - A new scenario: run it once with the others, so that `tests/quest_maps.json` gets its
   line and `.godot/quest_times.json` its time; commit the first. A quest that plays a
   blocked one first goes into `AFTER`.
+- Ten seeds do not make ten different walks. The seed picks the creatures, and they stand
+  still, so every run takes the same steps: #120 was solved with ten seeds, 2452 m each
+  time, while the party got stuck on the same mountain from five of nine other places. For
+  ground that no quest has crossed yet, also send the bot over it from several places, in a
+  script (`main.enter(...)`, put the party down, `bot.enter_house(...)`).
 - **After a rebase that touches `tools/`, `rm godot/mm6_redux/assets/.complete` before
   `make build`.** Otherwise the build keeps the old assets and the checks fail for no
   reason in your change. This happened twice: after #32, dates read "month 1"; after #31,
@@ -151,11 +156,6 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
   last one) crashed the panel at `house.gd:319`.
 - **Routes to maps that are not built.** The bot refuses them, as the keeper's board
   greys them out.
-
-## Finding out why a scenario stops
-
-- The log names each step ("use the door of …", "travel to …", "wait 2 days", "wait 1
-  hour") and ends with `FAILED: …`. "cannot be reached" lists the events the bot used, in
 - **Slopes that held the party.** The party climbs ground of up to 50 degrees, but going
   straight up one of 48 or more it could stop dead, on the way to the Hermit's hut (#120).
   Its foot touched the slope and also the seam to the next triangle, at an angle a few
@@ -163,6 +163,11 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
   wall. `player.gd` (`_climb()`) looked only at the first contact and saw floor. Now it looks
   at all of them and steps over the seam as over a low ledge. `tests/stairs_test.gd` walks
   up such slopes.
+
+## Finding out why a scenario stops
+
+- The log names each step ("use the door of …", "travel to …", "wait 2 days", "wait 1
+  hour") and ends with `FAILED: …`. "cannot be reached" lists the events the bot used, in
   order.
 - A map's events are in `extracted/scripts/<map>.json` (`records`: event, op, values),
   with their hints in `g.level.info.events`.

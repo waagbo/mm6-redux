@@ -13,8 +13,9 @@ and the party walks from one outdoor map into the next over their edges, as in t
 ## Quests
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario in
-`tests/quests_test.gd`. Those that cannot be solved yet are in its `BLOCKED` list, with
-the first thing in the way below; `make quests` checks that each stops exactly there.
+`tests/quests_test.gd`, and so has #120, given in the Frozen Highlands. Those that cannot be
+solved yet are in its `BLOCKED` list, with the first thing in the way below; `make quests`
+checks that each stops exactly there.
 
 ### Solvable, proven by `make quests`
 
@@ -28,6 +29,9 @@ the first thing in the way below; `make quests` checks that each stops exactly t
 - Quest #95 (find Nicolai and bring him back: at the Circus in Blackshire, which the party
   waits for on the Rest screen until day 84 of the year)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
+- Quest #120 (end winter for Lord Stromgard: from Free Haven by coach to White Cap in the
+  Frozen Highlands, then on foot over the western edge to the Hermit on his mountain in
+  Kriegspire, and back)
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
 - Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
@@ -47,9 +51,6 @@ coach or ship.
   Free Haven), #122 (reset the Dragon Towers of `oute3`, `oute2`, `outd1`, `outc2`, `outb2`
   and `outc1`) and #140 (Sherell, for Carlo Tormini in Free Haven; she joins on the floor
   of event 30 in `t3`) go through Free Haven. They have no test yet.
-- Quest #120 (end winter for Lord Stromgard): Stromgard in `outc1` Frozen Highlands gives
-  it (event 87); the Hermit on the Mountain, in the Hermit's Hut of `outb1` Kriegspire,
-  sends the party back (event 96), and Stromgard ends it (event 89).
 - Quest #219 (Twillen's statuettes): Twillen in `outb2` Blackshire gives it (event 351);
   the statuettes are in chest 7 of Blackshire (event 73), and each goes on its pedestal
   in `outa1` Sweet Water, `outb1` Kriegspire, `outb3` Dragonsand, `outc3` Mire of the

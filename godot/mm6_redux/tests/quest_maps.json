@@ -20,5 +20,6 @@
   "111": {"maps": ["outd2", "outd3", "oute2", "oute3"], "houses": [57, 58, 60, 67, 155, 156]},
   "112": {"maps": ["d11", "outd3", "oute2", "oute3"], "houses": [57, 60, 155, 156, 181]},
   "125": {"maps": ["d07", "oute2", "oute3"], "houses": [57, 90, 177]},
-  "134": {"maps": ["outd2", "outd3", "oute3", "t2"], "houses": [48, 58, 192, 416]}
+  "134": {"maps": ["outd2", "outd3", "oute3", "t2"], "houses": [48, 58, 192, 416]},
+  "120": {"maps": ["outb1", "outc1", "outc2", "outd2", "outd3", "oute3"], "houses": [48, 50, 163, 164, 552]}
 }

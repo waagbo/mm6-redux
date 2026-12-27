@@ -1290,7 +1290,7 @@ run them side by side. With a window instead of
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
-result as it comes; a full run takes about five minutes for its 22 quests, most of it
+result as it comes; a full run takes about five minutes for its 23 quests, most of it
 walking and loading maps. Every process keeps its whole log in
 `godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
 
@@ -1299,7 +1299,7 @@ walking and loading maps. Every process keeps its whole log in
   buildings, for a change that touches only them. `tests/quest_maps.json` records where
   each quest goes; every run brings it up to date for the quests it played, so commit it
   with a scenario that changes it. A quest without a record is always played. Castle
-  Ironfist is the hub (16 of the 22 go through `outd3`); a dungeon or a building picks
+  Ironfist is the hub (17 of the 23 go through `outd3`); a dungeon or a building picks
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
@@ -1339,11 +1339,12 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 90 Entertain Nicolai | Nicolai in the throne room in Castle Ironfist | a rest outside the castle, after which he is gone |
 | 95 Find and return Prince Nicolai | 90, when he slips away | on foot to Free Haven as in 86, the coach to Blackshire, in open country beside it day after day on the Rest screen until the Circus comes on day 84 of the year; Nicolai at the Circus, by coach back, and in at the castle's gate |
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
+| 120 End winter for Lord Stromgard | Erik Von Stromgard in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap, on foot to the castle; then west over the edge into Kriegspire and up the mountain to the Hermit in his hut, and back to Stromgard the same way |
 
-Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
-Those that cannot be solved yet are listed in `BLOCKED` in the test, each with what is in
-the way, as `TODO.md` gives it; the run plays them as far as they go and reports them as
-`BLOCKED`:
+Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
+so has 120, given in the Frozen Highlands. Those that cannot be solved yet are listed in
+`BLOCKED` in the test, each with what is in the way, as `TODO.md` gives it; the run plays
+them as far as they go and reports them as `BLOCKED`:
 
 | Quest | Stops at |
 |---|---|

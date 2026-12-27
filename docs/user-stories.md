@@ -194,6 +194,19 @@ As a player, I want the game's music and sounds where the game plays them, so th
 | Buildings and menus have the game's sounds | yes | Self-test: `a building is entered and left with the game's two door sounds`, `in the menu only a question is heard: the game's chime` |
 | The members speak | no | none |
 
+### US-15: Win the High Council's support
+
+As a player, I want to earn each lord's support and expose the traitor, so that the council lets me in to the Oracle.
+
+**Status:** partly implemented (#74)
+
+| Criterion | Built | Tests |
+| --------- | ----- | ----- |
+| Wilbur Humphrey and Erik Von Stromgard give their quest and take it back with its reward: Lord Kilburn's Shield, an end to winter | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard` |
+| The other four lords do too: the Prince of Thieves, the Hourglass of Time, the Devil's Outpost, the stable prices | no | none |
+| The letter from the Superior Temple of Baa exposes the traitor | no | none |
+| The door to the Oracle shows once all eight quests are done, and leads in | no | none |
+
 ### US-16: Earn promotions
 
 As a player, I want to do the promotion quests of every class, so that my members rise to the higher classes and grow stronger.

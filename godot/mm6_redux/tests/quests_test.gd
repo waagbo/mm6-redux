@@ -16,7 +16,8 @@ extends SceneTree
 ## several of these processes and picks them by the maps they go through (`list` tells it
 ## the quests; each result is followed by a QUEST_RECORD line for it).
 ##
-## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario.
+## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario,
+## and so has 120, given in the Frozen Highlands.
 ## Those the viewer cannot solve yet are in BLOCKED: they are played as far as they go,
 ## and have to stop at the thing TODO.md says is missing.
 
@@ -200,6 +201,8 @@ func _table() -> Array:
 		[125, "Find evidence against the Silver Helms", _quest_125],
 		# given in Bootleg Bay
 		[134, "Destroy the crystal in the Temple of the Fist", _quest_134],
+		# given in the Frozen Highlands
+		[120, "End winter for Lord Stromgard", _quest_120],
 	]
 
 
@@ -948,3 +951,33 @@ func _quest_134() -> bool:
 	return _check("Winston pays 3000 gold (%+d)" % (_gold() - gold), _gold() == gold + 3000) \
 		and _check("award 45: destroyed the wicked crystal", main.awards.has(45)) \
 		and _check("quest 134 is done", not _quest(134))
+
+
+# ---- given in the Frozen Highlands -----------------------------------------------------------
+
+## 120, "End winter for Lord Stromgard at Castle Stromgard, and return to him with the good
+## news": one of the council quests.  By way of Free Haven, on foot as a party first gets
+## there, and by coach to White Cap; Stromgard, in his castle east of the town, sends the
+## party to a hermit on a mountaintop west of his lands.  The road west out of White Cap
+## goes on over the edge into Kriegspire, where the hut stands on the ridge south of it, up a
+## slope the party can climb.  The Hermit ends the winter, and the party walks back the way
+## it came.
+func _quest_120() -> bool:
+	if not (await _coach("outd3") and await _walk_to_free_haven() and await _travel("outc1")):
+		return false
+	if not await _ask(15, 87):
+		return false
+	if not _check("quest 120 is given", _quest(120)):
+		return false
+	var topics: Array = main.topics_of(15).duplicate()
+	if not await _ask(15, 88):
+		return false
+	if not _check("Stromgard has nothing new to say before the Hermit has been asked",
+			main.topics_of(15) == topics and _quest(120) and not main.awards.has(7)):
+		return false
+	if not (await bot.cross_edge("outb1", 18900.0) and await _ask(19, 96)):
+		return false
+	if not (await bot.cross_edge("outc1", 18900.0) and await _ask(15, 89)):
+		return false
+	return _check("award 7: ended winter", main.awards.has(7)) \
+		and _check("quest 120 is done", not _quest(120))
