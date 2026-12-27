@@ -290,7 +290,10 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
   picture is y + 26 - 0.17 z. Side views give z, the front view x.
 - **An arm** (`Arm`, `Tube`) takes the skin of a disc on the top. Discs must not overlap. It ends in half a ball round
   the last place of its line, so the tip is that much farther. Let it come up as a mound that stands upright and bend
-  it only when it has wholly grown: skin that is half flat turns inside out when an arm leans over.
+  it only when it has wholly grown: skin that is half flat turns inside out when an arm leans over. Between two poses
+  its pieces must turn (`pieces` in `ooze.py`): when the points of its line went straight, a tip that swung over shrank
+  through its own arm, and a thorn shot out of the Ooze between two of the sprite's frames. No check said so. Read
+  the columns between the sprite's frames too, and expect a distance from the shape that jumps in the build's report.
 - **All bones start at the root's point.** So the viewer finds no body to make a ragdoll of and shows the death clip,
   where bones at their own places would give it a stiff board that tips over. The price is that a bone which turns
   far from one key to the next swings its skin through the floor between them. `Net.follow` spreads such turns; if
