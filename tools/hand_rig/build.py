@@ -86,7 +86,7 @@ class Skin:
         self.saturation = (colour.max(1) - colour.min(1)) / np.maximum(colour.max(1), 1)
         self.column = {n: i for i, n in enumerate(skeleton.names)}
         self.weights = np.zeros((len(at), len(skeleton.names)))
-        self.parted, self.closing = [], []
+        self.parted = []
 
     def give(self, where, bone, share=1.0):
         """Give `share` (a number or one per vertex) of those vertices to one bone; the rest keeps its mix."""
@@ -122,9 +122,8 @@ class Skin:
         like: skin of a or of b whose colour what closes it gets, where the rim of the hole is painted in both colours
         or in shadow."""
         none = np.zeros(len(self.at), bool)
-        self.parted.append((a, b))
-        self.closing.append(SimpleNamespace(bare=none if bare is None else bare, wall=none if wall is None else wall,
-                                            swell=swell, like=none if like is None else like))
+        self.parted.append(SimpleNamespace(a=a, b=b, swell=swell, bare=none if bare is None else bare,
+                                           wall=none if wall is None else wall, like=none if like is None else like))
 
     def soften(self, where, passes):
         """Blend those vertices' mixes with their neighbours', so that a border between two bones becomes a bend
@@ -414,7 +413,8 @@ def cut(obj, skin, weld):
     bm.verts.ensure_lookup_table()
     uv = bm.loops.layers.uv.active
     taken = made = still_open = 0
-    for (a, b), closing in zip(skin.parted, skin.closing):
+    for closing in skin.parted:
+        a, b = closing.a, closing.b
         gone = [f for f in bm.faces if any(a[weld[v.index]] for v in f.verts) and any(b[weld[v.index]] for v in f.verts)]
         copy, sides = {}, set()
         for f in gone:
@@ -433,7 +433,8 @@ def cut(obj, skin, weld):
         first = None                                                # of the two rings that a wall joins
 
         def fill(rim_of, triangles):
-            """Put those triangles in, all in one plain colour, the usual one along the vertices beside the hole."""
+            """Put those triangles in, all in one plain colour: the usual one of `like` on that side, or without it of
+            the vertices beside the hole."""
             alike = np.flatnonzero(closing.like & (a if a[rim_of].all() else b))
             rim_of = alike if len(alike) else rim_of
             usual = rim_of[np.linalg.norm(skin.colour[rim_of] - np.median(skin.colour[rim_of], 0), axis=1).argmin()]
@@ -506,6 +507,7 @@ def cut(obj, skin, weld):
                     continue
                 made += fill(np.array(patch[1:-1]), domed(patch) if closing.swell and a[patch].all() else
                              [[patch[i] for i in corners] for corners in closed(patch, skin.at, there)])
+        still_open += first is not None                             # a ring that found no other to be walled to
     bm.to_mesh(obj.data)
     bm.free()
     print(f"RIG   {taken} triangles cut, {made} put in to close the holes"

@@ -52,11 +52,11 @@ TONE = {"druid"}
 CHROMA = {"cannibal_female": 24.0}
 # models whose texture drifted so far from the sprite that the nearest palette colour belongs to another material (the
 # Cleric: pale gold taken for skin, his skin for the cape; the Thief: a cloak near his hose; the Monk: hands in a pink
-# that his sprite has not; the Lich: a cuirass as grey as the bracers, the only steel that changes): every material's
+# that his sprite has not; the Lich: a cuirass as grey as the bracers, which change where it does not): every material's
 # colour in the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand
 # frames), and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the
 # feet) and z. All three skins are then made from this table and the palettes are not asked. A material that is right as it is
-# (most of the Lich's) stands there with its own colour four times, so that no other one's takes hold of it
+# (the Lich's bones) stands there with its own colour four times, so that no other one's takes hold of it
 ANY = 9.0
 MATERIALS = {"cleric": [
     ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape

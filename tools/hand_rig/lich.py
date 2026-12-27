@@ -9,7 +9,7 @@ import math
 import numpy as np
 
 from limbs import Surface
-from posing import SIDES, X, Y, Z, about, angle, curve, frame, gait, rot, smooth, through, unit
+from posing import SIDES, X, Y, Z, curve, frame, gait, rot, smooth, through, unit
 
 JOINTS = {          # read off orthographic renders of the model with a 5 cm grid
     "Hips": (0, 1.03, -0.02), "Spine": (0, 1.12, -0.02), "Spine1": (0, 1.19, -0.02), "Spine2": (0, 1.27, -0.03),
@@ -25,7 +25,7 @@ JOINTS = {          # read off orthographic renders of the model with a 5 cm gri
     "RightToeBase": (-0.15, 0.03, 0.07), "RightToeEnd": (-0.19, 0.025, 0.165),
     "Crown": (0, 1.73, 0.0), "CrownTop": (0, 1.88, 0.0),
 }
-CLOTH = {           # its two chains of bones: how far out from the middle, and the (y, z) of the joints, belt first
+CLOTH = {           # how far out from the middle its two chains of bones are, and the (y, z) of their joints, belt first
     "Front": (0.045, [(0.985, 0.052), (0.86, 0.055), (0.70, 0.058)]),
     "Back": (0.045, [(0.985, -0.105), (0.84, -0.110), (0.67, -0.101)]),
 }
@@ -79,9 +79,7 @@ def sort(s):
         sure[side + "Leg"] = own & (y < np.interp(z, [-0.06, -0.02], [0.522, 0.512])) & ~knee
     middle = (out < 0.12) & cloth & (y < 1.0) & (y > 0.60)
     sure["front"], sure["back"] = middle & (z > 0.015), middle & (z < -0.085)
-    surface, every = Surface(s.at, s.edges), np.ones(len(x), bool)
-    far = [surface.distance(np.flatnonzero(where), every) for where in sure.values()]
-    nearest = np.stack(far).argmin(0)
+    nearest = Surface(s.at, s.edges).nearest(sure)
     return {name: nearest == k for k, name in enumerate(sure)}
 
 
@@ -92,23 +90,19 @@ def skin(s):
     for name, bone in {"crown": "Crown", "skull": "Head", "neck": "Spine2", "trunk": "Hips", "front": "Hips",
                        "back": "Hips"}.items():
         s.give(piece[name], bone)
-    for side, sign in SIDES.items():
+    for side in SIDES:
         for bone in ("Arm", "ForeArm", "Hand", "UpLeg", "Leg"):
             s.give(piece[side + bone], side + bone)
         leg = piece[side + "Leg"] & (y < 0.30)
         s.give(leg, side + "Foot", s.past(side + "Foot", side + "Leg", side + "ToeBase", 0.09))
         s.give(leg, side + "ToeBase", s.past(side + "ToeBase", side + "Foot", side + "ToeEnd", 0.06))
 
-    # the belt is stiff, and so is the chest; the cuirass bends between them, the neck out of its collar, and the flap
-    # over a shoulder gives way to the arm under it
+    # the belt is stiff, and so is the chest; the cuirass bends between them, and the neck out of its collar
     belt = 1.13 + 0.03 * smooth((z - 0.07) / 0.02)              # its buckle stands up before the belly
     for bone, height in (("Spine", 0), ("Spine1", 0.05), ("Spine2", 0.10)):
         s.give(piece["trunk"], bone, smooth((y - belt - height) / 0.06))
     column = piece["neck"] | piece["trunk"] & (y > 1.46) & (out < 0.045) & (s.saturation > 0.2)
     s.give(column, "Neck", smooth((y - 1.49) / 0.09))
-    for side, sign in SIDES.items():
-        flap = piece["trunk"] & (sign * x > 0) & (y > 1.25)
-        s.give(flap, side + "Shoulder", smooth((out - 0.165) / 0.06))
 
     # the loincloth hangs on four chains of bones, the left ones handing over to the right ones in the middle
     left = smooth(0.5 + x / 0.08)
@@ -126,17 +120,17 @@ def skin(s):
     s.part(piece["skull"], piece["neck"])
     body = piece["trunk"] | piece["front"] | piece["back"]
     light = s.colour.mean(1)
-    bone = (light > 170) & (s.saturation < 0.35)
-    tan = (s.colour[:, 1] > 0.72 * s.colour[:, 0]) & (s.saturation > 0.42) & (light > 100)
+    clean = (light > 170) & (s.saturation < 0.35)               # bone without the shadow of a joint
+    woven = (s.colour[:, 1] > 0.72 * s.colour[:, 0]) & (s.saturation > 0.42) & (light > 100)
     inside = (out < 0.05) & (np.abs(y - 1.006) < 0.007) & (np.abs(z + 0.022) < 0.06)        # of the belt, seen from below
     hem = np.interp(z, [-0.12, -0.05], [1.33, 1.30])            # of the flap over a shoulder
     for side in SIDES:
         for a, b, swell in (("Arm", "ForeArm", 0.015), ("ForeArm", "Hand", 0), ("UpLeg", "Leg", 0.025)):
-            s.part(piece[side + a], piece[side + b], swell=swell, like=bone if swell else None)
+            s.part(piece[side + a], piece[side + b], swell=swell, like=clean if swell else None)
         # an arm hole is black under the flap, and grey as the cuirass below it
         for where, own in ((y > hem, light < 40), (y <= hem, (light > 70) & (s.saturation < 0.2) & (y > 1.2))):
-            s.part(piece[side + "Arm"] & where, piece["trunk"], like=piece[side + "Arm"] & tan | piece["trunk"] & own)
-        s.part(piece[side + "UpLeg"], body, like=body & inside | piece[side + "UpLeg"] & bone)
+            s.part(piece[side + "Arm"] & where, piece["trunk"], like=piece[side + "Arm"] & woven | piece["trunk"] & own)
+        s.part(piece[side + "UpLeg"], body, like=body & inside | piece[side + "UpLeg"] & clean)
 
 
 # ------------------------------------------------------------------ what the clips share
@@ -222,7 +216,7 @@ def running(p, u):
     # the sprite has one walk for both; this is that carriage at speed
     u = (u + 0.75) % 1
     gait(p, u, stride=RUN_SPEED * METRE * RUN, duty=0.34, ahead=0.42, lift=0.22, drop=0.06, bob=0.028, sway=0.006,
-         lean=10, twist=8, tilt=1.5, spine_twist=8, spine_bow=4, heel=42, narrow=0.025, run=True)
+         lean=10, twist=8, tilt=1.5, spine_twist=8, spine_bow=4, heel=42, run=True)
     swing = math.cos(2 * math.pi * u)
     for s, sign in SIDES.items():
         p.turn(s + "Arm", rot(X, 32 * sign * swing + 4) @ rot(Z, 7 * sign))
@@ -255,9 +249,9 @@ FLUNG = {       # his arms as he is struck and as he starts to fall: the left on
     ("Left", "near"): (
         (0.095, -0.04, 0.294), (-0.06, 0.14, 0.225), (0.80, 0.3, 0.5), (-0.50, 0.55, -0.40), (-0.6, -0.1, -0.8)),
     ("Left", "face"): (
-        (0.095, 0.07, 0.29), (-0.16, 0.20, 0.08), (0.65, 0.4, 0.6), (-0.80, 0.55, 0.15), (-0.2, -0.3, -0.9)),
+        (0.095, 0.07, 0.29), (-0.16, 0.20, 0.08), (0.65, 0.4, 0.6), (-0.68, 0.72, 0.12), (-0.2, -0.3, -0.9)),
     ("Left", "over"): (
-        (0.085, 0.20, 0.225), (-0.17, 0.20, 0.06), (0.60, 0.5, 0.6), (-0.85, 0.50, 0.15), (-0.2, -0.4, -0.9)),
+        (0.085, 0.22, 0.20), (-0.15, 0.22, 0.04), (0.60, 0.5, 0.6), (-0.60, 0.79, 0.08), (-0.2, -0.3, -0.9)),
     ("Right", "first"): (
         (-0.07, -0.30, -0.04), (-0.06, -0.17, 0.20), (-0.9, 0.2, -0.2), (-0.20, -0.85, 0.40), (0.7, -0.1, 0.5)),
     ("Right", "near"): (
@@ -275,14 +269,14 @@ def flinch(p, u):
     p.body(shift=curve(u, (0, (0, 0, 0)), (0.083, (0.01, 0, 0)), (0.25, (0.05, -0.004, -0.02)),
                        (0.42, (0.05, -0.004, -0.03)), (0.58, (0.05, -0.004, -0.025)), (0.75, (0.045, -0.004, -0.015)),
                        (0.917, (0.01, 0, 0)), (1, (0, 0, 0))),
-           spine=curve(u, (0, (0, 0, 0)), (0.25, (-6, 5, 0)), (0.42, (-9, 6, 0)), (0.75, (-4, 5, 0)), (1, (0, 0, 0))),
-           neck=curve(u, (0, (0, 0, 0)), (0.083, (0, 6, 0)), (0.25, (0, 46, 0)), (0.42, (-12, 48, 0)), (0.58, (-6, 46, 0)),
-                      (0.75, (-2, 34, 0)), (0.917, (0, 6, 0)), (1, (0, 0, 0))))
+           spine=curve(u, (0, (0, 0, 0)), (0.25, (-7, 5, 0)), (0.42, (-13, 6, 0)), (0.75, (-4, 5, 0)), (1, (0, 0, 0))),
+           neck=curve(u, (0, (0, 0, 0)), (0.083, (0, 6, 0)), (0.25, (-6, 46, 0)), (0.42, (-24, 48, 0)),
+                      (0.58, (-18, 46, 0)), (0.75, (-2, 34, 0)), (0.917, (0, 6, 0)), (1, (0, 0, 0))))
     ankles(p, u, {
         "Right": [(0, (0, 0, 0), 0, 0)],
-        "Left": [(0, (0, 0, 0), 0, 0), (0.083, (0.03, 0.04, 0.10), -4, 6), (0.25, (0.185, 0.275, 0.60), -27, 32),
-                 (0.42, (0.215, 0.395, 0.66), -27, 34), (0.58, (0.20, 0.335, 0.64), -27, 34),
-                 (0.75, (0.14, 0.175, 0.50), -24, 30), (0.917, (0.02, 0.03, 0.10), -8, 8), (1, (0, 0, 0), 0, 0)]})
+        "Left": [(0, (0, 0, 0), 0, 0), (0.083, (0.03, 0.04, 0.10), -12, 6), (0.25, (0.185, 0.33, 0.58), -50, 34),
+                 (0.42, (0.205, 0.475, 0.62), -56, 38), (0.58, (0.195, 0.41, 0.61), -54, 36),
+                 (0.75, (0.14, 0.21, 0.50), -42, 32), (0.917, (0.02, 0.03, 0.10), -14, 8), (1, (0, 0, 0), 0, 0)]})
     arms(p, u, {s: [(0, None), (0.083, *FLUNG[s, "first"]), (0.25, *FLUNG[s, "face"]), (0.42, *FLUNG[s, "over"]),
                     (0.58, *FLUNG[s, "over"]), (0.75, *FLUNG[s, "near"]), (0.917, *FLUNG[s, "first"]), (1, None)]
                 for s in SIDES})
@@ -301,19 +295,8 @@ def fidget(p, u):
     loincloth(p)
 
 
-def loose(p, bone, middle, at, turned, share):
-    """Take a bone out of its parent's hands: `share` of the way from where that carries it to where its rest place
-    `middle` is at `at` and it is turned by `turned`, in the world."""
-    carried = p.world(bone)
-    between = carried[:3, :3].T @ turned
-    far = angle(between)
-    v = np.array([between[2, 1] - between[1, 2], between[0, 2] - between[2, 0], between[1, 0] - between[0, 1]])
-    R = carried[:3, :3] @ (rot(v, far * share) if np.linalg.norm(v) > 1e-9 else np.eye(3))
-    place = carried[:3, :3] @ middle + carried[:3, 3]
-    p.local[bone] = np.linalg.inv(p.world(p.sk.parent[bone])) @ about(R, middle, place + share * (at - place) - middle)
-
-
 SKULL, CROWN = np.array([0, 1.66, 0.0]), np.array([0, 1.77, 0.0])       # their middles
+JAW = 1.546             # the height of the skull's lowest skin: on the ground the skull stands on it, the crown on again
 
 
 def death(p, u):
@@ -328,9 +311,9 @@ def death(p, u):
            neck=curve(u, (0, (0, 0, 0)), (0.1, (0, 34, 0)), (0.3, (10, 40, 0)), (0.5, (0, 0, 0)), (1, (0, 0, 0))))
     rest = {s: (REST[s + "Leg"] - REST[s + "UpLeg"], REST[s + "Foot"] - REST[s + "Leg"], Z, Y) for s in SIDES}
     p.legs(u, {
-        "Left": [(0, *rest["Left"]), (0.1, (0.07, -0.27, 0.35), (0.05, -0.38, 0.18), (0.45, 0.20, 0.85), (-0.1, 0.95, -0.2)),
-                 (0.3, (0.30, -0.10, 0.93), (0.15, -0.60, 0.75), (0.45, 0.55, 0.70), (-0.15, 0.80, -0.60)),
-                 (0.5, (0.40, 0.10, 0.90), (0.35, 0.05, 0.93), (0.20, 0.95, 0.10), (-0.2, 0.1, -0.95)),
+        "Left": [(0, *rest["Left"]), (0.1, (0.07, -0.27, 0.35), (0.05, -0.38, 0.18), (0.42, 0.62, 0.66), (-0.25, 0.70, -0.66)),
+                 (0.3, (0.25, 0.08, 0.96), (0.15, -0.42, 0.89), (0.45, 0.75, 0.48), (-0.2, 0.62, -0.76)),
+                 (0.5, (0.30, 0.10, 0.94), (0.22, 0.05, 0.97), (0.20, 0.95, 0.10), (-0.2, 0.1, -0.95)),
                  (0.7, (0.15, 0.60, 0.79), (0.10, 0.85, 0.50), (0.05, 0.95, -0.25), (0, -0.25, -0.95)),
                  (0.9, (0.10, 0.80, 0.60), (0.05, 0.54, 0.84), (0.0, 0.95, 0.10), (0, 0.10, -0.95)),
                  (1, (0.10, 0.74, 0.66), (0.05, -0.80, 0.60), (0.10, -0.05, 1), (0, 1, 0.05))],
@@ -344,8 +327,8 @@ def death(p, u):
             "Left": ((0.37, -0.10, 0.92), (0.45, -0.06, 0.88), (0, 1, 0), (0.45, -0.05, 0.90), (0, 1, 0))}
     arms(p, u, {
         "Left": [(0, None), (0.1, *FLUNG["Left", "near"]),
-                 (0.3, (0.12, 0.20, 0.20), (-0.13, 0.20, 0.12), (0.7, 0.5, 0.5), (-0.75, 0.62, 0.20), (-0.2, -0.3, 0.9)),
-                 (0.5, (0.10, 0.27, 0.10), (-0.17, 0.15, 0.15), (0.6, 0.7, 0.3), (-0.75, 0.55, 0.35), (-0.2, -0.4, 0.9)),
+                 (0.3, (0.12, 0.28, 0.08), (-0.14, 0.22, 0.08), (0.7, 0.5, 0.5), (-0.50, 0.84, 0.15), (-0.2, -0.3, 0.9)),
+                 (0.5, (0.08, 0.30, 0.05), (-0.16, 0.18, 0.13), (0.6, 0.7, 0.3), (-0.65, 0.70, 0.25), (-0.2, -0.4, 0.9)),
                  (0.7, (0.10, 0.98, 0.15), (-0.20, 0.95, 0.20), (0.9, 0.2, -0.3), (-0.45, 0.85, 0.20), (-0.2, 0, 0.95)),
                  (0.9, (0.55, 0.60, 0.55), (0.10, 0.95, 0.25), (0.9, -0.1, 0.4), (0.05, 0.98, 0.10), (0, -0.1, 1)),
                  (1, *dead["Left"])],
@@ -363,16 +346,18 @@ def death(p, u):
         aside = float(curve(u, (0.2, 40), (0.3, 40), (0.5, 0), (1, 0)))
         lean = float(curve(u, (0.2, 0), (0.7, 0), (0.9, -24), (0.98, 0), (1, 0)))
         at = curve(u, (0.2, (0.05, 1.66, -0.25)), (0.3, (0.04, 1.60, -0.42)), (0.5, (0.02, 1.37, -0.75)),
-                   (0.7, (0, 1.10, -0.98)), (0.9, (0, 0.80, -1.08)), (0.98, (0, SKULL[1] - 1.546, -1.10)),
-                   (1, (0, SKULL[1] - 1.546, -1.10)))
-        loose(p, "Head", SKULL, at, rot(Z, lean) @ rot(Y, aside) @ rot(X, -back), float(smooth((u - 0.2) / 0.14)))
-    if u > 0.12:
-        back = float(curve(u, (0.12, 5), (0.3, 65), (0.5, 175), (0.7, 290), (0.9, 360), (1, 360)))
+                   (0.7, (0, 1.10, -0.98)), (0.9, (0, 0.80, -1.08)), (0.98, (0, SKULL[1] - JAW, -1.10)),
+                   (1, (0, SKULL[1] - JAW, -1.10)))
+        p.loose("Head", SKULL, at, rot(Z, lean) @ rot(Y, aside) @ rot(X, -back), float(smooth((u - 0.2) / 0.14)))
+    if u > 0.12:            # straight up off the skull, then over it backwards, behind the head and down on it again
+        back = float(curve(u, (0.12, 5), (0.2, 18), (0.3, 65), (0.5, 175), (0.7, 290), (0.9, 360), (1, 360)))
+        aside = float(curve(u, (0.12, 38), (0.2, 40), (0.3, 30), (0.5, 0), (1, 0)))
         lean = float(curve(u, (0.12, 0), (0.3, -10), (0.5, 8), (0.7, 35), (0.9, 5), (0.98, 0), (1, 0)))
-        on = SKULL[1] - 1.546 + CROWN[1] - SKULL[1]             # on the skull again
-        at = curve(u, (0.12, (0.05, 1.77, -0.05)), (0.3, (-0.04, 1.79, -0.47)), (0.5, (-0.02, 1.56, -0.92)),
-                   (0.7, (-0.07, 1.28, -1.08)), (0.9, (-0.10, 1.04, -1.12)), (0.99, (0, on, -1.10)), (1, (0, on, -1.10)))
-        loose(p, "Crown", CROWN, at, rot(Z, lean) @ rot(X, -back), float(smooth((u - 0.12) / 0.14)))
+        on = CROWN - SKULL
+        off = curve(u, (0.12, on), (0.2, (-0.02, 0.24, -0.08)), (0.3, (-0.07, 0.24, -0.19)), (0.5, (-0.03, 0.19, -0.27)),
+                    (0.7, (-0.06, 0.18, -0.22)), (0.9, (-0.03, 0.26, -0.03)), (0.99, on), (1, on))
+        p.loose("Crown", CROWN, p.world("Head")[:3] @ [*SKULL, 1] + off,
+                rot(Z, lean) @ rot(Y, aside) @ rot(X, -back), float(smooth((u - 0.12) / 0.10)))
     loincloth(p, lying=float(curve(u, (0, 0), (0.4, 0), (0.7, 1), (1, 1))),
               flung=float(curve(u, (0, 0), (0.45, 0), (0.7, 1), (0.88, 0.8), (1, 0))),
               limp=float(curve(u, (0, 0), (0.75, 0), (1, 1))))
@@ -380,4 +365,4 @@ def death(p, u):
 
 CLIPS = {"walking": (WALK, walking), "running": (RUN, running), "attack": (0.75, attack), "flinch": (0.75, flinch),
          "fidget": (0.75, fidget), "death": (0.625, death)}
-SETTLE = {"walking"}
+SETTLE = {"walking"}    # not the death: he is off the ground in it, and p.stand puts him down without his head

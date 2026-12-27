@@ -209,9 +209,11 @@ What the Lich taught: a skeleton in a cuirass, with a loincloth, whose crown and
 - **A ring round something** (a crown on a skull) leaves two rings in it when it is cut off. `wall` closes them with one
   wall from ring to ring; the crown's own side stays open (`bare`), as it is a band. Where the generator filled the
   front between the two, count that filling to the crown, and the wall becomes the forehead.
-- **A part that comes off** needs only a bone of its own and `loose()` in `lich.py`: a share of the way from where its
+- **A part that comes off** needs only a bone of its own and `Pose.loose`: a share of the way from where its
   parent carries it to a place in the world, so it leaves without a jump. Leave it out of `p.stand`, or the body is held
-  up by the head. In the viewer it stays on: the ragdoll makes bodies only of the bones that carry others.
+  up by the head. Lift a crown straight off the skull before it tilts, and give its way as an offset from the skull's
+  middle, or it leaves through the bone. In the viewer it stays on: the ragdoll makes bodies only of bones long enough (`LIMB` in
+  `creatures.gd`), and a head is not.
 - **A narrow loincloth over bare thighs.** Only what lies under its width pushes it, or a thigh kicked out sideways lifts
   it level; and its halves may lag behind each other by 12 degrees at most (`TORN`), or it stretches between them.
 - **What `clip_skin.py` says of him.** Stiff ends that turn about one point cross at every joint, in every clip ("one limb
@@ -290,8 +292,9 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   roll with the upper arm so that neither joint is wrung.
 - **Cloth over a raised thigh.** Test the cloth against the leg from its middle down, not at its root: a
   point just below the root clears a raised thigh only when the cloth stands out like a shelf.
-- **Death.** Name the clip in `SETTLE` (not a flyer's: "A flyer"; nor that of a body whose legs are hidden: "A habit"), which lets the body down onto the ground. Then check that each limb lies
-  on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
+- **Death.** Name the clip in `SETTLE`, which lets the body down onto the ground (not a flyer's: "A flyer"; nor that of
+  a body whose legs are hidden: "A habit"; nor that of one that is off the ground as it falls, or loses a part: "Bare
+  bones"; `p.stand` puts those down). Then check that each limb lies on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
 - **A shield or a hem that reaches the ground** lifts the whole body, in every clip, and the feet hover. It shows
   as a "highest" above 0% in `keep_ground.py --measure`, in a clip without a jump. Aim the arm or the cloth higher.
 
