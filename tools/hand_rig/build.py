@@ -40,13 +40,14 @@ Any file may give MODEL, the model it is rigged from, when that is not <name>.gl
 is how the creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and
 the generator can only build them open). Its box is another one than the clips' at rest, and the viewer places a file by
 its box, so the clips are moved to where <name>.glb stands.
-cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), spider.py
-and bloodsucker.py are the examples to start from; references/hand-rig.md in the sprite-to-3d skill is the way to make
-one.
+cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), lich.py
+(bare bones, cut where they meet), spider.py and bloodsucker.py are the examples to start from; references/hand-rig.md
+in the sprite-to-3d skill is the way to make one.
 """
 import functools
 import importlib
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -85,7 +86,7 @@ class Skin:
         self.saturation = (colour.max(1) - colour.min(1)) / np.maximum(colour.max(1), 1)
         self.column = {n: i for i, n in enumerate(skeleton.names)}
         self.weights = np.zeros((len(at), len(skeleton.names)))
-        self.parted, self.bare = [], []
+        self.parted, self.closing = [], []
 
     def give(self, where, bone, share=1.0):
         """Give `share` (a number or one per vertex) of those vertices to one bone; the rest keeps its mix."""
@@ -110,12 +111,20 @@ class Skin:
     def normalise(self):
         self.weights /= np.maximum(self.weights.sum(1, keepdims=True), 1e-9)
 
-    def part(self, a, b, bare=None):
+    def part(self, a, b, bare=None, wall=None, swell=0.0, like=None):
         """Cut a from b where the generator fused two things that only touch: the triangles that join them go,
-        and the hole left in each is closed. bare: where it stays open, for cloth of two layers whose outer one lies
-        right behind the hole and would be cut by a flat patch."""
+        and the hole left in each is closed.
+        bare: where it stays open, for cloth of two layers whose outer one lies right behind the hole and would be cut
+        by a flat patch.
+        wall: the thing that the other one is a ring round, as a skull in a crown: two rings are left in it, and a wall
+        from the one to the other closes them.
+        swell: how far what closes a stands out, round as the end of a bone, for a joint that opens as it bends.
+        like: skin of a or of b whose colour what closes it gets, where the rim of the hole is painted in both colours
+        or in shadow."""
+        none = np.zeros(len(self.at), bool)
         self.parted.append((a, b))
-        self.bare.append(np.zeros(len(self.at), bool) if bare is None else bare)
+        self.closing.append(SimpleNamespace(bare=none if bare is None else bare, wall=none if wall is None else wall,
+                                            swell=swell, like=none if like is None else like))
 
     def soften(self, where, passes):
         """Blend those vertices' mixes with their neighbours', so that a border between two bones becomes a bend
@@ -370,15 +379,42 @@ def closed(ring, at, there):
     return least(0, len(ring) - 1)[1]
 
 
+def walled(ring, other, at):
+    """The triangles of the wall of least area between two rings of vertices that go round opposite ways, as those
+    vertices."""
+    other = other[::-1]
+    start = int(np.linalg.norm(at[other] - at[ring[0]], axis=1).argmin())
+    ring, other = ring + ring[:1], other[start:] + other[:start + 1]
+    area = lambda a, b, c: float(np.linalg.norm(np.cross(at[b] - at[a], at[c] - at[a])))
+    least = {(0, 0): (0.0, None)}                       # (how far on in each ring): (area so far, the last triangle)
+    for i in range(len(ring)):
+        for j in range(len(other)):
+            ways = []
+            if i:
+                last = ring[i - 1], ring[i], other[j]
+                ways.append((least[i - 1, j][0] + area(*last), last))
+            if j:
+                last = other[j], other[j - 1], ring[i]
+                ways.append((least[i, j - 1][0] + area(*last), last))
+            if ways:
+                least[i, j] = min(ways)
+    i, j, out = len(ring) - 1, len(other) - 1, []
+    while i or j:
+        last = least[i, j][1]
+        out.append(last)
+        i, j = (i - 1, j) if i and last == (ring[i - 1], ring[i], other[j]) else (i, j - 1)
+    return out
+
+
 def cut(obj, skin, weld):
     """Take out the triangles that join what the creature's file parts, and close the hole left on each side,
-    where it is not to stay bare."""
-    bm = bmesh.new()
+    where it is not to stay bare. Returns weld with the vertices that this adds."""
+    bm, weld = bmesh.new(), weld.tolist()
     bm.from_mesh(obj.data)
     bm.verts.ensure_lookup_table()
     uv = bm.loops.layers.uv.active
     taken = made = still_open = 0
-    for (a, b), bare in zip(skin.parted, skin.bare):
+    for (a, b), closing in zip(skin.parted, skin.closing):
         gone = [f for f in bm.faces if any(a[weld[v.index]] for v in f.verts) and any(b[weld[v.index]] for v in f.verts)]
         copy, sides = {}, set()
         for f in gone:
@@ -394,6 +430,54 @@ def cut(obj, skin, weld):
         taken += len(gone)
         beside = {int(weld[v.index]): f for f in bm.faces for v in f.verts}
         there = {frozenset(int(weld[v.index]) for v in f.verts) for f in bm.faces}
+        first = None                                                # of the two rings that a wall joins
+
+        def fill(rim_of, triangles):
+            """Put those triangles in, all in one plain colour, the usual one along the vertices beside the hole."""
+            alike = np.flatnonzero(closing.like & (a if a[rim_of].all() else b))
+            rim_of = alike if len(alike) else rim_of
+            usual = rim_of[np.linalg.norm(skin.colour[rim_of] - np.median(skin.colour[rim_of], 0), axis=1).argmin()]
+            spot = sum((c[uv].uv for c in beside[int(usual)].loops), Vector((0, 0))) / 3
+            put = 0
+            for corners in triangles:
+                if frozenset(corners) in there:                     # a triangle left alone, its three sides the rim
+                    continue
+                f = bm.faces.new([bm.verts[copy[p]] for p in corners])
+                f.material_index, f.smooth = material, smooth_face
+                for c in f.loops:
+                    c[uv].uv = spot
+                there.add(frozenset(corners))
+                put += 1
+            return put
+
+        def domed(patch):
+            """The triangles of a round end over a hole, on two rings of new vertices and one at the top. Each moves as
+            the vertex of the rim does that it lies above."""
+            at, middle = skin.at[patch], skin.at[patch].mean(0)
+            out = np.cross(at - middle, np.roll(at, -1, 0) - middle).sum(0)
+            out *= closing.swell / np.linalg.norm(out)
+            below, rings = [bm.verts[copy[p]] for p in patch], [patch]
+            for turned in (30, 60, 90):
+                low, high = math.cos(math.radians(turned)), math.sin(math.radians(turned))
+                for _ in range(4):                                  # rounder than the rim
+                    at = (np.roll(at, 1, 0) + at + np.roll(at, -1, 0)) / 3
+                rings.append([(turned, p) for p in patch] if turned < 90 else [(turned, patch[0])])
+                for key, own, place in zip(rings[-1], below, at):
+                    bm.verts.new((AXES @ (middle + low * (place - middle) + high * out)).tolist(), own)
+                    copy[key] = len(weld)
+                    weld.append(key[1])
+            bm.verts.index_update()
+            bm.verts.ensure_lookup_table()
+            triangles = []
+            for lower, upper in zip(rings, rings[1:]):
+                for i, p in enumerate(lower):
+                    k = (i + 1) % len(lower)
+                    if len(upper) == 1:
+                        triangles.append((p, lower[k], upper[0]))
+                    else:
+                        triangles += [(p, lower[k], upper[k]), (p, upper[k], upper[i])]
+            return triangles
+
         while rim:
             ring = [next((p for p in rim if not (a[p] or b[p])), next(iter(rim)))]      # from where the two meet
             while ring[-1] in rim and ring[-1] not in ring[:-1]:
@@ -412,25 +496,21 @@ def cut(obj, skin, weld):
             patches = [ring[:-1]]
             if len(meet) > 2:       # it runs along the one and back along the other: a patch for each
                 patches = [ring[i:k + 1] for i, k in zip(meet, meet[1:])] + [[ring[i] for i in meet[:-1]]]
+            if closing.wall[ring].all():
+                if first:
+                    made += fill(np.array(ring), walled(first, ring[:-1], skin.at))
+                first = None if first else ring[:-1]
+                continue
             for patch in patches:
-                if len(patch) < 3 or bare[patch].all():
+                if len(patch) < 3 or closing.bare[patch].all():
                     continue
-                own = np.array(patch[1:-1])                         # one plain colour, the usual one along this side
-                usual = own[np.linalg.norm(skin.colour[own] - np.median(skin.colour[own], 0), axis=1).argmin()]
-                spot = sum((c[uv].uv for c in beside[int(usual)].loops), Vector((0, 0))) / 3
-                for corners in closed(patch, skin.at, there):
-                    if frozenset(patch[i] for i in corners) in there:       # a triangle left alone, its three sides the rim
-                        continue
-                    f = bm.faces.new([bm.verts[copy[patch[i]]] for i in corners])
-                    f.material_index, f.smooth = material, smooth_face
-                    for c in f.loops:
-                        c[uv].uv = spot
-                    there.add(frozenset(patch[i] for i in corners))
-                    made += 1
+                made += fill(np.array(patch[1:-1]), domed(patch) if closing.swell and a[patch].all() else
+                             [[patch[i] for i in corners] for corners in closed(patch, skin.at, there)])
     bm.to_mesh(obj.data)
     bm.free()
     print(f"RIG   {taken} triangles cut, {made} put in to close the holes"
           + (f", {still_open} HOLES LEFT OPEN" if still_open else ""))
+    return np.array(weld)
 
 
 class Clips:
@@ -555,7 +635,7 @@ def main():
     if rods:
         sk.skin |= {b: rods.at[[of == b for of in rods.bones]] for b in dict.fromkeys(rods.bones)}
     if skin.parted:
-        cut(obj, skin, weld)
+        weld = cut(obj, skin, weld)
     clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
     if cloak:
         bare = clips.bare
