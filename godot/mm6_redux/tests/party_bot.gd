@@ -16,10 +16,12 @@ const CELL_INSIDE := 0.08
 const CELL_OUTSIDE := 0.2    # both cells divide RADIUS: the baker rounds it up to whole cells
 const CELL_HEIGHT := 0.05
 const DETAIL_INSIDE := 60.0 # indoors the detail mesh samples every 60 cells, 4.8 m (see bake())
-const AREA_MARGIN := 60.0   # outdoors only the box around the party and the goal is baked
+const AREA_MARGINS := [60.0, 120.0, 240.0] # outdoors only the box around the party and the goal is baked, this
+                            # much larger; the next size where no way is found in it (_look_further())
+const EDGE_KEEP := 0.5      # ... and nothing nearer the map's edge than this: there the game asks to leave
 const CHUNK := 51.2         # ... in squares of ten map squares, each its own region (see bake())
 const CHUNK_BORDER := 1.6   # baked beyond each square and cut off again, so neighbours meet edge to edge
-const SHIFTS := [0.0, 0.5, 0.25, 0.75]     # where the squares start, in squares: tried in turn (see reach_face())
+const SHIFTS := [0.0, 0.5, 0.25, 0.75]     # where the squares start, in squares: tried in turn (see _look_further())
 const PROGRESS := 5.0       # metres nearer the goal a walk towards it has to bring the party
 const JUMP := 3.0           # metres in one step: the party was moved, not walked
 const WALK_LIMIT := 120.0   # game seconds for one walk before it counts as stuck
@@ -41,6 +43,8 @@ const COUNTRY_STEP := 5.0   # metres from one ring of places in open country to 
 const COUNTRY_WAYS := 16    # how many are tried on each ring,
 const COUNTRY_FAR := 150.0  # the last ring,
 const COUNTRY_MARGIN := 300.0       # and game units more than an encounter needs between a place and what is built
+
+enum Look { AGAIN, FAILED, NOTHING }        # what _look_further() found to do
 
 var g: Node                 # the game: res://main.gd
 var tree: SceneTree
@@ -107,16 +111,16 @@ func frames(count: int) -> void:
 ## steered by direction, so the corners of the polygons give heights enough: sampled
 ## coarsely, and partitioned monotone, the temple takes under a second.
 ##
-## Outdoors only the box around the party and `around` is baked, in squares of CHUNK
-## metres that become regions of their own and are joined at their edges by the
-## navigation server.  Baked whole, a box of a few hundred metres at this cell size
+## Outdoors only the box around the party and `around` is baked, `margin` metres larger
+## and no further than the map's edges, in squares of CHUNK metres that become regions of
+## their own and are joined at their edges by the navigation server.  Baked whole, a box of a few hundred metres at this cell size
 ## outgrows the baker's 16-bit counts, and parts of the mesh go missing without a word
 ## (on Castle Ironfist the way south over the pass to the Temple of Baa did).  A square
 ## stays while the map is shown, so a walk bakes only the squares it has not been in.
 ## Each square also has a few edges the navigation server fails to join (it warns about
 ## them, see tests/quests_test.gd); where one cuts a way, the squares laid elsewhere
 ## (`_shift`) do not.
-func bake(around: Array = []) -> void:
+func bake(around: Array = [], margin: float = AREA_MARGINS[0]) -> void:
 	var lvl: Node = g.level
 	_cell = CELL_INSIDE if lvl.inside else CELL_OUTSIDE
 	_nav = lvl.get_world_3d().navigation_map
@@ -156,7 +160,9 @@ func bake(around: Array = []) -> void:
 		var box := AABB(g.player.global_position, Vector3.ZERO)
 		for p in around:
 			box = box.expand(p)
-		box = box.grow(AREA_MARGIN)
+		var edge: float = g.BORDER / 100.0 - EDGE_KEEP
+		var here := AABB(Vector3(-edge, -100.0, -edge), Vector3(edge * 2.0, 400.0, edge * 2.0))
+		box = box.grow(margin).intersection(here)
 		var shift: float = SHIFTS[_squares_shift % SHIFTS.size()] * CHUNK
 		var nm := _settings(lvl)
 		var src: NavigationMeshSourceGeometryData3D = null
@@ -169,7 +175,7 @@ func bake(around: Array = []) -> void:
 				if src == null:
 					src = _source(lvl, nm)
 				var part: NavigationMesh = nm.duplicate()
-				var square := AABB(Vector3(cx * CHUNK + shift, -100.0, cz * CHUNK + shift), Vector3(CHUNK, 400.0, CHUNK))
+				var square := AABB(Vector3(cx * CHUNK + shift, -100.0, cz * CHUNK + shift), Vector3(CHUNK, 400.0, CHUNK)).intersection(here)
 				part.filter_baking_aabb = square.grow(CHUNK_BORDER)
 				part.border_size = CHUNK_BORDER
 				NavigationServer3D.bake_from_source_geometry_data(part, src)
@@ -289,8 +295,18 @@ func _drops(nm: NavigationMesh) -> void:
 			_links.append(link)
 
 
+## The way over the mesh from the party to `to`, or to the place nearest `to` it leads to.
+## The search looks at every polygon it can get to: map_get_path() stops after 4096 and
+## answers with the nearest place found by then, as if the way ended there.
 func _path(to: Vector3) -> PackedVector3Array:
-	return NavigationServer3D.map_get_path(_nav, g.player.global_position, to, true)
+	var ask := NavigationPathQueryParameters3D.new()
+	ask.map = _nav
+	ask.start_position = g.player.global_position
+	ask.target_position = to
+	ask.path_search_max_polygons = 0
+	var answer := NavigationPathQueryResult3D.new()
+	NavigationServer3D.query_path(ask, answer)
+	return answer.path
 
 
 func _reaches(to: Vector3) -> bool:
@@ -595,9 +611,9 @@ func reach_face(keys: Array, what: String) -> String:
 		return ""
 	var goal: Vector3 = g.level.face_centre(keys[0])
 	var used := {}
-	var shifted := 0
+	var looked := {margin = 0, shifted = 0}
 	for round in 80:
-		await bake([goal])
+		await bake([goal], AREA_MARGINS[looked.margin])
 		for key in keys:
 			var spot := use_spot(key)
 			if spot != Vector3.INF:
@@ -606,20 +622,11 @@ func reach_face(keys: Array, what: String) -> String:
 				look_at_point(g.level.face_centre(key))
 				await frames(3)
 				return key
-		# Outdoors, far off: walk as near as the mesh leads and look again from there, or
-		# lay the squares of the mesh elsewhere (bake()).
 		if not g.level.inside:
-			var path := _path(goal)
-			var here: Vector3 = g.player.global_position
-			if path.size() > 1 and path[path.size() - 1].distance_to(goal) < here.distance_to(goal) - PROGRESS:
-				note("walk towards %s as far as the mesh leads" % what)
-				if not await walk_to(path[path.size() - 1]):
-					return ""
-				shifted = 0
-				continue
-			if shifted < SHIFTS.size() - 1:
-				shifted += 1
-				_shift += 1
+			var look: int = await _look_further(goal, what, looked)
+			if look == Look.FAILED:
+				return ""
+			if look == Look.AGAIN:
 				continue
 		# Out of reach: take the nearest way on that has not been tried yet.
 		var way := _way_on(goal, used)
@@ -632,6 +639,30 @@ func reach_face(keys: Array, what: String) -> String:
 			return ""
 	fail("%s: gave up after 80 doors" % what)
 	return ""
+
+
+## Outdoors, where the mesh there is leads to no place `goal` can be reached from: what can
+## still be tried before the way counts as closed.  First bake further round (AREA_MARGINS):
+## the way down from a height can start on its far side, and walking towards the goal
+## without having seen it ends at the edge above it.  Then walk as near as the mesh leads,
+## and last lay its squares elsewhere (bake()).  `looked` is what this search has tried so
+## far: {margin = 0, shifted = 0} at its start.  AGAIN: bake with it and look again;
+## FAILED: the party could not walk (see `failure`); NOTHING: all is tried.
+func _look_further(goal: Vector3, what: String, looked: Dictionary) -> int:
+	if looked.margin < AREA_MARGINS.size() - 1:
+		looked.margin += 1
+		return Look.AGAIN
+	var path := _path(goal)
+	var here: Vector3 = g.player.global_position
+	if path.size() > 1 and path[path.size() - 1].distance_to(goal) < here.distance_to(goal) - PROGRESS:
+		note("walk towards %s as far as the mesh leads" % what)
+		looked.shifted = 0
+		return Look.AGAIN if await walk_to(path[path.size() - 1]) else Look.FAILED
+	if looked.shifted < SHIFTS.size() - 1:
+		looked.shifted += 1
+		_shift += 1
+		return Look.AGAIN
+	return Look.NOTHING
 
 
 ## With the party standing in reach of face `key`: point at it and use it, as E does.
@@ -1085,29 +1116,20 @@ func cross_edge(map: String, along: float) -> bool:
 	var at: Vector2 = out * (g.BORDER - EDGE_INSIDE) + Vector2(absf(out.y), absf(out.x)) * along
 	var goal: Vector3 = g.level.floor_at(at.x / 100.0, -at.y / 100.0)
 	var what := "the edge of %s, towards %s" % [g.level.info.title, g.world.maps.get(map, map)]
-	var shifted := 0
+	var looked := {margin = 0, shifted = 0}
 	while true:
-		await bake([goal])
+		await bake([goal], AREA_MARGINS[looked.margin])
 		var near := NavigationServer3D.map_get_closest_point(_nav, goal)
 		if _reaches(near):
 			note("walk to " + what)
 			if not await walk_to(near):
 				return false
 			break
-		# Far off: walk as near as the mesh leads and look again from there, or lay the
-		# squares of the mesh elsewhere, as reach_face() does.
-		var path := _path(near)
-		var from: Vector3 = g.player.global_position
-		if path.size() > 1 and path[path.size() - 1].distance_to(near) < from.distance_to(near) - PROGRESS:
-			note("walk towards %s as far as the mesh leads" % what)
-			if not await walk_to(path[path.size() - 1]):
-				return false
-			shifted = 0
-		elif shifted < SHIFTS.size() - 1:
-			shifted += 1
-			_shift += 1
-		else:
-			return fail("%s cannot be reached from %s" % [what, _v(from)])
+		var look: int = await _look_further(near, what, looked)
+		if look == Look.FAILED:
+			return false
+		if look == Look.NOTHING:
+			return fail("%s cannot be reached from %s" % [what, _v(g.player.global_position)])
 	var p: CharacterBody3D = g.player
 	p.rotation = Vector3(0.0, atan2(-out.x, out.y), 0.0)
 	p.auto_walk = Vector3.FORWARD

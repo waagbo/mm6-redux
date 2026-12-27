@@ -112,6 +112,27 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
   the bot walks over them. Its path should go round in-map teleport faces unless they are
   the goal.
 
+**Outdoors, "cannot be reached" can be the bot's own limit.** #86 stopped on the high
+resolution ground of Castle Ironfist, on the castle's height, though a player walks down
+from it there: the ground was whole, and so was the mesh.
+- **The cause: the path search gave up.** `NavigationServer3D.map_get_path()` looks at 4096
+  polygons, then answers with the way to the nearest place found by then, as if the mesh
+  ended there. The high resolution ground has about 1.6 times as many polygons as the
+  game's own, and its way down is longer: the game's west slope is 49 to 50 degrees where
+  the party climbs 50, and the finer ground curves it, up to 58 in its middle. The bot took
+  the answer for the end of the mesh and walked to the edge of the height nearest the goal.
+  Now the search has no limit (`_path()` in `party_bot.gd`).
+- **Why it did not find its way back: the box was too small.** From that edge it laid the
+  squares elsewhere, which throws away those baked on the way up, and baked only a box 60 m
+  larger than the party and the goal. The way down lies outside it. Now it bakes further
+  round (120 m, 240 m) before it walks to where the mesh ends (`_look_further()`). The same
+  happens without the first fault when a door or a script changes the map while the party is
+  up there, since that bakes the mesh anew.
+
+When it happens again, look at the ground and at the mesh apart: send the real player along the
+way (`auto_walk`, in a script), and draw the polygons of the bot's squares from above, in
+one colour for all that the party can get to.
+
 The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
 out of reach (#89, #130).
 

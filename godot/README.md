@@ -1404,11 +1404,13 @@ which
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
   the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of
   walking so it walks round where that is not much longer);
-- outdoors, bakes only the box around the party and the goal, in squares of 51.2 m that
+- outdoors, bakes only the box around the party and the goal, 60 m larger than the two and
+  not beyond the map's edge, in squares of 51.2 m that
   the navigation server joins: one bake a few hundred metres wide outgrows the baker's
   16-bit counts and loses parts of the mesh without a word. A square stays while the
-  map is shown, so a walk bakes only the squares it has not been in. Where a square's
-  edge does not join (the server warns about such edges), it walks as far as the mesh
+  map is shown, so a walk bakes only the squares it has not been in. Where the box holds no
+  way, it first looks further round (120 m, then 240 m). Where that holds none either, as
+  when a square's edge does not join (the server warns about such edges), it walks as far as the mesh
   leads and looks again, or lays the squares a quarter or half a square elsewhere. Every
   quest starts from the first layout, so it plays the same alone as in a full run.
 
