@@ -9,7 +9,8 @@ It builds three kinds of body:
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
   "Cloth and a staff"; for one whose cloak goes round the whole body the Thief (`thief.py`): "A cloak that falls"; for
-  one in a habit to the floor, or with folded arms, the Monk (`monk.py`): "A habit, and folded arms".
+  one in a habit to the floor, or with folded arms, the Monk (`monk.py`): "A habit, and folded arms"; for bare bones,
+  or a part that comes off, the Lich (`lich.py`): "Bare bones, and a head that comes off".
 - **A body on jointed legs**, whose limbs it finds in the mesh. The Spider (`spider.py`) is the example; what is
   different for it is under "A body that is not humanoid".
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
@@ -195,6 +196,33 @@ the stance his arms are folded with the hands in the sleeves, which it can only 
 - **An arm that passes close by its shoulder whips**: the elbow turns over in two or three keys. Print how far each wrist
   is from its shoulder, keep that above a third of the arm, and give the elbow's way a row in between.
 
+## Bare bones, and a head that comes off
+
+What the Lich taught: a skeleton in a cuirass, with a loincloth, whose crown and head leave the body as he dies.
+
+- **Every bone is one stiff piece.** `sort(s)` names the pieces, each goes to its bone whole (`s.give`), and `s.part` cuts
+  two where they meet. Nothing blends but the cuirass's waist, the neck, the boots and the cloth. Draw the pieces in
+  colour from all sides first: a cut leaves a clean ring only where the border between two pieces is one.
+- **A joint that opens shows what closes it.** A flat patch at a bent knee looks like a sawn bone. `swell` closes the
+  upper piece with a round end instead (0.025 at the knee, 0.015 at the elbow). `like` gives the skin whose colour the
+  closing gets: the rim of an arm hole is painted partly as sleeve, partly as shadow.
+- **A ring round something** (a crown on a skull) leaves two rings in it when it is cut off. `wall` closes them with one
+  wall from ring to ring; the crown's own side stays open (`bare`), as it is a band. Where the generator filled the
+  front between the two, count that filling to the crown, and the wall becomes the forehead.
+- **A part that comes off** needs only a bone of its own and `Pose.loose`: a share of the way from where its
+  parent carries it to a place in the world, so it leaves without a jump. Leave it out of `p.stand`, or the body is held
+  up by the head. Lift a crown straight off the skull before it tilts, and give its way as an offset from the skull's
+  middle, or it leaves through the bone. In the viewer it stays on: the ragdoll makes bodies only of bones long enough (`LIMB` in
+  `creatures.gd`), and a head is not.
+- **A narrow loincloth over bare thighs.** Only what lies under its width pushes it, or a thigh kicked out sideways lifts
+  it level; and its halves may lag behind each other by 12 degrees at most (`TORN`), or it stretches between them.
+- **What `clip_skin.py` says of him.** Stiff ends that turn about one point cross at every joint, in every clip ("one limb
+  folding"), and so do the heads of the thighs under the belt and the sleeves in the arm holes. Those stay; look at each
+  joint at its widest bend instead. Hands, boots and the two legs must still be clear.
+- **Look from below too** when the death lifts the legs: the generator had painted the inside of the belt as bone.
+- **Most of him does not change with the tier.** A row in `MATERIALS` with one colour four times keeps a material as it
+  is, and keeps its neighbour's colour off it. The sprite's own lit colours for everything washed him out.
+
 ## A body that is not humanoid
 
 The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the first bone is the root), and
@@ -264,8 +292,9 @@ The creature's file gives its own bones: `JOINTS` and `BONES` for the trunk (the
   roll with the upper arm so that neither joint is wrung.
 - **Cloth over a raised thigh.** Test the cloth against the leg from its middle down, not at its root: a
   point just below the root clears a raised thigh only when the cloth stands out like a shelf.
-- **Death.** Name the clip in `SETTLE` (not a flyer's: "A flyer"; nor that of a body whose legs are hidden: "A habit"), which lets the body down onto the ground. Then check that each limb lies
-  on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
+- **Death.** Name the clip in `SETTLE`, which lets the body down onto the ground (not a flyer's: "A flyer"; nor that of
+  a body whose legs are hidden: "A habit"; nor that of one that is off the ground as it falls, or loses a part: "Bare
+  bones"; `p.stand` puts those down). Then check that each limb lies on it, not only the lowest point: the Cannibal's heels and shield hung 7 cm up while `keep_ground.py` read 0%.
 - **A shield or a hem that reaches the ground** lifts the whole body, in every clip, and the feet hover. It shows
   as a "highest" above 0% in `keep_ground.py --measure`, in a clip without a jump. Aim the arm or the cloth higher.
 

@@ -50,6 +50,12 @@ class Surface:
             out.append(np.array(sorted(piece)))
         return out
 
+    def nearest(self, sure):
+        """Which of the pieces of skin in `sure`, {name: which}, each vertex is nearest to along the surface, as its
+        number in there."""
+        every = np.ones(len(self.at), bool)
+        return np.stack([self.distance(np.flatnonzero(where), every) for where in sure.values()]).argmin(0)
+
     def distance(self, start, within, limit=np.inf):
         """The way along the surface from the nearest of `start` to each vertex of `within`; infinite elsewhere."""
         far = np.full(len(self.at), np.inf)

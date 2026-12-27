@@ -104,10 +104,15 @@ def looped(u, values):
     return through(u % 1.0, [((k + 0.5) / n, values[k % n]) for k in range(-2, n + 2)])
 
 
-def halfway(R):
-    """The turn that done twice is R; a half turn, whose axis that does not tell, is given back whole."""
+def partly(R, share):
+    """That share (0 to 1) of the turn R; a half turn, whose axis that does not tell, is given back whole."""
     v = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]])
-    return rot(v, angle(R) / 2) if np.linalg.norm(v) > 1e-9 else np.eye(3) if angle(R) < 90 else R
+    return rot(v, angle(R) * share) if np.linalg.norm(v) > 1e-9 else np.eye(3) if angle(R) < 90 else R
+
+
+def halfway(R):
+    """The turn that done twice is R."""
+    return partly(R, 0.5)
 
 
 def about(R=None, pivot=None, move=None):
@@ -586,6 +591,15 @@ class Pose:
                     low, high = (low, half) if hung(half)[1] <= 0 else (half, high)
                 angles = hung(high)[0]
         self.hang(bones, side, sway, angles)
+
+    def loose(self, bone, middle, at, turned, share):
+        """Take a bone out of its parent's hands, as a head that comes off: `share` (0 to 1) of the way from where that
+        carries it to where its rest place `middle` is at `at` and it is turned by `turned`, in the world."""
+        carried = self.world(bone)
+        R = carried[:3, :3] @ partly(carried[:3, :3].T @ turned, share)
+        place = carried[:3, :3] @ middle + carried[:3, 3]
+        self.local[bone] = (np.linalg.inv(self.world(self.sk.parent[bone]))
+                            @ about(R, middle, place + share * (at - place) - middle))
 
     def hang(self, bones, side, sway, angles):
         """Turn a chain of cloth bones to those angles, in degrees out from the line of the bone it hangs on."""
