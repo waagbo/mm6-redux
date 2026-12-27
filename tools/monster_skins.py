@@ -38,7 +38,7 @@ MONSTERS = {
     "jackalman": "Jackalman", "werewolf": "Werewolf", "dwarf": "Dwarf", "demon": "Demon", "minotaur": "Minotaur",
     "fighter": "FighterChain", "thug": "FighterLeath", "death_knight": "KnightPlate",
     "guard": "Guard", "cannibal": "PeasantM4", "cannibal_female": "PeasantF4", "cleric": "Cleric",
-    "thief": "Thief", "monk": "Monk", "lich": "Lich",
+    "thief": "Thief", "monk": "Monk", "lich": "Lich", "ooze": "Ooze",
 }
 GRID = 52          # lookup table points per channel
 SOFT = 6.0         # colour distance, in 8-bit units, over which neighbouring palette entries blend
@@ -56,7 +56,8 @@ CHROMA = {"cannibal_female": 24.0}
 # colour in the model's texture, its colour in the sprite's tiers A, B and C (the middle of its lit pixels in the stand
 # frames), and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the
 # feet) and z. All three skins are then made from this table and the palettes are not asked. A material that is right as it is
-# (the Lich's bones) stands there with its own colour four times, so that no other one's takes hold of it
+# (the Lich's bones) stands there with its own colour four times, so that no other one's takes hold of it. The Ooze is
+# here for being darker than its sprite: half of that is shadow, which TONE would paint on it in black
 ANY = 9.0
 MATERIALS = {"cleric": [
     ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape
@@ -107,6 +108,8 @@ MATERIALS = {"cleric": [
     ((52, 15, 5), (52, 15, 5), (52, 15, 5), (52, 15, 5), None),                     # boots
     ((104, 41, 16), (104, 41, 16), (104, 41, 16), (104, 41, 16), None),             # their tops
     ((219, 13, 6), (219, 13, 6), (219, 13, 6), (219, 13, 6), None),                 # red marks on both
+], "ooze": [
+    ((28, 101, 29), (47, 161, 44), (178, 37, 37), (167, 145, 72), None),            # slime, all of it
 ]}
 
 
