@@ -302,6 +302,9 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
   than a slab is. `SEEN` adds a mark that nobody sees at that height (the Ooze: 87 pixels for a slab of 43); without it
   the slab would become twice as large each way. The checks give their shares of the height with the mark, so for
   the Ooze's own height each counts double: 1% there is 2% of the slab. `WET` is how rough the skin is, 0.25 for slime.
+- **No coarser meshes for the distance** in the clips that stretch the skin (the Ooze's attack, flinch and death): set
+  `meshes/generate_lods=false` in their `.import` files. Godot judges by the skin at rest which triangles nobody will
+  miss, and drops those that `finer` cut for the arm; seven metres away its tip was a prism.
 - **Keep a thin floor.** Where the top sinks (a crater, a puddle), leave a fifth of the height above the underside, or
   the two cross.
 
