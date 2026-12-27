@@ -27,7 +27,7 @@ Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE
 | Event scripts | members' numbers and conditions, dates, quests, items | dialogue of the quests played | | | what the viewer cannot do is skipped with a note in the log, and no test counts the notes |
 | Viewer assets | each picture, sound and list a check needs is there | | relief for every surface of a map | | |
 | Asset build, Decoder | only through what the viewer shows | | | | neither has a test of its own |
-| Artwork tools | | | clips, collisions, skin | each clip against its sprite | |
+| Artwork tools | | | clips, collisions, skin | each clip against its sprite; its shading and its death in the viewer | the tools' own code: how a rig is built (`tools/hand_rig`), only the models that come out. `clip_skin.py` takes a limb as one part, so it misses a limb that folds into itself |
 | FAQ | | | | | nothing checks that its texts are true or that the page opens |
 
 Nobody listens either: every test is silent, so a sound that is played but wrong to the ear goes unnoticed.
@@ -57,5 +57,13 @@ When: the high resolution ground of a map is made or changed.
 
 When: a creature's model, rig or clip is made or changed.
 
-1. Follow step 5 of the [sprite-to-3d skill](../.claude/skills/sprite-to-3d/SKILL.md): it makes one sheet for each clip, the sprite's frames above the model's.
+1. Follow step 5 of the [sprite-to-3d skill](../.claude/skills/sprite-to-3d/SKILL.md): it makes one sheet for each clip, the sprite's frames above the model's. Read the columns between the sprite's frames too: a fault can show there only.
 2. It passes when the skill's four criteria hold in every sheet: true to the original, every pose there, nothing collides, and an archer fetches its arrow.
+
+### A creature looks right in the viewer
+
+When: a creature's model, rig or clip is made or changed. The sheets come from Blender, which shades a stretched skin better than Godot does and knows no ragdoll.
+
+1. Start a map that has the creature: `<godot> --path godot/mm6_redux -- --map d06`, with `--window` after `queue.py`.
+2. Go up to one of each kind. Let it come and strike, hit it, and kill it.
+3. It passes when it stands on the ground at the size of the sprite, its skin is smooth and shaded as the sheets show it, and its body lies on the ground when it is dead.
