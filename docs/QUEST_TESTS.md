@@ -114,7 +114,7 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
 
 **Outdoors, "cannot be reached" can be the bot's own limit.** #86 stopped on the high
 resolution ground of Castle Ironfist, on the castle's height, though a player walks down
-from it there: the ground was whole, and so was the mesh.
+from it there, and the mesh had the way down without a gap.
 - **The cause: the path search gave up.** `NavigationServer3D.map_get_path()` looks at 4096
   polygons, then answers with the way to the nearest place found by then, as if the mesh
   ended there. The high resolution ground has about 1.6 times as many polygons as the
@@ -128,6 +128,11 @@ from it there: the ground was whole, and so was the mesh.
   round (120 m, 240 m) before it walks to where the mesh ends (`_look_further()`). The same
   happens without the first fault when a door or a script changes the map while the party is
   up there, since that bakes the mesh anew.
+
+The high resolution ground does differ in one way there. A player walks down that west slope
+on both grounds, but up it only on the game's own: of three places tried, two were climbed
+on the game's ground and none on the high resolution one. The way up is on the east side,
+on both. No quest needs the slope.
 
 When it happens again, look at the ground and at the mesh apart: send the real player along the
 way (`auto_walk`, in a script), and draw the polygons of the bot's squares from above, in

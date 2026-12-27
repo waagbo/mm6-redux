@@ -40,7 +40,6 @@ These fail on `main` too, by which high resolution ground is there (`make hd` ma
 | ---- | ---- | ---------- |
 | Self-test | with the high resolution ground of New Sorpigal | "using the body searches it" |
 | Self-test | without it | "20 m from a hostile Goblin R does not open the Rest screen", and "where the game refuses R, near a hostile creature, he stays" |
-| Quest tests | with the high resolution ground of Castle Ironfist | quest 86, "Find Lord Kilburn's Shield", cannot reach the edge of the map; it is solved on the game's own ground: `<godot> --headless --fixed-fps 60 --path godot/mm6_redux -s tests/quests_test.gd -- 86 --original-terrain` |
 
 Two checks of the self-test also fail once in a while, by chance: "a standing creature makes its gesture" and "every creature has ground or floor under it". Run it again: a failure that stays is real.
 
