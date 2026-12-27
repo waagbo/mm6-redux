@@ -13,8 +13,7 @@ ap.add_argument("--until", type=float, default=1.0)
 a = ap.parse_args()
 g = Glb(a.clip); anim = g.doc["animations"][0]; c = Clip(g, anim); w = c.world()
 nodes = g.doc["nodes"]; names = {n.get("name", "").split(":")[-1]: i for i, n in enumerate(nodes)}
-rest = Clip(g, anim); rest.q = c.rest[None]; rest.t = np.array([n.get("translation", [0, 0, 0]) for n in nodes], float)[None]
-rw = rest.world()[0]
+rw = c.at_rest().world()[0]
 u = c.times / c.times[-1]
 wt = np.clip(1 - (u - a.until) / 0.1, 0, 1); wt = wt * wt * (3 - 2 * wt) * a.share
 def rot(m):

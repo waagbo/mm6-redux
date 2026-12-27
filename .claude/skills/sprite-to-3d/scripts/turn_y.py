@@ -18,7 +18,8 @@ for n in g.doc["nodes"]:
     assert n.get("matrix", IDENTITY) == IDENTITY and not any(k in n for k in ("rotation", "scale", "translation")), n
 c, s = np.cos(a), np.sin(a)
 turn = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])       # x' = x c + z s, z' = -x s + z c
-size = np.array([float(v) for v in sys.argv[4:7]] or [1.0] * 3)
+size = np.array([float(v) for v in sys.argv[4:]] or [1.0] * 3)
+assert len(size) == 3 and (size > 0).all(), "the sizes are three numbers above 0: x y z"
 at = g.prim["attributes"]
 for name in ("POSITION", "NORMAL", "TANGENT"):
     if name in at:
