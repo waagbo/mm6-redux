@@ -130,7 +130,8 @@ class Skin:
         and not a rip."""
         near = np.concatenate([self.edges, self.edges[:, ::-1]])
         near = near[where[near[:, 0]]]
-        for a, b in self.parted:
+        for parted in self.parted:
+            a, b = parted.a, parted.b
             near = near[~(a[near[:, 0]] & b[near[:, 1]] | b[near[:, 0]] & a[near[:, 1]])]
         count = np.bincount(near[:, 0], minlength=len(self.at))[:, None]
         for _ in range(passes):
