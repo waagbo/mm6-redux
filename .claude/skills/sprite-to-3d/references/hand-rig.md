@@ -305,6 +305,10 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
 - **No coarser meshes for the distance** in the clips that stretch the skin (the Ooze's attack, flinch and death): set
   `meshes/generate_lods=false` in their `.import` files. Godot judges by the skin at rest which triangles nobody will
   miss, and drops those that `finer` cut for the arm; seven metres away its tip was a prism.
+- **Normals of its own for each of those clips** (`STRETCHED` in the creature's file, `normals.py`). Godot turns a
+  normal with the bone's matrix as it is, so where a bone stretches the skin, the skin is shaded with its lumps too
+  steep: the Ooze's arm was 55 degrees off on average and looked like crumpled foil, now it is 15. The clip sheets do
+  not show this, because Blender works the normals out anew: look at the arm in the viewer, close up.
 - **Keep a thin floor.** Where the top sinks (a crater, a puddle), leave a fifth of the height above the underside, or
   the two cross.
 

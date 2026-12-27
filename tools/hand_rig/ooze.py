@@ -229,3 +229,4 @@ def death(p, u):
 CLIPS = {"fidget": (0.75, fidget), "walking": (0.75, walking), "running": (0.5, running), "attack": (0.75, attack),
          "flinch": (0.75, flinch), "death": (0.625, death)}
 SETTLE = set()          # none: the shapes keep to the ground by themselves
+STRETCHED = {"attack", "flinch", "death"}

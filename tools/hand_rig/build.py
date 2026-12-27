@@ -45,6 +45,7 @@ Any file may give:
   its box, so the clips are moved to where <name>.glb stands.
 - SEEN, how many times as high as the body the sprite's picture is, for a flat one that is drawn from above: the viewer
   makes a model as high as the picture. WET, how rough its skin is, from 0 to 1.
+- STRETCHED, the clips that stretch the skin far: each gets normals of its own (normals.py).
 cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), lich.py
 (bare bones, cut where they meet), spider.py, bloodsucker.py and ooze.py (no limbs) are the examples to start from;
 references/hand-rig.md in the sprite-to-3d skill is the way to make one.
@@ -68,6 +69,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import cloth
 import hold_dagger
 import limbs
+import normals
 from posing import FPS, Pose, Skeleton, flow, smooth
 
 LOOPS = {"walking", "running"}          # the clips that go round and round
@@ -715,6 +717,9 @@ def main():
             shift = hold_dagger.give(out / f"{name}_{clip}.glb", creature.DAGGERS[clip], texture()[::-1] * 255,
                                      creature.BLADE)
             print(f"RIG   {clip}: daggers in hand, the body moved by {np.round(shift, 3).tolist()} to keep its place")
+        if clip in getattr(creature, "STRETCHED", ()):
+            before, after = normals.fit(out / f"{name}_{clip}.glb")
+            print(f"RIG   {clip}: the stretched skin is shaded {after:.0f} degrees off at the worst key, not {before:.0f}")
         clips.clear()
         print(f"RIG   {clip}: {seconds:.4g} s")
         if net:
