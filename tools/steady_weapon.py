@@ -90,6 +90,7 @@ class Clip:
         self.times = glb.get(inputs.pop()).ravel()
         self.q = np.tile(self.rest, (len(self.times), 1, 1))
         self.t = np.tile(np.array([n.get("translation", [0, 0, 0]) for n in nodes], float), (len(self.times), 1, 1))
+        self.sizes = None                        # every node's scale at every key, in a clip that changes any
         self.output = {}                         # node -> accessor holding its rotation keys
         for c in animation["channels"]:
             sampler, node, path = animation["samplers"][c["sampler"]], c["target"]["node"], c["target"]["path"]
@@ -100,12 +101,17 @@ class Clip:
             elif path == "translation":
                 at = glb.get(sampler["input"]).ravel()
                 self.t[:, node] = np.stack([np.interp(self.times, at, values[:, k]) for k in range(3)], axis=1)
+            elif path == "scale":
+                if self.sizes is None:
+                    self.sizes = np.tile(self.scale, (len(self.times), 1, 1))
+                at = glb.get(sampler["input"]).ravel()
+                self.sizes[:, node] = np.stack([np.interp(self.times, at, values[:, k]) for k in range(3)], axis=1)
             else:
                 raise AssertionError(f"{path} channels are not handled")
 
     def world(self):
         """World matrix of every node at every key: (keys, nodes, 4, 4)."""
-        local = matrix(self.t, self.q, np.broadcast_to(self.scale, self.t.shape))
+        local = matrix(self.t, self.q, np.broadcast_to(self.scale if self.sizes is None else self.sizes, self.t.shape))
         out = np.empty_like(local)
         for i in self.order:
             out[:, i] = out[:, self.above[i]] @ local[:, i] if i in self.above else local[:, i]

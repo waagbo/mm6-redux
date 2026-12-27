@@ -14,6 +14,7 @@ How it works:
 - Any other body's limbs are found in the mesh by where their tips are (limbs.py), their bones laid along their
   centre lines, and each limb's skin shared among its own bones, never another limb's. Where it leaves the trunk, the
   two blend.
+- A body without limbs gets a net of small bones all over its skin, moved by a function of places (blob.py).
 - Where the generator fused two things that only touch (a loincloth and a thigh), the file parts them: the few
   triangles that join them are taken out of the rigged mesh, and the hole left in each is closed, but where the file wants it open.
 - Every clip is a function of the share of the clip that has passed, posed with posing.py and keyed at 80
@@ -36,12 +37,16 @@ A humanoid's file may also give:
   the belt, falls over them as over a body, and a pose can stand on them (Pose.stand).
 - DAGGERS {clip: {side: (the middle of the fist, the way the blade points, the way its edge faces)}} at rest, for what
   only that clip shows in his hands, and BLADE, how long it is as a share of his height (../hold_dagger.py).
-Any file may give MODEL, the model it is rigged from, when that is not <name>.glb, and STANDS, a clip whose first pose
-is how the creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and
-the generator can only build them open). Its box is another one than the clips' at rest, and the viewer places a file by
-its box, so the clips are moved to where <name>.glb stands.
+A body without limbs gives JOINTS and BONES for its root, called Body, and NET, a blob.Net; its clips call NET.mould.
+Any file may give:
+- MODEL, the model it is rigged from, when that is not <name>.glb, and STANDS, a clip whose first pose is how the
+  creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and the
+  generator can only build them open). Its box is another one than the clips' at rest, and the viewer places a file by
+  its box, so the clips are moved to where <name>.glb stands.
+- SEEN, how many times as high as the body the sprite's picture is, for a flat one that is drawn from above: the viewer
+  makes a model as high as the picture. WET, how rough its skin is, from 0 to 1.
 cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), lich.py
-(bare bones, cut where they meet), spider.py and bloodsucker.py are the examples to start from; references/hand-rig.md
+(bare bones, cut where they meet), spider.py, bloodsucker.py and ooze.py (no limbs) are the examples to start from; references/hand-rig.md
 in the sprite-to-3d skill is the way to make one.
 """
 import functools
@@ -257,6 +262,37 @@ def welded(mesh):
     return at, weld, np.unique(e[e[:, 0] != e[:, 1]], axis=0)
 
 
+def marked(obj, tall):
+    """Add three points in a row, a triangle without any area, `tall` times as high as the body: nothing shows, but the
+    viewer makes a model as high as the sprite's picture, and a flat body that is drawn from above is lower than that."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    own = bm.verts.layers.deform.active
+    p = np.array([v.co for v in bm.verts])
+    middle, high = (p.min(0) + p.max(0)) / 2, p[:, 2].min() + tall * np.ptp(p[:, 2])
+    f = bm.faces.new([bm.verts.new((middle[0] + d, middle[1], high)) for d in (-1e-3, 0, 1e-3)])
+    for v in f.verts:
+        v[own][obj.vertex_groups["Body"].index] = 1.0
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def finer(obj, arms):
+    """Cut the triangles smaller where an arm grows out of the skin, that it is round and not a prism: a few of them
+    make its whole tip."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    before = len(bm.faces)
+    for arm, radius in [(arm, radius) for arm in arms for radius in arm.finer]:
+        near = lambda v: arm.on_top(np.array(v.co)[None] @ AXES, radius)[0]
+        edges = [e for e in bm.edges if near(e.verts[0]) and near(e.verts[1])]
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
+    bm.to_mesh(obj.data)
+    bm.free()
+    print(f"RIG   {len(obj.data.polygons) - before} triangles more where the arm grows")
+
+
 def texture():
     """The model's texture as rows of rgb, 0 to 1, from the bottom up as Blender has it."""
     image = next(i for i in bpy.data.images if i.size[0])
@@ -304,6 +340,8 @@ def armature(sk, extra):
         if sk.parent[n]:
             b.parent = data.edit_bones[sk.parent[n]]
         b.use_deform = n not in extra              # bone heat is for the body; the file weights its own bones
+        if n in sk.out:
+            b.align_roll((AXES @ sk.out[n]).tolist())
     for n, p in sk.leaves:                         # a tip past each end, where the checks look for one
         b, of = data.edit_bones.new(n), data.edit_bones[p]
         b.head = of.tail.copy()
@@ -517,8 +555,8 @@ def cut(obj, skin, weld):
 
 
 class Clips:
-    def __init__(self, arm, sk, skin, ground, cloak=None, wind=None):
-        self.arm, self.sk, self.ground, self.cloak, self.wind = arm, sk, ground, cloak, wind or {}
+    def __init__(self, arm, sk, skin, ground, cloak=None, wind=None, net=None):
+        self.arm, self.sk, self.ground, self.cloak, self.wind, self.net = arm, sk, ground, cloak, wind or {}, net
         self.rest = {b.name: np.array(b.bone.matrix_local) for b in arm.pose.bones}
         self.back = {n: np.linalg.inv(m) for n, m in self.rest.items()}
         self.at = np.concatenate([skin.at, np.ones((len(skin.at), 1))], 1)
@@ -548,6 +586,7 @@ class Clips:
         for f, pose in enumerate(poses):
             pose_at(pose, f / frames)
         flow(poses, loop=name in LOOPS)
+        self.off = self.net.follow(name in LOOPS) if self.net else 0.0
         if self.cloak:      # the body lands by its own skin, for the cloak must not carry it, and the cloak falls round it
             for pose in poses:
                 self.land(pose, settle, self.bare)
@@ -612,8 +651,10 @@ def main():
     started = time.time()
     name, wanted, model, out = options()
     creature = importlib.import_module(name)
-    cloak, hidden, stands = (getattr(creature, n, None) for n in ("CLOAK", "HIDDEN", "STANDS"))
+    cloak, hidden, stands, net = (getattr(creature, n, None) for n in ("CLOAK", "HIDDEN", "STANDS", "NET"))
     obj = bare_model(Path(model or getattr(creature, "MODEL", f"assets/models/{name}.glb")))
+    if net:
+        finer(obj, net.arms)
     at, weld, edges = welded(obj.data)
     if hasattr(creature, "LIMBS"):
         body = Body(creature, at, edges)
@@ -621,6 +662,13 @@ def main():
         skin = Skin(at, edges, colours(obj.data, weld), sk, body)
         arm = armature(sk, ())
         body.weigh(skin, creature.BLEND)
+    elif net:
+        net.measure(at, outwards(obj.data, weld, at), creature.JOINTS["Body"])
+        sk = Skeleton(creature.JOINTS | net.joints, [*creature.BONES, *net.bones])
+        sk.out = dict(zip(net.names, net.axes[:, :, 2]))
+        skin = Skin(at, edges, colours(obj.data, weld), sk)
+        arm = armature(sk, ())
+        skin.weights[:, [skin.column[n] for n in net.names]] = net.shares()
     else:
         colour, joints, extra = colours(obj.data, weld), creature.JOINTS, creature.EXTRA_BONES
         if cloak:
@@ -639,7 +687,12 @@ def main():
         sk.skin |= {b: rods.at[[of == b for of in rods.bones]] for b in dict.fromkeys(rods.bones)}
     if skin.parted:
         weld = cut(obj, skin, weld)
-    clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None))
+    if hasattr(creature, "SEEN"):
+        marked(obj, creature.SEEN)
+    if hasattr(creature, "WET"):
+        for m in obj.data.materials:
+            m.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = creature.WET
+    clips = Clips(arm, sk, skin, ground(name, at), cloak, getattr(creature, "WIND", None), net)
     if cloak:
         bare = clips.bare
         cloak.ready(cloth.Wearer(sk, at[bare], outwards(obj.data, weld, at)[bare], skin.weights[bare], rods),
@@ -663,7 +716,8 @@ def main():
                                      creature.BLADE)
             print(f"RIG   {clip}: daggers in hand, the body moved by {np.round(shift, 3).tolist()} to keep its place")
         clips.clear()
-        print(f"RIG   {clip}: {seconds:.4g} s")
+        print(f"RIG   {clip}: {seconds:.4g} s"
+              + (f", the skin within {clips.off / np.ptp(at[:, 1]) * 100:.0f}% of its height of the shape" if net else ""))
     print(f"RIG   {name} written to {out} in {time.time() - started:.1f} s")
 
 

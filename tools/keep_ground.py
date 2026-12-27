@@ -93,16 +93,20 @@ def main():
                       and np.abs(glb.get(animation["samplers"][c["sampler"]]["output"]) - 1).max() > 1e-3}
             joints, weights = glb.attr("JOINTS_0"), glb.attr("WEIGHTS_0")
             skin = glb.doc["skins"][0]["joints"]
+            shown = np.zeros(len(keep), bool)
             for j, n in enumerate(skin):
                 if n in scaled:
-                    keep &= ~((joints == j) & (weights > 0)).any(1)
-            animation = dict(animation, channels=[c for c in animation["channels"] if c["target"]["path"] != "scale"])
+                    shown |= ((joints == j) & (weights > 0)).any(1)
+            if shown.mean() < 0.5:                                  # else it is the body that swells (hand_rig/blob.py)
+                keep &= ~shown
+                animation = dict(animation, channels=[c for c in animation["channels"] if c["target"]["path"] != "scale"])
             pos = glb.attr("POSITION")[keep]
             height = float(pos[:, 1].max() - pos[:, 1].min())
             clip = Clip(glb, animation)
             rest = Clip(glb, animation)
             rest.q, rest.t = clip.rest[None], np.array([n.get("translation", [0, 0, 0]) for n in glb.doc["nodes"]],
                                                         float)[None]
+            rest.sizes = None
             ground = lowest(rest, rest.world(), glb, keep)[0] - listed.get(name, {}).get("hover", 0) * height
             world = clip.world()
             below = ground - lowest(clip, world, glb, keep)
