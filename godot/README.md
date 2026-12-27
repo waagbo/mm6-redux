@@ -1226,8 +1226,10 @@ the checks run without a window (and without pictures).
     Godot --headless --path godot/mm6_redux -s tests/stairs_test.gd
 
 walks the player up and down test staircases with steps from 0.04 m to 0.7 m and fails
-if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is. Add
-`-- fast` to do it at running speed.
+if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is. Then it
+sends players side by side up slopes laid in triangles as the game's outdoor ground is, and
+fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. Add
+`-- fast` to do the stairs at running speed.
 
     Godot --headless --path godot/mm6_redux -s tests/music_test.gd
 

@@ -172,14 +172,20 @@ func _physics_process(delta: float) -> void:
 func _climb(motion: Vector3) -> bool:
 	if motion.length_squared() < 1e-8:
 		return false
-	var hit := KinematicCollision3D.new()
-	if not test_move(global_transform, motion, hit):
-		return false
 	# The capsule's round foot meets a low edge at a slant.  A contact the ordinary move
 	# counts as floor it walks up by itself; anything steeper it stops at as a wall, and
 	# that is where a step may be.  (Judging "wall" by a nearly level push alone left
 	# steps of ordinary stair height, about 0.12-0.2 m, counted as neither.)
-	if hit.get_normal().angle_to(Vector3.UP) <= floor_max_angle:
+	# Every contact is asked for, as the ordinary move does, and one steeper than floor is
+	# enough: going up a slope of 48 degrees or more, the foot touches the slope and also the
+	# seam to its next triangle, a few degrees steeper than either, and stopped dead there.
+	var hit := move_and_collide(motion, true, safe_margin, false, max_slides)
+	if hit == null:
+		return false
+	var steepest := 0.0
+	for k in hit.get_collision_count():
+		steepest = maxf(steepest, hit.get_angle(k))
+	if steepest <= floor_max_angle:
 		return false
 	var lift := STEP
 	if test_move(global_transform, Vector3.UP * STEP, hit):      # low ceiling: lift as far as it allows

@@ -156,6 +156,13 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
 
 - The log names each step ("use the door of …", "travel to …", "wait 2 days", "wait 1
   hour") and ends with `FAILED: …`. "cannot be reached" lists the events the bot used, in
+- **Slopes that held the party.** The party climbs ground of up to 50 degrees, but going
+  straight up one of 48 or more it could stop dead, on the way to the Hermit's hut (#120).
+  Its foot touched the slope and also the seam to the next triangle, at an angle a few
+  degrees steeper than either, and Godot stops a body on the floor at such a contact as at a
+  wall. `player.gd` (`_climb()`) looked only at the first contact and saw floor. Now it looks
+  at all of them and steps over the seam as over a low ledge. `tests/stairs_test.gd` walks
+  up such slopes.
   order.
 - A map's events are in `extracted/scripts/<map>.json` (`records`: event, op, values),
   with their hints in `g.level.info.events`.
