@@ -1147,14 +1147,14 @@ whichever is the last; the longest lists fit the board in both shapes of the scr
 (`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
 either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
-rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an emptied chest, a picked apple, the sky and the well of Luck are looked at on the last
-day before it is due, just after midnight on the day it is, 168 days after that, and with Shift+G
-on such a day, and a door of Goblinwatch on the last day before that refills and on the day
-itself. Who goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a
-Town Portal and a ship within the map, the
-fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
-share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
-place and colour, how dark the ground, the haze, the sky and the trees get and what the
+rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
+emptied chest, a picked apple, the sky and the well of Luck are looked at on the last day before
+it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
+day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
+goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a Town Portal
+and a ship within the map, the fall of the whole party, and Shift+G just as the party comes.
+It checks the light of the hour: the night's share, the sun and the arch at hours worked out
+from the game's rules, Shift+L at midnight, then in the world the sun's place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
 saves the same view of New Sorpigal at four hours (`00_light_dawn.png`, `00_light_noon.png`,
 `00_light_dusk.png`, `00_light_night.png`). Then the sky by the day: the first one, the same
