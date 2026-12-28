@@ -679,6 +679,7 @@ class Build:
         models = json.loads(listing.read_text()) if listing.exists() else {}
         self.modelled = {t["monster"].lower() for e in models.values() if "model" in e for t in e.get("tiers", [])}
         self.quests, self.awards, self.topics = col("quests", 1), col("awards", 1), col("npctopic", 1)
+        self.price_fixing = col("npctext", 1)[PRICE_FIXING_TEXT]
         self.sprites = {}
         self.wrap_tex, self.terrain_tex = set(), set()
 
@@ -1074,8 +1075,7 @@ class Build:
                         if len(r) > 2 and "party starts" in r[2].lower()]
         calendar = dict(days=[lines.get(n, "") for n in CALENDAR_DAYS], months=[lines.get(n, "") for n in CALENDAR_MONTHS],
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
-        price_fixing = {num(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "npctext.csv") if len(r) > 1}[PRICE_FIXING_TEXT]
-        return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, price_fixing=price_fixing, start_items=start_items,
+        return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, price_fixing=self.price_fixing, start_items=start_items,
                     start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
                     skies=self.sky_lists(),
                     creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(), overlays=self.overlays(),

@@ -1141,12 +1141,13 @@ somebody else along, nor without his quest, nor where the game refuses to open t
 a rest before he joined. The Prince of Thieves and Sharry are along together: handing over one
 leaves the other, and who asks for one of them hears of that one alone. The stable prices are
 fixed for Lady Fleise: each of the nine keepers has the topic on every weekday while her quest is
-open, until this one has agreed, and no ship's captain has it; eight who agreed are not enough and
-the ninth is, whichever is the last; the longest lists fit the board in both shapes of the screen
+open, until this one has agreed, and none of the eleven ships' captains has it; what a keeper said
+is gone from the strip in the next building; eight who agreed are not enough and the ninth is,
+whichever is the last; the longest lists fit the board in both shapes of the screen
 (`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
-either side of each. New Sorpigal refills: a dead creature, a hurt and angry one led away from its
-place, an emptied chest, a picked apple, the sky and the well of Luck are looked at on the last
+either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
+rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an emptied chest, a picked apple, the sky and the well of Luck are looked at on the last
 day before it is due, just after midnight on the day it is, 168 days after that, and with Shift+G
 on such a day, and a door of Goblinwatch on the last day before that refills and on the day
 itself. Who goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a
