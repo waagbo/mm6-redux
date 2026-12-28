@@ -1228,8 +1228,9 @@ the checks run without a window (and without pictures).
 walks the player up and down test staircases with steps from 0.04 m to 0.7 m and fails
 if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is. Then it
 sends players side by side up slopes laid in triangles as the game's outdoor ground is, and
-fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. Add
-`-- fast` to do the stairs at running speed.
+fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. Last it
+sends players up ramps along a wall, and fails if the wall slows them by more than what goes
+into it, or makes them hop. Add `-- fast` to do all of it at running speed.
 
     Godot --headless --path godot/mm6_redux -s tests/music_test.gd
 
@@ -1342,9 +1343,9 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 120 End winter for Lord Stromgard | Erik Von Stromgard in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap, on foot to the castle; then west over the edge into Kriegspire and up the mountain to the Hermit in his hut, and back to Stromgard the same way |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
-so has 120, given in the Frozen Highlands. Those that cannot be solved yet are listed in
-`BLOCKED` in the test, each with what is in the way, as `TODO.md` gives it; the run plays
-them as far as they go and reports them as `BLOCKED`:
+so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
+test, each with what is in the way, as `TODO.md` gives it; the run plays them as far as they
+go and reports them as `BLOCKED`:
 
 | Quest | Stops at |
 |---|---|

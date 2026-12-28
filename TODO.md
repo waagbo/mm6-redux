@@ -13,9 +13,9 @@ and the party walks from one outdoor map into the next over their edges, as in t
 ## Quests
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario in
-`tests/quests_test.gd`, and so has #120, given in the Frozen Highlands. Those that cannot be
-solved yet are in its `BLOCKED` list, with the first thing in the way below; `make quests`
-checks that each stops exactly there.
+`tests/quests_test.gd`, and so have some given further on (its `_table()` lists them all).
+Those that cannot be solved yet are in its `BLOCKED` list, with the first thing in the way
+below; `make quests` checks that each stops exactly there.
 
 ### Solvable, proven by `make quests`
 
@@ -170,6 +170,9 @@ nothing else stands in their way unless said. They have no test yet.
   (event 18): with somebody else along he is lost, and does not slip away (#90). Rescues
   and escorts that depend on it: #88, #95, #98, #136, #138, #139 and #140. The two hire
   windows of the frame stay empty, so a hired person cannot be talked to.
+- **The snow of the Frozen Highlands.** The game lets snow fall there until the Hermit ends
+  the winter (`SetSnow`, #120). The viewer shows none and notes the step as not acted on, so
+  the quest is solved without a change that one can see.
 - **Hiring by profession.** Townsfolk in the street cannot be talked to or hired, and
   `HasNpcProfession` is not checked. Quest #105 needs a Stonecutter (63) and a Carpenter
   (64) with the party at Temple Stone (`outc2` event 19).

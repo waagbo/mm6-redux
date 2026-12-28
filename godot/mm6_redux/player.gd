@@ -10,6 +10,8 @@ const FLY := 30.0
 const JUMP := 5.5
 const GRAVITY := 16.0
 const STEP := 0.55          # highest ledge that is climbed without jumping
+const HELD := 0.25          # a move that gets on by less than this share of the way asked is held;
+                            # up the steepest ground the party climbs it gets on by 0.41
 const EYE := 1.6
 const TORCH_INSIDE := [16.0, 1.4, 1.3]      # how far the party's light reaches, how fast it falls off, its energy:
 const TORCH_OUTSIDE := [12.0, 0.5, 1.7]     # indoors, and outdoors at night, to where the game's night is darkest (10.24 m)
@@ -156,36 +158,45 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 
 	var grounded := is_on_floor()
-	var from_y := global_position.y
+	var from := global_position
 	var flat := Vector3(velocity.x, 0.0, velocity.z) * delta
 	if not (grounded and velocity.y <= 0.0 and _climb(flat)):
+		var going := velocity
 		move_and_slide()
+		# Going up a slope of 48 degrees or more the foot also touches the seam to the next
+		# triangle, a few degrees steeper than either, and the move stops dead there as at a
+		# wall.  The seam is then climbed as a low ledge.  Only a party that is held does so: a
+		# wall it walks along is steep as well, and must not make it hop.
+		if grounded and going.y <= 0.0 and dir != Vector3.ZERO \
+				and (global_position - from).dot(flat) < HELD * flat.length_squared():
+			var stopped := global_position
+			global_position = from
+			if _climb(flat, true):
+				velocity = going
+			else:
+				global_position = stopped
 	# A step moves the body all at once.  Whatever a walkable slope cannot explain is taken
 	# as a step, up or down, and the eye covers it over a moment instead of jumping.
-	var rise := global_position.y - from_y
+	var rise := global_position.y - from.y
 	if grounded and is_on_floor() and absf(rise) > flat.length() * tan(floor_max_angle) + 0.02:
 		_eye_lag = clampf(_eye_lag - rise, -STEP, STEP)
 
 
 ## Walk up a ledge of at most STEP: lift, move forward, drop back onto a walkable surface.
 ## False when there is nothing to climb; the ordinary move then deals with slopes and walls.
-func _climb(motion: Vector3) -> bool:
+## `held`: that move has been tried and got nowhere, so a walkable contact is no reason to
+## leave it to that.
+func _climb(motion: Vector3, held := false) -> bool:
 	if motion.length_squared() < 1e-8:
+		return false
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform, motion, hit):
 		return false
 	# The capsule's round foot meets a low edge at a slant.  A contact the ordinary move
 	# counts as floor it walks up by itself; anything steeper it stops at as a wall, and
 	# that is where a step may be.  (Judging "wall" by a nearly level push alone left
 	# steps of ordinary stair height, about 0.12-0.2 m, counted as neither.)
-	# Every contact is asked for, as the ordinary move does, and one steeper than floor is
-	# enough: going up a slope of 48 degrees or more, the foot touches the slope and also the
-	# seam to its next triangle, a few degrees steeper than either, and stopped dead there.
-	var hit := move_and_collide(motion, true, safe_margin, false, max_slides)
-	if hit == null:
-		return false
-	var steepest := 0.0
-	for k in hit.get_collision_count():
-		steepest = maxf(steepest, hit.get_angle(k))
-	if steepest <= floor_max_angle:
+	if not held and hit.get_normal().angle_to(Vector3.UP) <= floor_max_angle:
 		return false
 	var lift := STEP
 	if test_move(global_transform, Vector3.UP * STEP, hit):      # low ceiling: lift as far as it allows

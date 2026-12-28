@@ -17,7 +17,7 @@ extends SceneTree
 ## the quests; each result is followed by a QUEST_RECORD line for it).
 ##
 ## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario,
-## and so has 120, given in the Frozen Highlands.
+## and so have some given further on; `_table()` lists them all.
 ## Those the viewer cannot solve yet are in BLOCKED: they are played as far as they go,
 ## and have to stop at the thing TODO.md says is missing.
 

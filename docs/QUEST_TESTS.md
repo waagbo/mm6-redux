@@ -160,9 +160,11 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
   straight up one of 48 or more it could stop dead, on the way to the Hermit's hut (#120).
   Its foot touched the slope and also the seam to the next triangle, at an angle a few
   degrees steeper than either, and Godot stops a body on the floor at such a contact as at a
-  wall. `player.gd` (`_climb()`) looked only at the first contact and saw floor. Now it looks
-  at all of them and steps over the seam as over a low ledge. `tests/stairs_test.gd` walks
-  up such slopes.
+  wall. `player.gd` (`_climb()`) looked only at the first contact and saw floor. Now a party
+  that the ordinary move got nowhere steps over the seam as over a low ledge. Looking at all
+  contacts for a steep one was not the way: a wall the party walks along up a ramp is one too,
+  and it then ran at less than half its speed. `tests/stairs_test.gd` has such slopes and such
+  walls.
 
 ## Finding out why a scenario stops
 

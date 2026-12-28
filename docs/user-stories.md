@@ -25,7 +25,7 @@ As a player, I want to walk about a map and use what I find, so that I can see t
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
-| The party walks, and climbs steps up to 0.55 m and slopes up to 50 degrees | yes | Self-test: `walks forward (`; Focused tests: `stairs_test.gd`, `slope of` |
+| The party walks, climbs steps up to 0.55 m and slopes up to 50 degrees, and gets on evenly along a wall | yes | Self-test: `walks forward (`; Focused tests: `stairs_test.gd`, `slope of`, `into the wall` |
 | A closed door blocks the way, and lets the party through once it is opened | yes | Self-test: `the closed door blocks the way`, `the open door lets the player through` |
 | Switches, teleporters and floor plates do what the game's scripts say | yes | Self-test: `switch event 20 moved doors 55 and 56`, `the teleporter moves the player inside the map`, `stepping on the trigger floor runs its event` |
 | A chest gives its named items, once | yes | Self-test: `chest 1 gives up its named item`, `the chest is empty the second time` |
@@ -202,7 +202,7 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
-| Wilbur Humphrey and Erik Von Stromgard give their quest and take it back with its reward: Lord Kilburn's Shield, an end to winter | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard` |
+| Wilbur Humphrey (#86, Lord Kilburn's Shield) and Erik Von Stromgard (#120, an end to winter) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard` |
 | The other four lords do too: the Prince of Thieves, the Hourglass of Time, the Devil's Outpost, the stable prices | no | none |
 | The letter from the Superior Temple of Baa exposes the traitor | no | none |
 | The door to the Oracle shows once all eight quests are done, and leads in | no | none |
