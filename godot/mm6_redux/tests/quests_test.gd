@@ -268,6 +268,11 @@ func _gold() -> int:
 	return int(main.party.get("Gold", 0))
 
 
+## Whether person `npc` is with the party.
+func _along(npc: int) -> bool:
+	return main.with_party.has(npc)
+
+
 # ---- steps more than one quest takes ------------------------------------------------------
 
 ## What solving a quest leaves behind, for the quests that come after it: the dialogue
@@ -487,7 +492,7 @@ func _quest_139() -> bool:
 	if not await bot.step_on(14, "the floor where Angela is"):
 		return false
 	await bot.frames(10)
-	if not _check("Angela joins the party", int(main.party.get("NpcHired", 0)) == 195):
+	if not _check("Angela joins the party", _along(195)):
 		return false
 	if not await _go_to("oute3"):
 		return false
@@ -495,7 +500,7 @@ func _quest_139() -> bool:
 	if not await _ask(154, 329):
 		return false
 	return _check("Violet pays 500 gold (%+d)" % (_gold() - gold), _gold() == gold + 500) \
-		and _check("Angela goes home", int(main.party.get("NpcHired", 0)) != 195) \
+		and _check("Angela goes home", not _along(195)) \
 		and _check("award 49: rescued Angela", main.awards.has(49)) \
 		and _check("quest 139 is done", not _quest(139))
 
@@ -543,7 +548,7 @@ func _quest_138() -> bool:
 	if not await bot.step_on(22, "the floor where Sharry is held"):
 		return false
 	await bot.frames(10)
-	if not _check("Sharry joins the party", int(main.party.get("NpcHired", 0)) == 193):
+	if not _check("Sharry joins the party", _along(193)):
 		return false
 	if not await _go_to("outd3"):
 		return false
@@ -553,7 +558,7 @@ func _quest_138() -> bool:
 	if not await _ask(3, 325):
 		return false
 	return _check("Frank pays 2000 gold (%+d)" % (_gold() - gold), _gold() == gold + 2000) \
-		and _check("Sharry goes home", int(main.party.get("NpcHired", 0)) != 193) \
+		and _check("Sharry goes home", not _along(193)) \
 		and _check("award 48: rescued Sharry", main.awards.has(48)) \
 		and _check("quest 138 is done", not _quest(138))
 
@@ -610,10 +615,6 @@ func _use_or_step(event: int, what: String) -> bool:
 	if not bot.floors_with(event).is_empty():
 		return await bot.step_on(event, what)
 	return await bot.go_and_use(event, what)
-
-
-func _hired() -> int:
-	return int(main.party.get("NpcHired", 0))
 
 
 ## 130, "Kill the Queen of the Spiders in the Abandoned Temple in New Sorpigal and return with
@@ -681,7 +682,7 @@ func _quest_88() -> bool:
 	if not await _use_or_step(56, "where Melody Silver is held"):
 		return false
 	await bot.frames(10)
-	if not _check("Melody joins the party", _hired() == 11):
+	if not _check("Melody joins the party", _along(11)):
 		return false
 	if not (await _go_to("oute2") and await _travel("outd3")):
 		return false
@@ -689,7 +690,7 @@ func _quest_88() -> bool:
 	if not await _ask(4, 14):
 		return false
 	return _check("Wilbur pays 5000 gold (%+d)" % (_gold() - gold), _gold() == gold + 5000) \
-		and _check("Melody goes home", _hired() != 11) \
+		and _check("Melody goes home", not _along(11)) \
 		and _check("award 8 or 9: promoted to (honorary) crusader", main.awards.has(8) or main.awards.has(9)) \
 		and _check("quest 88 is done", not _quest(88))
 
@@ -725,11 +726,11 @@ func _quest_90() -> bool:
 		return false
 	if not await _ask(13, 18):
 		return false
-	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _hired() == 13)):
+	if not (_check("quest 90 is given", _quest(90)) and _check("Nicolai joins the party", _along(13))):
 		return false
 	if not await bot.rest():
 		return false
-	return _check("Nicolai is gone", _hired() != 13) \
+	return _check("Nicolai is gone", not _along(13)) \
 		and _check("quest 90 is done", not _quest(90)) \
 		and _check("quest 95 is given: find him", _quest(95))
 
@@ -745,7 +746,7 @@ func _quest_95() -> bool:
 		return false
 	if not (await bot.wait_for_season(84, 111) and await _ask(13, 21)):
 		return false
-	if not _check("Nicolai joins the party again", _hired() == 13):
+	if not _check("Nicolai joins the party again", _along(13)):
 		return false
 	if not (await _travel("outc2") and await _travel("outd3")):
 		return false
@@ -754,7 +755,7 @@ func _quest_95() -> bool:
 	await bot.frames(10)
 	if main.house.visible:
 		await bot.leave_house()
-	return _check("Nicolai goes home", _hired() != 13 and int(main.npc_house.get(13, 0)) == 154) \
+	return _check("Nicolai goes home", not _along(13) and int(main.npc_house.get(13, 0)) == 154) \
 		and _check("quest 95 is done", not _quest(95))
 
 

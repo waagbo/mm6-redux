@@ -201,6 +201,12 @@ One of the eight quests that win the party the way to the Oracle: one for each o
 lords with a seat on the High Council, and the two that expose the traitor among its members.
 _Avoid_: main quest, lord's quest (the lords give promotion quests too)
 
+**With the party**:
+Said of a person whom a script has made join, such as a rescued prisoner, until a script takes them
+away again. Any number of people can be along at once, and each stays whoever else joins or leaves.
+_Avoid_: hired (the game's word for it, also for those one pays), follower, companion, member (one of
+the four)
+
 **Carried item**:
 The one item that a creature placed on a map has with it, the same in every game. The party
 gets it by searching the creature's body.

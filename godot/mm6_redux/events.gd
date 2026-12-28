@@ -159,6 +159,8 @@ func _test(o: Dictionary) -> bool:
 			return game.items.has(value)
 		"Award":
 			return game.awards.has(value)
+		"NpcHired":         # that person is with the party, whoever else is (0x440041)
+			return game.with_party.has(value)
 		# The calendar is tested for equality (MM6.exe 0x43fe40): the hour of the day, the
 		# day of the year (1-336), the weekday (0 = Monday) and the month (0 = January).
 		"Hour":
@@ -266,6 +268,16 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 				if not quiet and label != "":
 					game.tell("Award: " + label)
 			return
+		# Set and Add alike put this one person with the party (0x440869, 0x441346), Subtract takes
+		# them away (0x442298); everybody else stays.
+		"NpcHired":
+			if how < 0:
+				game.with_party.erase(value)
+			else:
+				game.with_party[value] = label
+				if not quiet and label != "":
+					game.tell("%s joins you." % label)
+			return
 	if v.begins_with("MapVar"):
 		game.level.vars[v] = value if how == 0 else int(game.level.vars.get(v, 0)) + how * value
 		return
@@ -291,5 +303,3 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 		return
 	if v in ["Gold", "Food", "Experience"] and int(game.party[v]) != before:
 		game.tell("%+d %s" % [int(game.party[v]) - before, v.to_lower()])
-	elif v == "NpcHired" and how >= 0 and label != "":      # not when Subtract takes the person away
-		game.tell("%s joins you." % label)

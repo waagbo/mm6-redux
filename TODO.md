@@ -164,12 +164,10 @@ nothing else stands in their way unless said. They have no test yet.
   shows that person with their topics. Quests #118 and #119 are handed in this way
   (Loretta Fleise by telepathy, NPCs 305 and 306), #143 is given and handed in this way
   (Ghost of Balthasar), and so is #145 (Lord of Fire).
-- **Hired people as the game keeps them.** The viewer holds `NpcHired` as one number: a
-  second rescue replaces the first, and `Compare NpcHired` asks "at least this number",
-  not "is this person with the party". Nicolai's script adds his number to the one there
-  (event 18): with somebody else along he is lost, and does not slip away (#90). Rescues
-  and escorts that depend on it: #88, #95, #98, #136, #138, #139 and #140. The two hire
-  windows of the frame stay empty, so a hired person cannot be talked to.
+- **The people with the party in the frame.** The frame's two hire windows stay empty, so
+  somebody who is with the party cannot be seen or talked to there. They still show in the
+  building they came from, where the game leaves them out (Nicolai in the throne room during
+  #90; `docs/FORMATS.md`, "People with the party").
 - **The snow of the Frozen Highlands.** The game lets snow fall there until the Hermit ends
   the winter (`SetSnow`, #120). The viewer shows none and notes the step as not acted on, so
   the quest is solved without a change that one can see.

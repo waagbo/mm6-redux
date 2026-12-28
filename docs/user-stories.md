@@ -58,6 +58,7 @@ As a player, I want to take a quest, do what it asks and hand it in, so that the
 | People in buildings give a quest and what it needs, and take it back with its reward | yes | Self-test: `her first topic hands over the key and says something`; Quest tests: `Find the Goblinwatch combination` |
 | Items are found in dungeons and brought back | yes | Quest tests: `Retrieve the candelabra from the Abandoned Temple`, `Get the Chime of Harmony from the Temple of Baa` |
 | A prisoner who is found joins the party until brought home | yes | Quest tests: `Rescue Sharry from the Shadow Guild Hideout`, `Rescue Angela from the Abandoned Temple` |
+| Everyone who joins stays until brought home, however many there are | yes | Self-test: `with the Prince of Thieves along Sharry joins too`, `a script that asks for one person hears of that one alone`, `Nicolai slips away after a rest with Angela along as well` |
 | Quests that take journeys and waiting can be finished | yes | Quest tests: `Drink from the Fountain of Magic`, `Find and return Prince Nicolai` |
 | The party's list (Shift+Tab) shows the open quests | yes | none |
 | A person whom a script lets speak, such as a rescued captive, opens a conversation (#79) | no | none |

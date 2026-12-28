@@ -730,8 +730,9 @@ Sound effects
   but has nothing to act on yet (no voices).
 - The frame is a display. Its books and buttons do nothing but Cast Spell, the tent and the
   Calendar's spine, and a portrait cannot be opened. The two windows for hired people
-  stay empty. The small map shows a whole map from the start; the game reveals it as you
-  explore.
+  stay empty, and somebody who is with the party still shows in the building they came from, where
+  the game leaves them out. The small map shows a whole map from the start; the game reveals it
+  as you explore.
   Indoors, lines far above or below you are dimmed by a rule of the viewer's own.
 - Inside buildings only talking and travelling work. Shops, temples, training, taverns,
   banks and guilds say that their service is not implemented, and of their keepers'
@@ -1130,14 +1131,16 @@ waits and a rest, one of each day over midnight and over a wait until dawn, one 
 the day the party comes and the day after, one of each week, and New Sorpigal's well of Luck on
 a first visit and after 23 and 24 hours away. Nicolai joins the party and slips away: not
 in the world nor while the Rest screen is open, but once it has closed, though no time has
-passed, and at the end of a trip by coach; not with somebody else hired, nor without his
-quest, nor where the game refuses to open the screen, nor for a rest before he joined. New
-Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an emptied chest,
-a picked apple, the sky and the well of Luck are looked at on the last day before it is due, just
-after midnight on the day it is, 168 days after that, and with Shift+G on such a day, and a door of
-Goblinwatch on the last day before that refills and on the day itself. Who goes back is looked at
-after a whole rest, a wait of an hour and a rest cut short, a Town Portal and a ship within the
-map, the fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
+passed, and at the end of a trip by coach; also with Angela along, who stays; not with only
+somebody else along, nor without his quest, nor where the game refuses to open the screen, nor for
+a rest before he joined. The Prince of Thieves and Sharry are along together: handing over one
+leaves the other, and who asks for one of them hears of that one alone. New Sorpigal refills: a
+dead creature, a hurt and angry one led away from its place, an emptied chest, a picked apple,
+the sky and the well of Luck are looked at on the last day before it is due, just after midnight
+on the day it is, 168 days after that, and with Shift+G on such a day, and a door of Goblinwatch on
+the last day before that refills and on the day itself. Who goes back is looked at after a whole
+rest, a wait of an hour and a rest cut short, a Town Portal and a ship within the map, the
+fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
 share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it

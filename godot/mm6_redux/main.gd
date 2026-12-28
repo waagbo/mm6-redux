@@ -36,7 +36,7 @@ const CLOCK_RATE := 0.5
 const DAY := 1440.0
 const HALF_MINUTE := 0.5     # the timers are looked at when this much has gone by (128 ticks, 0x43e8cf)
 const COUNT_HOUR := 3       # the hour from which a day counts as one without a rest (0x4881c4)
-const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai(); hired: 0x6af23c),
+const NICOLAI := 13         # Prince Nicolai, who slips away from the party (_look_for_nicolai(); his flag: 0x6af23c),
 const NICOLAI_QBIT := 90    # the quest bit it has once it has sneaked him out of the castle (0x410818),
 const NICOLAI_EVENT := 20   # and the event of the dialogue script that takes him from it (0x41083d)
 const YEAR := 336           # days: twelve months of 28
@@ -65,6 +65,7 @@ var team := Party.new()     # the four members in play: hit points, who is selec
 var combat: Node            # fighting: the party's attacks, the creatures' blows and missiles, the dead (combat.gd)
 var items := {}             # item number -> name: what the party carries
 var awards := {}            # award number -> text
+var with_party := {}        # NPC number -> name: the people with the party, each by a flag of their own (0x6aef30)
 var npc_house := {}         # NPC number -> building, where a script has moved someone
 var npc_topics := {}        # NPC number -> [event, event, event], where a script has changed them
 var time := START_TIME      # game minutes since midnight before day 0
@@ -466,7 +467,7 @@ func _look_for_nicolai() -> void:
 	if not nicolai_may_leave or _changing:
 		return
 	nicolai_may_leave = false
-	if qbits.has(NICOLAI_QBIT) and int(party.get("NpcHired", 0)) == NICOLAI:
+	if qbits.has(NICOLAI_QBIT) and with_party.has(NICOLAI):
 		events.run_dialogue(NICOLAI_EVENT)
 
 
@@ -1053,7 +1054,7 @@ func show_damage() -> bool:
 func new_game() -> void:
 	if _changing or level == null:
 		return
-	for kept in [qbits, items, awards, npc_house, npc_topics, saved]:
+	for kept in [qbits, items, awards, with_party, npc_house, npc_topics, saved]:
 		kept.clear()
 	party = NEW_PARTY.duplicate()
 	set_clock(START_TIME)

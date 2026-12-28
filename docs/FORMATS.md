@@ -868,9 +868,10 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   over the video, black see-through. The video plays at (8, 8), goes round, and starts
   again after every click (0x4a63e0 opens it, 0x4a60a0 draws a frame, 0x4a68b0 rewinds).
 - Who is there (0x43c140): the keeper if the room has a portrait, then everybody whose
-  building in `NPCdata.txt` this is, then, where the building's "other exit" columns
-  name one, a picture of the way on (table at 0x4beff8: 1 `castle`, 2 `dungeon`,
-  3 `idoor`, 4 `isecdoor`, 5 `istairdn`, 6 `istairup`, 7 `itrap`, 8 `outside`).
+  building in `NPCdata.txt` this is and who is not with the party, then, where the
+  building's "other exit" columns name one, a picture of the way on (table at 0x4beff8:
+  1 `castle`, 2 `dungeon`, 3 `idoor`, 4 `isecdoor`, 5 `istairdn`, 6 `istairup`, 7 `itrap`,
+  8 `outside`).
   Portraits are 63 x 73. Where they hang depends on how many there are (table at
   0x4be7e0): one at (525, 34); two add (525, 129); three add (525, 224); four at
   (525, 34), (486, 129), (564, 129), (525, 224); five at (525, 34), (486, 129),
@@ -1003,6 +1004,20 @@ Refills (read from `MM6.exe`)
   0x469e5b, "Creatures go back" under "Resting and waiting"), unless bit 0x2000 of 0x6107d8 is
   set, and some loose objects go (0x409110).
 
+People with the party (read from `MM6.exe`)
+- The game keeps a record of 60 bytes for each person, at 0x6aef28 + 60 x number. Whoever is with
+  the party has the flag 0x80 in the dword at + 8 (0x6aef30 + 60 x number). Each person has their
+  own, so any number of them can be along.
+- Scripts reach it by the variable `NpcHired` (0xd6), whose value is the person's number. Compare is
+  true when that person has the flag (0x440041), whoever else has it. Set (0x440869) and Add
+  (0x441346) do the same: they set it. Subtract clears it (0x442298). None of them touches anybody
+  else's.
+- When the whole party falls, those whose Join column in `NPCdata.txt` is not 0 (+ 0x1c, by the
+  order of the columns) lose the flag (0x453d08). Everybody whom a script puts with the party has
+  0 there, so they all stay.
+- A building does not show a person who has the flag (0x43c1f0, "Who is there" above). The viewer
+  still shows them there.
+
 Nicolai slips away (read from `MM6.exe`)
 - Event 20 of `Global.evt` takes Nicolai (person 13) away from the party that sneaked him out of
   the castle (quest bit 90) and gives the quest to find him (bit 95). No topic and no other script
@@ -1012,9 +1027,9 @@ Nicolai slips away (read from `MM6.exe`)
   a coach or ship, walking on, training).
 - It is looked at each time the world is drawn (0x410808), while no other screen is up (0x4bcdd8
   is 0; else it stays set). It is then put back to 0, and the event runs (0x43c7c0 with event 20,
-  0x41084e) if quest bit 90 is set (0x43fdc0) and person 13 has the flag 0x80, hired (the byte
-  0x6af23c). So a rest or a trip before he joined does not count, and no hours have to pass after
-  it: opening and closing the Rest screen is enough.
+  0x41084e) if quest bit 90 is set (0x43fdc0) and person 13 is with the party (the byte 0x6af23c,
+  "People with the party"), whoever else is. So a rest or a trip before he joined does not count,
+  and no hours have to pass after it: opening and closing the Rest screen is enough.
 
 Town Portal (read from `MM6.exe` unless marked otherwise; positions on the 640x480 screen)
 - The spell (number 31, at 0x425d3e) at Master posts message 0xc3, which opens the

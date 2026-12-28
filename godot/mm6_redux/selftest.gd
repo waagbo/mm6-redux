@@ -9,6 +9,8 @@ const Missile := preload("res://missile.gd")
 ## Where New Sorpigal is seen from at each hour of the light, and towards what; y above the ground.
 const LIGHT_VIEW := [Vector3(-60.0, 1.7, 100.0), Vector3(-160.0, 12.0, 104.0)]
 
+const ANGELA_JOINS := 330       # the topic with which Angela Dawson (195) joins the party
+
 const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
 
 var g: Node
@@ -575,7 +577,7 @@ func _sherell() -> void:
 	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
 	await _frames(30)
 	_check("on the floor where Sherell is held she speaks and joins the party (%s)" % g.last_message,
-		key != "" and g.qbits.has(6) and int(g.party.get("NpcHired", 0)) == 155 and g.last_message.contains("Sherell"))
+		key != "" and g.qbits.has(6) and _along().has(155) and g.last_message.contains("Sherell"))
 	g.place(g.entry)
 	await _frames(10)
 
@@ -614,7 +616,7 @@ func _shadow_guild() -> void:
 	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
 	await _frames(30)
 	_check("on the floor where Sharry is held she speaks and joins the party (%s)" % g.last_message,
-		g.qbits.has(12) and int(g.party.get("NpcHired", 0)) == 193 and g.last_message.contains("Sharry"))
+		g.qbits.has(12) and _along().has(193) and g.last_message.contains("Sharry"))
 	g.place(g.entry)
 	await _frames(10)
 
@@ -946,6 +948,7 @@ func _screen_frame() -> void:
 	await _calendar(o)
 	await _timers(o)
 	await _nicolai_slips_away()
+	_several_with_the_party()
 	await _refills()
 	await _sky_by_day(o)
 	await _light(o)
@@ -2554,8 +2557,8 @@ func _nicolai_slips_away() -> void:
 	if r == null:
 		return
 	const LINE := "It seems that Prince Nicolai disappeared while you were resting."
-	const HERE := {hired = 13, quests = [90], building = 154, topic = 19}
-	const GONE := {hired = 0, quests = [95], building = 166, topic = 21}
+	const HERE := {along = [13], quests = [90], building = 154, topic = 19}
+	const GONE := {along = [], quests = [95], building = 166, topic = 21}
 	var clock: float = g.time
 	_nicolai_joins()
 	await _drawn(3)
@@ -2585,13 +2588,35 @@ func _nicolai_slips_away() -> void:
 	g.enter("oute3", {})
 	g.saved.erase("outd3")
 	await _frames(10)
-	# With Angela (195) along instead of him, and with him but without his quest; then he joins
+	# With Angela (195) along too, whoever came first, he is gone all the same and she stays.
+	seen = []
+	for angela_first in [true, false]:
+		_nicolai_joins()
+		if angela_first:
+			_nobody_along()
+			g.events.run_dialogue(ANGELA_JOINS)
+			g.events.run_dialogue(18)
+		else:
+			g.events.run_dialogue(ANGELA_JOINS)
+		var both := _along()
+		g._unhandled_input(_key(KEY_R))
+		opened = opened and g.rest_open()
+		_click_rest(r, "exit")
+		await _drawn(2)
+		seen.append([both, _along(), g.last_message.ends_with(LINE)])
+	_check("Nicolai slips away after a rest with Angela along as well, whichever of them joined first, and she stays (%s)" % [seen],
+		opened and seen == [[[13, 195], [195], true], [[13, 195], [195], true]])
+	# With Angela along instead of him, and with him but without his quest; then he joins
 	# after such a rest.
 	seen = []
-	for along in [{hired = 195, quest = true}, {hired = 13, quest = false}]:
+	for angela in [true, false]:
 		_nicolai_joins()
-		g.party.NpcHired = along.hired
-		if not along.quest:
+		if angela:
+			_nobody_along()
+			g.events.run_dialogue(ANGELA_JOINS)
+			g.clear_message()
+			g.last_message = ""
+		else:
 			g.qbits.erase(90)
 		var was := _nicolai()
 		g._unhandled_input(_key(KEY_R))
@@ -2602,7 +2627,7 @@ func _nicolai_slips_away() -> void:
 	_nicolai_joins()
 	await _drawn(3)
 	seen.append(_nicolai() == HERE)
-	_check("a rest changes nothing with quest 90 and somebody else hired, nor with him and without the quest, and is forgotten when he joins after it (%s)" % [seen],
+	_check("a rest changes nothing with quest 90 and only somebody else along, nor with him and without the quest, and is forgotten when he joins after it (%s)" % [seen],
 		opened and seen == [true, true, true])
 	var hostile: Array = g.level.herd.all.filter(func(c) -> bool: return g.level.herd.hostility(c) != 0 and g.level.herd.alive(c))
 	var keep: Vector3 = g.player.global_position
@@ -2633,7 +2658,7 @@ func _nicolai_joins() -> void:
 
 
 func _forget_nicolai() -> void:
-	g.party.erase("NpcHired")
+	_nobody_along()
 	for bit in [90, 95]:
 		g.qbits.erase(bit)
 	g.npc_house.erase(13)
@@ -2641,11 +2666,73 @@ func _forget_nicolai() -> void:
 	g.clear_message()
 
 
-## Who is hired, which of quests 90 and 95 the party has, the building Nicolai is in and his
+## Who is with the party, which of quests 90 and 95 the party has, the building Nicolai is in and his
 ## first topic.
 func _nicolai() -> Dictionary:
-	return {hired = int(g.party.get("NpcHired", 0)), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
+	return {along = _along(), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
 		building = int(g.npc_house.get(13, int(g.world.npcs["13"].house))), topic = int(g.topics_of(13)[0])}
+
+
+## The people with the party (docs/FORMATS.md, "People with the party"), in the sewer of Free Haven,
+## where the Prince of Thieves (17) is: he and Sharry (193) join and are handed over by the game's own
+## scripts.  Event 8 of the map puts him with the party, her own topic 327 her; Lord Stone's topic 33
+## asks for him and pays 10,000 gold, Frank Fairchild's 325 for her and pays 2,000.  Ends in New
+## Sorpigal with everything as it was.
+func _several_with_the_party() -> void:
+	var before: Array = [g.party, g.qbits, g.awards, g.npc_topics, g.with_party].map(func(d: Dictionary) -> Dictionary: return d.duplicate(true))
+	g.enter("sewer", {})
+	var seen: Array = []
+	for hand_over in [33, 325]:
+		_only_along([17])
+		seen.append(_along())
+		g.events.run_dialogue(327)
+		seen.append(_along())
+		g.events.run_dialogue(hand_over)
+		seen.append(_along())
+	_check("with the Prince of Thieves along Sharry joins too, and handing over one of them leaves the other with the party (%s)" % [seen],
+		seen == [[17], [17, 193], [193], [17], [17, 193], [17]])
+	var paid: Array = []
+	for along in [[], [193], [17], [17, 193]]:
+		var gold: Array = []
+		for topic in [33, 325]:
+			_only_along(along)
+			var had := int(g.party.Gold)
+			g.events.run_dialogue(topic)
+			gold.append(int(g.party.Gold) - had)
+		paid.append(gold)
+	_check("a script that asks for one person hears of that one alone: Lord Stone and Frank Fairchild pay with nobody, Sharry, the Prince and both along %s" % [paid],
+		paid == [[0, 0], [0, 2000], [10000, 0], [10000, 2000]])
+	g.party = before[0]
+	g.qbits = before[1]
+	g.awards = before[2]
+	g.npc_topics = before[3]
+	g.with_party = before[4]
+	g.team.setup(g.world.get("party", []))
+	g.enter("oute3", {})
+	g.saved.erase("sewer")
+	g.clear_message()
+
+
+## `people` join the party by their own scripts, and nobody else is with it (_several_with_the_party()).
+func _only_along(people: Array) -> void:
+	_nobody_along()
+	if people.has(17):
+		g.qbits[98] = "the Prince of Thieves"
+		g.qbits.erase(170)      # he has not been caught yet
+		g.events.run(8)
+	if people.has(193):
+		g.events.run_dialogue(327)
+
+
+## The people with the party, by number.
+func _along() -> Array:
+	var out: Array = g.with_party.keys()
+	out.sort()
+	return out
+
+
+func _nobody_along() -> void:
+	g.with_party.clear()
 
 
 ## Refills (docs/FORMATS.md, "Refills"), on New Sorpigal, which refills when 168 days have gone by
@@ -3826,6 +3913,7 @@ func _menus() -> void:
 	g.party.Gold = 5
 	g.items[489] = "a key"
 	g.qbits[9999] = "a quest"
+	g.with_party[17] = "the Prince of Thieves"
 	g.saved["d01"] = {}
 	g.pass_time(9.0 * g.DAY)
 	m.click(m.spot("new_game"))
@@ -3834,7 +3922,7 @@ func _menus() -> void:
 	_check("clicked again it starts over: the first map, and nothing done or carried from before",
 		not g.menu_open() and g.level.map == g.world.start and g.party == g.NEW_PARTY
 		and g.qbits.keys() == g.world.get("start_quests", []).map(func(q): return int(q.bit))
-		and g.saved.is_empty() and not g.items.has(489))
+		and g.saved.is_empty() and not g.items.has(489) and g.with_party.is_empty())
 	_check("and the clock is back at 9 in the morning of the first Monday (%s), the day the first map now counts to its refill from" % g.date(),
 		g.day() == 0 and g.hour() == 9 and g.date().begins_with("Monday 1 January 1165, 9:") and g.level.refill_day == 0)
 	_check("as in the game a day without a rest is counted already, so the first 3:00 makes a new party Weak (%d)" %
