@@ -203,8 +203,9 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
-| Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter) and Anthony Stone (#98, the Prince of Thieves) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves` |
-| The other three lords do too: the Hourglass of Time, the Devil's Outpost, the stable prices | no | none |
+| Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter), Anthony Stone (#98, the Prince of Thieves) and Loretta Fleise (#116, the stable prices) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves`, `Fix the prices of the nine stables` |
+| The keepers of the nine stables agree to Loretta Fleise's prices one by one, and she pays more to a party that is back within 30 days | yes | Self-test: `a stable's keeper has the topic only while Lady Fleise's quest is open`, `eight keepers who agreed leave Lady Fleise's bit 117 unset and the ninth sets it`, `30 midnights after she gave the quest Lady Fleise pays 25000 gold`; Quest tests: `Fix the prices of the nine stables` |
+| The other two lords do too: the Hourglass of Time, the Devil's Outpost | no | none |
 | The letter from the Superior Temple of Baa exposes the traitor | no | none |
 | The door to the Oracle shows once all eight quests are done, and leads in | no | none |
 

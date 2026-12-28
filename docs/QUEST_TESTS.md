@@ -7,8 +7,8 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 
 ## Where things stand
 
-The game has 52 quests (`quests.txt`, the quest bits with a text). 24 have a scenario:
-16 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+The game has 52 quests (`quests.txt`, the quest bits with a text). 25 have a scenario:
+17 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -21,7 +21,7 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   time, see CLAUDE.md): `queue: waiting` means queued, not stuck. `make queue` shows who
   runs and who waits. A quest run takes one place, with its four processes, and waits
   for 40% of memory to be free.
-- `make quests` takes about five minutes in four processes. For a first look, play only
+- `make quests` takes about seven minutes in four processes. For a first look, play only
   some (`QUESTS="111 134"`) or those through the maps and buildings you changed
   (`WHERE="t2 house:58"`, from `tests/quest_maps.json`), and judge a change by the full
   run. Quest #139 played alone always gets stuck at the temple step: that is old, and
@@ -94,6 +94,8 @@ It can:
 - go on from inside a building by the way its board shows beside its people (`go_on_from()`):
   the six houses over the Free Haven Sewer. The viewer puts the party down in one place
   whichever of them it takes; 290 is the one the game has there (`TODO.md`);
+- choose any other line of a keeper's board by its words (`choose_line()`), as the stable
+  prices (#116), and stay at the board to travel on from it (`sail()`);
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
   route leaves, Exit Rest, and back in;
 - wait for a building to open, the same way, by the hour where that is sooner than dawn

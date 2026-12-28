@@ -31,6 +31,8 @@ below; `make quests` checks that each stops exactly there.
 - Quest #98 (capture the Prince of Thieves for Lord Stone in the Frozen Highlands: he is in
   bed in the far west of the Free Haven Sewer, into which a house in Free Haven leads)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
+- Quest #116 (fix the prices of the nine stables for Lady Fleise in Silver Cove: round them
+  all by coach, by ship and once on foot, and back to her)
 - Quest #120 (end winter for Lord Stromgard: from Free Haven by coach to White Cap in the
   Frozen Highlands, then on foot over the western edge to the Hermit on his mountain in
   Kriegspire, and back)
@@ -87,9 +89,6 @@ nothing else stands in their way unless said. They have no test yet.
   no chest: a creature carries them (see Features: what creatures carry).
 - Quest #115 (defeat the Warlord): the Discharge Papers are in chest 11 of `d16`
   Warlord's Fortress (entrances on `outd1` and `outc2`).
-- Quest #116 (fix the prices of all 9 stables): Lady Fleise is in `outd1` Silver Cove.
-  The flag it checks (bit 117, "visited all the stables") is set by no script (see
-  Features: the game's own code).
 - Quest #119 (Altar of the Moon): the altar is in `t5` Temple of the Moon (event 27;
   entrance on `outc2`), Lady Fleise in `outd1`. It also needs SpeakNPC (see Features).
   The party can wait for midnight on the Rest screen.
@@ -193,8 +192,6 @@ nothing else stands in their way unless said. They have no test yet.
   hour; the game's fog and its music of the night are not built. Buildings keep their
   opening hours, and the quest runner waits at a shut door. Timers run by the clock, the
   wells that fill again do, and maps refill after their "Refil Days" (issue #52).
-- **What the game does in its own code.** One quest step is in no script: bit 117
-  ("visited all the stables", #116). It has to be found in `MM6.exe`.
 - **Promotions and character classes.** The promotion quests (#111, #114, #118, #119 and
   others) can be finished without them: a party member of the wrong class gets the
   "Honorary" award. A real promotion needs classes and statistics, which the viewer does

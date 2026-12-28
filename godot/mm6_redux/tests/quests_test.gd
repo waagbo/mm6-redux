@@ -204,6 +204,8 @@ func _table() -> Array:
 		# given in the Frozen Highlands
 		[120, "End winter for Lord Stromgard", _quest_120],
 		[98, "Capture the Prince of Thieves", _quest_98],
+		# given in Silver Cove
+		[116, "Fix the prices of the nine stables", _quest_116],
 	]
 
 
@@ -1017,3 +1019,59 @@ func _quest_98() -> bool:
 		and _check("he keeps the Prince", not _along(17)) \
 		and _check("award 5: captured the Prince of Thieves", main.awards.has(5)) \
 		and _check("quest 98 is done", not _quest(98))
+
+
+# ---- given in Silver Cove --------------------------------------------------------------------
+
+## 116, "Fix the prices of all 9 stables in the Kingdom and return to Lady Fleise in Silver Cove":
+## one of the council quests.  By way of Free Haven, on foot as a party first gets there, and by
+## coach to Silver Cove, where Lady Fleise sends the party to the keepers of the nine stables.
+## Round by the coaches of Free Haven, most of which stop where the next keeper is; from
+## Kriegspire on foot over the southern edge to Blackshire, and home from New Sorpigal with two
+## ships, by way of Mist.  She pays by the days that took: 25000 gold up to 30 midnights, then 5000.
+func _quest_116() -> bool:
+	if not (await _coach("outd3") and await _walk_to_free_haven() and await _travel("outd1")):
+		return false
+	if not await _ask(14, 79):
+		return false
+	if not _check("quest 116 is given", _quest(116)):
+		return false
+	var day := floori(main.time / main.DAY)
+	var gold := _gold()
+	if not await _ask(14, 80):
+		return false
+	if not _check("Lady Fleise pays nothing before the nine keepers have agreed",
+			_gold() == gold and _quest(116) and not main.awards.has(6)):
+		return false
+	# Silver Cove, Free Haven's two and Darkmoor, White Cap, Kriegspire.
+	for stop in [[53, "outc2"], [51, "outc3"], [52, "outc2"], [50, "outc1"], [54, "outc2"]]:
+		if not (await _fix_prices(stop[0]) and await bot.sail(stop[1])):
+			return false
+	if not (await _travel("outb1") and await _fix_prices(55)):
+		return false
+	await bot.leave_house()
+	# Blackshire, Castle Ironfist and New Sorpigal.
+	if not (await bot.cross_edge("outb2", 5600.0) and await _fix_prices(56) and await bot.sail("outc2")):
+		return false
+	if not (await _travel("outd3") and await _fix_prices(49) and await bot.sail("oute3") and await _fix_prices(48)):
+		return false
+	await bot.leave_house()
+	if not (await _travel("oute2") and await _travel("outd1")):
+		return false
+	gold = _gold()
+	if not await _ask(14, 80):
+		return false
+	var nights := floori(main.time / main.DAY) - day
+	var due := 25000 if nights <= 30 else 5000
+	return _check("Lady Fleise pays %d gold after %d midnights (%+d)" % [due, nights, _gold() - gold], _gold() == gold + due) \
+		and _check("award 6: fixed the stable prices", main.awards.has(6)) \
+		and _check("quest 116 is done", not _quest(116))
+
+
+## Into stable `house` of this map, and choose its keeper's topic of the prices: the keeper agrees,
+## no longer has the topic, and the party stays at the board with its coaches.
+func _fix_prices(house: int) -> bool:
+	if not (await bot.enter_house(house) and bot.choose_line(main.world.topics["99"])):
+		return false
+	return _check("the keeper of %s has agreed" % main.world.houses[str(house)].name,
+		main.house.visible and main.house.text() != "" and bot.line_of(main.world.topics["99"]) < 0)

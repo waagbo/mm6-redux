@@ -875,6 +875,21 @@ func ask(npc: int, topic: int) -> bool:
 	return true
 
 
+## On the open board: the place of the line that says `words`, or -1.
+func line_of(words: String) -> int:
+	return g.house.lines.map(func(l: Dictionary) -> String: return l.text).find(words)
+
+
+## On the open board: choose the line that says `words`.
+func choose_line(words: String) -> bool:
+	var line := line_of(words)
+	if line < 0 or not g.house.lines[line].act.is_valid():
+		return fail("%s has no \"%s\" to choose (has %s)" % [_place(g.house), words, g.house.lines.map(func(l: Dictionary) -> String: return l.text)])
+	note("choose \"%s\"" % words)
+	g.house.lines[line].act.call()
+	return true
+
+
 ## Go into building `house` of this map and on from inside it into `map`: turn to the way on
 ## that the building's board shows beside its people, and answer Enter, as a player does.
 func go_on_from(house: int, map: String) -> bool:

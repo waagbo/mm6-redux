@@ -1305,7 +1305,7 @@ run them side by side. With a window instead of
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
-result as it comes; a full run takes about five minutes for its 24 quests, most of it
+result as it comes; a full run takes about seven minutes for its 25 quests, most of it
 walking and loading maps. Every process keeps its whole log in
 `godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
 
@@ -1314,7 +1314,7 @@ walking and loading maps. Every process keeps its whole log in
   buildings, for a change that touches only them. `tests/quest_maps.json` records where
   each quest goes; every run brings it up to date for the quests it played, so commit it
   with a scenario that changes it. A quest without a record is always played. Castle
-  Ironfist is the hub (18 of the 24 go through `outd3`); a dungeon or a building picks
+  Ironfist is the hub (19 of the 25 go through `outd3`); a dungeon or a building picks
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
@@ -1356,6 +1356,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 86 Find Lord Kilburn's Shield | Wilbur Humphrey, after 82 | on foot to Free Haven, as a party first gets there: over the bridge west of the castle and north off the map into Bootleg Bay, then west past its village off that map; the coach to Blackshire, the shield from its chest, by coach back to Wilbur |
 | 120 End winter for Lord Stromgard | Erik Von Stromgard in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap, on foot to the castle; then west over the edge into Kriegspire and up the mountain to the Hermit in his hut, and back to Stromgard the same way |
 | 98 Capture the Prince of Thieves | Anthony Stone in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap and back for the quest; a house in the south of Free Haven leads down into the sewer, where the Prince is in bed in the far west; with him by coach back to Stone |
+| 116 Fix the prices of the nine stables | Loretta Fleise in her castle in Silver Cove | on foot to Free Haven as in 86, the coach to Silver Cove; then her stable, Free Haven's two with Darkmoor, White Cap and Kriegspire between them, over the southern edge to Blackshire, Castle Ironfist and New Sorpigal, each by coach; and by ship back to her by way of Mist. It takes more than 30 days, so she pays 5,000 gold |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
 so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
@@ -1399,7 +1400,8 @@ which
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, goes on from inside by the
   way the board shows (the houses over the Free Haven Sewer), and
-  travels by the routes of docks and stables, choosing the route on the keeper's board;
+  travels by the routes of docks and stables, choosing the route on the keeper's board, where it
+  also chooses what else a keeper has to say (the stable prices);
   where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the
   game's Rest screen until the route leaves, then Exit Rest, and goes back in. At the door of
   a building that is shut it does the same until it opens, with Wait 1 Hour where that is
