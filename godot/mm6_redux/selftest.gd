@@ -577,7 +577,7 @@ func _sherell() -> void:
 	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
 	await _frames(30)
 	_check("on the floor where Sherell is held she speaks and joins the party (%s)" % g.last_message,
-		key != "" and g.qbits.has(6) and _along().has(155) and g.last_message.contains("Sherell"))
+		key != "" and g.qbits.has(6) and _who_is_along().has(155) and g.last_message.contains("Sherell"))
 	g.place(g.entry)
 	await _frames(10)
 
@@ -616,7 +616,7 @@ func _shadow_guild() -> void:
 	g.player.global_position = g.level.face_centre(key) + Vector3(0, 0.1, 0)
 	await _frames(30)
 	_check("on the floor where Sharry is held she speaks and joins the party (%s)" % g.last_message,
-		g.qbits.has(12) and _along().has(193) and g.last_message.contains("Sharry"))
+		g.qbits.has(12) and _who_is_along().has(193) and g.last_message.contains("Sharry"))
 	g.place(g.entry)
 	await _frames(10)
 
@@ -1156,6 +1156,7 @@ func _combat(o: Control) -> void:
 	t.begin(1, t.WEAK, blow)
 	var all_down: bool = t.all_down() and t.selected == 0
 	g.party.Gold = 500
+	g.with_party[17] = "the Prince of Thieves"
 	var before: int = g.day()
 	cb.party_down()
 	await _frames(30)
@@ -1165,6 +1166,9 @@ func _combat(o: Control) -> void:
 		and absf(p.x * 100.0 + 9728.0) < 5.0 and absf(-p.z * 100.0 + 11319.0) < 5.0 and int(g.party.Gold) == 0
 		and range(1, 5).all(func(n: int) -> bool: return int(t.members[n - 1].hp) == 1 and t.worst(n) == t.GOOD) and t.selected == 1
 		and g.last_message.contains("cheated death"))
+	_check("and the Prince of Thieves, whom a script put with the party, is still along (%s)" % [_who_is_along()],
+		_who_is_along() == [17])
+	_nobody_along()
 	t.setup(g.world.get("party", []))
 	g.party.Gold = gold
 	g.set_clock(clock)
@@ -2556,7 +2560,7 @@ func _trap_on_a_timer() -> void:
 ## Nicolai slips away (main.gd, docs/FORMATS.md, "Nicolai slips away"), at New Sorpigal's start
 ## marker with the frame on: once the Rest screen has closed or a trip is over, event 20 of the
 ## dialogue script takes him from the party that sneaked him out of the castle, and no other.
-## Ends in New Sorpigal with nobody hired and the clock as it was.
+## Ends in New Sorpigal with nobody along and the clock as it was.
 func _nicolai_slips_away() -> void:
 	var r: Control = g.rest
 	if r == null:
@@ -2603,12 +2607,12 @@ func _nicolai_slips_away() -> void:
 			g.events.run_dialogue(18)
 		else:
 			g.events.run_dialogue(ANGELA_JOINS)
-		var both := _along()
+		var both := _who_is_along()
 		g._unhandled_input(_key(KEY_R))
 		opened = opened and g.rest_open()
 		_click_rest(r, "exit")
 		await _drawn(2)
-		seen.append([both, _along(), g.last_message.ends_with(LINE)])
+		seen.append([both, _who_is_along(), g.last_message.ends_with(LINE)])
 	_check("Nicolai slips away after a rest with Angela along as well, whichever of them joined first, and she stays (%s)" % [seen],
 		opened and seen == [[[13, 195], [195], true], [[13, 195], [195], true]])
 	# With Angela along instead of him, and with him but without his quest; then he joins
@@ -2674,7 +2678,7 @@ func _forget_nicolai() -> void:
 ## Who is with the party, which of quests 90 and 95 the party has, the building Nicolai is in and his
 ## first topic.
 func _nicolai() -> Dictionary:
-	return {along = _along(), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
+	return {along = _who_is_along(), quests = [90, 95].filter(func(q: int) -> bool: return g.qbits.has(q)),
 		building = int(g.npc_house.get(13, int(g.world.npcs["13"].house))), topic = int(g.topics_of(13)[0])}
 
 
@@ -2689,11 +2693,11 @@ func _several_with_the_party() -> void:
 	var seen: Array = []
 	for hand_over in [33, 325]:
 		_only_along([17])
-		seen.append(_along())
+		seen.append(_who_is_along())
 		g.events.run_dialogue(327)
-		seen.append(_along())
+		seen.append(_who_is_along())
 		g.events.run_dialogue(hand_over)
-		seen.append(_along())
+		seen.append(_who_is_along())
 	_check("with the Prince of Thieves along Sharry joins too, and handing over one of them leaves the other with the party (%s)" % [seen],
 		seen == [[17], [17, 193], [193], [17], [17, 193], [17]])
 	var paid: Array = []
@@ -2730,7 +2734,7 @@ func _only_along(people: Array) -> void:
 
 
 ## The people with the party, by number.
-func _along() -> Array:
+func _who_is_along() -> Array:
 	var out: Array = g.with_party.keys()
 	out.sort()
 	return out

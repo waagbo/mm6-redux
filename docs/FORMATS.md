@@ -923,7 +923,8 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   Questbit column of `2DEvents.txt` is below 0: then its number without the sign, 1 to 6, picks a
   place from the tables of x, y, z and yaw at 0x4be3b8, 0x4be3d0, 0x4be3e8 and 0x4be400 (six dwords
   each). Six houses in Free Haven have -1 to -6: each leads down its own ladder into the sewer. The
-  viewer puts the party at the map's start marker, which is place 5, by whichever house it goes in.
+  viewer puts the party at the map's start marker, by whichever house it goes in. The marker is at the
+  ladder of place 5, but not on the same spot, and the party faces another way there.
 - Not traced: the click boxes of the transition screen's two buttons (taken to be 75 x
   33 like the Exit button's; Y and N as keys are the viewer's), what the keepers of
   temples, taverns, banks, guilds, town halls and training grounds offer,
