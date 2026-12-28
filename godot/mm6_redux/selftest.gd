@@ -1085,9 +1085,14 @@ func _combat(o: Control) -> void:
 	await _frames(90)
 	_check("at no hit points it dies, the line says so, and its body stays (%s)" % g.last_message,
 		not herd.alive(gob) and gob.state == herd.DEAD and herd.all.has(gob) and g.last_message.contains("killing"))
-	# The body is searched with a click, looking down at it.
+	# The body is searched with a click, looking down at the middle of it: once the eye has
+	# come to rest after the party was put down, and with no living creature in between.
 	_face(gob, 1.2)
-	g.player.camera.rotation.x = -atan2(1.6 - 0.3, 1.2 + gob.radius)
+	await _frames(30)
+	for c in herd.all:
+		if herd.alive(c) and c.place.distance_to(gob.place) < 8.0:
+			c.place = g.level.floor_at(c.place.x + 12.0, c.place.z)
+	_turn(g.player.camera.global_position, gob.place + Vector3(0.0, 0.2, 0.0))
 	await _frames(3)
 	g.use()
 	var found := int(g.party.get("Gold", 0)) - gold

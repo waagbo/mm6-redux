@@ -34,12 +34,11 @@ Nobody listens either: every test is silent, so a sound that is played but wrong
 
 ## Known failures
 
-These fail on `main` too, by which high resolution ground is there (`make hd` makes it). Anything else that fails is new.
+These fail on `main` too, while the high resolution ground of New Sorpigal is missing (`make hd` makes it). Anything else that fails is new.
 
 | Test | When | What fails |
 | ---- | ---- | ---------- |
-| Self-test | with the high resolution ground of New Sorpigal | "using the body searches it" |
-| Self-test | without it | "20 m from a hostile Goblin R does not open the Rest screen", and "where the game refuses R, near a hostile creature, he stays" |
+| Self-test | without the high resolution ground of New Sorpigal | "20 m from a hostile Goblin R does not open the Rest screen", and "where the game refuses R, near a hostile creature, he stays" |
 
 Two checks of the self-test also fail once in a while, by chance: "a standing creature makes its gesture" and "every creature has ground or floor under it". Run it again: a failure that stays is real.
 
