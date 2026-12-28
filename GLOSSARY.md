@@ -17,6 +17,11 @@ time and the part of the day, the date with its weekday, the phase of the moon a
 name of the map.
 _Avoid_: date screen, clock page, time book
 
+**Day counter**:
+One of the six counts by which a script knows how long ago it set it, such as how long a quest
+took. It counts the midnights since then, not the hours; one that is not set counts from day 0.
+_Avoid_: timer (that runs by itself), deadline
+
 **Night's share**:
 How far night has come, from 0 by day to 1 in full night: it grows from 20:00 to 21:00 and
 goes from 5:00 to 6:00.

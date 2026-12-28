@@ -47,6 +47,14 @@ const WAYS := ["", "castle", "dungeon", "idoor", "isecdoor", "istairdn", "istair
 ## What a keeper offers, by kind of building (0x498490): weapons, armour, magic; the general store.
 const SHOP := {1: ["buy", "sell", "identify", "repair", "special"], 2: ["buy", "sell", "identify", "repair", "special"],
 	3: ["buy", "sell", "identify", "repair", "special"], 4: ["buy", "sell"]}
+## Lady Fleise's prices (docs/FORMATS.md, "Stable prices"): a stable's keeper has the topic while her
+## quest is open and the keeper's own quest bit is not set, 99 + the building's number (0x4992aa).
+const STABLE := 27                          # the kind of building
+const PRICES_TOPIC := "99"                  # the topic's row in the game's table
+const PRICES_QUEST := 116
+const PRICES_AGREED := 99
+const PRICES_AGREED_ALL := [147, 148, 149, 150, 151, 152, 153, 154, 155]
+const PRICES_FIXED := 117                   # what her script asks for, set with the last of the nine
 const SAY := 2.0            # seconds the status bar gives the hours of a building that is shut (0x43c4ec)
 const NO_SERVICE := {
 	"Weapon Shop": "Buying and selling", "Armor Shop": "Buying and selling", "Magic Shop": "Buying and selling",
@@ -332,6 +340,18 @@ func take(route: Dictionary) -> void:
 	game.ride(route)
 
 
+## The keeper of the open stable agrees to Lady Fleise's price (0x49d575), and says so: the board goes
+## back to the keeper's coaches, with what was said still on the strip.  The last of the nine keepers
+## to agree does it for her.
+func fix_prices() -> void:
+	game.qbits[PRICES_AGREED + house_id] = ""
+	if PRICES_AGREED_ALL.all(func(bit: int) -> bool: return game.qbits.has(bit)):
+		game.qbits[PRICES_FIXED] = ""
+	_said = game.world.get("price_fixing", "")
+	room.restart()
+	_lay()
+
+
 ## Lay the board out again: the routes of a coach or ship after Shift+C.
 func refresh() -> void:
 	if visible:
@@ -378,6 +398,9 @@ func _lay() -> void:
 				var place: String = r.get("name", game.world.maps.get(r.map, r.map))
 				var line: String = String(_texts.get("days", "%d days to %s")) % [int(r.get("days", 0)), place]
 				lines.append({text = line, act = take.bind(r) if r.built else _not_built.bind(place), off = not r.built})
+			# The prices stand below them, and alone where no route leaves: the topic asks for no day.
+			if kind == STABLE and game.qbits.has(PRICES_QUEST) and not game.qbits.has(PRICES_AGREED + house_id):
+				lines.append({text = game.world.topics.get(PRICES_TOPIC, "Price Fixing"), act = fix_prices})
 			if lines.is_empty() and not h.routes.is_empty():
 				lines.append({text = _texts.get("another_day", "Sorry, come back another day"), act = Callable()})
 	if lines.is_empty() or _arrus == null:

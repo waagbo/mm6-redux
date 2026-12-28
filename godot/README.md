@@ -531,6 +531,11 @@ Buildings
   of the viewer's, lets every coach and ship leave on any day (the quest bits still
   count, and at night the stables and docks are shut all the same); it works with a board
   open too, which then lists its routes again.
+- While Lady Fleise's quest to fix the stable prices is open, the keeper of each stable has one
+  more line below the coaches, "Price Fixing", also on a day when none leaves
+  (`docs/FORMATS.md`, "Stable prices"). A click on it, and this keeper agrees and has it no
+  longer. Lady Fleise pays when all nine have agreed: 25,000 gold up to 30 midnights after
+  she gave the quest, then 5,000.
 - The game's clock: a new game starts at 9 in the morning of Monday 1 January 1165, and
   time runs as in the game, thirty times as fast as in the room (a day in 48 minutes),
   while no building, menu, book, Rest screen or Calendar is open. Travel and walking on
@@ -1134,12 +1139,18 @@ in the world nor while the Rest screen is open, but once it has closed, though n
 passed, and at the end of a trip by coach; also with Angela along, who stays; not with only
 somebody else along, nor without his quest, nor where the game refuses to open the screen, nor for
 a rest before he joined. The Prince of Thieves and Sharry are along together: handing over one
-leaves the other, and who asks for one of them hears of that one alone. New Sorpigal refills: a
-dead creature, a hurt and angry one led away from its place, an emptied chest, a picked apple,
-the sky and the well of Luck are looked at on the last day before it is due, just after midnight
-on the day it is, 168 days after that, and with Shift+G on such a day, and a door of Goblinwatch on
-the last day before that refills and on the day itself. Who goes back is looked at after a whole
-rest, a wait of an hour and a rest cut short, a Town Portal and a ship within the map, the
+leaves the other, and who asks for one of them hears of that one alone. The stable prices are
+fixed for Lady Fleise: each of the nine keepers has the topic on every weekday while her quest is
+open, until this one has agreed, and no ship's captain has it; eight who agreed are not enough and
+the ninth is, whichever is the last; the longest lists fit the board in both shapes of the screen
+(`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
+`_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
+either side of each. New Sorpigal refills: a dead creature, a hurt and angry one led away from its
+place, an emptied chest, a picked apple, the sky and the well of Luck are looked at on the last
+day before it is due, just after midnight on the day it is, 168 days after that, and with Shift+G
+on such a day, and a door of Goblinwatch on the last day before that refills and on the day
+itself. Who goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a
+Town Portal and a ship within the map, the
 fall of the whole party, and Shift+G just as the party comes. It checks the light of the hour: the night's
 share, the sun and the arch at hours worked out from the game's rules, Shift+L at midnight, then in the world the sun's
 place and colour, how dark the ground, the haze, the sky and the trees get and what the
@@ -1166,7 +1177,7 @@ party's list on the picture in both shapes (`00_party_list_full.png`,
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
 every control where the game has it (`00_menu.png`, `00_menu_pressed.png`,
 `00_controls.png`, `00_controls_set.png`, `00_menu_no_frame.png`), and ends that part
-with New Game. The frame's layout is also checked for five window shapes from 4:3 to
+with New Game, after which Lady Fleise counts the days anew. The frame's layout is also checked for five window shapes from 4:3 to
 48:9. After that come the sound effects: the test is silent, and checks what would
 have sounded for the menu, the frame, walking, scripts, buildings, a door and a chest.
 The building screen is checked in the town hall (video, board, topics, the strip, a

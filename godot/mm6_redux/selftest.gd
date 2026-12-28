@@ -10,6 +10,9 @@ const Missile := preload("res://missile.gd")
 const LIGHT_VIEW := [Vector3(-60.0, 1.7, 100.0), Vector3(-160.0, 12.0, 104.0)]
 
 const ANGELA_JOINS := 330       # the topic with which Angela Dawson (195) joins the party
+const FIX_PRICES := 79          # the topic with which Lady Fleise gives the quest to fix the stable prices (116),
+const PRICES_FIXED := 80        # and the one that takes it back and pays
+const STABLES := [48, 49, 50, 51, 52, 53, 54, 55, 56]
 
 const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
 
@@ -949,6 +952,7 @@ func _screen_frame() -> void:
 	await _timers(o)
 	await _nicolai_slips_away()
 	_several_with_the_party()
+	await _price_fixing()
 	await _refills()
 	await _sky_by_day(o)
 	await _light(o)
@@ -2744,6 +2748,171 @@ func _nobody_along() -> void:
 	g.with_party.clear()
 
 
+## Stable prices (docs/FORMATS.md, "Stable prices"): while Lady Fleise's quest to fix them (116) is
+## open, each stable's keeper has one more topic below the coaches, until this keeper has agreed.
+## The last of the nine to agree does it for her (bit 117), and she pays by the days it took.  She
+## gives the quest and takes it back by the game's own scripts; the keepers are turned to and
+## answered on their boards.  Run in New Sorpigal with the frame on; ends with everything as it was.
+func _price_fixing() -> void:
+	var h: Control = g.house
+	var before: Array = [g.party, g.qbits, g.awards, g.npc_topics].map(func(d: Dictionary) -> Dictionary: return d.duplicate(true))
+	var clock: float = g.time
+	const TOPIC := "Price Fixing"
+	const SORRY := "Sorry, come back another day"
+	const HOUR := 9.0 * 60.0
+	# The stables are opened a hundred times: without the wide picture of the room, which takes the longest.
+	var wide_rooms: bool = g.Level.hd_textures
+	g.Level.hd_textures = false
+	_forget_prices()
+	# The Royal Lines on Monday, when a coach leaves, and on Thursday, when none does.
+	var seen: Array = []
+	for quest in [false, true]:
+		if quest:
+			g.events.run_dialogue(FIX_PRICES)
+		for day in [0, 3]:
+			g.set_clock(day * g.DAY + HOUR)
+			h.open(49)
+			seen.append(_lines())
+	_check("a stable's keeper has the topic only while Lady Fleise's quest is open, below the coaches, and alone on a day when none leaves (%s)" % [seen],
+		seen == [["2 days to New Sorpigal"], [SORRY], ["2 days to New Sorpigal", TOPIC], [TOPIC]])
+	# Every keeper, on every day of the week: only the topic comes, and only the topic goes.
+	var wrong: Array = []
+	for id in STABLES:
+		h.open(id)
+		for day in 7:
+			g.set_clock(day * g.DAY + HOUR)
+			_forget_prices()
+			h.refresh()
+			var coaches := _lines()
+			g.events.run_dialogue(FIX_PRICES)
+			h.refresh()
+			var asked := _lines()
+			var done := _agree()
+			if asked != coaches.filter(func(l: String) -> bool: return l != SORRY) + [TOPIC] or not done or _lines() != coaches:
+				wrong.append([id, day, coaches, asked, _lines()])
+	_check("each of the nine keepers has it on every day of the week, and no longer once this one has agreed: the coaches stay as they were (%d wrong%s)" % [
+		wrong.size(), ", first %s" % [wrong[0]] if not wrong.is_empty() else ""], wrong.is_empty())
+	_forget_prices()
+	g.events.run_dialogue(FIX_PRICES)
+	g.set_clock(HOUR)
+	h.open(48)
+	var agreed := _agree()
+	h.open(49)
+	var next := _lines()
+	h.open(58)
+	_check("the first keeper's word is not the next one's, who still has it; a ship's captain never does (%s, %s)" % [next, _lines()],
+		agreed and next == ["2 days to New Sorpigal", TOPIC] and _lines() == ["2 days to Mist"])
+	# Each keeper the last of nine once, the others before in one direction or the other.
+	seen = []
+	for last in STABLES:
+		_forget_prices()
+		g.events.run_dialogue(FIX_PRICES)
+		var order := STABLES.filter(func(id: int) -> bool: return id != last)
+		if last % 2 == 1:
+			order.reverse()
+		var all := true
+		for id in order:
+			h.open(id)
+			all = _agree() and all
+		var eight := _price_bits()
+		h.open(last)
+		all = _agree() and all
+		if not all or eight != range(147, 156).filter(func(b: int) -> bool: return b != 99 + last) or _price_bits() != [117] + range(147, 156):
+			seen.append([last, eight, _price_bits()])
+	_check("eight keepers who agreed leave Lady Fleise's bit 117 unset and the ninth sets it, whichever of them is the last (wrong: %s)" % [seen],
+		seen.is_empty())
+	g.Level.hd_textures = wide_rooms
+	# The longest list each keeper has, every coach with Shift+C, in both shapes of the screen; Free
+	# Haven's two are the longest of all, three names of two lines each.
+	_forget_prices()
+	g.events.run_dialogue(FIX_PRICES)
+	g.qbits[178] = ""       # the party has been in Free Haven
+	g.any_day = true
+	wrong = []
+	for original in [false, true]:
+		g.set_original_shape(original)
+		for id in STABLES:
+			h.open(id)
+			var stand: Array = h.lines.map(func(l: Dictionary) -> Rect2: return l.box)
+			var last := stand.size() - 1
+			if _lines().size() != (4 if id in [49, 50, 51] else 2) or _lines()[-1] != TOPIC \
+					or stand[0].position.y < h.LINES.position.y or stand[last].end.y > h.LINES.end.y \
+					or not range(last).all(func(i: int) -> bool: return stand[i].end.y <= stand[i + 1].position.y) \
+					or not range(last + 1).all(func(i: int) -> bool: return h.thing_at(stand[i].get_center()) == "line:%d" % i):
+				wrong.append([id, original, _lines()])
+	g.set_original_shape(false)
+	h.open(51)
+	_check("with Shift+C the topic stands below all the coaches of each keeper, every line in the list's box, clear of the next and clicked where it stands, in both shapes (Free Haven: %s; wrong: %s)" % [_lines(), wrong],
+		wrong.is_empty() and _lines() == ["4 days to Silver Cove", "4 days to Castle Ironfist", "5 days to Darkmoor", TOPIC])
+	await _both_shapes("00_stable_coaches")
+	g.any_day = false
+	g.set_clock(3.0 * g.DAY + HOUR)
+	h.open(49)
+	await _both_shapes("00_stable_no_coach")
+	_agree()
+	await _both_shapes("00_stable_agreed")
+	h.close(false)
+	# Three nights either side of the edge, as days and as hours: Thursday 4 January, then February.
+	seen = []
+	for trip in [["3 23:59", "3 23:59"], ["3 0:01", "33 23:59"], ["3 23:59", "33 23:59"], ["3 23:59", "34 0:01"], ["3 9:00", "90 9:00"]]:
+		seen.append(_fleise_pays(trip[0], trip[1]))
+	_check("30 midnights after she gave the quest Lady Fleise pays 25000 gold, however many hours they took, and 31 midnights after it 5000 (%s)" % [seen],
+		seen == [25000, 25000, 25000, 5000, 5000])
+	g.party = before[0]
+	g.qbits = before[1]
+	g.awards = before[2]
+	g.npc_topics = before[3]
+	g.team.setup(g.world.get("party", []))
+	g.set_clock(clock)
+	g.clear_message()
+
+
+## A picture of the screen across the wide window, and one of it in the game's own 4:3.
+func _both_shapes(name: String) -> void:
+	for original in [false, true]:
+		g.set_original_shape(original)
+		await _drawn(3)
+		await _snap(name + ("_original" if original else ""))
+	g.set_original_shape(false)
+
+
+## In an open stable: choose the keeper's topic of the prices, where there is one, with a click.
+## Whether the keeper agreed: said so, had this keeper's bit set, and stayed on the board.
+func _agree() -> bool:
+	var line := _lines().find("Price Fixing")
+	if line < 0:
+		return false
+	_take(line)
+	return g.house.visible and g.house.chosen == 0 and g.qbits.has(99 + g.house.house_id) \
+		and g.house.text().contains("Loretta's got a new scheme")
+
+
+## Nobody has heard of the stable prices, Lady Fleise included.
+func _forget_prices() -> void:
+	for bit in [116, 117] + range(147, 156):
+		g.qbits.erase(bit)
+	g.awards.erase(6)
+	g.npc_topics.erase(14)
+
+
+## Which of the bits of the stable prices are set, Lady Fleise's 117 first.
+func _price_bits() -> Array:
+	return ([117] + range(147, 156)).filter(func(b: int) -> bool: return g.qbits.has(b))
+
+
+## What Lady Fleise pays for the quest given at one time and handed in at another, all nine
+## keepers having agreed ("3 23:59": a minute to midnight on day 3); 0 if it does not end there.
+func _fleise_pays(given: String, back: String) -> int:
+	_forget_prices()
+	g.set_clock(int(given.get_slice(" ", 0)) * g.DAY + _clock(given.get_slice(" ", 1)))
+	g.events.run_dialogue(FIX_PRICES)
+	g.qbits[117] = ""
+	g.pass_time(int(back.get_slice(" ", 0)) * g.DAY + _clock(back.get_slice(" ", 1)) - g.time)
+	var gold := int(g.party.get("Gold", 0))
+	g.events.run_dialogue(PRICES_FIXED)
+	return int(g.party.Gold) - gold if g.awards.has(6) and not g.qbits.has(116) else 0
+
+
 ## Refills (docs/FORMATS.md, "Refills"), on New Sorpigal, which refills when 168 days have gone by
 ## since its last refill, and the creatures that go back to where they started (0x408f80).  The
 ## party first comes on Thursday 4 January, day 3, so the map is due on day 171 and, refilled
@@ -3925,6 +4094,7 @@ func _menus() -> void:
 	g.with_party[17] = "the Prince of Thieves"
 	g.saved["d01"] = {}
 	g.pass_time(9.0 * g.DAY)
+	g.events.run_dialogue(FIX_PRICES)       # Lady Fleise's quest, which counts the days from here
 	m.click(m.spot("new_game"))
 	_check("New Game asks first, in the game's words", g.menu_open() and g.last_message == m.texts.new_game and g.party.Gold == 5)
 	m.click(m.spot("new_game"))
@@ -3936,9 +4106,34 @@ func _menus() -> void:
 		g.day() == 0 and g.hour() == 9 and g.date().begins_with("Monday 1 January 1165, 9:") and g.level.refill_day == 0)
 	_check("as in the game a day without a rest is counted already, so the first 3:00 makes a new party Weak (%d)" %
 		g.team.days_without_rest, g.team.days_without_rest == 1)
+	_new_count()
 	await _frames(90)
 	_check("and the party stands at the start marker again", g.player.is_on_floor()
 		and g.player.global_position.distance_to(before) < 0.5)
+
+
+## The game before this one had Lady Fleise's quest on its day 9.  Her count of the days starts again
+## with the new game: from its first day, and from the day on which she gives the quest anew.
+## Straight after New Game; ends with the party as it was then.
+func _new_count() -> void:
+	var clock: float = g.time
+	var paid: Array = []
+	for night in [30, 31]:
+		_forget_prices()
+		g.qbits[116] = ""
+		g.qbits[117] = ""
+		g.set_clock(night * g.DAY)
+		var gold := int(g.party.Gold)
+		g.events.run_dialogue(PRICES_FIXED)
+		paid.append(int(g.party.Gold) - gold)
+	var again := [_fleise_pays("3 9:00", "33 9:00"), _fleise_pays("3 9:00", "34 9:00")]
+	_check("New Game starts Lady Fleise's count again: from day 0 she pays 25000 gold on day 30 and 5000 on day 31, and for a quest she gives on day 3 the same 30 and 31 days on (%s, %s)" % [paid, again],
+		paid == [25000, 5000] and again == [25000, 5000])
+	_forget_prices()
+	g.party = g.NEW_PARTY.duplicate()
+	g.set_clock(clock)
+	g._start_party()
+	g.clear_message()
 
 
 ## The game's sound effects.  A test run makes no noise: what would have sounded is

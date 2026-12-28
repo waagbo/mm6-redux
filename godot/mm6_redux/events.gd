@@ -173,6 +173,9 @@ func _test(o: Dictionary) -> bool:
 			return (game.day() / 28) % 12 == value
 	if v.begins_with("MapVar"):
 		return int(game.level.vars.get(v, 0)) >= value
+	# The midnights since the counter was set, or since the game began if it is not (0x44036c).
+	if v.begins_with("DayCounter"):
+		return game.day() - game.day(game.party.get(v, 0.0)) >= value
 	var team: RefCounted = game.team
 	if condition(v) >= 0:
 		# Whether one of the members has it, whatever the value (0x440338 reads its time).
@@ -280,6 +283,11 @@ func _write(o: Dictionary, value: int, how: int, quiet: bool) -> void:
 			return
 	if v.begins_with("MapVar"):
 		game.level.vars[v] = value if how == 0 else int(game.level.vars.get(v, 0)) + how * value
+		return
+	# A day counter keeps the clock's time, whatever the value, for Compare to count from (Set
+	# 0x44108e, Add 0x441ec0); Subtract forgets it (0x4429c9).
+	if v.begins_with("DayCounter"):
+		game.party[v] = 0.0 if how < 0 else game.time
 		return
 	# A condition of the members ForPlayer chose, whatever the value: Set and Add give it at
 	# the clock's time (0x440fc4, 0x441dc3), Subtract ends it (0x442965); Set and Add of

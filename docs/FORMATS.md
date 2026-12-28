@@ -1150,6 +1150,34 @@ Travel by coach and ship (read from `MM6.exe`)
   Luck's `Month` 6 is July), each tested for equality; every variable without a case of its own (0x440195) is tested with
   >=. So the Temple of the Sun's tests of `Hour` against 2100, 2000, 600 and 500 never
   hold.
+- Scripts count days with six counters, `DayCounter1` to `DayCounter6` (variables 0xd8 to 0xdd),
+  each a 64-bit time at 0x90e19c + 8 x variable, so from 0x90e85c. Set (0x44108e) and Add
+  (0x441ec0) both write the clock (0x908d08) there, whatever the value; Subtract writes 0
+  (0x4429c9). Compare (0x44036c) takes the day of the clock less the day of the counter, so it is
+  the midnights in between that count, not the hours, and tests the difference with >=
+  (0x440195). A counter that is not set is 0: it counts from the first day of the game. New Game
+  (0x485f40) clears the record they are in, 0xfca8 bytes from 0x908c98. Only events 79 and 80 of
+  `Global.evt` use one ("Stable prices").
+
+Stable prices (read from `MM6.exe`; what no script says of the quest to fix them, 116)
+- Lady Fleise's script gives the quest and sets `DayCounter1` (event 79 of `Global.evt`). It asks
+  for quest bit 117, which no script sets, and pays 25,000 gold, or 5,000 from the 31st midnight
+  on (event 80). The nine keepers and bit 117 are in the game's own code.
+- As a building opens, 0x498490 makes the buttons of its list by the kind of building. For
+  stables and boats (0x49927a) those are the three routes, messages 0x43 to 0x45. In stables (kind
+  0x1b, so not on a boat) a fourth, message 0x4a, is added while quest bit 116 is set and bit 99 +
+  the building's number is not (0x4992aa). So bits 147 to 155 are the word of the stables 48 to 56.
+- The fourth line is drawn (from 0x49d127) below the routes with the text of topic 99 of
+  `NPCtopic.txt` (the pointer at 0x6a7990; topic i is at 0x6a7678 + 8i, line i of `NPCtext.txt` at
+  0x6a767c + 8i). It is not tested against the day (0x49d15e), so it stands alone when no coach
+  leaves, and without "Sorry, come back another day", which is written only when no line was
+  drawn.
+- Choosing it (0x49d575) sets the keeper's bit (0x43fdf0), makes line 136 of `NPCtext.txt` (the
+  pointer at 0x6a7abc) what is said, and tests bits 147 to 155: with all nine set it sets bit 117
+  (0x49d6bd). It plays no sound. It then posts message 0x71, as Esc does, which goes one step
+  back (0x42bcc4, 0x4a4aa0): the party stays in the building, and the list is made anew without
+  the topic. What was said stays on the strip until a building is opened again, which clears it
+  (0x43c422).
 
 Light by the hour (read from `MM6.exe`)
 - The night's share (0x47b910, kept as a float at 0x6a5a08; 0x46e9f0 takes the same one

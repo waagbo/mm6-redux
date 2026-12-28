@@ -274,6 +274,9 @@ HOUSE_TEXTS = dict(exit=80, end=74, converse=435, enter=411, enter_plain=73, lea
                    leave_ask=409, the=429, cancel=34, days=404, buy=33, sell=200, identify=113, repair=179,
                    special=210, another_day=561, travel=128, leave_map=126,
                    hours=414)        # lines of global.txt
+# What a stable's keeper answers when asked to fix the prices (#116): the line of NPCtext.txt that
+# MM6.exe takes at 0x49d594, for no script says it (docs/FORMATS.md, "Stable prices").
+PRICE_FIXING_TEXT = 136
 TICK = 1 / 16         # DSFT frame time unit in seconds (inferred)
 SINGLE_VIEW = 0x10    # DSFT flag: one image for every viewing angle
 MORE_FRAMES = 0x01    # DSFT flag: the next record continues the animation
@@ -1071,7 +1074,8 @@ class Build:
                         if len(r) > 2 and "party starts" in r[2].lower()]
         calendar = dict(days=[lines.get(n, "") for n in CALENDAR_DAYS], months=[lines.get(n, "") for n in CALENDAR_MONTHS],
                         halves=[lines.get(n, "") for n in CALENDAR_HALVES])
-        return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, start_items=start_items,
+        price_fixing = {num(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "npctext.csv") if len(r) > 1}[PRICE_FIXING_TEXT]
+        return dict(houses=houses, npcs=npcs, topics=self.topics, dialogue=dialogue, price_fixing=price_fixing, start_items=start_items,
                     start_quests=start_quests, party=party, party_rules=self.party_rules(party), calendar=calendar,
                     skies=self.sky_lists(),
                     creatures=self.creatures(), missiles=self.missiles(), spells=self.spell_table(), overlays=self.overlays(),
