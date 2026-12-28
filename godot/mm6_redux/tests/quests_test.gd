@@ -203,6 +203,7 @@ func _table() -> Array:
 		[134, "Destroy the crystal in the Temple of the Fist", _quest_134],
 		# given in the Frozen Highlands
 		[120, "End winter for Lord Stromgard", _quest_120],
+		[98, "Capture the Prince of Thieves", _quest_98],
 	]
 
 
@@ -982,3 +983,37 @@ func _quest_120() -> bool:
 		return false
 	return _check("award 7: ended winter", main.awards.has(7)) \
 		and _check("quest 120 is done", not _quest(120))
+
+
+## 98, "Capture the Prince of Thieves and bring him to Lord Anthony Stone at Castle Stone": one
+## of the council quests.  By way of Free Haven, on foot as a party first gets there, and by
+## coach to White Cap; Stone, in his castle there, sends the party after the Prince, who lies in
+## bed in the far west of the Free Haven Sewer.  A house in the south of the town leads down into
+## it; he joins the party at his bed, and the coach takes them both back to Stone.
+func _quest_98() -> bool:
+	if not (await _coach("outd3") and await _walk_to_free_haven() and await _travel("outc1")):
+		return false
+	if not await _ask(16, 32):
+		return false
+	if not _check("quest 98 is given", _quest(98)):
+		return false
+	var gold := _gold()
+	if not await _ask(16, 33):
+		return false
+	if not _check("Stone pays nothing before the Prince is caught", _gold() == gold and _quest(98) and not main.awards.has(5)):
+		return false
+	if not (await _travel("outc2") and await bot.go_on_from(290, "sewer")):
+		return false
+	if not await bot.go_and_use(8, "the bed of the Prince of Thieves"):
+		return false
+	if not _check("the Prince of Thieves joins the party", _along(17)):
+		return false
+	if not (await _go_to("outc2") and await _travel("outc1")):
+		return false
+	gold = _gold()
+	if not await _ask(16, 33):
+		return false
+	return _check("Stone pays 10000 gold (%+d)" % (_gold() - gold), _gold() == gold + 10000) \
+		and _check("he keeps the Prince", not _along(17)) \
+		and _check("award 5: captured the Prince of Thieves", main.awards.has(5)) \
+		and _check("quest 98 is done", not _quest(98))

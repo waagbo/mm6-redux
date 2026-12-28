@@ -203,8 +203,8 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
-| Wilbur Humphrey (#86, Lord Kilburn's Shield) and Erik Von Stromgard (#120, an end to winter) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard` |
-| The other four lords do too: the Prince of Thieves, the Hourglass of Time, the Devil's Outpost, the stable prices | no | none |
+| Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter) and Anthony Stone (#98, the Prince of Thieves) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves` |
+| The other three lords do too: the Hourglass of Time, the Devil's Outpost, the stable prices | no | none |
 | The letter from the Superior Temple of Baa exposes the traitor | no | none |
 | The door to the Oracle shows once all eight quests are done, and leads in | no | none |
 

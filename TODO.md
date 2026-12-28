@@ -28,6 +28,8 @@ below; `make quests` checks that each stops exactly there.
 - Quest #90 (entertain Nicolai: he slips away while the party rests)
 - Quest #95 (find Nicolai and bring him back: at the Circus in Blackshire, which the party
   waits for on the Rest screen until day 84 of the year)
+- Quest #98 (capture the Prince of Thieves for Lord Stone in the Frozen Highlands: he is in
+  bed in the far west of the Free Haven Sewer, into which a house in Free Haven leads)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #120 (end winter for Lord Stromgard: from Free Haven by coach to White Cap in the
   Frozen Highlands, then on foot over the western edge to the Hermit on his mountain in
@@ -80,8 +82,6 @@ coach or ship.
 The maps these quests go through were the last to be built; as far as the scripts show,
 nothing else stands in their way unless said. They have no test yet.
 
-- Quest #98 (capture the Prince of Thieves): the prince is in `sewer` Free Haven Sewer
-  (event 8); Lord Anthony Stone is in `outc1` Frozen Highlands.
 - Quest #113 (destroy the Devil's Outpost) goes through `zdwj02` Devil Outpost (entrance
   on `outb1` Kriegspire); Osric Temper is in `outc2` Free Haven. The Devil Plans are in
   no chest: a creature carries them (see Features: what creatures carry).
@@ -168,6 +168,14 @@ nothing else stands in their way unless said. They have no test yet.
   somebody who is with the party cannot be seen or talked to there. They still show in the
   building they came from, where the game leaves them out (Nicolai in the throne room during
   #90; `docs/FORMATS.md`, "People with the party").
+- **The six ways into the Free Haven Sewer.** Six houses lead down into it, each by its own
+  ladder. The viewer sets the party down at the foot of the same one, whichever house it goes in
+  by; the game has a place for each (`docs/FORMATS.md`, the way on from inside a building).
+- **Rooms that share space.** A room of a dungeon can run through the space of another, and the
+  viewer makes every wall of both solid. In the Free Haven Sewer the ceiling of the low room at the
+  ladder of event 21 cuts through the ramp that leads up from it, so from there the party is
+  stopped half-way and does not get to the rest of the sewer. Nothing a quest needs lies there. The
+  map files say which room each face belongs to; the viewer does not use it.
 - **The snow of the Frozen Highlands.** The game lets snow fall there until the Hermit ends
   the winter (`SetSnow`, #120). The viewer shows none and notes the step as not acted on, so
   the quest is solved without a change that one can see.

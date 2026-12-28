@@ -875,6 +875,21 @@ func ask(npc: int, topic: int) -> bool:
 	return true
 
 
+## Go into building `house` of this map and on from inside it into `map`: turn to the way on
+## that the building's board shows beside its people, and answer Enter, as a player does.
+func go_on_from(house: int, map: String) -> bool:
+	if not await enter_house(house):
+		return false
+	var ways: Array = range(g.house.people().size()).filter(func(i: int) -> bool: return g.house.people()[i].kind == "way")
+	if ways.is_empty() or str(g.house.house().way) != map:
+		await leave_house()
+		return fail("no way on into %s from %s" % [g.world.maps.get(map, map), _place(g.house)])
+	g.house.choose(ways[0])
+	note("answer Enter on the way on into %s" % g.world.maps.get(map, map))
+	g.house.answer(true)
+	return await arrive(map)
+
+
 func leave_house() -> void:
 	g.house.close()
 	await frames(2)

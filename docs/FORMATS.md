@@ -919,12 +919,16 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   is in, the text "Do you wish to leave %s?" (409), the status bar "Leave %s" (410). A
   castle's gate is such an instruction with no map and no place; the script goes on
   with its next line, an `EnterHouse` for the throne room.
+- The way on from inside a building (0x42f036) leads to the start of its map, unless the
+  Questbit column of `2DEvents.txt` is below 0: then its number without the sign, 1 to 6, picks a
+  place from the tables of x, y, z and yaw at 0x4be3b8, 0x4be3d0, 0x4be3e8 and 0x4be400 (six dwords
+  each). Six houses in Free Haven have -1 to -6: each leads down its own ladder into the sewer. The
+  viewer puts the party at the map's start marker, which is place 5, by whichever house it goes in.
 - Not traced: the click boxes of the transition screen's two buttons (taken to be 75 x
   33 like the Exit button's; Y and N as keys are the viewer's), what the keepers of
   temples, taverns, banks, guilds, town halls and training grounds offer,
   and the colours `FONTPAL` gives the fonts (the letters are taken as white
-  with a black shadow). The "other exit" columns of `2DEvents.txt` hold words, not
-  numbers, in every row the built maps use, so no room there has a way on.
+  with a black shadow).
 
 Opening hours (read from `MM6.exe`)
 - They are the columns Open and Closed of `2DEvents.txt`, two int16 at + 0x24 and + 0x26 of a

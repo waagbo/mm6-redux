@@ -7,8 +7,8 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 
 ## Where things stand
 
-The game has 52 quests (`quests.txt`, the quest bits with a text). 23 have a scenario:
-15 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+The game has 52 quests (`quests.txt`, the quest bits with a text). 24 have a scenario:
+16 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -91,6 +91,9 @@ It can:
 - use teleport tiles (click faces that move the party within the map) and step on floor
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
+- go on from inside a building by the way its board shows beside its people (`go_on_from()`):
+  the six houses over the Free Haven Sewer. The viewer puts the party down in one place
+  whichever of them it takes; 290 is the one the game has there (`TODO.md`);
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
   route leaves, Exit Rest, and back in;
 - wait for a building to open, the same way, by the hour where that is sooner than dawn
@@ -165,6 +168,12 @@ Treat a scenario that fails strangely as a possible viewer bug before you blame 
   contacts for a steep one was not the way: a wall the party walks along up a ramp is one too,
   and it then ran at less than half its speed. `tests/stairs_test.gd` has such slopes and such
   walls.
+
+- **Rooms that share space, still open.** In the Free Haven Sewer (#98) the bot found its way
+  to the Prince from 16 of 18 places. One of the others lies behind a locked door. The other is
+  the ladder of event 21: the ramp up from the low room there runs through the space of that
+  room, whose ceiling cuts it (`TODO.md`). Look for this when a way that is plainly there ends
+  in the middle of a floor.
 
 ## Finding out why a scenario stops
 
