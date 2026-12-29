@@ -188,9 +188,10 @@ The Spellbook
   school, what it does and what Normal, Expert and Master add, and the spell points it
   costs at the member's mastery, all as `spells.txt` has them.
 - The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells,
-  twenty-eight of the other schools and nineteen that last (see "Spells" below). But for
-  Spirit Arrow and Serena's Meditation nobody knows them yet: press Shift+K to try them. For any other spell the status bar says that it is not part of the
-  viewer yet; it costs nothing.
+  twenty-eight of the other schools, nineteen that last and thirteen that change a creature
+  (see "Spells" below). But for Spirit Arrow and Serena's Meditation nobody knows them yet:
+  press Shift+K to try them. For any other spell the status bar says that it is not part of
+  the viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
   school, from the game's table: Spirit Arrow 1 and 90 (1.5 s, whatever the member's
   Speed). With too few points nothing is cast and the status bar says "Not enough spell
@@ -305,6 +306,29 @@ Spells
   Shield and Stone Skin have an icon beside each face, the protections, Feather Fall and
   Wizard Eye one in the frame's right-hand panel, and a Guardian Angel hangs in the upper left
   corner. Of Day of Protection's Feather Fall and Wizard Eye only the icons are there yet.
+- Spells that change a creature instead of hurting it (`creature_states.gd`; `docs/FORMATS.md`,
+  "Creature states"). They cost no hit points and anger nobody, and each first has to take hold:
+  the creature's level and its resistance to Magic are against it, the skill does not count.
+
+  | Spell | School | What it does | Lasts |
+  |---|---|---|---|
+  | Turn to Stone | Earth | one missile: the creature does nothing, and no blow, arrow or spell hurts it but Moon Ray | 5s, 10s or 20s minutes |
+  | Paralyze | Light | one missile: it does nothing | 3s minutes |
+  | Charm | Mind | one missile: it is peaceful, until it is hit | 3s, 6s or 12s minutes |
+  | Feeblemind | Mind | one missile: it casts no spells (nor does any creature here yet) | 5s minutes |
+  | Slow | Light | one missile: it walks at half its speed and recovers in twice its time | 3s minutes |
+  | Shrinking Ray | Dark | one missile: a half, a third or a quarter of its size, and its blows and missiles do as much less | 5s minutes |
+  | Turn Undead | Spirit | the undead in view run from the party, until they are hit, whatever their resistance | 3s minutes |
+  | Mass Fear | Mind | all others in view run | 3s minutes |
+  | Mass Curse | Dark | half the blows, arrows and laser bolts of those in view fail | 2s, 3s or 4s minutes |
+  | Dispel Magic | Light | ends every state of those in view, and nothing of the party's | |
+  | Stun | Earth | one missile: pushes the creature, and its next attack comes later by 2s + 10 of the table's recovery, 4s + 10 from Expert | |
+  | Finger of Death | Dark | one missile: kills in 3s, 4s or 5s of a hundred casts, for no experience | |
+  | Dark Containment | Dark | one missile that bursts for 50 + s, and may leave the creature it stops on in any of the eight states | half a minute to 15 minutes |
+
+- A creature that is stone or paralysed stands still in the first picture of what it was doing, a stone
+  one in grey. It is no target for an attack, but the party may not rest beside it. One that
+  flies falls. The creature's box names its states.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 15, 2000 more spell points, ten times what the dearest spell costs,
@@ -312,8 +336,8 @@ Spells
   goes on from Normal to Expert to Master and back to what they had, their quick spells too.
   The 50 are not kept with the bonuses, so a rest leaves them and a script that asks for a
   bonus, such as a fountain's, does not see them.
-- A spell is cast at the creature in the crosshair, or else the nearest one in view, as Q
-  strikes; with none, missiles fly straight ahead and the meteors fall 20 m before the
+- A spell is cast at the creature in the crosshair, or else the nearest one in view that is not
+  peaceful (Q strikes at a peaceful one too); with none, missiles fly straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
 - A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus
   its own size that sees it, and every member not Dead, Stoned or Eradicated if the party is
@@ -347,9 +371,8 @@ The creature's box
   font, and its health bar: as wide as its full hit points (25 to 200 pixels), green,
   yellow at two thirds, red at a third. A model creature shows its sprites here too, as
   the game has no other picture of it.
-- With the Horn of Ros in the party it also says the hit points, as in the game. The
-  lines for spells on the creature (Charmed, Slowed, ...) never show: the viewer has none
-  of those yet. A creature that is someone (an NPC) would be named "Name the Profession" in
+- With the Horn of Ros in the party it also says the hit points, as in the game. In its lower
+  left corner stand the states that spells have left the creature in (Charmed, Slowed, ...). A creature that is someone (an NPC) would be named "Name the Profession" in
   the game; the maps' creatures here are none.
 - Food and gold are the party's and change as scripts change them.
 - The status bar names what the crosshair is on, as the game does for what the mouse is
@@ -695,8 +718,9 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells 56 can be cast: Spirit Arrow, Fire's eight attack spells, twenty-eight
-  attack spells of the other schools and nineteen spells that last. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+- Of the 99 spells 69 can be cast: Spirit Arrow, Fire's eight attack spells, twenty-eight
+  attack spells of the other schools, nineteen spells that last and thirteen that change a
+  creature. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
   picks its spell makes its first attack), and their special attacks (curses, poison,
   sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
@@ -899,11 +923,11 @@ resolution look, which the viewer starts with; Shift+T switches it with the text
 what is in the air (`missile.gd`). There are two kinds:
 
 - **Drawn by a shader** (`shaders/spell.gdshader`): fire, ice, lightning, smoke and
-  poison, which have no shape of their own. `EFFECTS` in `missile.gd` has a line for each of
-  the game's animations: what it is (a ball, a cloud, a flame, rays, a splash), its colours, taken
+  poison, which have no shape of their own, and stars. `EFFECTS` in `missile.gd` has a line for each of
+  the game's animations: what it is (a ball, a cloud, a flame, rays, a splash, stars), its colours, taken
   from the game's pictures, and a few settings. How far on it is follows from which of the
   game's pictures is due, and its height and place from what is drawn in that picture (but for
-  two in which the build measured a stray speck too; `EFFECTS` says how large those are).
+  three in which the build measured a stray speck too; `EFFECTS` says how large those are).
 - **Redrawn pictures** (`assets/spells_hd`, 66 of them): arrows, the gauntlet, the boulder and the
   stones it bursts into, blades, swarms and swirls, which have one. The game's are 30 to 200 pixels wide
   and grainy, so an upscaler has nothing to go by; an image model (Gemini "nano banana 3",
@@ -1249,7 +1273,7 @@ its window, but the window may be covered.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the 56 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+casts the 69 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
 and Goblinwatch (about three minutes) and fails unless Shift+K teaches everyone what it should;
 each of the attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
@@ -1288,7 +1312,14 @@ for a member or not, changes the numbers of those it is for by what it should, a
 else's, and is all there a minute before its time is up and gone a minute after; while it asks,
 the world stands still and only a face, its key and Esc do anything; a rest, a wait, a trip and the
 party's fall end them as in the game; Shield halves arrows and laser bolts; a Guardian Angel
-saves half the gold; and the stars and icons are where the game has them.
+saves half the gold; and the stars and icons are where the game has them. Each of the
+thirteen spells that change a creature, from the Spellbook and with F at each mastery, costs
+what it should, reaches whom it is for, leaves its state for the time it should and hurts and
+angers nobody, and does nothing to one that resists it; Dark Containment leaves all eight states and bursts,
+Finger of Death kills as often as it should, and Dispel Magic ends every state and nothing of the
+party's. A creature that is stone or paralysed does nothing and cannot be attacked, a charmed one
+is peaceful, half a cursed one's blows fail, a slow one takes twice as long, one that is afraid
+runs, and a shrunk one does less, is drawn small and sounds high; stone is grey, on a model and on a sprite.
 `-- --only spirit_arrow,indoors` runs some of its parts (their names are in its PARTS), to
 run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.

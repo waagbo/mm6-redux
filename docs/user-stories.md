@@ -102,8 +102,9 @@ As a player, I want to cast my members' spells, so that magic is worth choosing.
 | C opens the selected member's Spellbook with the spells it knows, and a second click on one casts it | yes | Self-test: `C opens the Spellbook in the frame`; Focused tests: `a second click closes the book and casts it` |
 | The right button on a spell shows what it does and costs | yes | Self-test: `held on Spirit Arrow it shows a box` |
 | F and Ctrl+click cast the member's quick spell | yes | Focused tests: `F casts it: 7 spell points to`, `Ctrl+click casts Roderick's Spirit Arrow at the creature clicked` |
-| 56 of the 99 spells cost and do what they do in the game: 37 that attack, and 19 that last a while on a member or the party | yes | Focused tests: `it always hits, armour class 200 or not`, `with no spell points nothing is cast and nothing spent`, `its cost and sound, whom it is for, what it adds`, `a rest ends every active spell` |
-| The other 43 spells work: healing, sight, flight, spells that change a creature, and the rest | no | none |
+| 69 of the 99 spells cost and do what they do in the game: 37 that attack, 19 that last a while on a member or the party, and 13 that change a creature | yes | Focused tests: `it always hits, armour class 200 or not`, `with no spell points nothing is cast and nothing spent`, `its cost and sound, whom it is for, what it adds`, `a rest ends every active spell`, `puts the creature it is cast at into its state`, `reaches at once whom it is for`, `Dispel Magic ends all eight states` |
+| A creature that is stone, paralysed, charmed, cursed, shrunk, slow or afraid acts so, and its box says what it is | yes | Focused tests: `it cannot be hit, but it is alive and in view`, `is peaceful while charmed`, `of 200 blows, arrows and fire bolts of a cursed creature`, `a shrunk one's blow and its fire bolt`, `a slow Goblin walks`, `runs from the party`; Self-test: `it names the states a creature is in` |
+| The other 30 spells work: healing, sight, flight, Reanimate, and the rest | no | none |
 | Members learn spells from Books of Learning and cast from Spell Scrolls | no | none |
 
 ### US-8: Rest and wait
