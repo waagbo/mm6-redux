@@ -202,9 +202,20 @@ var failed := 0
 var passed := 0
 var shots := ""
 var parts: Array = PARTS
+var broken := ScriptErrors.new()
+
+
+## Counts the script errors: one ends its part in the middle, and the checks left in it would be missed by nobody.
+class ScriptErrors extends Logger:
+	var count := 0
+
+	func _log_error(_function: String, _file: String, _line: int, _code: String, _rationale: String, _notify: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_SCRIPT:
+			count += 1
 
 
 func _initialize() -> void:
+	OS.add_logger(broken)
 	Creatures.calm = true       # nobody walks off or comes for the party; hit, they still stagger, die and are pushed
 	var args := OS.get_cmdline_user_args()
 	var k := args.find("--pictures")
@@ -256,6 +267,8 @@ func _run() -> void:
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
+	if broken.count > 0:
+		_check("no part breaks off with a script error (%d)" % broken.count, false)
 	print("SPELLS %d passed, %d failed" % [passed, failed])
 	quit(1 if failed > 0 else 0)
 
@@ -3615,11 +3628,17 @@ func _strikes_that_change() -> void:
 	_cast(62)
 	_check("one behind the party is not afraid", gob.states.places().is_empty())
 	g.player.rotation.y = turn
-	# Up in the air, where nothing stands between.
+	# Up in the air, on a side where nothing stands between.
 	g.player.camera.rotation.x = 0.5
-	await _frames(3)
-	var eye: Vector3 = g.player.camera.global_position
-	var up: Vector3 = -g.player.camera.global_transform.basis.z
+	var eye := Vector3.ZERO
+	var up := Vector3.ZERO
+	for side in 16:
+		g.player.rotation.y = turn + side * TAU / 16.0
+		await _frames(3)
+		eye = g.player.camera.global_position
+		up = -g.player.camera.global_transform.basis.z
+		if g.level.sees(eye, eye + up * 45.0):
+			break
 	var reached: Array = []
 	for spell in [52, 62, 91, 80]:
 		for far in [40.9, 41.0]:
@@ -3634,6 +3653,7 @@ func _strikes_that_change() -> void:
 			reached.append(gob.states.places().is_empty() == (spell == 80))
 			cb.clear()
 	gob.kind = living
+	g.player.rotation.y = turn
 	g.player.camera.rotation.x = 0.0
 	_check("Turn Undead, Mass Fear, Mass Curse and Dispel Magic reach one 40.9 m away, and not one 41.0 m away (%s)" % [reached], reached == [true, false, true, false, true, false, true, false])
 	await _frames(3)
@@ -3798,9 +3818,10 @@ func _held_still() -> void:
 		await _frames(60)
 		_check("held in the middle of a blow it has the recovery of that before it when it is free (%.2f s)" % gob.recovery,
 			gob.state == herd.STAND and gob.recovery > float(kind.recovery) * POINT - 0.1)
-		var kin: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and c.kind == gob.kind and c.place.distance_to(gob.place) < herd.KIN)[0]
+		var kin: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and c.kind == gob.kind)[0]
+		var home: Vector3 = kin.place
 		_as_new(gob, was)
-		_as_new(kin, kin.place)
+		_as_new(kin, g.level.on_ground(was + Vector3(3.0, 0.0, 0.0)))
 		kind.hostility = 0
 		herd.put_into(gob, state, g.time + 5.0, 0, 0)
 		herd.wound(kin, 1)
@@ -3809,7 +3830,7 @@ func _held_still() -> void:
 		herd.wound(kin, 1)
 		_check("when one of its kind is hit it does not turn hostile (%d), but once it is free it does (%d)" % [passed_over, herd.hostility(gob)],
 			passed_over == 0 and herd.hostility(gob) == 4)
-		_as_new(kin, kin.place)
+		_as_new(kin, home)
 	for c in herd.all:
 		if herd.alive(c):
 			herd.put_into(c, OnCreature.PARALYSED, g.time + 5.0, 0, 0)
