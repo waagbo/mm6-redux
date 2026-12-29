@@ -482,7 +482,10 @@ Light by the hour
   (`docs/FORMATS.md`, "Light by the hour"); a sun of the viewer's own renders it
   (`docs/adr/0001-light-by-the-games-hours-with-a-godot-sun.md`), in `daylight.gd` and `level.gd`.
 - The sun is in the east at 5:00, overhead at 13:00 and in the west at 21:00, and casts
-  shadows. Low in the sky it is warmer. What is turned away from it is darker the further it
+  shadows. Low in the sky it is warmer. It stands in the sky where its light comes from, in
+  front of the clouds, and fades as night falls; the game has a picture of a sun (`LUN-SUN`)
+  and never draws it. On the sea it glints in small pieces, on the ripples (`shaders/water.gdshader`,
+  `shaders/water_hd.gdshader`). What is turned away from it is darker the further it
   is from 13:00, as the game's shades are.
 - Night comes from 20:00 to 21:00 and goes from 5:00 to 6:00. There is no sun then, and the
   party's own light shows what is near; from 1024 game units (10 m) on, everything has 13 % of
@@ -848,7 +851,7 @@ Sound effects
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
   the stone from the Load Game screen's list.
 
-Added by the viewer, not in the game: the sun's colours and shadows, sunsets and stars
+Added by the viewer, not in the game: the sun in the sky and its glints on the sea, its colours and shadows, sunsets and stars
 (Shift+N), ambient occlusion, haze, a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
 (Alt).
 
@@ -1234,6 +1237,15 @@ if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is.
 enters every built map and fails if one does not play its track, if a track shared by
 two maps starts again between them, or if the music cannot be switched off and on.
 Headless, it makes no sound.
+
+    Godot --path godot/mm6_redux -s tests/sun_test.gd
+    Godot --path godot/mm6_redux -s tests/sun_test.gd -- --original-terrain
+
+looks at the sun over New Sorpigal and fails if none stands in the sky where the light comes
+from, in the light's colour, at five hours of the day and in each of the game's sixteen skies; if
+it does not fade as night falls; or if a low one is a white column on the sea in place of small
+glints, on the high resolution water and, with `--original-terrain`, on the game's own. It needs
+its window, but the window may be covered.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
