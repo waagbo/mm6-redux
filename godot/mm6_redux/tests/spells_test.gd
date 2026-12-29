@@ -637,6 +637,22 @@ func _place_target(metres: float) -> RefCounted:
 	return null
 
 
+## Everyone but `who` is far under the ground, where nothing meets or sees them: the places they had,
+## for _put_back().
+func _only(who: Array) -> Dictionary:
+	var homes := {}
+	for c in herd.all:
+		if not c in who:
+			homes[c] = c.place
+			c.place.y -= 500.0
+	return homes
+
+
+func _put_back(homes: Dictionary) -> void:
+	for c in homes:
+		c.place = homes[c]
+
+
 ## A missile from `from` reaches creature `c`: no wall, no bank and nobody else is in its way.
 func _clear_shot(from: Vector3, c: RefCounted) -> bool:
 	var to: Vector3 = herd.middle(c)
@@ -1399,6 +1415,7 @@ func _ice_blast() -> void:
 			break
 	_sturdy()
 	beside.place = there
+	var homes := _only([gob, beside])       # another would catch the shard that is for the one beside it
 	_cast(32)
 	_check("Ice Blast is object 3090 at 40 m/s, with sound 12090", _one_flies(3090, 40.0) and g.sounds.heard.has(12090))
 	var shards := await _shards(ahead)
@@ -1442,6 +1459,7 @@ func _ice_blast() -> void:
 	var booms := await _until_quiet(FLIGHT)
 	_check("on the ground it breaks as well: %d shards, and %d explosions where they stop" % [shards.size(), booms.size()],
 		nobody and shards.size() == 7 and booms.size() == 7)
+	_put_back(homes)
 	kind.merge(keep, true)
 	_ready_party()
 
@@ -2183,9 +2201,10 @@ func _armageddon() -> void:
 	var moved: int = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.place != began.get(c) and c.state == herd.STUNNED).size()
 	_check("while the ground shakes the world is red and every creature is thrown about (%d of %d, but for two that are held), but nobody is hurt yet" % [moved, others.size() + 1],
 		g.is_red() and moved == others.size() - 1 and gone.is_empty())
+	var rocks: int = cb.missiles.size()     # one that met somebody on its way up is gone
 	_cast(98)
 	_check("another one meanwhile is refused (%s) and costs nothing" % g.last_message, g.last_message == "Spell failed" and g.sounds.heard.has(209)
-		and int(team.members[ZOLTAN - 1].sp) == int(team.members[ZOLTAN - 1].full_sp) and cb.missiles.size() == 50)
+		and int(team.members[ZOLTAN - 1].sp) == int(team.members[ZOLTAN - 1].full_sp) and rocks > 0 and cb.missiles.size() == rocks)
 	g.last_message = ""
 	var most := 0.0
 	var jerked := false
@@ -3683,14 +3702,17 @@ func _dispel_magic() -> void:
 	_all_as_before(gob, keep, was)
 
 
-## The world as it goes on for `count` frames, with the creatures doing what they want.
-func _live(count: int, each := Callable()) -> void:
+## The world as it goes on for `count` frames, with `who` doing what it wants and nobody else there:
+## others would come after the party, and stand in the way from then on.
+func _live(who: RefCounted, count: int, each := Callable()) -> void:
+	var homes := _only([who])
 	Creatures.calm = false
 	for i in count:
 		await physics_frame
 		if each.is_valid():
 			each.call()
 	Creatures.calm = true
+	_put_back(homes)
 
 
 ## A creature that is stone or paralysed does nothing, its recovery stands still, and it cannot be
@@ -3718,7 +3740,7 @@ func _held_still() -> void:
 		var heading: float = gob.heading
 		gob.recovery = 0.5
 		var acts := []
-		await _live(90, func() -> void:
+		await _live(gob, 90, func() -> void:
 			if gob.state != herd.STAND or gob.place != at or gob.heading != heading:
 				acts.append(gob.state))
 		_check("a hostile one that is %s stands 2.5 m from the party for a second and a half, and its recovery with it (%s, %.2f)" % [name, acts.slice(0, 3), gob.recovery],
@@ -3739,8 +3761,9 @@ func _held_still() -> void:
 		herd.put_into(gob, state, g.time + 100.0, 0, 0)
 		kind.resist.fire = 0
 		cb.launch(int(g.spells.entry(4).object), cb.party_shoots_from(), herd.middle(gob), {member = ZOLTAN, spell = 4, skill = 10, mastery = 0})
-		await _until_quiet(FLIGHT)
+		var met := await _until_quiet(FLIGHT)
 		lost.append(5000 - gob.hp)
+		_check("a Fire Bolt meets one that is %s" % name, met.size() == 1 and met[0].distance_to(herd.middle(gob)) < 1.2)
 		_as_new(gob, was)
 		herd.put_into(gob, state, g.time + 100.0, 0, 0)
 		cb._burst({spell = 6, skill = 10, mastery = 0, member = ZOLTAN, object = int(g.spells.entry(6).object)}, herd.middle(gob))
@@ -3757,7 +3780,7 @@ func _held_still() -> void:
 		gob.place = party + (was - party).normalized() * 2.5
 		g.pass_time(6.0)
 		var strikes := []
-		await _live(60, func() -> void:
+		await _live(gob, 60, func() -> void:
 			if gob.state == herd.STRIKE:
 				strikes.append(true))
 		_check("when its time is up it strikes at once", gob.states.places().is_empty() and not strikes.is_empty())
@@ -3815,6 +3838,27 @@ func _held_still() -> void:
 	_everyone_home(party, g.player.rotation)
 
 
+## Whom an attack and a spell at nobody choose while a hostile one of `gob`'s kind stands 2 m
+## further off than `gob`, and nobody else is about.
+func _nearest_of_two(gob: RefCounted) -> String:
+	var other: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and c.kind == gob.kind)[0]
+	var home: Vector3 = other.place
+	var homes := _only([gob, other])
+	var eye: Vector3 = g.player.camera.global_position
+	var away: Vector3 = ((gob.place - g.player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+	var stands := false
+	for turn in [0.0, 0.4, -0.4, 0.8, -0.8]:
+		other.place = g.level.on_ground(gob.place + away.rotated(Vector3.UP, turn) * 2.0)
+		stands = stands or g.level.sees(eye, herd.middle(other))
+		if stands:
+			break
+	var who := {gob: "it", other: "the other"}
+	var chosen := "attack: %s, spell: %s" % [who.get(cb.nearest_in_view(), "nobody"), who.get(cb.nearest_in_view(true), "nobody")]
+	_put_back(homes)
+	other.place = home
+	return chosen if stands else "no room for the other"
+
+
 ## A charmed creature is peaceful until its time is up or it is hit.
 func _charmed() -> void:
 	var keep := {}
@@ -3828,8 +3872,7 @@ func _charmed() -> void:
 	_cast(61)
 	await _until_quiet(FLIGHT)
 	var charmed: int = herd.hostility(gob)
-	var other: RefCounted = cb.nearest_in_view(true)
-	var nearest: RefCounted = cb.nearest_in_view()
+	var chosen := _nearest_of_two(gob)
 	g.pass_time(119.0)
 	await _frames(3)
 	var late: int = herd.hostility(gob)
@@ -3837,7 +3880,7 @@ func _charmed() -> void:
 	await _frames(3)
 	_check("a hostile Goblin (%d) is peaceful while charmed (%d, and %d after 119 minutes) and hostile again after its 120 (%d)" % [before, charmed, late, herd.hostility(gob)],
 		before == 4 and charmed == 0 and late == 0 and herd.hostility(gob) == 4)
-	_check("a spell at nobody goes past it to one that is hostile, an attack does not", nearest == gob and other != gob and (other == null or herd.hostility(other) != 0))
+	_check("a spell at nobody goes past it to the hostile one behind it, an attack does not (%s)" % chosen, chosen == "attack: it, spell: the other")
 	herd.put_into(gob, OnCreature.CHARMED, g.time + 100.0, 0, 0)
 	cb._wound(1, gob, 5, "Phys")
 	_check("a hit ends it", gob.states.places().is_empty() and herd.hostility(gob) == 4)
@@ -3903,7 +3946,7 @@ func _slow() -> void:
 		gob.left = 10.0
 		var moved := 0.0
 		Creatures.truce = true
-		await _live(45)
+		await _live(gob, 45)
 		Creatures.truce = false
 		moved = Vector2(gob.place.x - was.x, gob.place.z - was.z).length()
 		went.append(moved)
@@ -3923,7 +3966,16 @@ func _afraid() -> void:
 		return
 	var was: Vector3 = gob.place
 	var party: Vector3 = g.player.global_position
-	# How far it gets hangs on the ground behind it; that it never goes for the party does not.
+	# How far it gets, and where a wall leads it, hangs on the ground behind it; the way it sets out does not.
+	var farthest := 0.0
+	var aside := [0.0, 0.0]
+	for i in 200:
+		_as_new(gob, was)
+		herd._run_away(gob, 0.0, party)
+		var off := angle_difference(atan2((was - party).x, (was - party).z), gob.heading) if gob.state == herd.FLEE else PI
+		aside = [minf(aside[0], off), maxf(aside[1], off)]
+	_check("one that runs sets out up to 45 degrees to either side of straight away from the party (%.0f to %.0f)" % aside.map(rad_to_deg),
+		aside[0] >= -PI / 4.0 - 0.001 and aside[1] <= PI / 4.0 and aside[0] < -PI / 5.0 and aside[1] > PI / 5.0)
 	for how in ["peaceful Goblin that is afraid", "hostile Goblin that is afraid", "hostile Goblin with few hit points"]:
 		herd.kind(gob).hostility = 0 if how.begins_with("peaceful") else 4
 		_as_new(gob, was)
@@ -3932,13 +3984,11 @@ func _afraid() -> void:
 		else:
 			gob.hp = 1
 		var does := {}
-		var nearest := [INF]
-		await _live(180, func() -> void:
-			does[gob.state] = true
-			nearest[0] = minf(nearest[0], gob.place.distance_to(party)))
-		_check("a %s runs from the party: from %.1f to %.1f m off in 3 s, and never nearer than %.1f (%s)" % [how, was.distance_to(party), gob.place.distance_to(party), nearest[0], does.keys()],
-			gob.place.distance_to(party) > was.distance_to(party) + 0.3 and nearest[0] > was.distance_to(party) - 0.1
-			and does.has(herd.FLEE) and does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FLEE]))
+		await _live(gob, 180, func() -> void: does[gob.state] = true)
+		farthest = maxf(farthest, gob.place.distance_to(party) - was.distance_to(party))
+		_check("a %s runs from the party for 3 s, from %.1f to %.1f m off, and does nothing else (%s)" % [how, was.distance_to(party), gob.place.distance_to(party), does.keys()],
+			does.has(herd.FLEE) and does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FLEE]))
+	_check("the one of them that got farthest is %.1f m further off" % farthest, farthest > 0.3)
 	for how in ["few hit points", "fear"]:
 		_as_new(gob, party + (was - party).normalized() * 2.0)
 		if how == "fear":
@@ -3946,7 +3996,7 @@ func _afraid() -> void:
 		else:
 			gob.hp = 1
 		var does := {}
-		await _live(90, func() -> void: does[gob.state] = true)
+		await _live(gob, 90, func() -> void: does[gob.state] = true)
 		_check("with %s and the party in reach it stands or fidgets, and does not strike (%s)" % [how, does.keys()], does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FIDGET]))
 	cb._wound(1, gob, 5, "Phys")
 	_check("a hit ends its fear", gob.states.places().is_empty() and herd.hostility(gob) == 4)
