@@ -100,7 +100,8 @@ LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x4
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
 COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
                     spell_hit=134, spell_fails=428, no_meteors=491, no_inferno=492, no_starburst=495,
-                    no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586, select_target=39)
+                    no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586, select_target=39,
+                    no_target=496)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
 # 0x404ed0).  The second attack spells two words differently, so "Pois" there is no missile.
 MISSILES_1 = dict(arrow=500, arrowf=510, fire=520, elec=530, cold=540, pois=550, ener=560, magic=570, rock=580)
@@ -244,7 +245,8 @@ INFO_FONT = "comic"
 # Lines of global.txt: the creature's box says "Hit Points".  The boxes of a member and of the
 # party's active spells (docs/FORMATS.md, "Active spells": 0x41a560, 0x41b4a0) say the rest: a
 # member in short; how long a spell still lasts (0x41a2f0); the names of the members' active
-# spells and of the party's; and the conditions 0-17, 17 being "Good" (named at 0x4458b7).
+# spells and of the party's; and the conditions 0-17, 17 being "Good" (named at 0x4458b7).  The
+# creature's box also names the states a spell has left it in, 1-8 (0x41d1cf).
 # "ibground" is what lies under the picture of one of the party's, "facemask" the frame round the
 # face of the member (0x4864c2).
 INFO_TEXTS = dict(hit_points=108, the=429, spell_points=212, condition=47, quick_spell=172, none=153,
@@ -254,6 +256,7 @@ INFO_TEXTS = dict(hit_points=108, the=429, spell_points=212, condition=47, quick
                   precision=447, speed=211, power=449,
                   torch_light=452, wizard_eye=453, feather_fall=454, fly=455, water_walk=456, guardian_angel=457,
                   fire=458, electricity=459, cold=460, poison=461, magic=462)
+INFO_STATES = (591, 52, 592, 4, 220, 162, 593, 594)
 INFO_CONDITIONS = (52, 241, 14, 4, 69, 117, 166, 65, 166, 65, 166, 65, 162, 231, 58, 220, 76, 98)
 INFO_OFFSETS = 0x4BD10C
 BOOK_FONT = "book2"                                    # the book's title
@@ -1421,7 +1424,8 @@ class Build:
         lines = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "global.csv") if len(r) > 1}
         (d / "menu" / "texts.json").write_text(json.dumps({k: lines.get(n, "") for k, n in MENU_TEXTS.items()}))
         (d / "info" / "texts.json").write_text(json.dumps(
-            dict({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}, conditions=[lines.get(n, "") for n in INFO_CONDITIONS])))
+            dict({k: lines.get(n, "") for k, n in INFO_TEXTS.items()}, conditions=[lines.get(n, "") for n in INFO_CONDITIONS],
+                 states=[lines.get(n, "") for n in INFO_STATES])))
         return len(small) + 7 + len(ARCHES) + len(MENU_PICS) + len(INFO_PICS) + self.book(d, lines) + self.rest(d, lines) \
             + self.calendar(d, lines) + self.spellbook(d, lines)
 
