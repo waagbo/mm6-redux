@@ -2,8 +2,8 @@ shader_type spatial;
 
 // The game's water tile, laid out in world space so sea, shore and open ocean join up,
 // with two layers drifting across each other.  It mirrors the sky as a flat pane does, but the
-// sun and the party's light glint on its ripples, the bright lines of the tile: on a flat
-// pane a low sun is a solid white column.
+// sun glints on its ripples, the bright lines of the tile: on a flat pane a low sun is a solid
+// white column.
 uniform sampler2D tile : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tile_size = 5.12;
 uniform vec2 drift = vec2(0.035, 0.02);
@@ -47,5 +47,5 @@ void light() {
 	float narrow = alpha / (1.0 - facing * facing * (1.0 - alpha * alpha));
 	float glint = narrow * narrow / PI * 0.5 / mix(2.0 * to_light * to_eye, to_light + to_eye, alpha);
 	float fresnel = mix(0.04, 1.0, pow(1.0 - max(dot(LIGHT, middle), 0.0), 5.0));
-	SPECULAR_LIGHT += to_light * glint * fresnel * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
+	SPECULAR_LIGHT += min(to_light * glint * fresnel, 1000.0) * ATTENUATION * LIGHT_COLOR * SPECULAR_AMOUNT;
 }
