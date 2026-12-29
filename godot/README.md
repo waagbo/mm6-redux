@@ -188,8 +188,8 @@ The Spellbook
   school, what it does and what Normal, Expert and Master add, and the spell points it
   costs at the member's mastery, all as `spells.txt` has them.
 - The spells one can cast so far are Roderick's Spirit Arrow, Fire's eight attack spells,
-  twenty-eight of the other schools, nineteen that last and thirteen that change a creature
-  (see "Spells" below). But for Spirit Arrow and Serena's Meditation nobody knows them yet:
+  twenty-eight of the other schools, nineteen that last, thirteen that change a creature and
+  Reanimate (see "Spells" below). But for Spirit Arrow and Serena's Meditation nobody knows them yet:
   press Shift+K to try them. For any other spell the status bar says that it is not part of
   the viewer yet; it costs nothing.
 - A cast takes the spell's spell points and recovery by the member's mastery of its
@@ -330,6 +330,11 @@ Spells
 - A creature that is stone or paralysed stands still in the first picture of what it was doing, a stone
   one in grey. The crosshair and the bursts of spells pass it over, but the party may not rest beside it. One that
   flies falls. The creature's box names its states.
+- Reanimate (Dark) raises the nearest dead creature in view within 41 m, if its full hit points
+  are at most 10s, 20s or 30s. It gets up where it lies, as its death run backwards, with all its
+  hit points, and its body holds no gold any more. It is as its kind is, whatever it was when it
+  died: a Peasant is peaceful, a Goblin hostile. It does not fight for the party. With nobody dead
+  in view the points are gone, and the status bar says "No valid target exists!".
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
   can learn, at skill 15, 2000 more spell points, ten times what the dearest spell costs,
@@ -719,9 +724,9 @@ Sound effects
 
 ## What does not
 
-- Of the 99 spells 69 can be cast: Spirit Arrow, Fire's eight attack spells, twenty-eight
-  attack spells of the other schools, nineteen spells that last and thirteen that change a
-  creature. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
+- Of the 99 spells 70 can be cast: Spirit Arrow, Fire's eight attack spells, twenty-eight
+  attack spells of the other schools, nineteen spells that last, thirteen that change a
+  creature and Reanimate. There are no items in hand and no statistics screen. Creatures cast no spells (one whose roll
   picks its spell makes its first attack), and their special attacks (curses, poison,
   sleep, weakness, broken items) do nothing. Of the
   members' conditions Weak, Asleep, Unconscious and Dead have effects: a Weak member's
@@ -1275,7 +1280,7 @@ its window, but the window may be covered.
 
     Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd
 
-casts the 69 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
+casts the 70 spells that are built from the Spellbook, with C and clicks, in New Sorpigal
 and Goblinwatch (about three minutes) and fails unless Shift+K teaches everyone what it should;
 each of the attack spells costs its spell points and recovery at each mastery, sends its
 missiles, hurts whom it should and nobody else, does its damage, and none to a creature
@@ -1322,6 +1327,10 @@ Finger of Death kills as often as it should, and Dispel Magic ends every state a
 party's. A creature that is stone or paralysed does nothing and cannot be attacked, a charmed one
 is peaceful, half a cursed one's blows fail, a slow one takes twice as long, one that is afraid
 runs, and a shrunk one does less, is drawn small and sounds high; stone is grey, on a model and on a sprite.
+Reanimate raises the nearest dead creature in view if its hit points are not too many, and says so when
+there is none; whom it raises is whole and as its kind is, so a Peasant leaves the party in peace and a
+Goblin attacks it, and is still there when the party comes back to the map; and a body gets up from as it
+lies without a jump, a sprite by its dying pictures backwards.
 `-- --only spirit_arrow,indoors` runs some of its parts (their names are in its PARTS), to
 run them side by side. With a window instead of
 `--headless` and `-- --pictures <dir>` it saves pictures of the spells and the ragdoll.

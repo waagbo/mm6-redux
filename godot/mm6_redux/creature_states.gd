@@ -2,7 +2,8 @@ extends RefCounted
 ## What the spells do that change a creature instead of hurting it (docs/FORMATS.md, "Creature
 ## states"): where their missiles stop, and to everyone they reach at once.  The table BUILT of
 ## spells.gd says which state each leaves; what a state then does to its creature is
-## creatures.gd's and combat.gd's.  combat.gd keeps this, and lends its explosions and sounds.
+## creatures.gd's and combat.gd's.  And Reanimate, which raises a dead one.  combat.gd keeps this,
+## and lends its explosions and sounds.
 
 const Spells := preload("res://spells.gd")
 const OnCreature := preload("res://active_spells.gd").OnCreature
@@ -60,6 +61,18 @@ func contain(c: RefCounted) -> void:
 		var mastery := rng.randi() % 3
 		if takes_hold(c):
 			game.level.herd.put_into(c, state, game.time + minutes, mastery + 2, mastery)
+
+
+## Reanimate on the dead creature `c` (0x429104): its explosion shows, and it rises if its full hit
+## points are not more than the caster has power over.  True if it does.  `object` and `what` as for
+## strike().
+func raise(c: RefCounted, object: int, what: Dictionary) -> bool:
+	var herd: Node = game.level.herd
+	game.combat.show_struck(c, object)
+	if herd.full_hp(c) > Spells.BUILT[what.spell].raises[int(what.mastery)] * int(what.skill):
+		return false
+	herd.raise(c)
+	return true
 
 
 ## A spell changes `creatures` at once, without a missile: those of them it is for, and that it

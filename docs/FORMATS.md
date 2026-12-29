@@ -881,6 +881,21 @@ The screen frame (the game draws at 640x480)
     stone one is drawn with a palette of its own (0x8fc380; 0x434886, 0x46b6fc), made at
     0x47c5ef: a colour's saturation x 0.7034, its value (v - 0.8) x 0.8387 + 0.8, and then the
     average of its red, green and blue for all three.
+- Reanimate (89, object 9000, sound 18000), read from `MM6.exe` (0x429104). The spell points go first
+  (0x421f30).
+  - It is for the nearest actor within 4096 units, of those with a pixel in the picture drawn, whose
+    state is 5, dead (0x45bf20 with 1): not for one that is still dying (4), and wherever the
+    crosshair is. Without one, line 496 of `global.txt` for two seconds and sound 209 (0x4297cc),
+    and no recovery.
+  - Its explosion 9001 shows at 0.8 of the actor's height. If the actor's full hit points are more
+    than 10, 20 or 30 for each point of skill, by the mastery, that is all, without the spell's
+    sound; the recovery is taken all the same.
+  - Else the actor rises (0x4034f0): state 16 with the animation of dying, which is drawn backwards
+    (0x4441a0) for as long as it takes, its full hit points, and the sound of its dying, higher
+    for one that is shrunk. Then it goes on as any other. Its timers stay. What gives it another
+    state before that, such as a hit (0x403730) or Armageddon's shaking (0x4619ae), ends its rise.
+  - Its hostility is set to its kind's (0x429262), and what its treasure is rolled from to 0
+    (0x42926f to 0x429282). One whose Charm still runs is peaceful until that ends (0x401d52).
 - Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
   has no Identify Monster skill, so everyone sees the same):
   - While the right button is held in the 3D view the thing under the pointer is read

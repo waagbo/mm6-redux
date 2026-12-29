@@ -155,19 +155,26 @@ func nearest_in_view(to_cast := false) -> RefCounted:
 	return null
 
 
-## The creatures in view that are not dying or dead, within `reach` metres in front of the
-## eye, the nearest first; peaceful ones and those that are held too.  (For a spell the game
-## takes those with a pixel in the picture it has drawn, 0x45be00; here a creature's middle
-## must be seen.)
-func in_view(reach: float) -> Array:
+## The nearest body in view within `reach` metres, or null (0x45bf20): that of a creature that is
+## dead, not of one that is still dying.
+func nearest_body(reach: float) -> RefCounted:
+	var bodies := in_view(reach, true)
+	return bodies[0] if not bodies.is_empty() else null
+
+
+## The creatures in view that are not dying or dead, or with `dead` those that are dead, within
+## `reach` metres in front of the eye, the nearest first; peaceful ones and those that are held
+## too.  (For a spell the game takes those with a pixel in the picture it has drawn, 0x45be00;
+## here a creature's middle must be seen.)
+func in_view(reach: float, dead := false) -> Array:
 	var cam: Camera3D = game.player.camera
 	var eye := cam.global_position
 	var herd := _herd()
 	var seen: Array = []
 	for c in herd.all:
-		if not herd.alive(c):
+		if not (c.state == herd.DEAD if dead else herd.alive(c)):
 			continue
-		var mid: Vector3 = herd.middle(c)
+		var mid: Vector3 = c.place + Vector3(0.0, herd.LYING / 2.0, 0.0) if dead else herd.middle(c)
 		var depth := -(cam.global_transform.affine_inverse() * mid).z
 		if depth > 0.0 and depth < reach and cam.is_position_in_frustum(mid) and game.level.sees(eye, mid):
 			seen.append([depth, c])
@@ -717,10 +724,11 @@ func _sees_burst(eye: Vector3, at: Vector3) -> bool:
 # ---- the dead, and a party that is all down ------------------------------------------------
 
 ## Search the body of creature `c` (0x421670): the gold of its Treasure column, rolled now.
-## The body is gone afterwards.  The item it may carry is not rolled here.
+## The body is gone afterwards.  The item it may carry is not rolled here.  One that Reanimate had
+## raised has nothing left (0x42926f).
 func search(c: RefCounted) -> void:
 	var herd := _herd()
-	var gold := treasure_gold(String(herd.kind(c).get("treasure", "")))
+	var gold := 0 if c.kept.has("raised") else treasure_gold(String(herd.kind(c).get("treasure", "")))
 	herd.remove(c)
 	if gold > 0:
 		game.party.Gold = int(game.party.get("Gold", 0)) + gold

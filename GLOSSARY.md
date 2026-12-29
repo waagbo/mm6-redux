@@ -121,6 +121,11 @@ Stone or paralysed: said of a creature that does nothing, and whose time stands 
 state ends.
 _Avoid_: frozen, stunned, stuck
 
+**Raised**:
+Said of a creature that was dead and got up again by Reanimate: whole, and as hostile or peaceful
+as its kind.
+_Avoid_: resurrected, revived (for a creature), undead, ally
+
 ### Magic
 
 **Spellbook**:

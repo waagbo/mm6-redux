@@ -29,7 +29,9 @@ extends SceneTree
 ## Then those that change a creature (the parts "state_missiles" to "dispel_magic"): each at each
 ## mastery, what it costs, on whom it takes hold, which state it leaves for how long, and that it hurts
 ## and angers nobody.  And what a state does (the parts "held" to "state_look_of_sprites"), to a creature
-## that wants to fight, while the party is away, and to how it looks and sounds.
+## that wants to fight, while the party is away, and to how it looks and sounds.  Last Reanimate (the
+## parts "reanimate" to "rising_look"): whom it raises, that whoever it raises is as hostile as its
+## kind, and how a body gets up.
 ##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
@@ -50,7 +52,8 @@ const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "bl
 	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "struck_down", "party_falls",
 	"protections", "bracing", "raising", "whole_party", "asking", "running_out", "shield", "guardian_angel", "active_look",
 	"state_missiles", "stun", "finger_of_death", "dark_containment", "strikes_that_change", "dispel_magic",
-	"held", "charmed", "cursed_and_shrunk", "slow", "afraid", "away", "state_look", "state_look_of_sprites", "indoors"]
+	"held", "charmed", "cursed_and_shrunk", "slow", "afraid", "away", "state_look", "state_look_of_sprites",
+	"reanimate", "risen", "rising_look", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -263,7 +266,8 @@ func _run() -> void:
 		guardian_angel = _guardian_angel, active_look = _active_look, state_missiles = _state_missiles,
 		stun = _stun, finger_of_death = _finger_of_death, dark_containment = _dark_containment, strikes_that_change = _strikes_that_change,
 		dispel_magic = _dispel_magic, held = _held_still, charmed = _charmed, cursed_and_shrunk = _cursed_and_shrunk, slow = _slow,
-		afraid = _afraid, away = _away, state_look = _state_look, state_look_of_sprites = _state_look_of_sprites, indoors = _indoors}
+		afraid = _afraid, away = _away, state_look = _state_look, state_look_of_sprites = _state_look_of_sprites,
+		reanimate = _reanimate, risen = _risen, rising_look = _rising_look, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -494,8 +498,7 @@ func _fireball() -> void:
 	_check("the burst pushes it away from the party and the push dies away: %.2f m on, %.2f m aside, push now %.2f m/s" % [
 		moved.dot(away), (moved - away * moved.dot(away)).length(), gob.push.length()],
 		moved.dot(away) > 0.3 and moved.dot(away) < 2.0 and gob.push.length() < 0.1)
-	_check("it stands on the ground again (%.2f m above it)" % (gob.place.y - g.level.on_ground(gob.place).y),
-		absf(gob.place.y - g.level.on_ground(gob.place).y) < 0.15)
+	_check("it stands on the ground again (%.2f m above it)" % _over_ground(gob.place), absf(_over_ground(gob.place)) < 0.15)
 
 
 ## How missile or explosion `node` is shown: "GAME", "REDRAWN" or "EFFECT".
@@ -715,10 +718,10 @@ func _ragdoll() -> void:
 	var rested: float = await _at_rest(gob)
 	await _snap("spells_ragdoll_lying")
 	var trunk: Vector3 = _bone_at(gob, "Hips")
-	var ground: Vector3 = g.level.on_ground(trunk)
+	var high := _over_ground(trunk)
 	_check("the ragdoll is thrown away from the burst and comes to rest on the ground (after %.1f s): trunk %.2f m above it, %.2f m from where it was" % [
-		rested, trunk.y - ground.y, Vector2(trunk.x - start.x, trunk.z - start.z).length()],
-		rested > 0.0 and trunk.y - ground.y < 0.6 and trunk.y - ground.y > -0.2)
+		rested, high, Vector2(trunk.x - start.x, trunk.z - start.z).length()],
+		rested > 0.0 and high < 0.6 and high > -0.2)
 	_check("it is dead, and where it lies is where its trunk is (%.2f m apart)" % Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length(),
 		gob.state == herd.DEAD and Vector2(gob.place.x - trunk.x, gob.place.z - trunk.z).length() < 0.5)
 	var size: Array = _leg(gob)
@@ -761,8 +764,8 @@ func _struck_down() -> void:
 	var rested: float = await _at_rest(gob)
 	await _snap("spells_struck_down_lying")
 	var head: Vector3 = _bone_at(gob, "Head")
-	_check("it comes to rest (after %.1f s) lying on the ground: its head %.2f m above it" % [rested, head.y - g.level.on_ground(head).y],
-		rested > 0.0 and gob.state == herd.DEAD and head.y - g.level.on_ground(head).y < 0.6)
+	_check("it comes to rest (after %.1f s) lying on the ground: its head %.2f m above it" % [rested, _over_ground(head)],
+		rested > 0.0 and gob.state == herd.DEAD and _over_ground(head) < 0.6)
 	var away := Vector3(stood.x - party.x, 0.0, stood.z - party.z).normalized()
 	_check("it fell away from the party (its head %.2f m that way)" % away.dot(head - stood), away.dot(head - stood) > 0.0)
 	var lowest := _held_over_ground(gob)
@@ -826,7 +829,7 @@ func _held_over_ground(c) -> float:
 	for bone: int in held:
 		for p: Vector3 in held[bone]:
 			var at: Vector3 = sk.global_transform * sk.get_bone_global_pose(bone) * p
-			lowest = minf(lowest, at.y - g.level.on_ground(at).y)
+			lowest = minf(lowest, _over_ground(at))
 	return lowest
 
 
@@ -918,7 +921,7 @@ func _meteors() -> void:
 	_check("Meteor Shower: a Master's 16 meteors (object 1080), from at least 25 m above the target (%d, lowest %.1f m), with sound 10080" % [count, high],
 		count == 16 and high >= 24.5 and g.sounds.heard.has(10080))
 	_check("they fall faster on their way (gravity: more than 10 m/s down after half a second)", falling)
-	var on_ground := booms.filter(func(p: Vector3) -> bool: return absf(p.y - g.level.on_ground(p).y) < 0.6)
+	var on_ground := booms.filter(func(p: Vector3) -> bool: return absf(_over_ground(p)) < 0.6)
 	var near := booms.filter(func(p: Vector3) -> bool: return Vector2(p.x - gob.place.x, p.z - gob.place.z).length() < 8.0)
 	_check("all 16 burst on the ground (%d), around the target (%d within 8 m), each with sound 10081" % [on_ground.size(), near.size()],
 		booms.size() == 16 and on_ground.size() == 16 and near.size() == 16 and g.sounds.heard.has(10081))
@@ -1863,6 +1866,13 @@ func _clear_way() -> bool:
 func _ground_under(at: Vector3) -> float:
 	var under: Dictionary = g.level.ray(at + Vector3(0.0, 60.0, 0.0), at - Vector3(0.0, 60.0, 0.0))
 	return under.position.y if not under.is_empty() else INF
+
+
+## How far `at` is above what is under it, or below it, by up to a metre.  (level.gd's on_ground() only moves
+## a place from the game's ground to the one that is shown.)
+func _over_ground(at: Vector3) -> float:
+	var under: Dictionary = g.level.ray(at + Vector3(0.0, 1.0, 0.0), at - Vector3(0.0, 20.0, 0.0))
+	return at.y - under.position.y if not under.is_empty() else INF
 
 
 func _everyone_back() -> void:
@@ -3538,8 +3548,8 @@ func _finger_of_death() -> void:
 	_all_as_before(gob, keep, was)
 
 
-## The dead creature `c` stands again, as nothing in the game does: for checks that kill one
-## again and again.
+## The dead creature `c` stands again at once, without Reanimate: for checks that kill one again
+## and again.
 func _raise_again(c: RefCounted) -> void:
 	if herd.alive(c):
 		return
@@ -4170,6 +4180,369 @@ func _state_look_of_sprites() -> void:
 	await _frames(3)
 	_check("and has its colours and its size again", not herd._stones.values().has(c.sprite.texture) and is_equal_approx(c.sprite.pixel_size / size, 1.0))
 	herd.remove(c)
+
+
+# ---- Reanimate -------------------------------------------------------------------------------------
+
+## Creature `c` lies dead at `place` at once, as its death clip ends, and was never raised.
+func _lay_dead(c: RefCounted, place: Vector3) -> void:
+	_raise_again(c)
+	c.kept.erase("raised")
+	_as_new(c, place)
+	herd.kill(c)
+	if c.ragdoll != null:
+		herd._drop_ragdoll(c)
+	c.state = herd.DEAD
+	herd._lie_as_clip(c)
+
+
+## Another of the kind of `c` that is alive.
+func _another(c: RefCounted) -> RefCounted:
+	return herd.all.filter(func(o) -> bool: return o != c and herd.alive(o) and o.kind == c.kind and o.sprite == null)[0]
+
+
+## Reanimate raises the nearest dead creature in view if its full hit points are at most 10, 20 or
+## 30 for each point of skill: with all of them, and as hostile as its kind.  One with more only
+## shows the explosion.  With no body there the points are gone, for no recovery.
+func _reanimate() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var kind: Dictionary = herd.kind(gob)
+	var homes := _only([gob])
+	var member: Dictionary = g.team.members[ZOLTAN - 1]
+	var dies: int = int(gob.rec.sounds[1])
+	kind.hostility = 4
+	var wrong: Array = []
+	for row in [[0, 10, 100], [1, 10, 200], [2, 10, 300], [0, 4, 40], [2, 4, 120]]:
+		for way in ["Spellbook", "F"]:
+			for more in [0, 1]:
+				kind.hp = row[2] + more
+				_lay_dead(gob, was)
+				gob.kept.hst = 0        # as one that died after a Charm was dispelled
+				await _frames(2)
+				cb.clear()
+				var cost := _cast_at_skill(89, row[1], row[0], way)
+				var heard: Array = [g.sounds.heard.has(_sound(89)), g.sounds.heard.has(dies)]
+				var shows: bool = cb.missiles.is_empty() and cb.bursts.size() == 1 \
+					and cb.bursts[0].node.global_position.distance_to(was + Vector3(0.0, gob.rec.height * 0.8, 0.0)) < 0.3
+				var right: bool = (cost == "" and heard == [true, true] and gob.state == herd.RISING and herd.alive(gob) and gob.hp == kind.hp
+					and herd.hostility(gob) == 4) if more == 0 else (cost.begins_with("20 points, recovery 100,") and heard == [false, false] and gob.state == herd.DEAD)
+				if not right or not shows:
+					wrong.append([row, way, more, cost, heard, shows, gob.state, gob.hp, herd.hostility(gob)])
+	_check("Reanimate raises a dead Goblin of up to 10, 20 or 30 hit points for each point of skill, whole and as hostile as its kind, and only shows its explosion on one of one more, from the Spellbook and with F (not: %s)" % [wrong.slice(0, 4)], wrong.is_empty())
+	kind.hp = int(keep.hp)
+	_lay_dead(gob, was)
+	await _frames(2)
+	_cast(89)
+	var rose := 0
+	while gob.state == herd.RISING and rose < 1200:
+		await physics_frame
+		rose += 1
+	var long: float = herd._length(gob, "death", "die")
+	_check("it takes as long to get up as to die (%.2f s of %.2f), and then stands" % [rose / 60.0, long], absf(rose / 60.0 - long) < 0.1 and gob.state == herd.STAND)
+	# Nobody dead: the living one it looks at, or one that is still dying, is none.
+	var none: Array = []
+	for dying in [false, true]:
+		_as_new(gob, was)
+		if dying:
+			herd.kill(gob)
+		await _frames(2)
+		cb.clear()
+		_ready_party()
+		_cast(89)
+		none.append(int(member.full_sp) - int(member.sp) == 20 and member.recovery == 0.0 and g.last_message == "No valid target exists!"
+			and g.sounds.heard.has(209) and not g.sounds.heard.has(_sound(89)) and cb.bursts.is_empty() and herd.alive(gob) != dying)
+	_check("with nobody dead in view, but one alive or still dying, the points are gone, there is no recovery, and the status bar says so (%s, %s)" % [none, g.last_message], none == [true, true])
+	# Of two the nearer, though the crosshair is on the other.
+	var other := _another(gob)
+	var ahead: Vector3 = ((was - g.player.global_position) * Vector3(1.0, 0.0, 1.0)).normalized()
+	var chosen: Array = []
+	_lay_dead(gob, was)
+	_lay_dead(other, g.level.on_ground(was - ahead * 3.0))
+	await _frames(2)
+	for i in 2:
+		_ready_party()
+		_cast(89)
+		chosen.append([herd.alive(other), herd.alive(gob)])
+	_check("of two it raises the nearer, and the other with the next cast (%s)" % [chosen], chosen == [[true, false], [true, true]])
+	other.place.y -= 500.0
+	# How far, up in the air on a side where nothing stands between.
+	var turn: float = g.player.rotation.y
+	_lay_dead(gob, was)
+	g.player.rotation.y = turn + PI
+	await _frames(3)
+	_ready_party()
+	_cast(89)
+	var reached: Array = [herd.alive(gob)]
+	g.player.camera.rotation.x = 0.5
+	var eye := Vector3.ZERO
+	var up := Vector3.ZERO
+	for side in 16:
+		g.player.rotation.y = turn + side * TAU / 16.0
+		await _frames(3)
+		eye = g.player.camera.global_position
+		up = -g.player.camera.global_transform.basis.z
+		if g.level.sees(eye, eye + up * 45.0):
+			break
+	for far in [40.9, 41.0]:
+		_lay_dead(gob, eye + up * far - Vector3(0.0, 0.3, 0.0))
+		_ready_party()
+		_cast(89)
+		reached.append(herd.alive(gob))
+	g.player.rotation.y = turn
+	g.player.camera.rotation.x = 0.0
+	_check("it raises one 40.9 m away, but not one 41.0 m away or behind the party (%s)" % [reached], reached == [false, true, false])
+	cb.clear()
+	for c in [gob, other]:
+		_raise_again(c)
+		c.kept.erase("raised")
+	_put_back(homes)
+	_as_new(other, other.start)
+	_as_new(gob, was)
+	_all_as_before(gob, keep, was)
+
+
+## Whoever is raised is as its kind is, whatever it was when it died: a Peasant that the party had
+## angered leaves it in peace, and a Goblin that a dispelled Charm had left peaceful attacks.
+func _risen() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	herd.kind(gob).merge(keep, true)
+	var was: Vector3 = gob.place
+	var peasant: RefCounted = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.kind.get("name", "") == "Peasant" and c.sprite == null)[0]
+	var home: Vector3 = peasant.place
+	var did: Array = []
+	for row in [[peasant, 4], [gob, 0]]:
+		var c: RefCounted = row[0]
+		_lay_dead(c, was)
+		c.kept.hst = row[1]
+		herd.raise(c)
+		var hst: int = herd.hostility(c)
+		await _while_in(c, herd.RISING)
+		_ready_party()
+		for m in g.team.members:
+			m.hp = 5000
+		var fought := [false]
+		await _live(c, 480, func() -> void: fought[0] = fought[0] or c.fighting or c.state in [herd.PURSUE, herd.STRIKE, herd.SHOOT])
+		did.append([c.kind.name, hst, fought[0], g.team.members.any(func(m: Dictionary) -> bool: return int(m.hp) < 5000)])
+		if c == peasant:
+			_as_new(c, home)
+			c.kept.erase("raised")
+	_check("whoever is raised is as hostile as its kind again: an angered Peasant is not and leaves the party in peace, a Goblin that was peaceful is and strikes (%s)" % [did],
+		did == [["Peasant", 0, false, false], ["Goblin", 4, true, true]])
+	_lay_dead(gob, was)
+	gob.states.begin(OnCreature.CHARMED, g.time + 5.0, 0, 0)
+	herd.raise(gob)
+	var charmed: int = herd.hostility(gob)
+	g.pass_time(6.0)
+	await _frames(3)
+	_check("one that died charmed is peaceful until its Charm is over (%d, then %d)" % [charmed, herd.hostility(gob)], charmed == 0 and herd.hostility(gob) == 4)
+	# Its body has nothing left for who searches it.
+	var gold: Array = []
+	for raised in [false, true]:
+		var c: RefCounted = herd.add([gob.rec, was, {}])
+		herd.kill(c)
+		if raised:
+			c.state = herd.DEAD
+			herd.raise(c)
+			herd.kill(c)
+		var had := int(g.party.get("Gold", 0))
+		cb.search(c)
+		gold.append(int(g.party.get("Gold", 0)) - had)
+	_check("the body of one that was raised holds no gold, another's does (%s)" % [gold], gold[0] >= 4 and gold[1] == 0)
+	gob.kept.erase("raised")
+	_as_new(gob, was)
+	_all_as_before(gob, keep, was)
+
+
+## Wait for as long as creature `c` is in `state`, but not for ever.
+func _while_in(c: RefCounted, state: int) -> void:
+	var waited := 0
+	while c.state == state and waited < 1200:
+		await process_frame
+		waited += 1
+
+
+## The dead model creature `c` is raised: how far its hips, head, hand or foot, whichever moves most, are
+## from where they lay in the first frame, the most they move in one, and how high its head is in
+## the end.  `each` is called with how far on it is, 0 to 1.
+func _gets_up(c: RefCounted, each := Callable()) -> Dictionary:
+	var parts_of := func() -> Array: return ["Hips", "Head", "LeftHand", "RightFoot"].map(func(bone: String) -> Vector3: return _bone_at(c, bone))
+	var lay: Array = parts_of.call()
+	herd.raise(c)
+	var long: float = c.left
+	var out := {first = -1.0, jump = 0.0, high = 0.0}
+	var frames := 0
+	while c.state == herd.RISING and frames < 1200:
+		await process_frame
+		if c.state != herd.RISING:
+			break
+		var now: Array = parts_of.call()
+		var most: float = range(4).map(func(k: int) -> float: return now[k].distance_to(lay[k])).max()
+		if out.first < 0.0:
+			out.first = most
+		out.jump = maxf(out.jump, most)
+		lay = now
+		frames += 1
+		if each.is_valid():
+			await each.call(1.0 - c.left / long)
+	out.high = _over_ground(lay[1])
+	await _frames(5)
+	return out
+
+
+## Nobody saw a jump in what _gets_up() measured, and creature `c` stands.  (A Goblin gets up in 0.62
+## seconds: one that lies on its other side than its death clip ends on turns that fast, 0.3 m in a frame.)
+func _got_up(c: RefCounted, up: Dictionary) -> bool:
+	return up.first >= 0.0 and up.first < 0.1 and up.jump < 0.4 and up.high > c.size * 0.6 and c.state != herd.RISING and c.body == "stand" and c.ragdoll == null and not c.kept.has("lies")
+
+
+## A body gets up from where and as it lies, without a jump, by its death clip run backwards; a
+## sprite by its dying pictures from the last to the first.
+func _rising_look() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	herd.wound(gob, 100000)
+	var rested: float = await _at_rest(gob)
+	await _frames(3)
+	await _snap("spells_reanimate_0")
+	# A bone that its death clip has no track for, since it never moves there, lies turned.
+	herd._made(gob, "death")
+	var sk: Skeleton3D = herd._skeleton(gob, "death")
+	var clip: Animation = gob.players["death"][0].get_animation(gob.players["death"][1])
+	var moved: Array = range(clip.get_track_count()).filter(func(t: int) -> bool: return clip.track_get_type(t) == Animation.TYPE_ROTATION_3D).map(func(t: int) -> String: return String(clip.track_get_path(t).get_concatenated_subnames()))
+	var still: Array = range(sk.get_bone_count()).filter(func(b: int) -> bool: return not moved.has(sk.get_bone_name(b)))
+	var fell_in: Skeleton3D = herd._skeleton(gob, gob.kept.lies.body)
+	var bone: int = fell_in.find_bone(sk.get_bone_name(still[0])) if not still.is_empty() else -1
+	if bone >= 0:
+		gob.kept.lies.poses[bone] = gob.kept.lies.poses[bone] * Transform3D(Basis(Vector3.RIGHT, 1.0), Vector3.ZERO)
+		herd._lie(gob)
+	var seen := {pictures = 0, bent = -1.0}
+	var homes := _only([gob])
+	var up := await _gets_up(gob, func(on: float) -> void:
+		Creatures.calm = on > 0.9       # a click greets nobody while they are calm
+		herd.greet(gob)
+		if on > herd.FROM_FALLEN and bone >= 0:
+			seen.bent = maxf(seen.bent, sk.get_bone_pose_rotation(still[0]).angle_to(sk.get_bone_rest(still[0]).basis.get_rotation_quaternion()))
+		if on * 5.0 > seen.pictures + 1:
+			seen.pictures += 1
+			await _snap("spells_reanimate_%d" % seen.pictures))
+	Creatures.calm = true
+	_put_back(homes)
+	await _snap("spells_reanimate_up")
+	_check("a Goblin that fell as a ragdoll gets up from as it lies (%.2f m off in the first frame) without a jump (at most %.2f m in a frame), also when it is clicked, until its head is %.2f m up, and then stands (%s)" % [up.first, up.jump, up.high, gob.body],
+		rested > 0.0 and _got_up(gob, up))
+	var left: float = fell_in.get_bone_pose_rotation(bone).angle_to(fell_in.get_bone_rest(bone).basis.get_rotation_quaternion()) if bone >= 0 else -1.0
+	_check("a bone that its death clip never moves is straight again before the end (%.3f), and in the body it fell in (%.3f)" % [seen.bent, left],
+		seen.bent >= 0.0 and seen.bent < 0.01 and left >= 0.0 and left < 0.01)
+	_as_new(gob, was)
+	await _frames(3)
+	# Killed again while it gets up, and raised again.
+	herd.wound(gob, 100000)
+	await _at_rest(gob)
+	await _frames(3)
+	herd.raise(gob)
+	await _frames(30)
+	var rising: bool = gob.state == herd.RISING
+	herd.wound(gob, 100000)
+	var falls: bool = gob.state == herd.DYING and gob.ragdoll != null and gob.kept.has("dead")
+	rested = await _at_rest(gob)
+	await _frames(3)
+	up = await _gets_up(gob)
+	_check("one that is killed while it gets up falls again (%s, %s), and gets up again (%s)" % [rising, falls, up], rising and falls and rested > 0.0 and _got_up(gob, up))
+	_as_new(gob, was)
+	await _frames(3)
+	# One whose ragdoll still moves is dead by then all the same.
+	herd.wound(gob, 100000)
+	await _frames(5)
+	gob.state = herd.DEAD
+	herd.raise(gob)
+	await _frames(5)
+	_check("one whose ragdoll has not come to rest gets up as well (%s)" % gob.body, gob.ragdoll == null and gob.state == herd.RISING and gob.body == "death")
+	_raise_again(gob)
+	gob.kept.erase("raised")
+	_as_new(gob, was)
+	var rec := _with_dying_pictures()
+	if not _check("some creature of another map is a sprite with dying pictures (%s)" % rec.get("name", "none"), not rec.is_empty()):
+		return
+	var c: RefCounted = herd.add([rec, g.level.on_ground(was.lerp(g.player.global_position, 0.4)), {}])
+	await _frames(3)
+	herd.kill(c)
+	await _while_in(c, herd.DYING)
+	await _frames(3)
+	herd.raise(c)
+	var pictures: Array = []
+	var waited := 0
+	while c.state == herd.RISING and waited < 1200:
+		await process_frame
+		waited += 1
+		if c.state == herd.RISING and (pictures.is_empty() or pictures[-1] != c.frame):
+			pictures.append(c.frame)
+	await _frames(3)
+	var count: int = c.views["die"][0][0].size()
+	_check("a sprite shows its %d dying pictures from the last to the first (%s), and then stands (%s)" % [count, pictures, c.shown],
+		count > 1 and pictures == range(count - 1, -1, -1) and c.shown == "stand")
+	herd.remove(c)
+	_all_as_before(gob, keep, was)
+	await _risen_and_away()
+
+
+## The build's record of a creature without a model, with all its pictures, or {}: New Sorpigal has none.
+func _with_dying_pictures() -> Dictionary:
+	for map in ["outa2", "d13", "hive", "d20"]:
+		var scene = JSON.parse_string(FileAccess.get_file_as_string("res://assets/%s/scene.json" % map))
+		for slot in scene.encounters.values():
+			for tier in slot.tiers:
+				if tier.get("views", {}).has("die") and not g.models.has(String(tier.monster).to_lower()):
+					return tier
+	return {}
+
+
+## The party leaves the map while one creature gets up and another lies dead, looking another way
+## than it was going: when it comes back the one stands there, and the other can be raised.
+func _risen_and_away() -> void:
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var party: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var other := _another(gob)
+	_as_new(other, g.level.on_ground(gob.place.lerp(party, 0.4)))
+	await _frames(3)
+	herd.wound(other, 100000)
+	await _at_rest(other)
+	other.heading += 2.0
+	var stood: Vector3 = gob.place
+	_lay_dead(gob, stood)
+	await _frames(3)
+	herd.raise(gob)
+	await _frames(5)
+	var kept: Array = [gob.kept, other.kept]
+	var rising: bool = gob.state == herd.RISING
+	await _go_to("d01")
+	await _go_to("oute3")
+	await _frames(3)
+	var back: Array = kept.map(func(k: Dictionary): return herd.all.filter(func(c) -> bool: return is_same(c.kept, k))[0])
+	_check("one that was getting up as the party left the map stands there when it comes back", rising and herd.alive(back[0]) and back[0].state != herd.RISING
+		and back[0].place.distance_to(stood) < 0.1 and back[0].body == "stand" and herd.hostility(back[0]) == 4)
+	var lay: float = back[1].node.rotation.y
+	var dead: bool = back[1].state == herd.DEAD
+	var up := await _gets_up(back[1])
+	_check("one that lay dead then gets up from as it lies (%s), and goes on the way it looks (%.2f, %.2f)" % [up, back[1].heading - lay, back[1].node.rotation.y - lay],
+		dead and _got_up(back[1], up) and absf(back[1].heading - lay) < 0.01 and absf(back[1].node.rotation.y - lay) < 0.01)
+	for c in back:
+		c.kept.erase("raised")
+		_as_new(c, c.home)
+		c.hp = herd.full_hp(c)
+	_everyone_home(party, turn)
 
 
 ## How tall model creature `c` is drawn, whatever it does.

@@ -23,6 +23,9 @@ extends Node3D
 ## one walks and recovers at half its speed, and a shrunk one is drawn small and sounds high.
 ## What Curse and Shrinking Ray do to its attacks is combat.gd's.
 ##
+## Reanimate has a dead one rise (`raise`): it gets up by its dying run backwards, whole and as
+## hostile as its kind.
+##
 ## Whoever is alive and not held goes back to where it started, whole and as peaceful as its kind, as the
 ## party comes to the map, when Exit or Esc passes more than four hours of a rest or a wait, and
 ## when the whole party has fallen (0x408f80, `send_back`).
@@ -36,12 +39,14 @@ extends Node3D
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
 ## - Whoever goes back faces one of the ways the game rolls.  In the game a creature that has a
 ##   way of its own faces that (+ 0x6c); the viewer has no such creatures yet.
-## - A flyer that fell because it was held goes on along the ground once it is free.
+## - A flyer that fell because it was held, or dead, goes on along the ground once it is free or
+##   raised.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
 ## - A model creature with a skeleton that is killed falls as a ragdoll (`_ragdoll`) instead of
 ##   playing its death clip, and lies as it fell.  The push of an explosion that throws it is the
-##   game's (combat.gd, `_burst`); any other death topples it away from the party.
+##   game's (combat.gd, `_burst`); any other death topples it away from the party.  Raised, it
+##   leaves the pose it fell in for that of its death clip while that runs backwards (`_get_up`).
 
 const ActiveSpells := preload("res://active_spells.gd")
 const OnCreature := ActiveSpells.OnCreature
@@ -78,6 +83,7 @@ const HIGH := [1.0, 1.0, 1.5, 2.0, 2.5]     # the pitch of a creature's sounds b
 const HURRY := 2.0          # creatures that pursue or flee walk this many times faster (0x4616db),
 const FASTEST := 10.0       # but not faster than this, in metres a second (1000 units)
 const HOSTILE := 4          # the game's Hst for a creature that attacks the party
+const FROM_FALLEN := 0.8    # the share of its getting up in which a model leaves the pose its ragdoll fell in, the viewer's own
 const GRAVITY := 6.4        # metres a second, every second, that a pushed creature falls (5 units a second every tick, 0x460b23)
 const DAMP := 55000.0 / 65536.0     # what a push keeps of its speed each frame of the game (0x461855) ...
 const FRAMES := 30.0        # ... of which the viewer counts this many a second (the viewer's own)
@@ -96,7 +102,7 @@ const HELD_STEP := 4        # every so many points of the skin are looked at for
 const SWING := 75.0         # degrees a ragdoll's limb bends from where it was at the joint, and
 const TWIST := 30.0         # turns about itself
 
-enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD }
+enum { STAND, WALK, FIDGET, ATTEND, PURSUE, FLEE, STRIKE, SHOOT, STUNNED, DYING, DEAD, RISING }
 
 ## Calm creatures stand exactly where they were put and never act on the party: they do
 ## not wander, fidget, turn to look, chase or attack.  Hit, they still stagger and die.
@@ -157,6 +163,7 @@ class Creature extends RefCounted:
 	var was_held := false   # model: its clip stands still, because it is held
 	var stone := ""         # model: the body that is shown as stone
 	var wore: Array = []    # and what that wore before: [mesh, surface, material]
+	var fallen := {}        # model: how it lay as it began to rise: bone -> [turn, move] from its death clip's last pose to that
 
 	## How many times it is shrunk: 1 if it is not.
 	func shrunk() -> int:
@@ -508,7 +515,7 @@ func enters(c: Creature, from: Vector3, to: Vector3) -> float:
 
 ## You used it: it stops and looks at you for a while.
 func greet(c: Creature) -> void:
-	if calm or is_held(c):
+	if calm or is_held(c) or c.state == RISING:
 		return
 	c.state = ATTEND
 	c.left = LOOK
@@ -562,10 +569,12 @@ func _process(delta: float) -> void:
 				want = "attack"
 			elif c.state == STUNNED:
 				want = "flinch"
-			elif c.state == DYING or c.state == DEAD:
+			elif c.state == DYING or c.state == DEAD or c.state == RISING:
 				want = "death"
 			if want != c.body and _show(c, want) == null and c.body != "stand":
 				_show(c, "stand")
+			if c.state == RISING and c.body == "death":
+				_get_up(c)
 		if c.sprite == null:
 			_show_states(c)
 		c.entry[1] = c.place
@@ -651,6 +660,10 @@ func _think(c: Creature, delta: float, party: Vector3) -> void:
 			if c.left <= 0.0:
 				c.state = DEAD
 			return
+		RISING:
+			if c.left > 0.0:
+				return
+			_stand(c, 0.0)
 		STUNNED:
 			if c.left > 0.0:
 				return
@@ -874,6 +887,36 @@ func _die(c: Creature) -> void:
 	_sound(c, 1)
 
 
+## The dead creature `c` rises (0x4034f0): for as long as it took to die its dying runs backwards
+## (0x4441a0), with the sound of it, and then it goes on as any other, with its full hit points and
+## as hostile as its kind (0x429262).  Its body will hold no treasure (0x42926f; `kept.raised`).
+func raise(c: Creature) -> void:
+	if c.ragdoll != null:
+		_leave_lying(c)
+	var lay := _lying(c)
+	for was in ["dead", "lies", "hp", "hst"]:
+		c.kept.erase(was)
+	c.kept.raised = true
+	c.hp = full_hp(c)
+	c.push = Vector3.ZERO
+	c.fighting = false
+	if c.sprite == null:        # the way its body lies, which is not its heading if it died as it turned
+		c.facing = c.node.rotation.y
+	c.heading = c.facing
+	c.state = RISING
+	c.left = _length(c, "death", "die")
+	if c.sprite == null:
+		c.node.position = _drawn_at(c)
+		c.fallen.clear()
+		if _show(c, "death") != null:
+			_get_up(c)
+			_keep_fallen(c, lay)
+			_get_up(c)
+	else:
+		_picture(c, 0.0)
+	_sound(c, 1)
+
+
 ## The body is searched: it is gone.
 func remove(c: Creature) -> void:
 	c.kept.gone = true
@@ -1046,7 +1089,7 @@ func _view_of(c: Creature) -> String:
 			want = "shoot" if c.views.has("shoot") else "attack"
 		STUNNED:
 			want = "stun"
-		DYING:
+		DYING, RISING:
 			want = "die"
 		DEAD:
 			want = "dead" if c.views.has("dead") else "die"
@@ -1365,6 +1408,62 @@ func _lie_as_clip(c: Creature) -> void:
 		p[0].seek(float(p[2]) * p[0].speed_scale, true)
 
 
+## The pose model creature `c` lies in as its ragdoll fell, for the skeleton of its death clip, whose
+## bones have the same names: {bone: [the turn of it, and of one without a parent its place in the
+## world, else null]}.  {} if it does not lie so, or has no such clip.  The body it fell in no longer
+## has that pose afterwards.
+func _lying(c: Creature) -> Dictionary:
+	if not c.kept.has("lies") or _made(c, "death") == null:
+		return {}
+	var lies := _skeleton(c, c.kept.lies.body)
+	var sk := _skeleton(c, "death")
+	var out := {}
+	if lies == null or sk == null:
+		return out
+	for b in lies.get_bone_count():
+		var to := sk.find_bone(lies.get_bone_name(b))
+		if to >= 0:
+			var root := lies.get_bone_parent(b) == -1
+			out[to] = [lies.get_bone_pose_rotation(b), lies.global_transform * lies.get_bone_global_pose(b) if root else null]
+	lies.reset_bone_poses()     # or its clip leaves those it never moves as they fell, when it is next played
+	return out
+
+
+## Model creature `c`, in the last pose of its death clip, keeps in `fallen` how it lay instead (`lay`,
+## of _lying()).  The difference is worked out once: where it is about half a turn, the shortest way
+## round would change from one frame to the next while the clip runs.
+func _keep_fallen(c: Creature, lay: Dictionary) -> void:
+	var sk := _skeleton(c, "death")
+	for b: int in lay:
+		var turn: Quaternion = lay[b][0]
+		var move := Vector3.ZERO
+		if lay[b][1] != null:
+			var there: Transform3D = sk.global_transform.affine_inverse() * lay[b][1]
+			turn = there.basis.get_rotation_quaternion()
+			move = there.origin - sk.get_bone_pose_position(b)
+		c.fallen[b] = [sk.get_bone_pose_rotation(b).inverse() * turn, move]
+
+
+## Model creature `c` gets up: its death clip at the time it has left, and at first more or less as
+## it lay.
+func _get_up(c: Creature) -> void:
+	if not c.players.has("death"):
+		return
+	var p: Array = c.players["death"]
+	var sk := _skeleton(c, "death")
+	if sk != null:
+		sk.reset_bone_poses()       # the clip has no track for a bone that it never moves
+	p[0].seek(clampf(c.left, 0.0, p[2]) * p[0].speed_scale, true)
+	p[0].pause()
+	var over := 1.0 - c.left / maxf(p[2], TICK)
+	var lying := 1.0 - smoothstep(0.0, FROM_FALLEN, over)
+	if c.fallen.is_empty() or lying <= 0.0:
+		return
+	for b: int in c.fallen:
+		sk.set_bone_pose_position(b, sk.get_bone_pose_position(b) + c.fallen[b][1] * lying)
+		sk.set_bone_pose_rotation(b, sk.get_bone_pose_rotation(b) * Quaternion.IDENTITY.slerp(c.fallen[b][0], lying))
+
+
 func _drop_ragdoll(c: Creature) -> void:
 	c.ragdoll.physical_bones_stop_simulation()
 	c.ragdoll.get_parent().remove_child(c.ragdoll)
@@ -1485,7 +1584,15 @@ func _picture(c: Creature, delta: float) -> void:
 	if count == 0:
 		return
 	var once := kind in ["attack", "shoot", "stun", "die"]     # played once, ending on the last picture
-	if kind != c.shown or is_held(c):
+	if c.state == RISING:       # its dying pictures from the last to the first (0x4441a0)
+		c.shown = ""
+		c.clock = 0.0
+		c.frame = 0
+		var before := float(view[1][0])
+		while c.frame < count - 1 and before < c.left:
+			c.frame += 1
+			before += view[1][c.frame]
+	elif kind != c.shown or is_held(c):
 		c.shown = kind
 		c.frame = 0
 		c.clock = 0.0

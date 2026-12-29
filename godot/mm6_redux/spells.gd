@@ -7,9 +7,9 @@ extends RefCounted
 ## names, costs, recovery, missiles and sounds are the game's (world.json "spells").
 ##
 ## Built are the attack spells, those that last on the party or a member until their time is
-## up (active_spells.gd) and those that change a creature (creature_states.gd), in the table
-## BUILT; Armageddon goes on in armageddon.gd.  A member who chooses another is told so, and
-## keeps its spell points.
+## up (active_spells.gd), and those that change a creature or raise a dead one
+## (creature_states.gd), in the table BUILT; Armageddon goes on in armageddon.gd.  A member who
+## chooses another is told so, and keeps its spell points.
 ##
 ## Some of those that last are for one member until the caster has the mastery to cast them on
 ## everyone.  The game then asks which (0x422000): the world stands still while it does, and
@@ -29,8 +29,9 @@ const Sounds := preload("res://sounds.gd")
 # How a spell is cast: one missile at the target, or whoever is there the way the party looks
 # or up in an arc straight before it (LOB_UP), a fan of them (_fan), meteors (_meteors), or a
 # strike at once at everyone round the party or in view; and Moon Ray (_moon_ray) and
-# Armageddon (armageddon.gd), each in its own way.  ACTIVE sends nothing: it lasts (_give).
-enum Cast {MISSILE, AHEAD, LOB, FAN, METEORS, AROUND, IN_VIEW, MOON_RAY, ARMAGEDDON, ACTIVE}
+# Armageddon (armageddon.gd), each in its own way.  RAISE is for the nearest body in view.
+# ACTIVE sends nothing: it lasts (_give).
+enum Cast {MISSILE, AHEAD, LOB, FAN, METEORS, AROUND, IN_VIEW, MOON_RAY, ARMAGEDDON, RAISE, ACTIVE}
 const SKILL := -1           # as many dice as the caster has points of skill
 const DAY := [5, 21]        # the hours the sun shines for a spell: from the one until the other (0x42333a),
 const NIGHT := [21, 5]      # and those the moon does (0x4297b7)
@@ -77,7 +78,9 @@ const FIRST_STARS := 1020        # the stars over the faces for a spell without 
 #   kills    its missile kills the creature, in this many of a hundred casts for each point of
 #            skill, by the caster's mastery;
 #   contains its missile also leaves the creature in any of the states;
-#   dispels  it ends every state of a creature.
+#   dispels  it ends every state of a creature;
+#   raises   it raises a dead creature with full hit points of at most this for each point of
+#            skill, by the caster's mastery.
 # Of a spell that lasts, Cast.ACTIVE:
 #   gives    what it leaves, each {on_member or on_party, power, lasts}: the places it takes in a
 #            member's active spells (OnMember) or in the party's (OnParty), how strong it is and how
@@ -147,6 +150,7 @@ const BUILT := {
 		{on_member = [OnMember.SHIELD], power = POWERLESS, lasts = AN_HOUR}, {on_member = [OnMember.HASTE], power = POWERLESS, lasts = [64, [2, 3, 12]]}]},
 	86: {puts = OnCreature.PARALYSED, lasts = [0, [3, 3, 3]]},              # Paralyze (0x423492)
 	87: {damage = [20, SKILL, 1, 20], outdoors = "spell_fails", hours = DAY},              # Sun Ray (0x47f493; 0x423323)
+	89: {raises = [10, 20, 30], cast = Cast.RAISE},                         # Reanimate (0x429104)
 	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
 	91: {puts = OnCreature.CURSED, lasts = [0, [2, 3, 4]], cast = Cast.IN_VIEW, quiet = true},              # Mass Curse (0x42928b)
 	92: {damage = [6, SKILL, 1, 6], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, half_up = true},     # Shrapmetal (0x47f4df; 0x429445)
@@ -165,7 +169,7 @@ const AIMED := [2, 4, 6, 7, 8, 9, 10, 11, 13, 15, 18, 20, 22, 24, 26, 28, 30, 32
 	61, 62, 63, 65, 70, 76, 80, 81, 82, 86, 87, 90, 91, 92, 93, 95, 96, 97, 99]
 const FREE_HOURS := {7: 12, 8: 0}   # Light and Dark: in the first minute of this hour their spells are free (0x422bfe)
 const RING_REACH := [5.12, 10.24, 10.24]    # metres from the party Ring of Fire reaches, by mastery (512 and 1024 units, 0x42398e)
-const VIEW_REACH := 40.96           # metres a strike at everyone in view reaches (4096 units, 0x424142)
+const VIEW_REACH := 40.96           # metres a strike at everyone in view reaches, and Reanimate (4096 units, 0x424142, 0x429148)
 const FAN_ANGLE := 2048 * 60 / 360  # a fan of missiles spreads over 60 degrees, in the game's 2048ths of a turn
 const LOB_UP := PI / 4.0    # Death Blossom leaves this steeply up (256 of the game's 2048ths of a turn, 0x426575)
 const METEORS := [8, 12, 16]        # meteors by the caster's mastery: Normal, Expert, Master (0x423d39)
@@ -260,7 +264,8 @@ func member_casts(n: int, spell: int, at = null) -> bool:
 
 ## Member `n` pays for `spell` and casts it: the rest of member_casts().  `more` joins what
 ## cast() is told of the caster: {on} for a spell cast on a chosen member, whose recovery is
-## then at least ASKED_DELAY, with too few spell points too.
+## then at least ASKED_DELAY, with too few spell points too.  Reanimate with nobody dead in view
+## takes the points and nothing else (0x4297cc).
 func _spend(n: int, spell: int, more := {}, at = null) -> bool:
 	var team: RefCounted = game.team
 	var m: Dictionary = team.members[n - 1]
@@ -282,8 +287,14 @@ func _spend(n: int, spell: int, more := {}, at = null) -> bool:
 		game.sound(Sounds.SPELL_FAILS)
 		return false
 	m.sp = int(m.sp) - takes.points
+	var raises: bool = BUILT[spell].get("cast") == Cast.RAISE
+	var target: RefCounted = game.combat.nearest_body(VIEW_REACH) if raises else game.combat.picked(at, true)
+	if raises and target == null:
+		game.say(_text("no_target"), game.combat.SAID)
+		game.sound(Sounds.SPELL_FAILS)
+		return false
 	team.recover(n, takes.recovery)
-	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}.merged(more), spell, game.combat.picked(at, true))
+	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}.merged(more), spell, target)
 	return true
 
 
@@ -352,8 +363,9 @@ static func _is_between(hours: Array, hour: int) -> bool:
 ## `caster`, {member (1-4), skill, mastery (Member.Mastery)}, casts `spell` at creature
 ## `target`, or with null straight ahead (some never look at the target: Cast): its missile
 ## flies, its meteors fall, it strikes everyone it reaches at once, or the ground begins to
-## shake, and its sound plays (0x43f99c), whether or not anyone is there to be hurt.  A spell
-## that lasts is for everyone, or for member `caster.on` if it is named.
+## shake, and its sound plays (0x43f99c), whether or not anyone is there to be hurt; only a
+## Reanimate that raises nobody makes none (0x429b63).  A spell that lasts is for everyone, or
+## for member `caster.on` if it is named.
 func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 	var s := entry(spell)
 	var combat: Node = game.combat
@@ -380,6 +392,9 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		Cast.ARMAGEDDON:
 			game.team.members[int(what.member) - 1].armageddons += 1
 			combat.armageddon.start(int(what.skill))
+		Cast.RAISE:
+			if target == null or not combat.creature_states.raise(target, int(s.object), what):
+				return
 		Cast.ACTIVE:
 			_give(what)
 		_:

@@ -104,7 +104,8 @@ As a player, I want to cast my members' spells, so that magic is worth choosing.
 | F and Ctrl+click cast the member's quick spell | yes | Focused tests: `F casts it: 7 spell points to`, `Ctrl+click casts Roderick's Spirit Arrow at the creature clicked` |
 | 69 of the 99 spells cost and do what they do in the game: 37 that attack, 19 that last a while on a member or the party, and 13 that change a creature | yes | Focused tests: `it always hits, armour class 200 or not`, `with no spell points nothing is cast and nothing spent`, `its cost and sound, whom it is for, what it adds`, `a rest ends every active spell`, `puts the creature it is cast at into its state`, `reaches at once whom it is for`, `Dispel Magic ends all eight states` |
 | A creature that is stone, paralysed, charmed, cursed, shrunk, slow or afraid acts so, and its box says what it is | yes | Focused tests: `it cannot be hit, but it is alive and in view`, `is peaceful while charmed`, `of 200 blows, arrows and fire bolts of a cursed creature`, `a shrunk one's blow and its fire bolt`, `a slow Goblin walks`, `runs from the party`; Self-test: `it names the states a creature is in` |
-| The other 30 spells work: healing, sight, flight, Reanimate, and the rest | no | none |
+| Reanimate raises a dead creature that is not too strong, whole and as hostile or peaceful as its kind | yes | Focused tests: `Reanimate raises a dead Goblin of up to 10, 20 or 30 hit points`, `with nobody dead in view`, `is as hostile as its kind again`, `leaves the party in peace`, `gets up from as it lies` |
+| The other 29 spells work: healing, sight, flight, and the rest | no | none |
 | Members learn spells from Books of Learning and cast from Spell Scrolls | no | none |
 
 ### US-8: Rest and wait
