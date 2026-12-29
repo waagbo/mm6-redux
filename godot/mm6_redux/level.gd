@@ -293,6 +293,7 @@ func show_hour(time: float, party: Vector3, starry: bool) -> void:
 	sun.basis = Basis(Vector3.FORWARD, to_sun.cross(Vector3.FORWARD), to_sun)
 	sun.light_color = SUN_LOW.lerp(SUN_HIGH, smoothstep(0.0, SUN_WARM, to_sun.y))
 	sun.light_energy = OPEN_GROUND * (1.0 - fill) * (1.0 - night)
+	sky.set_shader_parameter("sunshine", 1.0 - night)
 	air.ambient_light_energy = OPEN_GROUND * lerpf(fill, Daylight.left_by(Daylight.NIGHT_SHADE), night)
 	_show_sky(Daylight.stars_and_sunsets(time) if starry else ["day", "day", 0.0], 1.0 if starry else Daylight.sky(time))
 	_light_pictures(night, fill, party)
