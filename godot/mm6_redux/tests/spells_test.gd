@@ -1498,8 +1498,8 @@ func _toxic_cloud() -> void:
 
 
 ## The party stands on the ground 20 m or more from everyone, since those that earlier spells
-## have angered come after it, and looks steeply down where no model, whose faces would turn
-## what roams, reaches below the ground.
+## have angered come after it, and looks steeply down with nobody to aim at, where no model,
+## whose faces would turn what roams, reaches below the ground.
 func _above_nothing() -> bool:
 	var middle: Vector3 = g.player.global_position
 	for i in 160:
@@ -1521,7 +1521,8 @@ func _above_nothing() -> bool:
 			var way: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-70.0), turn * TAU / 16.0, 0.0)) * Vector3.FORWARD
 			if g.level.ray(from, from + way * 62.0, true).is_empty() and not g.level.ray(from, from + way * 3.0).is_empty():
 				await _frames(2)
-				return true
+				if cb.picked() == null:         # from a hill it sees who is down below
+					return true
 	return false
 
 
@@ -2156,6 +2157,9 @@ func _armageddon() -> void:
 	herd.put_into(held[0], OnCreature.STONED, g.time + 60.0, 0, 0)
 	herd.put_into(held[1], OnCreature.PARALYSED, g.time + 60.0, 0, 0)
 	var stood: Array = held.map(func(c) -> Vector3: return c.place)
+	var began := {}
+	for c in herd.all:
+		began[c] = c.place
 	team.begin(1, team.STONED, g.time)
 	team.begin(ZOLTAN, team.WEAK, g.time)
 	var exp: int = team.members[ZOLTAN - 1].exp
@@ -2175,7 +2179,8 @@ func _armageddon() -> void:
 	await _frames(20)
 	await _snap("spells_armageddon")
 	var gone: Array = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.hp < 5000 and c != slain and c != just)
-	var moved: int = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.push != Vector3.ZERO and c.state == herd.STUNNED).size()
+	# (Its push alone does not say so: one back on the ground may lie still until the next shake.)
+	var moved: int = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.place != began.get(c) and c.state == herd.STUNNED).size()
 	_check("while the ground shakes the world is red and every creature is thrown about (%d of %d, but for two that are held), but nobody is hurt yet" % [moved, others.size() + 1],
 		g.is_red() and moved == others.size() - 1 and gone.is_empty())
 	_cast(98)
