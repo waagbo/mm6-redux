@@ -12,7 +12,7 @@ Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE
 | ---- | ------- | ---- | ------- | ----- |
 | Self-test (`selftest.gd`) | `make selftest` | before a merge that changes the viewer or a tool feeding the build; its window must stay visible | a rule, a screen or a number that no longer matches the game | the party is put in place, the clock and dice are set, creatures keep a truce, sounds are noted and not played |
 | Quest tests (`tests/quests_test.gd`) | `make quests`; a few with `QUESTS="83 126"` or `WHERE="d06"` | before a merge that touches scripts, buildings, doors, travel, collision or the party's start | a quest that a player can no longer walk through from New Game to its end | creatures stand still and are peaceful, the party has 1000 food, an earlier quest is taken as solved |
-| Focused tests (`tests/`) | `<godot> --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd`; `<godot> --headless --path godot/mm6_redux -s tests/stairs_test.gd`, the same with `music_test.gd` | by hand, after a change to spells, to the player's walking or to the music | a wrong cost, missile or damage of a spell; a step that cannot be climbed; a map with the wrong track | the caster, its target and its dice are set up; the stairs are built by the test |
+| Focused tests (`tests/`) | `<godot> --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd`; `<godot> --headless --path godot/mm6_redux -s tests/stairs_test.gd`, the same with `music_test.gd`; in a window, so with `--window` after `queue.py`, `<godot> --path godot/mm6_redux -s tests/sun_test.gd` and the same with `-- --original-terrain` | by hand, after a change to spells, to the player's walking, to the music, or to the sun, the sky or the sea | a wrong cost, missile or damage of a spell; a step that cannot be climbed; a map with the wrong track; a sun that is not where the light comes from, or a white column under it on the sea | the caster, its target and its dice are set up; the stairs are built by the test; the hour and the place it looks from are set |
 | Ground checks (`selftest.gd`) | `<godot> --headless --path godot/mm6_redux -- --map oute3 --terrain <folder>`; for relief, `--bump-shots <folder>` in place of `--terrain <folder>`. Without `--headless` they also save pictures | after `make hd`, or a change to the ground or relief | high resolution ground that one falls through or that moves creatures; a surface without relief | nothing |
 | Creature checks (`.claude/skills/sprite-to-3d/scripts`) | `.venv/bin/python <scripts>/check_model.py goblin`, then `clip_hits.py` and `clip_skin.py` the same way | after a creature's model, rig or clip changes | a missing clip, a length unlike the sprite's, a weapon through the body, a torn skin | nothing: they read the model files, without the viewer. `clip_hits.py` and `clip_skin.py` list findings to look at and never fail |
 
@@ -23,7 +23,7 @@ Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE
 | Main | clock, timetable, coach, ship and foot travel, Town Portal, New Game, the viewer's keys | trips over several maps | music on every built map | | coach and ship routes that no test takes |
 | Screens | places, words and buttons of every screen, in wide and 4:3 windows | talking to people, waiting on the Rest screen | the Spellbook, as spells are cast from it | | how they look: the self-test saves a picture of each, and no step asks anyone to open them |
 | Fighting | members' numbers, blow, shot, death, conditions, days without rest | | the 37 spells that are built, bursts, ragdolls | | a creature that flees when it is low on hit points |
-| Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 17 maps | walking and finding the way on 17 maps | the high resolution ground; relief | the look of the ground | 46 of the 67 maps are never walked in; the frame time is printed, not judged |
+| Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 17 maps | walking and finding the way on 17 maps | the high resolution ground; relief; the sun in New Sorpigal's sky and on its sea | the look of the ground | 46 of the 67 maps are never walked in; the frame time is printed, not judged |
 | Event scripts | members' numbers and conditions, dates, quests, items | dialogue of the quests played | | | what the viewer cannot do is skipped with a note in the log, and no test counts the notes |
 | Viewer assets | each picture, sound and list a check needs is there | | relief for every surface of a map | | |
 | Asset build, Decoder | only through what the viewer shows | | | | neither has a test of its own |
@@ -52,6 +52,13 @@ When: the high resolution ground of a map is made or changed.
 
 1. Follow step 4 of the [hd-terrain skill](../.claude/skills/hd-terrain/SKILL.md): it saves each view with both grounds and stacks them with `compare.py`.
 2. It passes when nothing in the skill's list of faults shows: the shore keeps its ragged outline, land and water are where the game has them, and nothing floats or is buried.
+
+### The sun on the sea looks right
+
+When: `water.gdshader`, `sky.gdshader` or the light by the hour is changed. `sun_test.gd` counts white pixels on New Sorpigal's open sea; it does not judge colours and sees no shore, lake or pond. Without high resolution ground both its runs look at the game's own water.
+
+1. Start a map with the game's own water, with the light of the clock: `<godot> --path godot/mm6_redux -- --map outd1 --original-terrain`, with `--window` after `queue.py`. Look at a shore by day, towards a low sun, and at night; then at the lake of `outb1`.
+2. It passes when the water has the colours of the game's tile and drifts as it does, no line shows where a shore or a lake meets the open sea, and the glints are small.
 
 ### A creature matches its sprite
 
