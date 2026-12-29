@@ -618,29 +618,21 @@ func _take_way(way: Array) -> bool:
 	return true
 
 
-## Walk to where one of `keys` (faces) can be used from, opening doors on the way as
-## needed.  Returns the face key the party now faces, or "" (see `failure`).
-func reach_face(keys: Array, what: String) -> String:
-	if keys.is_empty():
-		fail("%s: no such thing in %s" % [what, g.level.map])
-		return ""
-	var goal: Vector3 = g.level.face_centre(keys[0])
+## Look for a place to do something with the thing at `goal`, opening doors on the way to it as
+## needed: `place` answers with the place once the mesh leads there, else with null.  Returns that
+## answer, or null (see `failure`).
+func _find_way(goal: Vector3, what: String, place: Callable) -> Variant:
 	var used := {}
 	var search := Search.new()
 	for round in 80:
 		await bake([goal], search.margin())
-		for key in keys:
-			var spot := use_spot(key)
-			if spot != Vector3.INF:
-				if not await walk_to(spot):
-					return ""
-				look_at_point(g.level.face_centre(key))
-				await frames(3)
-				return key
+		var found: Variant = place.call()
+		if found != null:
+			return found
 		if not g.level.inside:
 			var look := await _look_further(goal, what, search)
 			if look == Look.FAILED:
-				return ""
+				return null
 			if look == Look.AGAIN:
 				continue
 		# Out of reach: take the nearest way on that has not been tried yet.
@@ -648,12 +640,31 @@ func reach_face(keys: Array, what: String) -> String:
 		if way.is_empty():
 			fail("%s cannot be reached in %s: no door or switch left to try (used %s)" % [
 				what, g.level.map, used.keys()])
-			return ""
+			return null
 		used[way[2]] = true
 		if not await _take_way(way):
-			return ""
+			return null
 	fail("%s: gave up after 80 doors" % what)
-	return ""
+	return null
+
+
+## Walk to where one of `keys` (faces) can be used from, opening doors on the way as
+## needed.  Returns the face key the party now faces, or "" (see `failure`).
+func reach_face(keys: Array, what: String) -> String:
+	if keys.is_empty():
+		fail("%s: no such thing in %s" % [what, g.level.map])
+		return ""
+	var found: Variant = await _find_way(g.level.face_centre(keys[0]), what, func() -> Variant:
+		for key in keys:
+			var spot := use_spot(key)
+			if spot != Vector3.INF:
+				return [spot, key]
+		return null)
+	if found == null or not await walk_to(found[0]):
+		return ""
+	look_at_point(g.level.face_centre(found[1]))
+	await frames(3)
+	return found[1]
 
 
 ## Outdoors, where the mesh there is leads to no place `goal` can be reached from: what can
@@ -725,36 +736,20 @@ func use_thing(event: int, what: String) -> bool:
 	var things := things_with(event)
 	if things.is_empty():
 		return fail("%s: no such thing in %s" % [what, g.level.map])
-	var goal: Vector3 = things[0].global_position
-	var used := {}
-	var search := Search.new()
-	for round in 80:
-		await bake([goal], search.margin())
+	var found: Variant = await _find_way(things[0].global_position, what, func() -> Variant:
 		for cs in things:
 			var at := _thing_spot(cs, event)
-			if at.is_empty():
-				continue
-			if not await walk_to(at[0]):
-				return false
-			look_at_point(at[1])
-			await frames(3)
-			if g.target() != event:
-				return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
-			await _use(what)
-			return true
-		if not g.level.inside:
-			var look := await _look_further(goal, what, search)
-			if look == Look.FAILED:
-				return false
-			if look == Look.AGAIN:
-				continue
-		var way := _way_on(goal, used)
-		if way.is_empty():
-			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
-		used[way[2]] = true
-		if not await _take_way(way):
-			return false
-	return fail("%s: gave up" % what)
+			if not at.is_empty():
+				return at
+		return null)
+	if found == null or not await walk_to(found[0]):
+		return false
+	look_at_point(found[1])
+	await frames(3)
+	if g.target() != event:
+		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
+	await _use(what)
+	return true
 
 
 ## A spot the party can walk to, and the point to look at from there, from which the
@@ -800,29 +795,16 @@ func step_on(event: int, what: String) -> bool:
 	var keys := floors_with(event)
 	if keys.is_empty():
 		return fail("%s: no floor with event %d in %s" % [what, event, g.level.map])
-	var goal: Vector3 = g.level.face_centre(keys[0])
-	var used := {}
-	var search := Search.new()
-	for round in 80:
-		await bake([goal], search.margin())
+	var found: Variant = await _find_way(g.level.face_centre(keys[0]), what, func() -> Variant:
 		for key in keys:
-			var p := NavigationServer3D.map_get_closest_point(_nav, g.level.face_centre(key))
-			if p.distance_to(g.level.face_centre(key)) < 0.6 and _reaches(p):
-				note("step onto %s" % what)
-				return await walk_to(p)
-		if not g.level.inside:
-			var look := await _look_further(goal, what, search)
-			if look == Look.FAILED:
-				return false
-			if look == Look.AGAIN:
-				continue
-		var way := _way_on(goal, used)
-		if way.is_empty():
-			return fail("%s cannot be reached in %s (used %s)" % [what, g.level.map, used.keys()])
-		used[way[2]] = true
-		if not await _take_way(way):
-			return false
-	return fail("%s: gave up" % what)
+			var spot := _floor_spot(key)
+			if spot != Vector3.INF:
+				return spot
+		return null)
+	if found == null:
+		return false
+	note("step onto %s" % what)
+	return await walk_to(found)
 
 
 # ---- buildings, people, travel ------------------------------------------------------------------
