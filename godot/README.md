@@ -851,7 +851,7 @@ Sound effects
   (`plate_l`, `plate_r`, `plate_end`, `pillar`): rims and sill from the portrait plate,
   the stone from the Load Game screen's list.
 
-Added by the viewer, not in the game: the sun in the sky and its glints on the sea, its colours and shadows, sunsets and stars
+Added by the viewer, not in the game: the sun in the sky, its colours, its shadows and its glints on the sea, sunsets and stars
 (Shift+N), ambient occlusion, haze, a moving two-layer water surface, open sea beyond the map edge, the map list, mouse look
 (Alt).
 
@@ -1243,7 +1243,7 @@ Headless, it makes no sound.
 
 looks at the sun over New Sorpigal and fails if none stands in the sky where the light comes
 from, in the light's colour, at five hours of the day and in each of the game's sixteen skies; if
-it does not fade as night falls; or if a low one is a white column on the sea in place of small
+it does not fade as night falls and come back as it ends; or if a low one is a white column on the sea in place of small
 glints, on the high resolution water and, with `--original-terrain`, on the game's own. It needs
 its window, but the window may be covered.
 

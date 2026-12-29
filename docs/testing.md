@@ -53,6 +53,13 @@ When: the high resolution ground of a map is made or changed.
 1. Follow step 4 of the [hd-terrain skill](../.claude/skills/hd-terrain/SKILL.md): it saves each view with both grounds and stacks them with `compare.py`.
 2. It passes when nothing in the skill's list of faults shows: the shore keeps its ragged outline, land and water are where the game has them, and nothing floats or is buried.
 
+### The sun on the sea looks right
+
+When: `water.gdshader`, `sky.gdshader` or the light by the hour is changed. `sun_test.gd` counts white pixels on New Sorpigal's open sea; it does not judge colours and sees no shore, lake or pond. Without high resolution ground both its runs look at the game's own water.
+
+1. Start a map with the game's own water, with the light of the clock: `<godot> --path godot/mm6_redux -- --map outd1 --original-terrain`, with `--window` after `queue.py`. Look at a shore by day, towards a low sun, and at night; then at the lake of `outb1`.
+2. It passes when the water has the colours of the game's tile and drifts as it does, no line shows where a shore or a lake meets the open sea, and the glints are small.
+
 ### A creature matches its sprite
 
 When: a creature's model, rig or clip is made or changed.

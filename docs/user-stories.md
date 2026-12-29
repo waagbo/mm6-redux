@@ -131,8 +131,8 @@ As a player, I want the world to follow the clock, so that the hour and the day 
 | --------- | ----- | ----- |
 | T or the frame's spine opens the Calendar with the time, the date and the moon | yes | Self-test: `T opens it in the frame, with the book's sound`, `on Monday 1 January 1165 at 9:00 am it writes the game's lines` |
 | Outdoors the sunlight moves from east to west, night falls and the party's own light shows what is near | yes | Self-test: `the sun shines from where the clock has it`, `at midnight there is no sun` |
-| The sun itself stands in the sky, where the light comes from | yes | Focused tests: `the sun stands in the sky where the light comes from`, `it fades as night falls, and is gone at 21:00`, `it shows in each of the game's 16 skies` |
-| The sea shows a low sun as small broken glints | yes | Focused tests: `the sun glints on the game's water in small pieces`, `the sun glints on the high resolution water in small pieces` |
+| The sun itself stands in the sky, where the light comes from | yes | Focused tests: `the sun stands in the sky where the light comes from`, `it comes as the night ends, and is not there yet at 5:00`, `it fades as night falls, and is gone at 21:00`, `it shows in each of the game's` |
+| The sea shows a low sun as small broken glints | yes | Focused tests: `the sun glints in small pieces on the`, `the sea does not mirror the sun in the sky besides`; by hand: [The sun on the sea looks right](testing.md#the-sun-on-the-sea-looks-right) |
 | An outdoor map's sky changes from day to day | yes | Self-test: `New Sorpigal has the game's first sky when the party first comes to it`, `on another day it is chosen again` |
 | Timers run by the clock, and wells fill again after a day away | yes | Self-test: `a timer of each day has not fired at 23:59`, `the well of Luck is full on a first visit` |
 | A map refills when its Refill Days have passed, and before that its living creatures are back where they started | yes | Self-test: `it refills 168 days after the refill, not before`, `back on the last day before a refill, the dead are dead and the chest is empty` |
