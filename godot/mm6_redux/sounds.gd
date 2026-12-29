@@ -117,12 +117,13 @@ func play(id: int, share := -1.0) -> void:
 	p.play()
 
 
-## Play a sound once at a place of the current map.
-func play_at(id: int, at: Vector3) -> void:
+## Play a sound once at a place of the current map, at `pitch` times its own.
+func play_at(id: int, at: Vector3, pitch := 1.0) -> void:
 	_note(id)
 	var p := _in_world(id, false, game.level)
 	if p != null:
 		p.position = at
+		p.pitch_scale = pitch
 		p.finished.connect(p.queue_free)
 		p.play()
 

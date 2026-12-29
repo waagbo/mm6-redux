@@ -17,6 +17,11 @@ extends Node3D
 ## hostile and makes it stagger; low on hit points it runs, and at none it dies and leaves a
 ## body that can be searched.  combat.gd does the rolls.
 ##
+## A spell can put a creature into a state for a while (`states`; "Creature states" in
+## docs/FORMATS.md).  A stone or paralysed one is held: it does nothing, its picture stands still
+## and its time with it.  A charmed one is peaceful, one that is afraid runs from the party, a slow
+## one walks and recovers at half its speed, and a shrunk one is drawn small and sounds high.
+##
 ## Whoever is alive goes back to where it started, whole and as peaceful as its kind, as the
 ## party comes to the map, when Exit or Esc passes more than four hours of a rest or a wait, and
 ## when the whole party has fallen (0x408f80, `send_back`).
@@ -28,14 +33,16 @@ extends Node3D
 ## - Creatures cast no spells: one whose roll picks its spell (Use%) makes its first attack.
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
 ## - Whoever goes back faces one of the ways the game rolls.  In the game a creature that has a
-##   way of its own faces that (+ 0x6c), and one that either of two timers holds (+ 0x114,
-##   + 0x124) stays where it is; the viewer has no such creatures yet.
+##   way of its own faces that (+ 0x6c); the viewer has no such creatures yet.
+## - A flyer that fell because it was held goes on along the ground once it is free.
 ## - A standing creature with a fidget clip plays it half the times it stops.  The game
 ##   only fidgets creatures that are hostile or far away.
 ## - A model creature with a skeleton that is killed falls as a ragdoll (`_ragdoll`) instead of
 ##   playing its death clip, and lies as it fell.  The push of an explosion that throws it is the
 ##   game's (combat.gd, `_burst`); any other death topples it away from the party.
 
+const ActiveSpells := preload("res://active_spells.gd")
+const OnCreature := ActiveSpells.OnCreature
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const L_WORLD := 1          # the level's layer of solid things
 const TICK := 1.0 / 128.0   # the game's clock, in seconds
@@ -62,6 +69,10 @@ const FLEE_AT := {wimp = 0.4, normal = 0.2, aggress = 0.1}  # share of its hit p
 const REAL_TIME := 128.0 / 60.0     # ticks per point of the game's delays in real time (2.1333)
 const PEASANTS := [40, 41, 44]      # kinds ((number - 1) / 3) of plain peasants, who stand together when one is hit
 const LYING := 0.6          # metres: how tall a body on the ground is, for aiming at it
+const AT_BAY := 256         # ticks, and up to as many more, that one that would run stands or fidgets with the party in reach (0x402dd0)
+const SLOW := 0.5           # a slow creature walks at this share of its speed (0x4616ef),
+const SLOW_RECOVERY := 2.0  # and takes this many times as long to recover (0x404522)
+const HIGH := [1.0, 1.0, 1.5, 2.0, 2.5]     # the pitch of a creature's sounds by how many times it is shrunk (0x8133, 0xac44 and 0xd755 for 22050, 0x4036a7)
 const HURRY := 2.0          # creatures that pursue or flee walk this many times faster (0x4616db),
 const FASTEST := 10.0       # but not faster than this, in metres a second (1000 units)
 const HOSTILE := 4          # the game's Hst for a creature that attacks the party
@@ -101,7 +112,8 @@ static var _clips = null    # monster name (lower case) -> {walking, fidget, att
 class Creature extends RefCounted:
 	var rec: Dictionary     # the build's record of its kind
 	var entry: Array        # the level's record of this one: [record, place, what is kept of it]
-	var kept: Dictionary    # entry[2]: home, yaw
+	var kept: Dictionary    # entry[2]: home, yaw, states
+	var states: ActiveSpells    # what the spells have made of it: its places OnCreature (kept.states)
 	var title := ""         # the name the game shows for it
 	var node: Node3D        # what moves: the holder of a model's bodies, or the sprite
 	var sprite: Sprite3D    # null for a model
@@ -139,6 +151,10 @@ class Creature extends RefCounted:
 	var trunk_was := Vector3.ZERO       # where that was a frame ago
 	var limp_for := 0.0     # seconds it has been a ragdoll
 	var still_for := 0.0    # seconds all of it has lain still
+	var small := 1.0        # the share of its size it is drawn at: less when it is shrunk
+	var frozen := false     # model: its clip stands still, because it is held
+	var stone := ""         # model: the body that is shown as stone
+	var wore: Array = []    # and what that wore before: [mesh, surface, material]
 
 
 var level: Node3D
@@ -147,6 +163,7 @@ var rng := RandomNumberGenerator.new()
 var _scenery: Array[RID] = []   # bodies a creature's feet do not stand on (trees and the like)
 var _roll := 0.0
 var _skins := {}
+var _stones := {}           # a sprite's picture -> the same in stone
 var _packed := {}           # scene path -> PackedScene: read when the map is set up, not when a body is first shown
 var _sets := {}             # monster name -> the prepared views of its sprite
 var _fits := {}             # scene path -> [scale, offset] that stands it on the ground at height 1
@@ -184,6 +201,9 @@ func add(entry: Array) -> Creature:
 		c.kept.home = c.place
 		# Any way, but the same one whenever the map is filled with this creature here.
 		c.kept.yaw = fposmod(c.place.x * 12.9898 + c.place.z * 78.233, TAU)
+	if not c.kept.has("states"):
+		c.kept.states = ActiveSpells.new()
+	c.states = c.kept.states
 	c.home = c.kept.home
 	c.heading = c.kept.yaw
 	c.facing = c.heading
@@ -209,11 +229,12 @@ func add(entry: Array) -> Creature:
 
 ## Every living creature is back where it started, with its full hit points, standing, and turned
 ## one of the 256 ways the game rolls; and every creature is as hostile as its kind is
-## (0x408f80, docs/FORMATS.md, "Creatures go back").  The dead stay where they fell.
+## (0x408f80, docs/FORMATS.md, "Creatures go back").  The dead stay where they fell, and those
+## that are held as they are.
 func send_back() -> void:
 	for c: Creature in all:
 		c.kept.erase("hst")
-		if not alive(c):
+		if not hittable(c):
 			continue
 		c.kept.erase("hp")
 		c.hp = full_hp(c)
@@ -227,7 +248,7 @@ func send_back() -> void:
 		c.place = c.home
 		c.start = c.home
 		c.entry[1] = c.home
-		c.node.position = c.home + Vector3(0.0, c.lift, 0.0)
+		c.node.position = _drawn_at(c)
 		if c.sprite == null:
 			c.node.rotation.y = c.facing
 
@@ -258,7 +279,7 @@ func _model(c: Creature, listed: Dictionary) -> bool:
 		c.node = null
 		return false
 	c.lift = float(frame.body[1]) * unit
-	holder.position = c.place + Vector3(0.0, c.lift, 0.0)
+	holder.position = _drawn_at(c)
 	holder.rotation.y = c.facing
 	add_child(holder)
 	return true
@@ -431,8 +452,10 @@ func _sprite(c: Creature) -> void:
 
 ## How hostile creature `c` is, as the game's Hst: 0 never by itself, 4 hostile.  Its
 ## kind's value from the game's table (world.json "creatures"), until something changes it
-## for this one, which it then keeps (`kept.hst`).
+## for this one, which it then keeps (`kept.hst`); and 0 while it is charmed.
 func hostility(c: Creature) -> int:
+	if c.states.has(OnCreature.CHARMED):
+		return 0
 	if c.kept.has("hst"):
 		return int(c.kept.hst)
 	var kinds: Dictionary = level.game.world.get("creatures", {})
@@ -479,7 +502,7 @@ func enters(c: Creature, from: Vector3, to: Vector3) -> float:
 
 ## You used it: it stops and looks at you for a while.
 func greet(c: Creature) -> void:
-	if calm:
+	if calm or is_held(c):
 		return
 	c.state = ATTEND
 	c.left = LOOK
@@ -498,13 +521,16 @@ func _process(delta: float) -> void:
 			_roll = ROLL_CALL
 			_call_roll(party)
 	for c: Creature in all.duplicate():
+		if c.states.run_out(level.game.time).has(OnCreature.CHARMED):
+			c.kept.erase("hst")     # it is as hostile as its kind again
 		_think(c, delta, party)
 	var eye: Vector3 = get_viewport().get_camera_3d().global_position if get_viewport().get_camera_3d() != null else party
 	for c: Creature in all:
 		if c.ragdoll != null:
 			_limp(c, delta)
-		elif c.push != Vector3.ZERO:
+		elif c.push != Vector3.ZERO or (c.rec.fly and is_held(c)):
 			_drift(c, delta)
+		c.small = 1.0 / maxi(c.states.power(OnCreature.SHRUNK), 1) if c.ragdoll == null else c.small
 		if c.sprite != null:
 			c.facing = c.heading
 			if c.place != c.entry[1]:
@@ -520,7 +546,7 @@ func _process(delta: float) -> void:
 				c.facing += clampf(off, -TURN * delta, TURN * delta)
 				c.node.rotation.y = c.facing
 			if c.place != c.entry[1]:
-				c.node.position = c.place + Vector3(0.0, c.lift, 0.0)
+				c.node.position = _drawn_at(c)
 			var want := "stand"
 			if (c.state == WALK or c.state == PURSUE or c.state == FLEE) and absf(angle_difference(c.facing, c.heading)) < SET_OFF:
 				want = "running" if c.state != WALK and c.clips.has("running") else "walking"
@@ -534,8 +560,56 @@ func _process(delta: float) -> void:
 				want = "death"
 			if want != c.body and _show(c, want) == null and c.body != "stand":
 				_show(c, "stand")
+		if c.sprite == null:
+			_show_states(c)
 		c.entry[1] = c.place
 		c.kept.yaw = c.heading
+
+
+## Where a model's holder stands: its lowest point is `lift` above its place.
+func _drawn_at(c: Creature) -> Vector3:
+	return c.place + Vector3(0.0, c.lift * c.small, 0.0)
+
+
+## A model as its states make it look: small when it is shrunk (0x433d66), its clip still at its
+## start when it is held (0x433be6), and grey when it is stone (0x434886).
+func _show_states(c: Creature) -> void:
+	if not is_equal_approx(c.node.scale.x, c.small):
+		c.node.scale = Vector3.ONE * c.small
+		c.node.position = c.place + c.kept.lies.from_place * c.small if c.kept.has("lies") else _drawn_at(c)
+	var held := is_held(c)
+	if c.players.has(c.body):
+		var player: AnimationPlayer = c.players[c.body][0]
+		if held and player.is_playing():
+			player.seek(0.0, true)
+			player.pause()
+		elif c.frozen and not held and alive(c):
+			player.play(c.players[c.body][1])
+	c.frozen = held
+	var stone := c.body if c.states.has(OnCreature.STONED) else ""
+	if stone == c.stone:
+		return
+	for was in c.wore:
+		was[0].set_surface_override_material(was[1], was[2])
+	c.wore.clear()
+	c.stone = stone
+	if stone != "":
+		for mi: MeshInstance3D in c.bodies[stone].find_children("*", "MeshInstance3D", true, false):
+			for s in mi.mesh.get_surface_count():
+				c.wore.append([mi, s, mi.get_surface_override_material(s)])
+				mi.set_surface_override_material(s, _in_stone(mi.get_active_material(s) as BaseMaterial3D))
+
+
+## Material `m` of a model as stone.
+func _in_stone(m: BaseMaterial3D) -> ShaderMaterial:
+	var stone := ShaderMaterial.new()
+	stone.shader = preload("res://shaders/stone.gdshader")
+	if m != null:
+		stone.set_shader_parameter("picture", m.albedo_texture)
+		if m.normal_enabled:
+			stone.set_shader_parameter("relief", m.normal_texture)
+			stone.set_shader_parameter("relief_depth", m.normal_scale)
+	return stone
 
 
 ## Who gets to wander: the nearest NEAR_MOST of those within NEAR of the party, measured to
@@ -560,6 +634,8 @@ func _call_roll(party: Vector3) -> void:
 
 
 func _think(c: Creature, delta: float, party: Vector3) -> void:
+	if is_held(c):      # the game's loop passes it over (0x401d7e): its time stands still
+		return
 	c.left -= delta
 	c.recovery = maxf(c.recovery - delta, 0.0)
 	match c.state:
@@ -580,6 +656,10 @@ func _think(c: Creature, delta: float, party: Vector3) -> void:
 				return
 			_strike_lands(c)
 	if calm:
+		return
+	if c.near and c.states.has(OnCreature.AFRAID):      # before anything else it may want (0x402078)
+		c.fighting = false
+		_run_away(c, delta, party)
 		return
 	if c.near and hostility(c) == HOSTILE and not truce and _fight(c, delta, party):
 		return
@@ -665,9 +745,22 @@ func alive(c: Creature) -> bool:
 	return c.state != DYING and c.state != DEAD
 
 
-## Can be attacked: not dying, dead or searched (0x409170).
+## Stone or paralysed: it does nothing until that is over, and its time stands still.
+func is_held(c: Creature) -> bool:
+	return c.states.has(OnCreature.STONED) or c.states.has(OnCreature.PARALYSED)
+
+
+## Can be attacked: not dying, dead or searched, and not held (0x409170).
 func hittable(c: Creature) -> bool:
-	return alive(c)
+	return alive(c) and not is_held(c)
+
+
+## A spell of a caster with `mastery` puts creature `c` into `state` until `until`, `strength`
+## strong.  One it turns to stone or paralyses stands (0x45d82d).
+func put_into(c: Creature, state: int, until: float, strength: int, mastery: int) -> void:
+	c.states.begin(state, until, strength, mastery)
+	if state in [OnCreature.STONED, OnCreature.PARALYSED]:
+		c.state = STAND
 
 
 ## The map has a creature that can be attacked and is not a plain peasant: without one no
@@ -700,16 +793,19 @@ func wound(c: Creature, damage: int, push: Variant = null) -> bool:
 	return false
 
 
-## A creature that is hit (0x403730): it turns hostile, and so does its kind round it
-## (0x432550); a fleeing one no longer runs for its hit points; unless it is attacking it
-## turns to the party and staggers for the length of its stagger, with its sound.
+## A creature that is hit (0x403730): it is no longer charmed or afraid, it turns hostile, and
+## so does its kind round it, but for those that are held (0x432550); a fleeing one no longer
+## runs for its hit points; unless it is attacking it turns to the party and staggers for the
+## length of its stagger, with its sound.
 func _got_hit(c: Creature) -> void:
 	if c.state == FLEE:
 		c.kept.stand_fast = true
+	c.states.end(OnCreature.CHARMED)
+	c.states.end(OnCreature.AFRAID)
 	c.kept.hst = HOSTILE
 	var mine := _kin(c)
 	for o: Creature in all:
-		if o != c and alive(o) and _kin(o) == mine and o.place.distance_to(c.place) < KIN:
+		if o != c and hittable(o) and _kin(o) == mine and o.place.distance_to(c.place) < KIN:
 			o.kept.hst = HOSTILE
 	if c.state in [STRIKE, SHOOT, STUNNED]:
 		return
@@ -737,9 +833,26 @@ func _kin(c: Creature) -> int:
 	return -1 if PEASANTS.has(k) else k
 
 
+## Creature `c` dies at once, whatever hit points it has (0x403050).
+func kill(c: Creature) -> void:
+	c.hp = 0
+	c.kept.hp = 0
+	_die(c)
+
+
+## Every state of creature `c` ends (0x4287fd).  One that was charmed stays peaceful until
+## something makes it hostile.
+func dispel(c: Creature) -> void:
+	if c.states.has(OnCreature.CHARMED):
+		c.kept.hst = 0
+	c.states.end_all()
+
+
 ## It is dying for as long as its death clip or its dying pictures run, and then dead, also when
 ## it falls as a ragdoll instead of showing them.
 func _die(c: Creature) -> void:
+	c.states.end(OnCreature.STONED)     # 0x403050
+	c.states.end(OnCreature.PARALYSED)
 	c.state = DYING
 	c.left = _length(c, "death", "die")
 	c.kept.dead = true
@@ -759,11 +872,12 @@ func remove(c: Creature) -> void:
 	c.node.queue_free()
 
 
-## One of the creature's sounds (the game's monster list): 0 attacking, 1 dying, 2 hit, 3 fidgeting.
+## One of the creature's sounds (the game's monster list): 0 attacking, 1 dying, 2 hit, 3
+## fidgeting.  A shrunk one's is higher.
 func _sound(c: Creature, which: int) -> void:
 	var listed: Array = c.rec.get("sounds", [])
 	if which < listed.size() and int(listed[which]) > 0 and level.game.sounds != null:
-		level.game.sounds.play_at(int(listed[which]), middle(c))
+		level.game.sounds.play_at(int(listed[which]), middle(c), HIGH[c.states.power(OnCreature.SHRUNK)])
 
 
 ## How long one of its animations runs: a model's clip, or the frames of a sprite's.
@@ -808,18 +922,13 @@ func _fight(c: Creature, delta: float, party: Vector3) -> bool:
 	var toward := atan2(to.x, to.z)
 	var share: float = FLEE_AT.get(String(c.kind.get("ai", "")).to_lower(), 0.0)
 	if share > 0.0 and c.hp < full_hp(c) * share and not c.kept.get("stand_fast", false):
-		if c.state != FLEE or c.left <= 0.0 or c.blocked:
-			c.state = FLEE
-			c.left = _pause()
-			c.blocked = false
-			c.heading = toward + PI + float(rng.randi() % 512 - 256) / 2048.0 * TAU
-		_advance(c, delta, party)
+		_run_away(c, delta, party)
 		return true
 	# Ready and within reach, it does not finish what it was doing (0x401dfb).
 	if c.left > 0.0 and c.recovery <= 0.0 and d <= STRIKE_REACH and c.state in [STAND, WALK, PURSUE, FIDGET]:
 		c.left = 0.0
 	if c.left > 0.0:
-		if c.state == PURSUE or c.state == WALK:
+		if c.state in [PURSUE, WALK, FLEE]:
 			_advance(c, delta, party)
 			if c.blocked:
 				c.left = 0.0
@@ -857,6 +966,26 @@ func _fight(c: Creature, delta: float, party: Vector3) -> bool:
 	return true
 
 
+## A creature that is afraid, or low on hit points, runs from the party once it has done what it
+## was doing (0x402dd0).  With the party in reach it is at bay instead: it fidgets, or stands
+## and faces the party.
+func _run_away(c: Creature, delta: float, party: Vector3) -> void:
+	if c.left <= 0.0 or c.blocked or c.state == ATTEND:
+		var to := party - c.place
+		var toward := atan2(to.x, to.z)
+		if to.length() - c.radius < STRIKE_REACH:
+			if rng.randi() % 2 == 0 or not fidget(c):
+				_stand(c, float(AT_BAY + rng.randi() % AT_BAY) * TICK)
+				c.heading = toward
+		else:
+			c.state = FLEE
+			c.left = _pause()
+			c.blocked = false
+			c.heading = toward + PI + float(rng.randi() % 512 - 256) / 2048.0 * TAU
+	if c.state in [FLEE, WALK, PURSUE]:
+		_advance(c, delta, party)
+
+
 func _pursue(c: Creature, heading: float, seconds: float) -> void:
 	c.state = PURSUE
 	c.heading = heading
@@ -879,14 +1008,14 @@ func _begin(c: Creature, state: int, toward: float) -> void:
 
 
 ## The end of its attack animation: the blow lands or the missile flies, and it recovers
-## (Rec x 2.1333 ticks from now, 0x404505 and 0x403d40).
+## (Rec x 2.1333 ticks from now, 0x404505 and 0x403d40; twice as long if it is slow).
 func _strike_lands(c: Creature) -> void:
 	var combat: Node = level.game.combat
 	if c.state == STRIKE:
 		combat.creature_blow(c)
 	else:
 		combat.creature_shot(c, c.aim)
-	c.recovery = float(c.kind.get("recovery", 100)) * REAL_TIME * TICK
+	c.recovery = float(c.kind.get("recovery", 100)) * REAL_TIME * TICK * (SLOW_RECOVERY if c.states.has(OnCreature.SLOWED) else 1.0)
 	_stand(c, 0.0)
 
 
@@ -912,9 +1041,10 @@ func _view_of(c: Creature) -> String:
 # ---- pushed and thrown ----------------------------------------------------------------------------
 
 ## A creature an explosion pushed moves with its push (0x461855 and on): along the ground,
-## stopped by walls, falling where nothing holds it (a flyer keeps its height), and the push
-## dies away by the game's factor every frame.
+## stopped by walls, falling where nothing holds it (a flyer keeps its height, unless it is
+## held, 0x46162b), and the push dies away by the game's factor every frame.
 func _drift(c: Creature, delta: float) -> void:
+	var flies: bool = c.rec.fly and not is_held(c)
 	var v := c.push
 	var p := c.place
 	var flat := Vector3(v.x, 0.0, v.z) * delta
@@ -930,7 +1060,7 @@ func _drift(c: Creature, delta: float) -> void:
 	var ground: float = under.position.y if not under.is_empty() else p.y
 	var y := p.y + v.y * delta
 	var resting := false
-	if c.rec.fly:
+	if flies:
 		y = maxf(y, ground)
 		v.y *= pow(DAMP, delta * FRAMES)
 	elif y <= ground:
@@ -943,7 +1073,7 @@ func _drift(c: Creature, delta: float) -> void:
 	v.x *= keep
 	v.z *= keep
 	c.place = Vector3(p.x, y, p.z)
-	c.push = Vector3.ZERO if (resting or c.rec.fly) and v.length() < STILL else v
+	c.push = Vector3.ZERO if (resting or flies) and v.length() < STILL else v
 
 
 ## The body of model creature `c` falls as a ragdoll: its bones are given to the physics
@@ -1155,7 +1285,7 @@ func _limp(c: Creature, delta: float) -> void:
 	var at := c.trunk.global_position
 	if not _cast(c.trunk_was, at, _scenery).is_empty():
 		_drop_ragdoll(c)
-		c.node.position = c.place + Vector3(0.0, c.lift, 0.0)
+		c.node.position = _drawn_at(c)
 		_lie_as_clip(c)
 		return
 	c.trunk_was = at
@@ -1188,7 +1318,7 @@ func _leave_lying(c: Creature) -> void:
 			poses[b] = above[1].affine_inverse() * is_at
 			todo.append([b, is_at])
 	c.kept.lies = {body = c.body, clip_at = c.players[c.body][0].current_animation_position if c.players.has(c.body) else 0.0,
-		from_place = c.node.position - c.place, facing = c.node.rotation.y, poses = poses}
+		from_place = (c.node.position - c.place) / c.small, facing = c.node.rotation.y, poses = poses}
 	_drop_ragdoll(c)
 	_lie(c)
 
@@ -1206,7 +1336,7 @@ func _lie(c: Creature) -> bool:
 		c.players[c.body][0].pause()
 	for b: int in lies.poses:
 		sk.set_bone_pose(b, lies.poses[b])
-	c.node.position = c.place + lies.from_place
+	c.node.position = c.place + lies.from_place * c.small
 	c.node.rotation.y = lies.facing
 	return true
 
@@ -1229,7 +1359,7 @@ func _drop_ragdoll(c: Creature) -> void:
 # ---- walking ----------------------------------------------------------------------------------
 
 func _walk(c: Creature, delta: float, party: Vector3) -> void:
-	var speed := float(c.rec.speed)
+	var speed := float(c.rec.speed) * (SLOW if c.states.has(OnCreature.SLOWED) else 1.0)
 	if c.state == PURSUE or c.state == FLEE:
 		speed = minf(speed * HURRY, FASTEST)
 	var motion := Vector3(sin(c.heading), 0.0, cos(c.heading)) * speed * delta
@@ -1328,6 +1458,8 @@ func _cast(from: Vector3, to: Vector3, without: Array[RID]) -> Dictionary:
 
 # ---- a sprite's picture -------------------------------------------------------------------------
 
+## The picture a sprite shows now: the first of its state's while it is held (0x433be6), in greys
+## if it is stone, and small if it is shrunk.
 func _picture(c: Creature, delta: float) -> void:
 	var kind := _view_of(c)
 	var sides: Array = c.views[kind]
@@ -1336,7 +1468,7 @@ func _picture(c: Creature, delta: float) -> void:
 	if count == 0:
 		return
 	var once := kind in ["attack", "shoot", "stun", "die"]     # played once, ending on the last picture
-	if kind != c.shown:
+	if kind != c.shown or is_held(c):
 		c.shown = kind
 		c.frame = 0
 		c.clock = 0.0
@@ -1348,7 +1480,21 @@ func _picture(c: Creature, delta: float) -> void:
 			c.frame = (c.frame + 1) % count
 	var fr: Dictionary = view[2][c.frame]
 	var s := c.sprite
-	s.texture = view[0][c.frame]
+	s.texture = _greys(view[0][c.frame]) if c.states.has(OnCreature.STONED) else view[0][c.frame]
 	s.flip_h = view[3]
-	s.pixel_size = level.info.pixel / level.info.factor * float(fr.scale)
+	s.pixel_size = level.info.pixel / level.info.factor * float(fr.scale) * c.small
 	s.offset = Vector2(0.0, fr.h * level.info.factor / 2.0)     # stand on the bottom edge
+
+
+## A sprite's picture as stone, made when it is first wanted: nearly what shaders/stone.gdshader
+## does to a model's, by a change of brightness and contrast that is the same for a grey.
+func _greys(picture: Texture2D) -> Texture2D:
+	if not _stones.has(picture):
+		var image := picture.get_image()
+		if image == null:
+			return picture
+		if image.is_compressed():
+			image.decompress()
+		image.adjust_bcs(1.1303, 0.742, 0.0)
+		_stones[picture] = ImageTexture.create_from_image(image)
+	return _stones[picture]

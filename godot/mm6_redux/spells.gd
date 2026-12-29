@@ -6,9 +6,10 @@ extends RefCounted
 ## stop, are the fighting's (combat.gd); it asks here for a spell's damage.  The spells'
 ## names, costs, recovery, missiles and sounds are the game's (world.json "spells").
 ##
-## Built are the attack spells and those that last on the party or a member until their time
-## is up (active_spells.gd), in the table BUILT; Armageddon goes on in armageddon.gd.  A
-## member who chooses another is told so, and keeps its spell points.
+## Built are the attack spells, those that last on the party or a member until their time is
+## up (active_spells.gd) and those that change a creature (creature_states.gd), in the table
+## BUILT; Armageddon goes on in armageddon.gd.  A member who chooses another is told so, and
+## keeps its spell points.
 ##
 ## Some of those that last are for one member until the caster has the mastery to cast them on
 ## everyone.  The game then asks which (0x422000): the world stands still while it does, and
@@ -22,6 +23,7 @@ const Party := preload("res://party.gd")
 const ActiveSpells := preload("res://active_spells.gd")
 const OnMember := ActiveSpells.OnMember
 const OnParty := ActiveSpells.OnParty
+const OnCreature := ActiveSpells.OnCreature
 const Sounds := preload("res://sounds.gd")
 
 # How a spell is cast: one missile at the target, or whoever is there the way the party looks
@@ -57,7 +59,7 @@ const FIRST_STARS := 1020        # the stars over the faces for a spell without 
 #   bursts   its missile hurts everyone near where it stops (0x45d584, 0x45ca3d);
 #   shards   its missile hurts nobody, but breaks where it stops into shards, this object,
 #            that do the damage (0x45caa6);
-#   undead   it hurts the UNDEAD alone (0x45cf61), and no resistance lowers it (0x4318f3);
+#   undead   it is for the UNDEAD alone (0x45cf61), and no resistance helps them (0x4318f3);
 #   through  its missile passes through creatures (0x45c984);
 #   roams    nothing but a creature stops its missile (0x45cffe, 0x45cc3f): it bounces off
 #            walls; the ground lets it through, or if it falls it rolls on the ground;
@@ -65,6 +67,17 @@ const FIRST_STARS := 1020        # the stars over the faces for a spell without 
 #   outdoors it is refused indoors, with this line (world.json "combat_texts");
 #   indoors  and it is refused outdoors with this one;
 #   hours    it is only cast in these hours, from the first until the second.
+# Of a spell that changes a creature, which creature_states.gd carries out:
+#   puts     the state (OnCreature) it leaves the creature in, for as many minutes as `lasts` says;
+#   strong   and how strong that is, by the caster's mastery: Normal, Expert, Master;
+#   living   it is for all but the UNDEAD;
+#   quiet    its explosion only shows on those it takes hold of;
+#   stuns    its missile delays the creature's next attack: this much of the table's recovery for
+#            each point of skill, by the caster's mastery;
+#   kills    its missile kills the creature, in this many of a hundred casts for each point of
+#            skill, by the caster's mastery;
+#   contains its missile also leaves the creature in any of the states;
+#   dispels  it ends every state of a creature.
 # Of a spell that lasts, Cast.ACTIVE:
 #   gives    what it leaves, each {on_member or on_party, power, lasts}: the places it takes in a
 #            member's active spells (OnMember) or in the party's (OnParty), how strong it is and how
@@ -97,12 +110,14 @@ const BUILT := {
 	28: {damage = [0, SKILL, 1, 7]},                                        # Ice Bolt (0x47f269)
 	30: {damage = [9, SKILL, 0, 8], half_up = true},                        # Acid Burst (0x47f290)
 	32: {damage = [12, SKILL, 1, 2], shards = 3092},                        # Ice Blast (0x47f2b4)
+	34: {stuns = [2, 4, 4]},                                                # Stun (0x45d91b)
 	35: {damage = [0, 1, 3, 8], rolls = true},                              # Magic Arrow (0x47f2de)
 	36: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.MAGIC], power = PROTECTING, lasts = HOURS}]},     # Protection from Magic (0x426087)
 	37: {damage = [5, SKILL, 1, 3]},                                        # Deadly Swarm (0x47f2f7)
 	38: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.STONE_SKIN], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},    # Stone Skin (0x426151)
 	39: {damage = [0, SKILL, 1, 5], rolls = true, half_up = true},          # Blades (0x47f31d)
 	41: {damage = [0, SKILL, 1, 8], cast = Cast.AHEAD, bursts = true, roams = true},       # Rock Blast (0x47f344; 0x426405)
+	42: {puts = OnCreature.STONED, lasts = [0, [5, 10, 20]]},               # Turn to Stone (0x423492)
 	43: {damage = [20, SKILL, 1, 1], cast = Cast.LOB, bursts = true, far = true, outdoors = "spell_fails"},        # Death Blossom (0x47f36f; 0x426575)
 	44: {share = [25, 2]},                                                  # Mass Distortion (0x47f37d)
 	45: {damage = [0, 1, 1, 6], rolls = true},                              # Spirit Arrow (0x47f3a4)
@@ -110,28 +125,39 @@ const BUILT := {
 	48: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.LUCK], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Lucky Day (0x42698d)
 	50: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.GUARDIAN_ANGEL], power = POWERLESS, lasts = HOURS}], shows = 0},      # Guardian Angel (0x426b97)
 	51: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.HEROISM], power = BRACING, lasts = FOR_A_FIGHT}], for_all = Member.Mastery.EXPERT},       # Heroism (0x426c21)
+	52: {puts = OnCreature.AFRAID, lasts = [0.05, [3, 3, 3]], cast = Cast.IN_VIEW, undead = true},          # Turn Undead (0x426e16): three seconds of the clock more than Mass Fear
 	56: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.INTELLECT, OnMember.PERSONALITY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Meditation (0x427359)
 	58: {damage = [5, SKILL, 1, 2]},                                        # Mind Blast (0x47f3bb)
 	59: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.ACCURACY], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},  # Precision (0x4275cd)
+	61: {puts = OnCreature.CHARMED, lasts = [0, [3, 6, 12]]},               # Charm (0x423492)
+	62: {puts = OnCreature.AFRAID, lasts = [0, [3, 3, 3]], cast = Cast.IN_VIEW, living = true},             # Mass Fear (0x427819)
+	63: {puts = OnCreature.FEEBLEMINDED, lasts = [0, [5, 5, 5]]},           # Feeblemind (0x423492)
 	65: {damage = [12, SKILL, 1, 12]},                                      # Psychic Shock (0x47f3e5)
 	69: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.POISON], power = PROTECTING, lasts = HOURS}]},    # Protection from Poison (0x427ebb)
 	70: {damage = [8, SKILL, 1, 2]},                                        # Harm (0x47f40b)
 	73: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.SPEED], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},     # Speed (0x428114)
 	75: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.MIGHT, OnMember.ENDURANCE], power = RAISING, lasts = HOURS}], for_all = Member.Mastery.MASTER},      # Power (0x4283b8)
 	76: {damage = [30, SKILL, 1, 5], half_up = true},                       # Flying Fist (0x47f435)
+	80: {dispels = true, cast = Cast.IN_VIEW},                              # Dispel Magic (0x4287fd)
+	81: {puts = OnCreature.SLOWED, lasts = [0, [3, 3, 3]]},                 # Slow (0x423492)
 	82: {damage = [16, SKILL, 1, 16], undead = true},                       # Destroy Undead (0x47f45b)
 	83: {cast = Cast.ACTIVE, gives = [{on_member = STATISTICS, power = [10, [2, 3, 4]], lasts = [0, [120, 180, 240]]}]},     # Day of the Gods (0x428a43)
 	84: {damage = [25, SKILL, 1, 1], cast = Cast.IN_VIEW, indoors = "no_prismatic_light"}, # Prismatic Light (0x47f485; 0x428c23)
 	85: {cast = Cast.ACTIVE, gives = [{on_member = [OnMember.BLESS, OnMember.HEROISM, OnMember.STONE_SKIN], power = BRACING, lasts = AN_HOUR},       # Hour of Power (0x428da4)
 		{on_member = [OnMember.SHIELD], power = POWERLESS, lasts = AN_HOUR}, {on_member = [OnMember.HASTE], power = POWERLESS, lasts = [64, [2, 3, 12]]}]},
+	86: {puts = OnCreature.PARALYSED, lasts = [0, [3, 3, 3]]},              # Paralyze (0x423492)
 	87: {damage = [20, SKILL, 1, 20], outdoors = "spell_fails", hours = DAY},              # Sun Ray (0x47f493; 0x423323)
 	90: {damage = [25, SKILL, 1, 10], half_up = true, roams = true},        # Toxic Cloud (0x47f4b9)
+	91: {puts = OnCreature.CURSED, lasts = [0, [2, 3, 4]], cast = Cast.IN_VIEW, quiet = true},              # Mass Curse (0x42928b)
 	92: {damage = [6, SKILL, 1, 6], cast = Cast.FAN, sends = [3, 5, 7], at_target = true, half_up = true},     # Shrapmetal (0x47f4df; 0x429445)
+	93: {puts = OnCreature.SHRUNK, lasts = [0, [5, 5, 5]], strong = [2, 3, 4]},            # Shrinking Ray (0x423492; 0x45d7c3)
 	94: {cast = Cast.ACTIVE, gives = [{on_party = [OnParty.FIRE, OnParty.COLD, OnParty.ELECTRICITY, OnParty.MAGIC, OnParty.POISON, OnParty.FEATHER_FALL, OnParty.WIZARD_EYE],
 		power = [0, [2, 3, 4]], lasts = [240, [60, 60, 60]]}], shows = FIRST_STARS},        # Day of Protection (0x4295fe)
+	95: {kills = [3, 4, 5]},                                                # Finger of Death (0x423492; 0x45d60d)
 	96: {damage = [0, SKILL, 1, 4], cast = Cast.MOON_RAY, outdoors = "no_moon_ray", hours = NIGHT},        # Moon Ray (0x42988f; 0x4297a1)
 	97: {damage = [0, SKILL, 1, 25], bursts = true},                        # Dragon Breath (0x47f52d)
 	98: {damage = [50, SKILL, 1, 1], cast = Cast.ARMAGEDDON, outdoors = "no_armageddon"},  # Armageddon (0x401870; 0x4299e1)
+	99: {damage = [50, SKILL, 1, 1], bursts = true, contains = true},       # Dark Containment (0x47f55e; 0x45d0fc)
 }
 const UNDEAD := [24, 31, 51]        # Ghosts, Liches and Skeletons: (a tier's number - 1) / 3
 # The spells aimed at a creature, which Ctrl+click may cast (the bytes at 0x421f98).
@@ -210,12 +236,13 @@ func quick_at(at = null) -> void:
 
 
 ## Member `n` casts `spell` (0x422580) at the creature aimed at (`at` as for combat.gd's
-## picked()) or else the nearest one in view.  One who cannot act yet does not.  At its mastery
-## of the spell's school the spell costs spell points, unless it is_free(), and recovery
-## (0x422be5, 0x422bec); with too few points nothing is cast, and the status bar says so
-## (0x422c37).  The recovery is the table's as it stands: Speed does not shorten it
-## (0x425ce9).  A spell for one member first asks for that one, and nothing is spent until it
-## is named (asked()).  True if it was cast.
+## picked()) or else the nearest one in view that is not peaceful.  One who cannot act yet does
+## not.  At its mastery of the spell's school the spell costs spell points, unless it is_free(),
+## and recovery (0x422be5, 0x422bec); with too few points nothing is cast, and the status bar
+## says so (0x422c37).  The recovery is the table's as it stands: Speed does not shorten it
+## (0x425ce9), and only Dispel Magic's is less, by the points of skill (0x4287fd).  A spell for one
+## member first asks for that one, and nothing is spent until it is named (asked()).  True if it
+## was cast.
 func member_casts(n: int, spell: int, at = null) -> bool:
 	var team: RefCounted = game.team
 	var s := entry(spell)
@@ -239,6 +266,8 @@ func _spend(n: int, spell: int, more := {}, at = null) -> bool:
 	var m: Dictionary = team.members[n - 1]
 	var skill := skill_for(m, spell)
 	var takes := cost(m, spell)
+	if does(spell, "dispels"):
+		takes.recovery = maxf(takes.recovery - int(skill[0]), 0.0)
 	if more.has("on"):
 		takes.recovery = maxf(takes.recovery, ASKED_DELAY)
 		team.recover(n, ASKED_DELAY)
@@ -254,7 +283,7 @@ func _spend(n: int, spell: int, more := {}, at = null) -> bool:
 		return false
 	m.sp = int(m.sp) - takes.points
 	team.recover(n, takes.recovery)
-	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}.merged(more), spell, game.combat.picked(at))
+	cast({member = n, skill = int(skill[0]), mastery = int(skill[1])}.merged(more), spell, game.combat.picked(at, true))
 	return true
 
 
@@ -345,7 +374,7 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		Cast.AROUND:
 			combat.strike(combat.around(RING_REACH[int(what.mastery)]), int(s.object), what)
 		Cast.IN_VIEW:
-			combat.strike(combat.in_view(VIEW_REACH), int(s.object), what)
+			(combat.changes if changes(spell) else combat).strike(combat.in_view(VIEW_REACH), int(s.object), what)
 		Cast.MOON_RAY:
 			_moon_ray(int(s.object), what)
 		Cast.ARMAGEDDON:
@@ -408,8 +437,8 @@ func _give(what: Dictionary) -> void:
 	var rule: Dictionary = BUILT[what.spell]
 	var whom: Array = [what.on] if what.has("on") else range(1, team.members.size() + 1)
 	for part in rule.gives:
-		var power := _by_skill(part.power, what)
-		var until: float = game.time + _by_skill(part.lasts, what)
+		var power := int(by_skill(part.power, what))
+		var until: float = game.time + by_skill(part.lasts, what)
 		for place in part.get("on_party", []):
 			team.active.begin(place, until, power, int(what.mastery))
 		for n in whom:
@@ -424,16 +453,21 @@ func _give(what: Dictionary) -> void:
 
 ## [add, each] of BUILT for the caster `what`: `add`, and what `each` says by its mastery for
 ## each point of its skill.
-static func _by_skill(sum: Array, what: Dictionary) -> int:
+static func by_skill(sum: Array, what: Dictionary) -> float:
 	return sum[0] + sum[1][int(what.mastery)] * int(what.skill)
 
 
 # ---- what a spell does ----------------------------------------------------------------------
 
 ## True if BUILT says `what` of `spell`: "at_target", "half_up", "rolls", "bursts", "undead",
-## "through", "roams", "far".
+## "through", "roams", "far", "living", "quiet", "contains", "dispels".
 static func does(spell: int, what: String) -> bool:
 	return BUILT.get(spell, {}).get(what, false)
+
+
+## True if `spell` changes a creature instead of hurting it (creature_states.gd).
+static func changes(spell: int) -> bool:
+	return ["puts", "stuns", "kills", "dispels"].any(func(key: String) -> bool: return BUILT.get(spell, {}).has(key))
 
 
 ## The object `spell`'s missile breaks into where it stops, or 0.
@@ -442,9 +476,10 @@ static func shard(spell: int) -> int:
 
 
 ## False if `spell` does nothing to a creature of `kind` (creatures.gd): one that is for the
-## undead alone (0x45cf61), to anyone else.
+## undead alone (0x45cf61) to anyone else, or one that is for the living (0x427819) to them.
 static func concerns(spell: int, kind: Dictionary) -> bool:
-	return not does(spell, "undead") or UNDEAD.has((int(kind.get("id", 0)) - 1) / 3)
+	var undead := UNDEAD.has((int(kind.get("id", 0)) - 1) / 3)
+	return not does(spell, "living") if undead else not does(spell, "undead")
 
 
 ## A spell's damage (0x47f0a0) by its caster's skill, for each creature or missile anew, to

@@ -37,12 +37,15 @@ const Level := preload("res://level.gd")
 const Creatures := preload("res://creatures.gd")
 const Member := preload("res://member.gd")
 const Missile := preload("res://missile.gd")
+const OnCreature := preload("res://active_spells.gd").OnCreature
 const PARTS := ["learning", "fireball", "hd_look", "weak_caster", "ragdoll", "blast", "meteors", "bolt", "spirit_arrow", "refusals",
 	"costs", "other_costs", "flame_arrow", "magic_arrow_and_blades", "one_target", "one_target_air_water", "one_target_others", "mass_distortion",
 	"destroy_undead", "dragon_breath", "ice_blast", "toxic_cloud", "ring", "fire_blast", "aimed_fans", "fan_hits",
 	"rock_blast", "sparks", "starburst", "death_blossom", "sun_ray", "moon_ray", "armageddon", "left_in_armageddon",
 	"free_spells", "quick_spell", "quick_attack_spells", "ctrl_click", "struck_down", "party_falls",
-	"protections", "bracing", "raising", "whole_party", "asking", "running_out", "shield", "guardian_angel", "active_look", "indoors"]
+	"protections", "bracing", "raising", "whole_party", "asking", "running_out", "shield", "guardian_angel", "active_look",
+	"state_missiles", "stun", "finger_of_death", "dark_containment", "strikes_that_change", "dispel_magic",
+	"held", "charmed", "cursed_and_shrunk", "slow", "afraid", "away", "state_look", "state_look_of_sprites", "indoors"]
 const ZOLTAN := 4           # the Sorcerer: Fire at 1, Normal, and Torch Light, until Shift+K
 const RODERICK := 1         # the member who starts with Spirit Arrow, and with 7 spell points
 const SERENA := 3           # the Cleric: Mind and Body, which Zoltan cannot learn
@@ -115,6 +118,20 @@ const SPELLS := {
 	83: ["Day of the Gods", Vector2(111.0, 210.0), [[45, 500], [45, 500], [45, 500]]],
 	85: ["Hour of Power", Vector2(377.0, 212.0), [[55, 250], [55, 250], [55, 250]]],
 	94: ["Day of Protection", Vector2(118.0, 212.0), [[70, 500], [70, 500], [70, 500]]],
+	34: ["Stun", Vector2(248.0, 61.0), [[1, 80], [1, 80], [1, 80]]],
+	42: ["Turn to Stone", Vector2(118.0, 286.0), [[20, 130], [20, 130], [20, 130]]],
+	52: ["Turn Undead", Vector2(378.0, 212.0), [[15, 140], [15, 120], [15, 100]]],
+	61: ["Charm", Vector2(118.0, 212.0), [[8, 100], [8, 100], [8, 100]]],
+	62: ["Mass Fear", Vector2(230.0, 212.0), [[10, 100], [10, 90], [10, 80]]],
+	63: ["Feeblemind", Vector2(365.0, 209.0), [[15, 110], [15, 100], [15, 90]]],
+	80: ["Dispel Magic", Vector2(118.0, 137.0), [[30, 120], [30, 110], [30, 100]]],
+	81: ["Slow", Vector2(248.0, 137.0), [[35, 120], [35, 100], [35, 80]]],
+	86: ["Paralyze", Vector2(118.0, 287.0), [[60, 160], [60, 140], [60, 120]]],
+	89: ["Reanimate", Vector2(248.0, 62.0), [[20, 100], [20, 100], [20, 100]]],
+	91: ["Mass Curse", Vector2(111.0, 137.0), [[40, 120], [40, 120], [40, 120]]],
+	93: ["Shrinking Ray", Vector2(378.0, 137.0), [[60, 120], [60, 120], [60, 120]]],
+	95: ["Finger of Death", Vector2(245.0, 212.0), [[80, 130], [80, 130], [80, 130]]],
+	99: ["Dark Containment", Vector2(378.0, 287.0), [[200, 300], [200, 300], [200, 300]]],
 }
 # The spells that last, at skill 10 and Normal, Expert, Master, worked out by hand from
 # docs/FORMATS.md, "Active spells": what each adds to a member's numbers (_numbers), the
@@ -153,6 +170,17 @@ const AT_FOUR := {
 	48: [[18, 22, 22], [240, 240, 240]], 56: [[18, 22, 22], [240, 240, 240]], 59: [[18, 22, 22], [240, 240, 240]],
 	73: [[18, 22, 22], [240, 240, 240]], 75: [[18, 22, 22], [240, 240, 240]],
 	50: [[], [240, 240, 240]], 83: [[18, 22, 26], [480, 720, 960]],
+}
+# The spells whose missile puts a creature into a state: the state, its object and how fast that
+# flies (metres a second), the minutes it lasts for each point of skill at Normal, Expert and
+# Master, and how strong it is at each (docs/FORMATS.md, "Creature states").
+const STATES := {
+	42: [OnCreature.STONED, 4080, 40, [5, 10, 20], [0, 0, 0]],
+	61: [OnCreature.CHARMED, 6050, 40, [3, 6, 12], [0, 0, 0]],
+	63: [OnCreature.FEEBLEMINDED, 6070, 40, [5, 5, 5], [0, 0, 0]],
+	81: [OnCreature.SLOWED, 8030, 40, [3, 3, 3], [0, 0, 0]],
+	86: [OnCreature.PARALYSED, 8080, 30, [3, 3, 3], [0, 0, 0]],
+	93: [OnCreature.SHRUNK, 9040, 25, [5, 5, 5], [2, 3, 4]],
 }
 const STATISTICS := ["Might", "Intellect", "Personality", "Endurance", "Accuracy", "Speed", "Luck"]
 const RESISTANCES := ["Fire", "Electricity", "Cold", "Magic", "Poison"]
@@ -216,7 +244,10 @@ func _run() -> void:
 		quick_spell = _quick_spell, quick_attack_spells = _quick_attack_spells, ctrl_click = _ctrl_click,
 		struck_down = _struck_down, party_falls = _party_falls, protections = _protections, bracing = _bracing, raising = _raising,
 		whole_party = _whole_party, asking = _asking, running_out = _running_out, shield = _shield,
-		guardian_angel = _guardian_angel, active_look = _active_look, indoors = _indoors}
+		guardian_angel = _guardian_angel, active_look = _active_look, state_missiles = _state_missiles,
+		stun = _stun, finger_of_death = _finger_of_death, dark_containment = _dark_containment, strikes_that_change = _strikes_that_change,
+		dispel_magic = _dispel_magic, held = _held_still, charmed = _charmed, cursed_and_shrunk = _cursed_and_shrunk, slow = _slow,
+		afraid = _afraid, away = _away, state_look = _state_look, state_look_of_sprites = _state_look_of_sprites, indoors = _indoors}
 	for part in parts:
 		cb.rng.seed = 5
 		await does[part].call()
@@ -3170,3 +3201,747 @@ func _active_look() -> void:
 	_learn(-1)
 	_fresh_party()
 	_check("and none once they have ended", _icons().is_empty())
+
+
+# ---- the spells that change a creature -------------------------------------------------------------
+
+## Creature `c` as it was before any spell: in no state, as hostile as its kind, whole and at
+## `place`, where it stands.
+func _as_new(c: RefCounted, place: Vector3) -> void:
+	c.states.end_all()
+	c.kept.erase("hst")
+	c.place = place
+	c.push = Vector3.ZERO
+	c.hp = 5000
+	c.recovery = 0.0
+	c.state = herd.STAND
+	c.left = 0.0
+
+
+## Every creature of `gob`'s kind has resistance `much` to Magic, and no level that helps it: at 0
+## then every spell takes hold of it (rand() % 30 < 30), and at 200 none does (0x421e90).
+func _resists(gob: RefCounted, much: int) -> void:
+	herd.kind(gob).resist.magic = much
+	herd.kind(gob).level = 0
+
+
+## Turn to Stone, Charm, Feeblemind, Slow, Paralyze and Shrinking Ray: one missile at one
+## creature, from the Spellbook, with F and with Ctrl+click, at each mastery.  It puts the
+## creature it stops on into its state, with its explosion and its sound, does no damage and
+## makes nobody hostile.  A creature that resists it, a wall or the ground end it without a sign.
+func _state_missiles() -> void:
+	_fresh_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var kind: Dictionary = herd.kind(gob)
+	var keep := kind.duplicate(true)
+	kind.hostility = 0
+	var was: Vector3 = gob.place
+	for spell in STATES:
+		var says: Array = STATES[spell]
+		var caster: Dictionary = g.team.members[_caster(spell) - 1]
+		var takes: Array = SPELLS[spell][2]
+		var wrong: Array = []
+		for mastery in 3:
+			for way in ["Spellbook", "F", "Ctrl+click"]:
+				for skill in [10, 4]:
+					_ready_party()
+					_learn(mastery)
+					caster.skills[12 + _school(spell)] = [skill, mastery]
+					_as_new(gob, was)
+					_resists(gob, 0)
+					if way == "Ctrl+click":
+						_set_quick(_caster(spell), SPELLS[spell][1], TAB + TAB_STEP * _school(spell))
+						caster.sp = caster.full_sp
+						g.set_mouse_look(false)
+						_click_with_ctrl(_seen_at(gob))
+						g.set_mouse_look(true)
+					else:
+						_cast_by(way, spell)
+					var found: Array = []
+					if not _one_flies(says[1], says[2]) or not g.sounds.heard.has(_sound(spell)):
+						found.append("%d missiles, sounds %s" % [cb.missiles.size(), g.sounds.heard])
+					if int(caster.full_sp) - int(caster.sp) != takes[mastery][0] or not is_equal_approx(caster.recovery / POINT, takes[mastery][1]):
+						found.append("%d points, recovery %.0f" % [int(caster.full_sp) - int(caster.sp), caster.recovery / POINT])
+					var booms := await _until_quiet(FLIGHT)
+					if booms.size() != 1 or booms[0].distance_to(herd.middle(gob)) > 1.5 or not g.sounds.heard.has(_sound(spell) + 1):
+						found.append("explosions %s, sounds %s" % [booms, g.sounds.heard])
+					var left: float = gob.states.left(says[0], g.time)
+					if gob.states.places() != [says[0]] or left > says[3][mastery] * skill or left < says[3][mastery] * skill - 3.0:
+						found.append("states %s, %.1f minutes" % [gob.states.places(), left])
+					if gob.states.power(says[0]) != says[4][mastery]:
+						found.append("strength %d" % gob.states.power(says[0]))
+					if gob.hp != 5000 or herd.hostility(gob) != 0 or gob.push != Vector3.ZERO or gob.state != herd.STAND:
+						found.append("%d hit points, hostility %d" % [gob.hp, herd.hostility(gob)])
+					if not found.is_empty():
+						wrong.append("%s %d, %s: %s" % [MASTERIES[mastery], skill, way, ", ".join(found)])
+		_check("%s puts the creature it is cast at into its state for %s minutes for each point of skill, at each mastery, from the Spellbook, with F and with Ctrl+click; it hurts and angers nobody (not: %s)" % [
+			SPELLS[spell][0], says[3], wrong], wrong.is_empty())
+		_as_new(gob, was)
+		_resists(gob, 200)
+		_ready_party()
+		_cast(spell)
+		var signs := await _until_quiet(FLIGHT)
+		_check("a creature that resists it ends the missile without a sign (%d explosions, sounds %s)" % [signs.size(), g.sounds.heard],
+			signs.is_empty() and gob.states.places().is_empty() and not g.sounds.heard.has(_sound(spell) + 1))
+	_resists(gob, 0)
+	g.player.camera.rotation.x = -1.2
+	await _frames(3)
+	gob.place = was + Vector3(0.0, 60.0, 0.0)
+	_ready_party()
+	cb.launch(4080, cb.party_shoots_from(), g.player.global_position + Vector3(0.0, 0.0, -1.0), {member = ZOLTAN, spell = 42, skill = 10, mastery = 2})
+	g.sounds.heard.clear()
+	var none := await _until_quiet(FLIGHT)
+	_check("and so does the ground (%d explosions, sounds %s)" % [none.size(), g.sounds.heard], none.is_empty() and g.sounds.heard.is_empty())
+	_as_new(gob, was)
+	kind.merge(keep, true)
+	_learn(-1)
+	_ready_party()
+
+
+## A Goblin 8 m off that the party aims at, peaceful and with nothing that helps it against
+## spells; what its kind was before goes into `keep`.  Null if there is none.
+func _willing_target(keep: Dictionary) -> RefCounted:
+	_fresh_party()
+	_learn(2)
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return null
+	keep.merge(herd.kind(gob).duplicate(true), true)
+	herd.kind(gob).hostility = 0
+	_resists(gob, 0)
+	_as_new(gob, gob.place)
+	return gob
+
+
+## The creatures are as they were before the check, and the party too.
+func _all_as_before(gob: RefCounted, keep: Dictionary, place: Vector3) -> void:
+	for c in herd.all:
+		if herd.alive(c):
+			c.states.end_all()
+			c.kept.erase("hst")
+			c.recovery = 0.0
+			c.push = Vector3.ZERO
+	herd.kind(gob).merge(keep, true)
+	gob.place = place
+	_learn(-1)
+	_fresh_party()
+
+
+## The caster of `spell`, with skill `skill` at `mastery`, casts it by `way`; what of its cost is
+## not as SPELLS says, or "".
+func _cast_at_skill(spell: int, skill: int, mastery: int, way: String, less := 0.0) -> String:
+	_ready_party()
+	_learn(mastery)
+	var m: Dictionary = g.team.members[_caster(spell) - 1]
+	m.skills[12 + _school(spell)] = [skill, mastery]
+	_cast_by(way, spell)
+	var costs: Array = SPELLS[spell][2][mastery]
+	if int(m.full_sp) - int(m.sp) == costs[0] and is_equal_approx(m.recovery / POINT, costs[1] - less) and g.sounds.heard.has(_sound(spell)):
+		return ""
+	return "%d points, recovery %.0f, sounds %s" % [int(m.full_sp) - int(m.sp), m.recovery / POINT, g.sounds.heard]
+
+
+## Stun does no damage: its creature is pushed along the flight at 5 m/s and can act only 10
+## and, for each point of skill, 2 more at Normal and 4 at Expert and Master, of the table's
+## recovery later (2.1333 ticks each).  It shows its explosion wherever it stops.
+func _stun() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var ahead: Vector3 = (herd.middle(gob) - cb.party_shoots_from()).normalized()
+	var wrong: Array = []
+	for row in [[0, 10, 30], [1, 10, 50], [2, 10, 50], [0, 4, 18], [2, 4, 26]]:
+		for way in ["Spellbook", "F"]:
+			_as_new(gob, was)
+			gob.recovery = 2.0
+			var cost := _cast_at_skill(34, row[1], row[0], way)
+			var flies := _one_flies(4000, 30.0)
+			var struck := {}
+			var before := 2.0
+			while not cb.missiles.is_empty():
+				before = gob.recovery
+				await physics_frame
+			struck = {later = (gob.recovery - before) / POINT, push = gob.push}
+			var booms := await _until_quiet(FLIGHT)
+			if cost != "" or not flies or booms.size() != 1 or not g.sounds.heard.has(_sound(34) + 1) or gob.hp != 5000 or herd.hostility(gob) != 0 \
+					or gob.state != herd.STAND or absf(struck.later - row[2]) > 2.5 or struck.push.distance_to(ahead * 5.0) > 0.8:
+				wrong.append([row, way, cost, flies, booms.size(), struck, gob.hp, herd.hostility(gob), g.sounds.heard])
+	_check("Stun is object 4000 at 30 m/s; its creature acts 10 + 2 or 4 for each point of skill later and is pushed at 5 m/s, unhurt and as peaceful as it was (not: %s)" % [wrong], wrong.is_empty())
+	_resists(gob, 200)
+	_as_new(gob, was)
+	gob.recovery = 0.0
+	_cast(34)
+	var shown := (await _until_quiet(FLIGHT)).size()
+	_check("one that resists it only sees the explosion (%d)" % shown, shown == 1 and gob.recovery == 0.0 and gob.push == Vector3.ZERO and g.sounds.heard.has(_sound(34) + 1))
+	_all_as_before(gob, keep, was)
+
+
+## Finger of Death kills in 3, 4 or 5 of a hundred casts for each point of skill, for no
+## experience and without a word; else it only shows its explosion.
+func _finger_of_death() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var member: Dictionary = g.team.members[ZOLTAN - 1]
+	var died: Array = []
+	var wrong: Array = []
+	for row in [[0, 10], [1, 10], [2, 10], [2, 20]]:
+		var dead := 0
+		for i in 60:
+			_as_new(gob, was)
+			gob.states.begin(OnCreature.STONED, g.time + 1000.0, 0, 0)      # stone does not save it
+			var had: Array = g.team.members.map(func(m: Dictionary) -> int: return int(m.get("exp", 0)))
+			_ready_party()
+			_learn(row[0])
+			member.skills[20] = [row[1], row[0]]
+			cb.clear()      # the last one's explosion too
+			cb.launch(9060, herd.middle(gob) - Vector3(0.0, 0.0, 1.0), herd.middle(gob), {member = ZOLTAN, spell = 95, skill = row[1], mastery = row[0]})
+			g.sounds.heard.clear()
+			g.last_message = ""
+			while not cb.missiles.is_empty():
+				await physics_frame
+			var killed: bool = not herd.alive(gob)
+			dead += int(killed)
+			if cb.bursts.size() != 1 or g.sounds.heard.has(_sound(95) + 1) or g.last_message != "" or (not killed and gob.hp != 5000) \
+					or g.team.members.map(func(m: Dictionary) -> int: return int(m.get("exp", 0))) != had:
+				wrong.append([row, i, killed, cb.bursts.size(), g.sounds.heard.duplicate(), g.last_message])
+			_raise_again(gob)
+		died.append(dead)
+	_check("Finger of Death kills %s of 60, for 18, 24, 30 and 60 by the game's chance" % [died],
+		absi(died[0] - 18) <= 11 and absi(died[1] - 24) <= 12 and absi(died[2] - 30) <= 12 and died[3] == 60)
+	_check("it shows its explosion, without a sound of its own, a word or experience (not: %s)" % [wrong.slice(0, 4)], wrong.is_empty())
+	wrong.clear()
+	for mastery in 3:
+		for way in ["Spellbook", "F"]:
+			_as_new(gob, was)
+			cb.clear()
+			var cost := _cast_at_skill(95, 34, mastery, way)
+			var flies := _one_flies(9060, 40.0)
+			var booms := (await _until_quiet(FLIGHT)).size()
+			if cost != "" or not flies or booms != 1 or herd.alive(gob):
+				wrong.append([mastery, way, cost, flies, booms, herd.alive(gob)])
+			_raise_again(gob)
+	_check("at skill 34 it always does, at each mastery, from the Spellbook and with F, as object 9060 at 40 m/s (not: %s)" % [wrong], wrong.is_empty())
+	_resists(gob, 200)
+	_as_new(gob, was)
+	_cast_at_skill(95, 34, 2, "Spellbook")
+	await _until_quiet(FLIGHT)
+	_check("but not one that is immune to Magic", herd.alive(gob) and gob.hp == 5000)
+	_all_as_before(gob, keep, was)
+
+
+## The dead creature `c` stands again, as nothing in the game does: for checks that kill one
+## again and again.
+func _raise_again(c: RefCounted) -> void:
+	if herd.alive(c):
+		return
+	if c.ragdoll != null:
+		herd._drop_ragdoll(c)
+	c.kept.erase("dead")
+	c.kept.erase("lies")
+	c.state = herd.STAND
+
+
+## Dark Containment leaves its creature in any of the eight states, each for half a minute of the
+## clock to 15 minutes, as strong as one of three masteries, and bursts as a Fireball, for 50
+## and the skill.
+func _dark_containment() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	herd.kind(gob).resist.magic = 30        # so that each state takes hold every other time
+	var beside: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and herd.kind(c) == herd.kind(gob))[0]
+	var beside_was: Vector3 = beside.place
+	var ahead: Vector3 = -g.player.global_transform.basis.z
+	var times := {}
+	var powers: Array = []
+	var spans: Array = []
+	var wrong: Array = []
+	for i in 40:
+		_as_new(gob, was)
+		_as_new(beside, was + ahead * 2.0)
+		var way: String = ["Spellbook", "F"][i % 2]
+		var cost := _cast_at_skill(99, 10, i % 3, way)
+		var flies := _one_flies(9100, 10.0)
+		while not cb.missiles.is_empty():
+			await physics_frame
+		for state in gob.states.places():
+			times[state] = times.get(state, 0) + 1
+			spans.append(gob.states.left(state, g.time))
+			if state == OnCreature.SHRUNK and not powers.has(gob.states.power(state)):
+				powers.append(gob.states.power(state))
+		var held: bool = herd.is_held(gob)
+		var lost := 5000 - int(gob.hp)
+		var too := 5000 - int(beside.hp)
+		if cost != "" or not flies or not g.sounds.heard.has(_sound(99) + 1) or (held and lost != 0) or (not held and not lost in [60, 30, 15, 7, 3]) \
+				or not too in [60, 30, 15, 7, 3] or not beside.states.places().is_empty() or (lost > 0 and (gob.states.has(OnCreature.CHARMED) or gob.states.has(OnCreature.AFRAID))):
+			wrong.append([i, cost, flies, held, lost, too, beside.states.places(), gob.states.places()])
+		cb.clear()
+	powers.sort()
+	_check("Dark Containment is object 9100 at 10 m/s, and bursts for 60 at skill 10 on whom it does not hold and on the one behind (not: %s)" % [wrong.slice(0, 4)], wrong.is_empty())
+	_check("in 40 casts it leaves every state, %s times, shrunk %s times as small, for %.1f to %.1f minutes" % [times, powers, spans.min(), spans.max()],
+		times.size() == 8 and powers == [2, 3, 4] and spans.min() >= 0.0 and spans.min() < 3.0 and spans.max() > 12.0 and spans.max() <= 15.0)
+	beside.place = beside_was
+	_as_new(beside, beside_was)
+	_all_as_before(gob, keep, was)
+
+
+## Turn Undead, Mass Fear and Mass Curse reach everyone in view at once, without a missile.
+func _strikes_that_change() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var living: Dictionary = gob.kind
+	var dead: Dictionary = g.world.creatures.skeletona.duplicate(true)
+	dead.hostility = 0
+	dead.resist.magic = 200
+	var immune := living.duplicate(true)
+	immune.resist.magic = 200
+	# Each: the spell, the state, its object, whom it is for, and the minutes for a point of skill.
+	for row in [[52, OnCreature.AFRAID, 5070, [dead], [3, 3, 3]], [62, OnCreature.AFRAID, 6060, [living], [3, 3, 3]], [91, OnCreature.CURSED, 9020, [living], [2, 3, 4]]]:
+		var wrong: Array = []
+		for mastery in 3:
+			for way in ["Spellbook", "F"]:
+				for skill in [10, 4]:
+					for kind in [living, dead, immune]:
+						_as_new(gob, was)
+						gob.kind = kind
+						var cost := _cast_at_skill(row[0], skill, mastery, way)
+						var there: Array = cb.bursts.filter(func(b: Dictionary) -> bool: return b.node.global_position.distance_to(was + Vector3(0.0, gob.rec.height * 0.8, 0.0)) < 0.3)
+						# Mass Fear's explosion shows on one that resists it too, Mass Curse's does not.
+						var shows: bool = row[3].has(kind) or (row[0] == 62 and kind == immune)
+						var lasts: float = row[4][mastery] * skill if row[3].has(kind) else 0.0
+						var left: float = gob.states.left(row[1], g.time)
+						if cost != "" or not cb.missiles.is_empty() or there.size() != int(shows) or absf(left - lasts) > 0.06 \
+								or gob.states.places() != ([row[1]] if lasts > 0.0 else []) or gob.hp != 5000 or herd.hostility(gob) != 0:
+							wrong.append([MASTERIES[mastery], way, skill, kind.name, cost, there.size(), left, gob.states.places()])
+						cb.clear()
+		_check("%s reaches at once whom it is for, at each mastery, for %s minutes for each point of skill, and hurts nobody (not: %s)" % [
+			SPELLS[row[0]][0], row[4], wrong.slice(0, 4)], wrong.is_empty())
+	gob.kind = living
+	_as_new(gob, was)
+	var turn: float = g.player.rotation.y
+	g.player.rotation.y += PI
+	await _frames(3)
+	_cast(62)
+	_check("one behind the party is not afraid", gob.states.places().is_empty())
+	g.player.rotation.y = turn
+	await _frames(3)
+	_all_as_before(gob, keep, was)
+
+
+## Dispel Magic takes every state from everyone in view that it takes hold of, and nothing from
+## the party.  Its recovery is less by the skill.
+func _dispel_magic() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	herd.kind(gob).hostility = 4
+	var wrong: Array = []
+	for mastery in 3:
+		for way in ["Spellbook", "F"]:
+			_as_new(gob, was)
+			for state in range(1, 9):
+				gob.states.begin(state, g.time + 100.0, 2, 2)
+			gob.push = Vector3(0.0, 0.0, 0.1)
+			var cost := _cast_at_skill(80, 10, mastery, way, 10.0)
+			if cost != "" or not gob.states.places().is_empty() or gob.push != Vector3.ZERO or cb.bursts.is_empty() or herd.hostility(gob) != 0:
+				wrong.append([MASTERIES[mastery], way, cost, gob.states.places(), gob.push, cb.bursts.size(), herd.hostility(gob)])
+			cb.clear()
+	_check("Dispel Magic ends all eight states and a push at each mastery, from the Spellbook and with F; one that was charmed stays peaceful (not: %s)" % [wrong], wrong.is_empty())
+	_as_new(gob, was)
+	_resists(gob, 200)
+	gob.states.begin(OnCreature.CURSED, g.time + 100.0, 0, 0)
+	_cast(3)
+	g.team.members[0].active.begin(0, g.time + 100.0, 5, 2)
+	_cast(80)
+	_check("one that resists it keeps its state, and the party keeps its spells", gob.states.places() == [OnCreature.CURSED]
+		and g.team.active.places() == [0] and g.team.members[0].active.places() == [0])
+	cb.clear()
+	_all_as_before(gob, keep, was)
+
+
+## The world as it goes on for `count` frames, with the creatures doing what they want.
+func _live(count: int, each := Callable()) -> void:
+	Creatures.calm = false
+	for i in count:
+		await physics_frame
+		if each.is_valid():
+			each.call()
+	Creatures.calm = true
+
+
+## A creature that is stone or paralysed does nothing, its recovery stands still, and it cannot be
+## attacked, blasted or thrown about; but missiles meet it, and it keeps the party from resting.
+func _held_still() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var kind: Dictionary = herd.kind(gob)
+	var party: Vector3 = g.player.global_position
+	for m in g.team.members:
+		m.hp = 5000
+	for state in [OnCreature.STONED, OnCreature.PARALYSED]:
+		var name: String = ["stone", "paralysed"][state - OnCreature.STONED]
+		for c in herd.all:
+			c.near = false
+		_as_new(gob, was)
+		kind.hostility = 4
+		gob.place = party + (was - party).normalized() * 2.5       # near enough to strike
+		gob.recovery = 0.0
+		herd.put_into(gob, state, g.time + 100.0, 0, 0)
+		var at: Vector3 = gob.place
+		var heading: float = gob.heading
+		gob.recovery = 0.5
+		var acts := []
+		await _live(90, func() -> void:
+			if gob.state != herd.STAND or gob.place != at or gob.heading != heading:
+				acts.append(gob.state))
+		_check("a hostile one that is %s stands 2.5 m from the party for a second and a half, and its recovery with it (%s, %.2f)" % [name, acts.slice(0, 3), gob.recovery],
+			acts.is_empty() and gob.recovery == 0.5)
+		_check("it cannot be hit, but it is alive and in view, and the party may not rest beside it",
+			not herd.hittable(gob) and herd.alive(gob) and cb.in_view(cb.PICK).has(gob) and g.team.enemy_near(herd, party, 512.0) != null)
+		g.team.choose(1)
+		g.use()
+		_check("using it does nothing (%s)" % [g.sounds.heard], g.team.members[0].recovery == 0.0 and gob.state == herd.STAND)
+		# A blow and an arrow, as when it is the nearest in view.
+		gob.place = was
+		var lost: Array = []
+		kind.resist.phys = 0
+		cb._wound(1, gob, 100, "Phys")
+		lost.append(5000 - gob.hp)
+		var peaceful: bool = not gob.kept.has("hst")
+		_as_new(gob, was)
+		herd.put_into(gob, state, g.time + 100.0, 0, 0)
+		kind.resist.fire = 0
+		cb.launch(int(g.spells.entry(4).object), cb.party_shoots_from(), herd.middle(gob), {member = ZOLTAN, spell = 4, skill = 10, mastery = 0})
+		await _until_quiet(FLIGHT)
+		lost.append(5000 - gob.hp)
+		_as_new(gob, was)
+		herd.put_into(gob, state, g.time + 100.0, 0, 0)
+		cb._burst({spell = 6, skill = 10, mastery = 0, member = ZOLTAN, object = int(g.spells.entry(6).object)}, herd.middle(gob))
+		var burst: int = 5000 - gob.hp
+		cb.clear()
+		herd.throw_about(gob, Vector3.ZERO, 0.0)
+		gob.state = herd.STAND
+		if state == OnCreature.STONED:
+			_check("stone takes no damage from a blow or a Fire Bolt (%s), and is not angered; nor does a Fireball hurt it (%d)" % [lost, burst], lost == [0, 0] and peaceful and burst == 0)
+		else:
+			_check("a paralysed one takes a blow's and a Fire Bolt's (%s), but a Fireball passes it over (%d)" % [lost, burst], lost[0] == 100 and lost[1] > 0 and burst == 0)
+		_as_new(gob, was)
+		herd.put_into(gob, state, g.time + 5.0, 0, 0)
+		gob.place = party + (was - party).normalized() * 2.5
+		g.pass_time(6.0)
+		var strikes := []
+		await _live(60, func() -> void:
+			if gob.state == herd.STRIKE:
+				strikes.append(true))
+		_check("when its time is up it strikes at once", gob.states.places().is_empty() and not strikes.is_empty())
+	# Coming back to the map: it stays where it is, and the others go home.
+	_as_new(gob, was)
+	herd.put_into(gob, OnCreature.STONED, g.time + 100.0, 0, 0)
+	gob.place = was + Vector3(1.0, 0.0, 0.0)
+	gob.hp = 7
+	herd.send_back()
+	_check("when the others go home it stays as it is", gob.place == was + Vector3(1.0, 0.0, 0.0) and gob.hp == 7)
+	# A flyer falls to the ground.
+	gob.rec = gob.rec.merged({fly = true}, true)
+	_as_new(gob, was + Vector3(0.0, 4.0, 0.0))
+	await _frames(30)
+	var high: float = gob.place.y - was.y
+	herd.put_into(gob, OnCreature.PARALYSED, g.time + 100.0, 0, 0)
+	await _frames(150)
+	_check("a flyer keeps its height (%.1f m), and falls to the ground when it is paralysed (%.2f m)" % [high, gob.place.y - was.y],
+		is_equal_approx(high, 4.0) and absf(gob.place.y - was.y) < 0.3)
+	gob.rec = gob.entry[0]
+	_all_as_before(gob, keep, was)
+	_everyone_home(party, g.player.rotation)
+
+
+## A charmed creature is peaceful until its time is up or it is hit.
+func _charmed() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	herd.kind(gob).hostility = 4
+	_as_new(gob, was)
+	var before: int = herd.hostility(gob)
+	_cast(61)
+	await _until_quiet(FLIGHT)
+	var charmed: int = herd.hostility(gob)
+	var other: RefCounted = cb.nearest_in_view(true)
+	var nearest: RefCounted = cb.nearest_in_view()
+	g.pass_time(121.0)
+	await process_frame
+	await process_frame
+	_check("a hostile Goblin (%d) is peaceful while charmed (%d) and hostile again after its 120 minutes (%d)" % [before, charmed, herd.hostility(gob)],
+		before == 4 and charmed == 0 and herd.hostility(gob) == 4)
+	_check("a spell at nobody goes past it to one that is hostile, an attack does not", nearest == gob and other != gob and (other == null or herd.hostility(other) != 0))
+	herd.put_into(gob, OnCreature.CHARMED, g.time + 100.0, 0, 0)
+	cb._wound(1, gob, 5, "Phys")
+	_check("a hit ends it", gob.states.places().is_empty() and herd.hostility(gob) == 4)
+	_all_as_before(gob, keep, was)
+
+
+## Half the blows of a cursed creature fail, and a shrunk one's do a half, a third or a quarter; so
+## do its missiles' for the shrunk, and Dragon Breath's never fail for the cursed.
+func _cursed_and_shrunk() -> void:
+	_fresh_party()
+	var c: RefCounted = herd.all.filter(func(o) -> bool: return herd.alive(o) and o.sprite == null)[0]
+	var kind: Dictionary = c.kind
+	c.kind = kind.merged({"prefers": "0", "level": 1000, "attacks": [{"type": "Phys", "dice": [1, 1, 119], "chance": 100}]}, true)
+	var lost := func(object: int) -> int:
+		for m in g.team.members:
+			m.hp = 1000
+		cb._strike_party(c, 0, object)
+		return g.team.members.reduce(func(sum: int, m: Dictionary) -> int: return sum + 1000 - int(m.hp), 0)
+	var landed := {}
+	for cursed in [false, true]:
+		c.states.end_all()
+		if cursed:
+			c.states.begin(OnCreature.CURSED, g.time + 100.0, 0, 0)
+		for object in [0, 500, 520]:
+			landed[[object, cursed]] = range(200).filter(func(_i: int) -> bool: return lost.call(object) > 0).size()
+	_check("of 200 blows, arrows and fire bolts of a cursed creature %d, %d and %d land, of another's %d, %d and %d" % [
+		landed[[0, true]], landed[[500, true]], landed[[520, true]], landed[[0, false]], landed[[500, false]], landed[[520, false]]],
+		landed[[0, true]] >= 75 and landed[[0, true]] <= 125 and landed[[500, true]] >= 75 and landed[[500, true]] <= 125 and landed[[520, true]] == 200
+		and landed[[0, false]] >= 190 and landed[[500, false]] >= 190 and landed[[520, false]] == 200)
+	var does := {}
+	for strong in [0, 2, 3, 4]:
+		c.states.end_all()
+		if strong > 0:
+			c.states.begin(OnCreature.SHRUNK, g.time + 100.0, strong, 0)
+		does[strong] = [0, 520].map(func(object: int) -> int:
+			return range(40).map(func(_i: int) -> int: return lost.call(object)).max())
+	_check("a shrunk one's blow and its fire bolt of 120 do 60, 40 and 30 (%s)" % [does], does == {0: [120, 120], 2: [60, 60], 3: [40, 40], 4: [30, 30]})
+	c.kind = kind
+	c.states.end_all()
+	_fresh_party()
+
+
+## A slow creature walks at half its speed, and recovers in twice its time.
+func _slow() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var party: Vector3 = g.player.global_position
+	var went: Array = []
+	var recovers: Array = []
+	for m in g.team.members:
+		m.hp = 5000
+	for slow in [false, true]:
+		_as_new(gob, was)
+		if slow:
+			herd.put_into(gob, OnCreature.SLOWED, g.time + 100.0, 0, 0)
+		gob.near = true
+		gob.state = herd.WALK
+		gob.heading = atan2((party - was).x, (party - was).z)
+		gob.facing = gob.heading
+		gob.left = 10.0
+		var moved := 0.0
+		Creatures.truce = true
+		await _live(45)
+		Creatures.truce = false
+		moved = Vector2(gob.place.x - was.x, gob.place.z - was.z).length()
+		went.append(moved)
+		gob.state = herd.STRIKE
+		gob.left = 0.0
+		herd._strike_lands(gob)
+		recovers.append(gob.recovery)
+	_check("a slow Goblin walks %.2f m where another walks %.2f, and recovers in %.2f s instead of %.2f" % [went[1], went[0], recovers[1], recovers[0]],
+		went[0] > 0.5 and absf(went[1] / went[0] - 0.5) < 0.05 and is_equal_approx(recovers[1], recovers[0] * 2.0))
+	_all_as_before(gob, keep, was)
+
+
+## One that is afraid runs from the party, a peaceful one too, until its time is up or it is hit; with
+## the party in reach it is at bay.
+func _afraid() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var party: Vector3 = g.player.global_position
+	# How far it gets hangs on the ground behind it; that it never goes for the party does not.
+	for how in ["peaceful Goblin that is afraid", "hostile Goblin that is afraid", "hostile Goblin with few hit points"]:
+		herd.kind(gob).hostility = 0 if how.begins_with("peaceful") else 4
+		_as_new(gob, was)
+		if how.ends_with("afraid"):
+			herd.put_into(gob, OnCreature.AFRAID, g.time + 100.0, 0, 0)
+		else:
+			gob.hp = 1
+		var does := {}
+		var nearest := [INF]
+		await _live(180, func() -> void:
+			does[gob.state] = true
+			nearest[0] = minf(nearest[0], gob.place.distance_to(party)))
+		_check("a %s runs from the party: from %.1f to %.1f m off in 3 s, and never nearer than %.1f (%s)" % [how, was.distance_to(party), gob.place.distance_to(party), nearest[0], does.keys()],
+			gob.place.distance_to(party) > was.distance_to(party) + 0.3 and nearest[0] > was.distance_to(party) - 0.1
+			and does.has(herd.FLEE) and does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FLEE]))
+	_as_new(gob, party + (was - party).normalized() * 2.0)
+	herd.put_into(gob, OnCreature.AFRAID, g.time + 100.0, 0, 0)
+	var does := {}
+	await _live(60, func() -> void: does[gob.state] = true)
+	_check("with the party in reach it stands or fidgets (%s)" % [does.keys()], does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FIDGET]))
+	cb._wound(1, gob, 5, "Phys")
+	_check("a hit ends its fear", gob.states.places().is_empty() and herd.hostility(gob) == 4)
+	_all_as_before(gob, keep, was)
+	_everyone_home(party, g.player.rotation)
+
+
+## A creature keeps its states while the party is on another map, for as long as they last: one that
+## is stone stands where it stood when the party comes back, and does not go home as the others do.
+func _away() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var party: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	var home: Vector3 = gob.home
+	var stood: Vector3 = g.level.on_ground(was.lerp(party, 0.2))
+	gob.place = stood
+	herd.put_into(gob, OnCreature.STONED, g.time + 60.0, 0, 0)
+	herd.put_into(gob, OnCreature.SLOWED, g.time + 2.0, 0, 0)
+	await _frames(3)
+	await _go_to("d01")
+	g.pass_time(5.0)
+	await _go_to("oute3")
+	var back: Array = herd.all.filter(func(c) -> bool: return c.states.has(OnCreature.STONED))
+	await _frames(3)
+	_check("after five minutes on another map the one that is stone still is (%d), and no longer slow, and stands where it stood" % back.size(),
+		back.size() == 1 and back[0].states.places() == [OnCreature.STONED] and absf(back[0].states.left(OnCreature.STONED, g.time) - 55.0) < 1.0
+		and back[0].place.distance_to(stood) < 0.1 and stood.distance_to(home) > 1.0)
+	if back.size() == 1:
+		_all_as_before(back[0], keep, was)
+	_everyone_home(party, turn)
+
+
+## How the states look: one that is held stands still in the first picture of what it was doing, stone
+## is grey, and a shrunk one is drawn at a half, a third or a quarter of its size, and its voice is high.
+func _state_look() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var meshes := func() -> Array:
+		return gob.bodies[gob.body].find_children("*", "MeshInstance3D", true, false).map(func(mi: MeshInstance3D) -> Material: return mi.get_active_material(0))
+	var is_stone := func() -> bool:
+		return meshes.call().all(func(m: Material) -> bool: return m is ShaderMaterial and m.shader.resource_path == "res://shaders/stone.gdshader" and m.get_shader_parameter("picture") != null)
+	await _frames(3)
+	var own: Array = meshes.call()
+	herd.put_into(gob, OnCreature.STONED, g.time + 5.0, 0, 0)
+	await _frames(3)
+	var stone: bool = is_stone.call()
+	await _snap("spells_stone")
+	herd.wound(gob, 1)      # as Moon Ray does: it staggers in stone
+	await _frames(10)
+	var staggers: bool = gob.body == "flinch" and is_stone.call() and gob.players.flinch[0].current_animation_position == 0.0
+	g.pass_time(6.0)
+	await _frames(6)
+	var on: bool = gob.body == "flinch" and gob.players.flinch[0].current_animation_position > 0.0
+	gob.state = herd.STAND
+	await _frames(3)
+	_check("a model turned to stone is grey (%s), staggers without moving (%s), and moves (%s) and has its colours again (%s) when that is over" % [stone, staggers, on, meshes.call() == own],
+		stone and staggers and on and meshes.call() == own)
+	var heights: Array = []
+	var pitches: Array = []
+	g.sounds.silent = false
+	for strong in [0, 2, 3, 4]:
+		gob.states.end_all()
+		if strong > 0:
+			herd.put_into(gob, OnCreature.SHRUNK, g.time + 100.0, strong, 0)
+		await _frames(3)
+		heights.append(snappedf(_tall(gob) / gob.size, 0.001))
+		var before: Array = g.level.find_children("*", "AudioStreamPlayer3D", false, false)
+		herd._sound(gob, 2)
+		pitches += g.level.find_children("*", "AudioStreamPlayer3D", false, false).filter(func(p: Node) -> bool: return not before.has(p)).map(func(p: AudioStreamPlayer3D) -> float: return p.pitch_scale)
+		if strong == 3:
+			await _snap("spells_shrunk")
+	g.sounds.silent = true
+	_check("shrunk to a half, a third and a quarter it is drawn so tall (%s), and its voice is higher (%s)" % [heights, pitches], heights == [1.0, 0.5, 0.333, 0.25] and pitches == [1.0, 1.5, 2.0, 2.5])
+	# It dies small, lies small, and is its own size again where it lies.
+	herd.wound(gob, 100000)
+	var waited := 0
+	while gob.ragdoll != null and waited < 900:
+		await physics_frame
+		waited += 1
+	await _frames(3)
+	var small := _tall(gob)
+	var off: float = _middle_of(gob).distance_to(gob.place)
+	gob.states.end_all()
+	await _frames(3)
+	_check("shrunk to a quarter it falls and lies small (%.2f m, its middle %.2f m from its place), and then in its own size (%.2f m, %.2f m)" % [small, off, _tall(gob), _middle_of(gob).distance_to(gob.place)],
+		gob.ragdoll == null and off < 0.6 and absf(_middle_of(gob).distance_to(gob.place) / maxf(off, 0.001) - 4.0) < 0.2)
+	_raise_again(gob)
+	_all_as_before(gob, keep, was)
+
+
+## The same for a creature that is a sprite: a Goblin put down as one of a kind without a model.
+func _state_look_of_sprites() -> void:
+	var gob = await _place_target(8.0)
+	if gob == null:
+		return
+	var models: Dictionary = g.models
+	g.models = {}
+	var c: RefCounted = herd.add([gob.rec, g.level.on_ground(gob.place.lerp(g.player.global_position, 0.4)), {}])
+	g.models = models
+	if not _check("a Goblin without a model is a sprite", c.sprite != null):
+		return
+	await _frames(3)
+	var colour: Texture2D = c.sprite.texture
+	var size: float = c.sprite.pixel_size
+	herd.put_into(c, OnCreature.STONED, g.time + 100.0, 0, 0)
+	herd.put_into(c, OnCreature.SHRUNK, g.time + 100.0, 2, 0)
+	await _frames(3)
+	var picture: Image = c.sprite.texture.get_image()
+	var greys := true
+	var light := 0.0
+	var count := 0
+	for x in range(0, picture.get_width(), 3):
+		for y in range(0, picture.get_height(), 3):
+			var pixel := picture.get_pixel(x, y)
+			if pixel.a > 0.5:
+				greys = greys and absf(pixel.r - pixel.g) < 0.01 and absf(pixel.g - pixel.b) < 0.01 and pixel.r >= 0.12
+				light += pixel.r
+				count += 1
+	var still: int = c.frame
+	await _frames(60)
+	_check("a sprite turned to stone is grey (%d points, %.2f light on average), stands still, and shrunk to a half it is half as large (%.3f)" % [count, light / maxi(count, 1), c.sprite.pixel_size / size],
+		greys and count > 100 and c.sprite.texture != colour and still == 0 and c.frame == 0 and is_equal_approx(c.sprite.pixel_size / size, 0.5))
+	c.states.end_all()
+	await _frames(3)
+	_check("and has its colours and its size again", not herd._stones.values().has(c.sprite.texture) and is_equal_approx(c.sprite.pixel_size / size, 1.0))
+	herd.remove(c)
+
+
+## How tall model creature `c` is drawn, whatever it does.
+func _tall(c: RefCounted) -> float:
+	return c.size * c.node.global_transform.basis.get_scale().y
+
+
+## The middle of what is drawn of model creature `c` that lies as its ragdoll fell: its first bone.
+func _middle_of(c: RefCounted) -> Vector3:
+	var sk: Skeleton3D = c.node.find_children("*", "Skeleton3D", true, false).filter(func(s: Node3D) -> bool: return s.is_visible_in_tree())[0]
+	return sk.global_transform * sk.get_bone_global_pose(0).origin

@@ -633,6 +633,8 @@ func use(at = null) -> void:
 			combat.search(who)
 			return
 		who = null
+	if who != null and level.herd.is_held(who):     # stone or paralysed: nothing (0x420bd6)
+		return
 	if who != null and level.herd.hostility(who) != 0:
 		combat.attack(at)
 		return
