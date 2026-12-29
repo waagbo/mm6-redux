@@ -26,6 +26,11 @@ extends SceneTree
 ## long; the question for one member; what ends them; what Shield and a Guardian Angel do;
 ## and the stars and icons on the frame.
 ##
+## Then those that change a creature (the parts "state_missiles" to "dispel_magic"): each at each
+## mastery, what it costs, on whom it takes hold, which state it leaves for how long, and that it hurts
+## and angers nobody.  And what a state does (the parts "held" to "state_look_of_sprites"), to a creature
+## that wants to fight, while the party is away, and to how it looks and sounds.
+##
 ##   Godot --headless --fixed-fps 60 --path godot/mm6_redux -s tests/spells_test.gd [-- --pictures <dir>] [--only <parts>]
 ##
 ## `--only` runs some of its parts, by the names in PARTS with commas between, for a first
@@ -2118,6 +2123,7 @@ func _armageddon() -> void:
 	var just: RefCounted = others[1]
 	var immune: RefCounted = others.filter(func(c) -> bool: return c.kind != gob.kind and c.kind != slain.kind and c.kind != just.kind)[0]
 	immune.kind.resist.magic = 200
+	var held: Array = others.filter(func(c) -> bool: return not c in [slain, just, immune]).slice(0, 2)
 	for mastery in 2:       # (at Master below)
 		_cost(98, mastery)
 		cb.clear()
@@ -2126,6 +2132,9 @@ func _armageddon() -> void:
 	_sturdy()
 	slain.hp = 20
 	just.hp = 60
+	herd.put_into(held[0], OnCreature.STONED, g.time + 60.0, 0, 0)
+	herd.put_into(held[1], OnCreature.PARALYSED, g.time + 60.0, 0, 0)
+	var stood: Array = held.map(func(c) -> Vector3: return c.place)
 	team.begin(1, team.STONED, g.time)
 	team.begin(ZOLTAN, team.WEAK, g.time)
 	var exp: int = team.members[ZOLTAN - 1].exp
@@ -2146,8 +2155,8 @@ func _armageddon() -> void:
 	await _snap("spells_armageddon")
 	var gone: Array = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.hp < 5000 and c != slain and c != just)
 	var moved: int = herd.all.filter(func(c) -> bool: return herd.alive(c) and c.push != Vector3.ZERO and c.state == herd.STUNNED).size()
-	_check("while the ground shakes the world is red and every creature is thrown about (%d of %d), but nobody is hurt yet" % [moved, others.size() + 1],
-		g.is_red() and moved == others.size() + 1 and gone.is_empty())
+	_check("while the ground shakes the world is red and every creature is thrown about (%d of %d, but for two that are held), but nobody is hurt yet" % [moved, others.size() + 1],
+		g.is_red() and moved == others.size() - 1 and gone.is_empty())
 	_cast(98)
 	_check("another one meanwhile is refused (%s) and costs nothing" % g.last_message, g.last_message == "Spell failed" and g.sounds.heard.has(209)
 		and int(team.members[ZOLTAN - 1].sp) == int(team.members[ZOLTAN - 1].full_sp) and cb.missiles.size() == 50)
@@ -2165,12 +2174,16 @@ func _armageddon() -> void:
 	await _frames(20)
 	var lost := {60: 0, 0: 0}       # how many creatures lost how much
 	var right := true
-	for c in herd.all.filter(func(c) -> bool: return herd.alive(c)):
+	for c in herd.all.filter(func(c) -> bool: return herd.alive(c) and not held.has(c)):
 		var much := 5000 - int(c.hp)
 		lost[much] = lost.get(much, 0) + 1
 		right = right and much == (0 if c.kind == immune.kind else 60)
 	_check("after two seconds every creature of the map has lost 60 at skill 10, from a Weak caster too, but not those immune to Magic (%s); no line says so" % [lost],
 		right and lost[60] > 1 and lost[0] > 0)
+	_check("one that is stone and one that is paralysed lose nothing and stand where they stood",
+		held.all(func(c) -> bool: return c.hp == 5000 and c.push == Vector3.ZERO) and held.map(func(c) -> Vector3: return c.place) == stood)
+	for c in held:
+		c.states.end_all()
 	_check("and the world is no longer red (%s)" % g.last_message, not g.is_red() and g.last_message == "")
 	var hurt: Array = team.members.map(func(m: Dictionary) -> int: return 5000 - int(m.hp))
 	_check("the members lose up to 60 (%s), but not the Stoned one" % [hurt], hurt[0] == 0 and hurt.slice(1).all(func(l: int) -> bool: return l > 0 and l <= 60))
@@ -3378,6 +3391,25 @@ func _stun() -> void:
 	_cast(34)
 	var shown := (await _until_quiet(FLIGHT)).size()
 	_check("one that resists it only sees the explosion (%d)" % shown, shown == 1 and gob.recovery == 0.0 and gob.push == Vector3.ZERO and g.sounds.heard.has(_sound(34) + 1))
+	# In the middle of a blow, whose recovery has begun with it (0x404550).
+	_resists(gob, 0)
+	for m in g.team.members:
+		m.hp = 5000
+	var full: float = float(herd.kind(gob).recovery) * POINT
+	var totals: Array = []
+	for stunned in [false, true]:
+		_as_new(gob, was)
+		cb.clear()
+		herd._begin(gob, herd.STRIKE, gob.heading)
+		if stunned:
+			cb.launch(4000, herd.middle(gob) - ahead, herd.middle(gob), {member = ZOLTAN, spell = 34, skill = 10, mastery = 0})
+		var swings := 0
+		while gob.state == herd.STRIKE and swings < 300:
+			await physics_frame
+			swings += 1
+		totals.append(gob.recovery + swings / 60.0)
+	_check("a creature's recovery runs from the start of its blow (%.2f s of %.2f), and Stun in the middle of one delays its next by 30 as well (%.2f)" % [totals[0], full, totals[1]],
+		absf(totals[0] - full) < 0.1 and absf(totals[1] - full - 30.0 * POINT) < 0.1)
 	_all_as_before(gob, keep, was)
 
 
@@ -3509,6 +3541,7 @@ func _strikes_that_change() -> void:
 	var immune := living.duplicate(true)
 	immune.resist.magic = 200
 	# Each: the spell, the state, its object, whom it is for, and the minutes for a point of skill.
+	# Turn Undead's is three seconds, a twentieth of a minute, longer.
 	for row in [[52, OnCreature.AFRAID, 5070, [dead], [3, 3, 3]], [62, OnCreature.AFRAID, 6060, [living], [3, 3, 3]], [91, OnCreature.CURSED, 9020, [living], [2, 3, 4]]]:
 		var wrong: Array = []
 		for mastery in 3:
@@ -3521,9 +3554,9 @@ func _strikes_that_change() -> void:
 						var there: Array = cb.bursts.filter(func(b: Dictionary) -> bool: return b.node.global_position.distance_to(was + Vector3(0.0, gob.rec.height * 0.8, 0.0)) < 0.3)
 						# Mass Fear's explosion shows on one that resists it too, Mass Curse's does not.
 						var shows: bool = row[3].has(kind) or (row[0] == 62 and kind == immune)
-						var lasts: float = row[4][mastery] * skill if row[3].has(kind) else 0.0
+						var lasts: float = row[4][mastery] * skill + (0.05 if row[0] == 52 else 0.0) if row[3].has(kind) else 0.0
 						var left: float = gob.states.left(row[1], g.time)
-						if cost != "" or not cb.missiles.is_empty() or there.size() != int(shows) or absf(left - lasts) > 0.06 \
+						if cost != "" or not cb.missiles.is_empty() or there.size() != int(shows) or absf(left - lasts) > 0.005 \
 								or gob.states.places() != ([row[1]] if lasts > 0.0 else []) or gob.hp != 5000 or herd.hostility(gob) != 0:
 							wrong.append([MASTERIES[mastery], way, skill, kind.name, cost, there.size(), left, gob.states.places()])
 						cb.clear()
@@ -3537,7 +3570,57 @@ func _strikes_that_change() -> void:
 	_cast(62)
 	_check("one behind the party is not afraid", gob.states.places().is_empty())
 	g.player.rotation.y = turn
+	# Up in the air, where nothing stands between.
+	g.player.camera.rotation.x = 0.5
 	await _frames(3)
+	var eye: Vector3 = g.player.camera.global_position
+	var up: Vector3 = -g.player.camera.global_transform.basis.z
+	var reached: Array = []
+	for spell in [52, 62, 91, 80]:
+		for far in [40.9, 41.0]:
+			_as_new(gob, was)
+			gob.kind = dead if spell == 52 else living
+			gob.place = eye + up * far - (herd.middle(gob) - gob.place)
+			if spell == 80:
+				herd.put_into(gob, OnCreature.SLOWED, g.time + 100.0, 0, 0)
+			_ready_party()
+			_learn(2)
+			_cast(spell)
+			reached.append(gob.states.places().is_empty() == (spell == 80))
+			cb.clear()
+	gob.kind = living
+	g.player.camera.rotation.x = 0.0
+	_check("Turn Undead, Mass Fear, Mass Curse and Dispel Magic reach one 40.9 m away, and not one 41.0 m away (%s)" % [reached], reached == [true, false, true, false, true, false, true, false])
+	await _frames(3)
+	_all_as_before(gob, keep, was)
+	await _takes_hold()
+
+
+## How often a spell takes hold: 30 in resistance + level + 30, and never from a resistance of 200 up.
+func _takes_hold() -> void:
+	var keep := {}
+	var gob = await _willing_target(keep)
+	if gob == null:
+		return
+	var was: Vector3 = gob.place
+	var kind: Dictionary = herd.kind(gob)
+	var took: Array = []
+	var near := true
+	for row in [[0, 0], [0, 30], [30, 30], [60, 0], [199, 0], [200, 0]]:
+		kind.resist.magic = row[0]
+		kind.level = row[1]
+		var count := 0
+		for i in 100:
+			_as_new(gob, was)
+			cb.clear()
+			cb.launch(8030, herd.middle(gob) - Vector3(0.0, 0.0, 0.8), herd.middle(gob), {member = SERENA, spell = 81, skill = 10, mastery = 0})
+			while not cb.missiles.is_empty():
+				await physics_frame
+			count += int(gob.states.has(OnCreature.SLOWED))
+		took.append(count)
+		var share: float = 0.0 if row[0] >= 200 else 30.0 / (row[0] + row[1] + 30)
+		near = near and absf(count - 100.0 * share) <= 400.0 * sqrt(share * (1.0 - share) / 100.0)
+	_check("of 100 it takes hold of %s, for 100, 50, 33, 33, 13 and none by resistance and level" % [took], near and took[4] > 0)
 	_all_as_before(gob, keep, was)
 
 
@@ -3652,6 +3735,39 @@ func _held_still() -> void:
 			if gob.state == herd.STRIKE:
 				strikes.append(true))
 		_check("when its time is up it strikes at once", gob.states.places().is_empty() and not strikes.is_empty())
+		_as_new(gob, was)
+		herd.put_into(gob, state, g.time + 5.0, 0, 0)
+		g.pass_time(4.9)
+		await _frames(3)
+		var until: bool = herd.is_held(gob)
+		g.pass_time(0.2)
+		await _frames(3)
+		_check("it is held to the end of its 5 minutes and no longer", until and not herd.is_held(gob))
+		_as_new(gob, was)
+		herd._begin(gob, herd.STRIKE, gob.heading)
+		herd.put_into(gob, state, g.time + 5.0, 0, 0)
+		await _frames(60)
+		_check("held in the middle of a blow it has the recovery of that before it when it is free (%.2f s)" % gob.recovery,
+			gob.state == herd.STAND and gob.recovery > float(kind.recovery) * POINT - 0.1)
+		var kin: RefCounted = herd.all.filter(func(c) -> bool: return c != gob and herd.alive(c) and c.kind == gob.kind and c.place.distance_to(gob.place) < herd.KIN)[0]
+		_as_new(gob, was)
+		_as_new(kin, kin.place)
+		kind.hostility = 0
+		herd.put_into(gob, state, g.time + 5.0, 0, 0)
+		herd.wound(kin, 1)
+		var passed_over: int = herd.hostility(gob)
+		gob.states.end_all()
+		herd.wound(kin, 1)
+		_check("when one of its kind is hit it does not turn hostile (%d), but once it is free it does (%d)" % [passed_over, herd.hostility(gob)],
+			passed_over == 0 and herd.hostility(gob) == 4)
+		_as_new(kin, kin.place)
+	for c in herd.all:
+		if herd.alive(c):
+			herd.put_into(c, OnCreature.PARALYSED, g.time + 5.0, 0, 0)
+	var none_free: bool = not herd.any_foe()
+	for c in herd.all:
+		c.states.end_all()
+	_check("a map where every creature is held has none that an encounter needs", none_free and herd.any_foe())
 	# Coming back to the map: it stays where it is, and the others go home.
 	_as_new(gob, was)
 	herd.put_into(gob, OnCreature.STONED, g.time + 100.0, 0, 0)
@@ -3688,11 +3804,13 @@ func _charmed() -> void:
 	var charmed: int = herd.hostility(gob)
 	var other: RefCounted = cb.nearest_in_view(true)
 	var nearest: RefCounted = cb.nearest_in_view()
-	g.pass_time(121.0)
-	await process_frame
-	await process_frame
-	_check("a hostile Goblin (%d) is peaceful while charmed (%d) and hostile again after its 120 minutes (%d)" % [before, charmed, herd.hostility(gob)],
-		before == 4 and charmed == 0 and herd.hostility(gob) == 4)
+	g.pass_time(119.0)
+	await _frames(3)
+	var late: int = herd.hostility(gob)
+	g.pass_time(1.5)
+	await _frames(3)
+	_check("a hostile Goblin (%d) is peaceful while charmed (%d, and %d after 119 minutes) and hostile again after its 120 (%d)" % [before, charmed, late, herd.hostility(gob)],
+		before == 4 and charmed == 0 and late == 0 and herd.hostility(gob) == 4)
 	_check("a spell at nobody goes past it to one that is hostile, an attack does not", nearest == gob and other != gob and (other == null or herd.hostility(other) != 0))
 	herd.put_into(gob, OnCreature.CHARMED, g.time + 100.0, 0, 0)
 	cb._wound(1, gob, 5, "Phys")
@@ -3763,9 +3881,7 @@ func _slow() -> void:
 		Creatures.truce = false
 		moved = Vector2(gob.place.x - was.x, gob.place.z - was.z).length()
 		went.append(moved)
-		gob.state = herd.STRIKE
-		gob.left = 0.0
-		herd._strike_lands(gob)
+		herd._begin(gob, herd.STRIKE, gob.heading)
 		recovers.append(gob.recovery)
 	_check("a slow Goblin walks %.2f m where another walks %.2f, and recovers in %.2f s instead of %.2f" % [went[1], went[0], recovers[1], recovers[0]],
 		went[0] > 0.5 and absf(went[1] / went[0] - 0.5) < 0.05 and is_equal_approx(recovers[1], recovers[0] * 2.0))
@@ -3797,11 +3913,15 @@ func _afraid() -> void:
 		_check("a %s runs from the party: from %.1f to %.1f m off in 3 s, and never nearer than %.1f (%s)" % [how, was.distance_to(party), gob.place.distance_to(party), nearest[0], does.keys()],
 			gob.place.distance_to(party) > was.distance_to(party) + 0.3 and nearest[0] > was.distance_to(party) - 0.1
 			and does.has(herd.FLEE) and does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FLEE]))
-	_as_new(gob, party + (was - party).normalized() * 2.0)
-	herd.put_into(gob, OnCreature.AFRAID, g.time + 100.0, 0, 0)
-	var does := {}
-	await _live(60, func() -> void: does[gob.state] = true)
-	_check("with the party in reach it stands or fidgets (%s)" % [does.keys()], does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FIDGET]))
+	for how in ["few hit points", "fear"]:
+		_as_new(gob, party + (was - party).normalized() * 2.0)
+		if how == "fear":
+			herd.put_into(gob, OnCreature.AFRAID, g.time + 100.0, 0, 0)
+		else:
+			gob.hp = 1
+		var does := {}
+		await _live(90, func() -> void: does[gob.state] = true)
+		_check("with %s and the party in reach it stands or fidgets, and does not strike (%s)" % [how, does.keys()], does.keys().all(func(state: int) -> bool: return state in [herd.STAND, herd.FIDGET]))
 	cb._wound(1, gob, 5, "Phys")
 	_check("a hit ends its fear", gob.states.places().is_empty() and herd.hostility(gob) == 4)
 	_all_as_before(gob, keep, was)
@@ -3894,6 +4014,14 @@ func _state_look() -> void:
 	await _frames(3)
 	_check("shrunk to a quarter it falls and lies small (%.2f m, its middle %.2f m from its place), and then in its own size (%.2f m, %.2f m)" % [small, off, _tall(gob), _middle_of(gob).distance_to(gob.place)],
 		gob.ragdoll == null and off < 0.6 and absf(_middle_of(gob).distance_to(gob.place) / maxf(off, 0.001) - 4.0) < 0.2)
+	_raise_again(gob)
+	_as_new(gob, was)
+	await _frames(3)
+	herd.put_into(gob, OnCreature.SHRUNK, g.time + 100.0, 2, 0)
+	herd.wound(gob, 100000)
+	await _frames(3)
+	_check("killed by the same burst that shrinks it, as Dark Containment can, it falls small (%.2f of its size)" % (_tall(gob) / gob.size),
+		gob.ragdoll != null and is_equal_approx(_tall(gob) / gob.size, 0.5))
 	_raise_again(gob)
 	_all_as_before(gob, keep, was)
 

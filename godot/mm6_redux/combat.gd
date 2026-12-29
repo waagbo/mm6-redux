@@ -67,14 +67,14 @@ var rng := RandomNumberGenerator.new()
 var missiles: Array = []    # each {node, object, at, start, velocity, left (seconds), falls, bounces, roams, what it is: member n (with spell, skill, mastery), creature c, attack, or harmless}
 var bursts: Array = []      # explosions being shown: {node, left (seconds)}
 var armageddon := Armageddon.new()      # the one that shakes the ground now, if any
-var changes := CreatureStates.new()     # what the spells do that change a creature
+var creature_states := CreatureStates.new()     # what the spells do that change a creature
 
 
 func setup(g: Node) -> void:
 	game = g
 	rng.randomize()
 	armageddon.setup(g)
-	changes.setup(g)
+	creature_states.setup(g)
 
 
 ## Forget the missiles in flight, the explosions and an Armageddon: the map they were in is gone.
@@ -214,7 +214,8 @@ func _wound(n: int, c: RefCounted, damage: int, type: String) -> void:
 		_hurt(n, c, damage)
 
 
-## Creature `c` is stone, which no blow, arrow or spell can hurt (0x430f36, 0x431915).
+## Creature `c` is stone, which no blow, arrow or spell can hurt (0x430f36, 0x431915) but Moon Ray
+## (drain()).
 func _is_stone(c: RefCounted) -> bool:
 	return c.states.has(ActiveSpells.OnCreature.STONED)
 
@@ -339,7 +340,7 @@ func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	var damage := creature_damage(kind, index)
 	if shot and m.active.has(ActiveSpells.OnMember.SHIELD):
 		damage = damage >> 1
-	damage /= maxi(c.states.power(ActiveSpells.OnCreature.SHRUNK), 1)
+	damage /= c.shrunk()
 	team.hurt(n, on_member(n, damage, type), game.time)
 	if rolls:
 		team.stun(n)
@@ -481,12 +482,12 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	if mi.has("spell"):
 		if Spells.does(mi.spell, "bursts"):
 			if hit and Spells.does(mi.spell, "contains"):
-				changes.contain(c)
+				creature_states.contain(c)
 			_burst(mi, end)
 		elif not Spells.shard(mi.spell) in [0, int(mi.object)]:     # it breaks, and is not a shard itself
 			_shatter(mi, end if hit else end - mi.velocity.normalized() * MISSILE_BODY)
 		elif Spells.changes(mi.spell):
-			changes.lands(mi, end, c if hit else null)
+			creature_states.lands(mi, end, c if hit else null)
 		else:
 			_spell_lands(mi, end, c if hit else null)
 		return true
@@ -641,6 +642,7 @@ func drain(creatures: Array, object: int, points: int) -> void:
 		_herd().wound(c, points)
 
 
+## The explosion object `object` turns into shows on creature `c`, whom a spell reaches at once.
 func show_struck(c: RefCounted, object: int) -> void:
 	explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
 

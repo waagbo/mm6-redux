@@ -3,9 +3,9 @@ extends Control
 ## (docs/FORMATS.md, "the creature's box"): the game's parchment in its frame (0x40f710),
 ## the creature's own pictures seen from the front, now standing, now attacking or
 ## fidgeting (0x41cf21), its name, its health bar (0x417ab0) and the states that spells have
-## left it in (0x41d1cf); with the Horn of Ros in the party, its hit points as well.  Nothing else: the game shows no level, armour,
-## resistances or damage.  It is laid out in pixels of the game's 640x480 screen, at the
-## frame's scale.
+## left it in (0x41d1cf); with the Horn of Ros in the party, its hit points as well.  Nothing
+## else: the game shows no level, armour, resistances or damage.  It is laid out in pixels of
+## the game's 640x480 screen, at the frame's scale.
 
 const GameFont := preload("res://font.gd")
 const Parchment := preload("res://parchment.gd")
@@ -134,9 +134,11 @@ func bar() -> Dictionary:
 	return {wide = wide, fill = roundf(wide * clampf(share, 0.0, 1.0)), colour = colour}
 
 
-## The names of the states the creature is in, in the game's order.
+## The names of the states the creature is in, in the game's order; none from a build that is
+## too old to have them.
 func states() -> Array:
-	return who.states.places().map(func(place: int) -> String: return _texts.states[place - 1])
+	var names: Array = _texts.get("states", [])
+	return who.states.places().filter(func(place: int) -> bool: return place <= names.size()).map(func(place: int) -> String: return names[place - 1])
 
 
 ## The lines the box writes: the name, the states, and the hit points if the party has the Horn of

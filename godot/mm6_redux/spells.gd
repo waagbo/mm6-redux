@@ -374,7 +374,7 @@ func cast(caster: Dictionary, spell: int, target: RefCounted) -> void:
 		Cast.AROUND:
 			combat.strike(combat.around(RING_REACH[int(what.mastery)]), int(s.object), what)
 		Cast.IN_VIEW:
-			(combat.changes if changes(spell) else combat).strike(combat.in_view(VIEW_REACH), int(s.object), what)
+			(combat.creature_states if changes(spell) else combat).strike(combat.in_view(VIEW_REACH), int(s.object), what)
 		Cast.MOON_RAY:
 			_moon_ray(int(s.object), what)
 		Cast.ARMAGEDDON:

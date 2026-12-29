@@ -1253,6 +1253,10 @@ func _creature_info(_o: Control) -> void:
 	await _drawn(2)
 	await _snap("00_creature_states")
 	said = box.lines()
+	var named: Array = box._texts.states
+	box._texts.erase("states")      # as an older build left it
+	_check("a build without their names leaves them out (%s)" % ", ".join(box.lines()), box.lines() == ["Goblin"])
+	box._texts.states = named
 	c.states.end_all()
 	_check("it names the states a creature is in (%s)" % ", ".join(said),
 		said == ["Goblin", "Charmed", "Cursed", "Shrunk", "Afraid", "Stoned", "Paralyzed", "Slowed", "Feebleminded"] and box.lines() == ["Goblin"])

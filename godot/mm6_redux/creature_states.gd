@@ -45,7 +45,7 @@ func lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
 	if rule.has("stuns"):
 		game.combat.play_stop(mi, at)
 		if c != null and takes_hold(c):
-			c.recovery += (STUN + rule.stuns[int(mi.mastery)] * int(mi.skill)) * game.level.herd.REAL_TIME * game.level.herd.TICK
+			game.level.herd.delay(c, STUN + rule.stuns[int(mi.mastery)] * int(mi.skill))
 			c.push = mi.velocity.normalized() * game.combat.KNOCK_MOST * game.combat.KNOCK_SPEED
 	elif c != null and game.combat.rng.randi() % 100 < rule.kills[int(mi.mastery)] * int(mi.skill) and takes_hold(c):
 		game.level.herd.kill(c)     # no line says so, and it brings no experience (0x45d60d)
@@ -72,14 +72,14 @@ func strike(creatures: Array, object: int, what: Dictionary) -> void:
 	for c in creatures:
 		if not Spells.concerns(what.spell, herd.kind(c)):
 			continue
-		var held := Spells.does(what.spell, "undead") or takes_hold(c)
-		if held or not Spells.does(what.spell, "quiet"):
+		var took := Spells.does(what.spell, "undead") or takes_hold(c)
+		if took or not Spells.does(what.spell, "quiet"):
 			game.combat.show_struck(c, object)
 		if Spells.does(what.spell, "dispels"):
 			c.push = Vector3.ZERO
-			if held:
+			if took:
 				herd.dispel(c)
-		elif held:
+		elif took:
 			_put(c, what)
 
 
@@ -87,5 +87,5 @@ func strike(creatures: Array, object: int, what: Dictionary) -> void:
 ## launch()), leaves it in.
 func _put(c: RefCounted, what: Dictionary) -> void:
 	var rule: Dictionary = Spells.BUILT[what.spell]
-	var strong: int = rule.strong[int(what.mastery)] if rule.has("strong") else 0
-	game.level.herd.put_into(c, rule.puts, game.time + Spells.by_skill(rule.lasts, what), strong, int(what.mastery))
+	var power: int = rule.strong[int(what.mastery)] if rule.has("strong") else 0
+	game.level.herd.put_into(c, rule.puts, game.time + Spells.by_skill(rule.lasts, what), power, int(what.mastery))

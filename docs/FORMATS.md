@@ -446,7 +446,8 @@ The screen frame (the game draws at 640x480)
     (0x402960), further at 45 degrees to one side for at most 128 ticks, or 256-511
     with its second attack in mind (0x402b30). A shooter shoots whenever it is ready and
     sees the party (0x403d40), and goes round the party while it recovers (0x4026e0).
-    After any attack it recovers its Rec column x 2.1333 ticks. It runs when its hit
+    Any attack takes its Rec column x 2.1333 ticks to recover from, set as the attack's
+    animation begins (0x404550) and counted down whatever it does (0x401db3). It runs when its hit
     points fall below 0.4 (Wimp), 0.2 (Normal) or 0.1 (Aggress) of its full ones; a hit
     while running stops that for good.
   - The member a creature hits (0x4219b0): of those who are not unconscious or dead, one
@@ -823,8 +824,8 @@ The screen frame (the game draws at 640x480)
   - The missiles of 0x423492 start at a third of the party's height. Where one stops
     (0x45d747) that is not on an actor, or on one that its spell does not take hold of, it is
     gone without a sign. Else the timer begins, it becomes its object + 1 and the spell's
-    sound + 1 plays; Turn to Stone and Paralyze also set the actor's state to 0, standing. No
-    damage is done, and nobody turns hostile.
+    sound + 1 plays; Turn to Stone and Paralyze also set the actor's state to 0, standing, as
+    Dark Containment does for these two (0x45d1c3, 0x45d227). No damage is done, and nobody turns hostile.
   - Finger of Death (0x45d60d): on an actor, if rand() % 100 is below the chance, which the
     missile carries, and then the spell takes hold, the actor dies at once (0x403050), a stone
     one too, for no experience and with no line. The explosion always shows, without a sound.

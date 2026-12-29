@@ -199,7 +199,7 @@ The Spellbook
   every day, and Light spells none in the minute after noon; F still attacks if the member
   has fewer points than the spell costs at other times.
 - Spirit Arrow flies at 40 m/s at the creature in the crosshair, or else the nearest one
-  in view, or straight ahead. It must roll to hit, as an arrow does, with the member's
+  in view that is not peaceful, or straight ahead. It must roll to hit, as an arrow does, with the member's
   attack for a shot and 5 for each point of Spirit Magic, so it can miss; a hit does 1-6
   less the creature's Magic resistance.
 
@@ -267,7 +267,7 @@ Spells
   | Sun Ray | Light | one missile; outdoors only, from 5:00 to 21:00 | 20 + 1-20 for each point | Fire |
   | Shrapmetal | Dark | 3, 5 or 7 missiles, fanned as Sparks' are | 6 + 1-6 for each point, each | Physical |
   | Moon Ray | Dark | everyone in view within 41 m; outdoors only, from 21:00 to 5:00 | 1-4 for each point | nothing resists it |
-  | Armageddon | Dark | every creature on the map, and the party; outdoors only | 50 + the skill | Magic |
+  | Armageddon | Dark | every creature on the map that is neither stone nor paralysed, and the party; outdoors only | 50 + the skill | Magic |
 
 - Sparks and Rock Blast fall, and only a creature stops them: they roll along the ground,
   slower and slower, and bounce off walls. Sparks leap up from a level floor again and again
@@ -307,8 +307,9 @@ Spells
   Wizard Eye one in the frame's right-hand panel, and a Guardian Angel hangs in the upper left
   corner. Of Day of Protection's Feather Fall and Wizard Eye only the icons are there yet.
 - Spells that change a creature instead of hurting it (`creature_states.gd`; `docs/FORMATS.md`,
-  "Creature states"). They cost no hit points and anger nobody, and each first has to take hold:
-  the creature's level and its resistance to Magic are against it, the skill does not count.
+  "Creature states"). But for Finger of Death and Dark Containment they cost no hit points and
+  anger nobody. Each first has to take hold, but for Turn Undead: the creature's level and its
+  resistance to Magic are against it, the skill does not count.
 
   | Spell | School | What it does | Lasts |
   |---|---|---|---|
@@ -327,7 +328,7 @@ Spells
   | Dark Containment | Dark | one missile that bursts for 50 + s, and may leave the creature it stops on in any of the eight states | half a minute to 15 minutes |
 
 - A creature that is stone or paralysed stands still in the first picture of what it was doing, a stone
-  one in grey. It is no target for an attack, but the party may not rest beside it. One that
+  one in grey. The crosshair and the bursts of spells pass it over, but the party may not rest beside it. One that
   flies falls. The creature's box names its states.
 - Shift+K, the viewer's own, teaches the party them: the game's Zoltan starts with Fire
   Magic at 1 and Torch Light. It gives every member all spells of the schools its class
@@ -340,8 +341,8 @@ Spells
   peaceful (Q strikes at a peaceful one too); with none, missiles fly straight ahead and the meteors fall 20 m before the
   party. They start 25 to 35 m above their target and fall through creatures to the ground.
 - A Fireball, a meteor or Dragon Breath bursts: it hurts every creature within 5.12 m plus
-  its own size that sees it, and every member not Dead, Stoned or Eradicated if the party is
-  within 5.44 m: stand back. So do Starburst's stars, Rock Blast and Death Blossom. A wall shields from
+  its own size that sees it and is neither stone nor paralysed, and every member not Dead, Stoned or Eradicated if the party is
+  within 5.44 m: stand back. So do Starburst's stars, Rock Blast, Death Blossom and Dark Containment. A wall shields from
   it, the ground does not. Of the other spells only Armageddon hurts the party.
 - An explosion pushes the creatures it hurts straight away from it, the harder the more of
   their hit points it took (up to 5 m/s, for about a metre), as the game does; they slide
@@ -638,7 +639,7 @@ Creatures
   creatures are rolled again, its chests are full, its doors, switches and script variables
   are as they were at first, and its wells are full. New Sorpigal takes 168 days, most
   maps 672, the Arena one. It never happens under the party's feet.
-- Coming back to a map before that, everyone alive is back where they started, with their
+- Coming back to a map before that, everyone alive but those a spell holds is back where they started, with their
   full hit points, and the angered ones are peaceful again if their kind is; the dead stay
   dead. The same happens round the party when more than four hours pass at once: when Exit
   or Esc ends a long rest or wait early, and when the whole party falls in New Sorpigal.
@@ -1113,7 +1114,8 @@ goblin killed and its body searched, an arrow from Alexis, a goblin striking bac
 falling Unconscious or Dead with the time of the blow, and the party waking in New
 Sorpigal without any condition. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
-its pictures in turn and the Horn of Ros line. It walks past New Sorpigal's borders
+its pictures in turn, the Horn of Ros line and the names of its states
+(`00_creature_states.png`). It walks past New Sorpigal's borders
 (`00_on_foot.png`, `00_on_foot_arrived.png`): north it is asked about the Misty Islands
 and answers no, east it only stops, and west it walks on to Castle Ironfist, five days
 and five food later, healed as by a rest, and back again short of food, everyone Weak.
@@ -1315,7 +1317,7 @@ party's fall end them as in the game; Shield halves arrows and laser bolts; a Gu
 saves half the gold; and the stars and icons are where the game has them. Each of the
 thirteen spells that change a creature, from the Spellbook and with F at each mastery, costs
 what it should, reaches whom it is for, leaves its state for the time it should and hurts and
-angers nobody, and does nothing to one that resists it; Dark Containment leaves all eight states and bursts,
+angers nobody, and does nothing to one that resists it; Dark Containment leaves all eight states and bursts for damage,
 Finger of Death kills as often as it should, and Dispel Magic ends every state and nothing of the
 party's. A creature that is stone or paralysed does nothing and cannot be attacked, a charmed one
 is peaceful, half a cursed one's blows fail, a slow one takes twice as long, one that is afraid

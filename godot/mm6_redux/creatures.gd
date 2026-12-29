@@ -21,8 +21,9 @@ extends Node3D
 ## docs/FORMATS.md).  A stone or paralysed one is held: it does nothing, its picture stands still
 ## and its time with it.  A charmed one is peaceful, one that is afraid runs from the party, a slow
 ## one walks and recovers at half its speed, and a shrunk one is drawn small and sounds high.
+## What Curse and Shrinking Ray do to its attacks is combat.gd's.
 ##
-## Whoever is alive goes back to where it started, whole and as peaceful as its kind, as the
+## Whoever is alive and not held goes back to where it started, whole and as peaceful as its kind, as the
 ## party comes to the map, when Exit or Esc passes more than four hours of a rest or a wait, and
 ## when the whole party has fallen (0x408f80, `send_back`).
 ##
@@ -30,7 +31,8 @@ extends Node3D
 ## - A creature keeps the heading it walked in.  The game turns every creature that stands
 ##   or fidgets towards the party; here it turns to you only when you use it (E or a click),
 ##   and looks at you for a few seconds.
-## - Creatures cast no spells: one whose roll picks its spell (Use%) makes its first attack.
+## - Creatures cast no spells: one whose roll picks its spell (Use%) makes its first attack.  So
+##   Feeblemind, which keeps the game's from casting, changes nothing yet.
 ## - A turn takes a moment, and a creature that meets a wall walks along it.
 ## - Whoever goes back faces one of the ways the game rolls.  In the game a creature that has a
 ##   way of its own faces that (+ 0x6c); the viewer has no such creatures yet.
@@ -152,9 +154,13 @@ class Creature extends RefCounted:
 	var limp_for := 0.0     # seconds it has been a ragdoll
 	var still_for := 0.0    # seconds all of it has lain still
 	var small := 1.0        # the share of its size it is drawn at: less when it is shrunk
-	var frozen := false     # model: its clip stands still, because it is held
+	var was_held := false   # model: its clip stands still, because it is held
 	var stone := ""         # model: the body that is shown as stone
 	var wore: Array = []    # and what that wore before: [mesh, surface, material]
+
+	## How many times it is shrunk: 1 if it is not.
+	func shrunk() -> int:
+		return maxi(states.power(OnCreature.SHRUNK), 1)
 
 
 var level: Node3D
@@ -530,7 +536,7 @@ func _process(delta: float) -> void:
 			_limp(c, delta)
 		elif c.push != Vector3.ZERO or (c.rec.fly and is_held(c)):
 			_drift(c, delta)
-		c.small = 1.0 / maxi(c.states.power(OnCreature.SHRUNK), 1) if c.ragdoll == null else c.small
+		c.small = 1.0 / c.shrunk() if c.ragdoll == null else c.small
 		if c.sprite != null:
 			c.facing = c.heading
 			if c.place != c.entry[1]:
@@ -583,9 +589,9 @@ func _show_states(c: Creature) -> void:
 		if held and player.is_playing():
 			player.seek(0.0, true)
 			player.pause()
-		elif c.frozen and not held and alive(c):
+		elif c.was_held and not held and alive(c):
 			player.play(c.players[c.body][1])
-	c.frozen = held
+	c.was_held = held
 	var stone := c.body if c.states.has(OnCreature.STONED) else ""
 	if stone == c.stone:
 		return
@@ -755,12 +761,17 @@ func hittable(c: Creature) -> bool:
 	return alive(c) and not is_held(c)
 
 
-## A spell of a caster with `mastery` puts creature `c` into `state` until `until`, `strength`
-## strong.  One it turns to stone or paralyses stands (0x45d82d).
-func put_into(c: Creature, state: int, until: float, strength: int, mastery: int) -> void:
-	c.states.begin(state, until, strength, mastery)
+## A spell of a caster with `mastery` puts creature `c` into `state` until `until`, as strong as
+## `power` says.  One it turns to stone or paralyses stands (0x45d82d).
+func put_into(c: Creature, state: int, until: float, power: int, mastery: int) -> void:
+	c.states.begin(state, until, power, mastery)
 	if state in [OnCreature.STONED, OnCreature.PARALYSED]:
 		c.state = STAND
+
+
+## Creature `c` attacks later, by `points` of the table's recovery.
+func delay(c: Creature, points: float) -> void:
+	c.recovery += points * REAL_TIME * TICK
 
 
 ## The map has a creature that can be attacked and is not a plain peasant: without one no
@@ -853,6 +864,9 @@ func dispel(c: Creature) -> void:
 func _die(c: Creature) -> void:
 	c.states.end(OnCreature.STONED)     # 0x403050
 	c.states.end(OnCreature.PARALYSED)
+	if c.sprite == null:        # it falls as it is now: a burst can shrink and kill it at once
+		c.small = 1.0 / c.shrunk()
+		_show_states(c)
 	c.state = DYING
 	c.left = _length(c, "death", "die")
 	c.kept.dead = true
@@ -877,7 +891,7 @@ func remove(c: Creature) -> void:
 func _sound(c: Creature, which: int) -> void:
 	var listed: Array = c.rec.get("sounds", [])
 	if which < listed.size() and int(listed[which]) > 0 and level.game.sounds != null:
-		level.game.sounds.play_at(int(listed[which]), middle(c), HIGH[c.states.power(OnCreature.SHRUNK)])
+		level.game.sounds.play_at(int(listed[which]), middle(c), HIGH[c.shrunk()])
 
 
 ## How long one of its animations runs: a model's clip, or the frames of a sprite's.
@@ -999,23 +1013,24 @@ func _advance(c: Creature, delta: float, party: Vector3) -> void:
 		_walk(c, delta, party)
 
 
+## Creature `c` begins an attack, STRIKE or SHOOT, and its recovery with it: Rec x 2.1333 ticks,
+## twice as long if it is slow (0x404505 to 0x404550), which run while it swings too (0x401db3).
 func _begin(c: Creature, state: int, toward: float) -> void:
 	c.state = state
+	c.recovery = float(c.kind.get("recovery", 100)) * REAL_TIME * TICK * (SLOW_RECOVERY if c.states.has(OnCreature.SLOWED) else 1.0)
 	c.heading = toward
 	c.left = _length(c, "attack", "attack")
 	c.blocked = false
 	_sound(c, 0)
 
 
-## The end of its attack animation: the blow lands or the missile flies, and it recovers
-## (Rec x 2.1333 ticks from now, 0x404505 and 0x403d40; twice as long if it is slow).
+## The end of its attack animation: the blow lands or the missile flies.
 func _strike_lands(c: Creature) -> void:
 	var combat: Node = level.game.combat
 	if c.state == STRIKE:
 		combat.creature_blow(c)
 	else:
 		combat.creature_shot(c, c.aim)
-	c.recovery = float(c.kind.get("recovery", 100)) * REAL_TIME * TICK * (SLOW_RECOVERY if c.states.has(OnCreature.SLOWED) else 1.0)
 	_stand(c, 0.0)
 
 
@@ -1154,6 +1169,8 @@ func _ragdoll(c: Creature) -> bool:
 	c.push = Vector3.ZERO
 	c.ragdoll = sim
 	c.trunk_was = sk.global_transform * sk.get_bone_global_pose(c.trunk.get_bone_id()) * c.trunk.body_offset.origin
+	c.limp_for = 0.0      # it may have fallen before
+	c.still_for = 0.0
 	return true
 
 
