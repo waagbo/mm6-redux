@@ -1471,18 +1471,8 @@ func _party_falls() -> void:
 func _toxic_cloud() -> void:
 	_ready_party()
 	_learn(2)
-	# Down into the ground where no model, whose faces would turn it, reaches below it.
-	var clear := false
-	for turn in 16:
-		g.player.rotation.y = turn * TAU / 16.0
-		g.player.camera.rotation.x = deg_to_rad(-70.0)
-		var way: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-70.0), turn * TAU / 16.0, 0.0)) * Vector3.FORWARD
-		var from: Vector3 = cb.party_shoots_from(0.5)
-		clear = g.level.ray(from, from + way * 62.0, true).is_empty() and not g.level.ray(from, from + way * 3.0).is_empty()
-		if clear:
-			break
-	_check("New Sorpigal has ground with nothing under it", clear)
-	await _frames(30)
+	var began: Vector3 = g.player.global_position
+	_check("New Sorpigal has ground with nobody near and nothing under it", await _above_nothing())
 	var nobody: bool = cb.picked() == null
 	_cast(90)
 	await _frames(90)
@@ -1491,6 +1481,7 @@ func _toxic_cloud() -> void:
 	var booms := await _until_quiet(FLIGHT)
 	_check("Toxic Cloud cast at the ground outdoors flies on through it (%.1f m under it after 1.5 s), and is gone after its 60 m without an explosion (%d)" % [under, booms.size()],
 		nobody and under > 5.0 and booms.is_empty())
+	g.player.global_position = began        # a model is near there
 	# A level floor of a model, unlike one indoors, makes it slide (0x46296e).
 	if await _on_model_floor():
 		_cast(90)
@@ -1500,8 +1491,38 @@ func _toxic_cloud() -> void:
 		_check("cast at a model's level floor outdoors it slides along it (%s, then %s)" % [before, after], before.y < -8.0
 			and after.y == 0.0 and absf(after.length() - 0.8926 * Vector2(before.x, before.z).length()) < 0.02)
 	cb.clear()
+	g.player.global_position = began
+	g.player.reset_physics_interpolation()
 	g.player.camera.rotation.x = 0.0
 	_ready_party()
+
+
+## The party stands on the ground 20 m or more from everyone, since those that earlier spells
+## have angered come after it, and looks steeply down where no model, whose faces would turn
+## what roams, reaches below the ground.
+func _above_nothing() -> bool:
+	var middle: Vector3 = g.player.global_position
+	for i in 160:
+		var spot: Vector3 = middle + Vector3(10.0 * (1 + i / 8), 0.0, 0.0).rotated(Vector3.UP, i * TAU / 8.0)
+		spot = g.level.floor_at(spot.x, spot.z)
+		if maxf(absf(spot.x), absf(spot.z)) > 200.0 or not g.level.on_terrain(spot):       # the border asks
+			continue
+		if herd.all.any(func(c) -> bool: return herd.alive(c) and c.place.distance_to(spot) < 20.0):
+			continue
+		g.player.global_position = spot + Vector3(0.0, 0.05, 0.0)
+		g.player.reset_physics_interpolation()
+		await _frames(30)
+		if g.player.global_position.distance_to(spot) > 0.3:        # it slid down a bank
+			continue
+		g.player.camera.rotation.x = deg_to_rad(-70.0)
+		var from: Vector3 = cb.party_shoots_from(0.5)
+		for turn in 16:
+			g.player.rotation.y = turn * TAU / 16.0
+			var way: Vector3 = Basis.from_euler(Vector3(deg_to_rad(-70.0), turn * TAU / 16.0, 0.0)) * Vector3.FORWARD
+			if g.level.ray(from, from + way * 62.0, true).is_empty() and not g.level.ray(from, from + way * 3.0).is_empty():
+				await _frames(2)
+				return true
+	return false
 
 
 ## The party stands on a level floor of one of New Sorpigal's models and looks down at it,
