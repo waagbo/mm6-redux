@@ -47,6 +47,10 @@ const COUNTRY_WAYS := 16    # how many are tried on each ring,
 const COUNTRY_FAR := 150.0  # the last ring,
 const COUNTRY_MARGIN := 300.0       # and game units more than an encounter needs between a place and what is built
 
+const BLOW_FROM := 4.0      # metres from a creature's rim, just inside a blow's reach (combat.gd MELEE)
+const BODY_HIGH := 0.2      # metres above the ground at which the bot looks at a body
+const FIGHT_LIMIT := 600.0  # game minutes a fight may take before it counts as lost: 20 minutes for the player
+
 enum Look { AGAIN, FAILED, NOTHING }        # what _look_further() found to do
 
 
@@ -807,6 +811,91 @@ func step_on(event: int, what: String) -> bool:
 	return await walk_to(found)
 
 
+# ---- creatures -----------------------------------------------------------------------------------
+
+## The creature of this map that carries item `item`, alive or a body, or null.
+func carrier(item: int) -> Variant:
+	return _nearest_creature(g.player.global_position, func(c: RefCounted) -> bool:
+		return int(c.rec.get("carries", {}).get("id", 0)) == item)
+
+
+## The creature of this map nearest to `at`, alive or a body, or null.
+func creature_near(at: Vector3) -> Variant:
+	return _nearest_creature(at, func(_c: RefCounted) -> bool: return true)
+
+
+func _nearest_creature(at: Vector3, which: Callable) -> Variant:
+	var some: Array = g.level.herd.all.filter(which)
+	some.sort_custom(func(a: RefCounted, b: RefCounted) -> bool:
+		return a.place.distance_squared_to(at) < b.place.distance_squared_to(at))
+	return null if some.is_empty() else some[0]
+
+
+## Walk up to creature `c` and strike it with plain blows until it dies: Q each time the selected
+## member can act, as a player does.  True once its body lies still.
+func slay(c: RefCounted) -> bool:
+	if not await _walk_up_to(c, c.radius + BLOW_FROM):
+		return false
+	_posts.erase(c)     # only who is struck turns to the party (creatures_stayed())
+	var herd: Node = g.level.herd
+	var from: float = g.time
+	var blows := 0
+	note("strike the %s, %d hit points" % [c.rec.name, c.hp])
+	while herd.alive(c):
+		if g.time - from > FIGHT_LIMIT:
+			return fail("the %s still has %d hit points after %d blows" % [c.rec.name, c.hp, blows])
+		if g.team.is_ready(g.team.selected):
+			if g.combat.picked() != c:
+				return fail("the crosshair is not on the %s" % c.rec.name)
+			_press(KEY_Q)
+			blows += 1
+		await tree.physics_frame
+	note("the %s falls after %d blows, in %d minutes" % [c.rec.name, blows, g.time - from])
+	while c.state != herd.DEAD or c.ragdoll != null:
+		await tree.physics_frame
+	return true
+
+
+## Walk up to the body of creature `c` and search it, with E.
+func search_body(c: RefCounted) -> bool:
+	if not await _walk_up_to(c, g.combat.SEARCH):
+		return false
+	await _use("the body of the %s" % c.rec.name)
+	return not g.level.herd.all.has(c) or fail("the body of the %s is still there" % c.rec.name)
+
+
+## Walk to where the crosshair can be put on creature `c` from within `reach` metres of its place,
+## opening the way to it as reach_face() does, and put it there.
+func _walk_up_to(c: RefCounted, reach: float) -> bool:
+	var what := "the %s" % c.rec.name
+	var spot: Variant = await _find_way(c.place, what, func() -> Variant: return _creature_spot(c, reach))
+	if spot == null or not await walk_to(spot):
+		return false
+	look_at_point(_middle_of(c))
+	await frames(3)
+	return g.creature() == c or fail("the crosshair is not on %s" % what)
+
+
+## A spot the party can walk to, `reach` metres at most from creature `c`, from which the crosshair
+## lands on it; null if there is none.
+func _creature_spot(c: RefCounted, reach: float) -> Variant:
+	var at := _middle_of(c)
+	for d in [0.5, 0.3, 0.7, 0.9]:
+		for k in 16:
+			var p := NavigationServer3D.map_get_closest_point(_nav,
+				c.place + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * reach * d)
+			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
+			if p.distance_to(c.place) < reach * 0.95 and _reaches(p) \
+					and g.level.creature_at(eye, eye + (at - eye).normalized() * g.REACH) == c:
+				return p
+	return null
+
+
+## Where to look at creature `c`: the middle of a living one, just above the ground for a body.
+func _middle_of(c: RefCounted) -> Vector3:
+	return g.level.herd.middle(c) if g.level.herd.alive(c) else c.place + Vector3(0, BODY_HIGH, 0)
+
+
 # ---- buildings, people, travel ------------------------------------------------------------------
 
 ## Walk to building `house` of this map and go in.  Where the game says at the door that the
@@ -1044,11 +1133,8 @@ func open_rest_screen() -> bool:
 	for attempt in 2:
 		await frames(2)
 		g.last_message = ""
-		var r := InputEventKey.new()
-		r.physical_keycode = KEY_R
-		r.pressed = true
 		note("press R at %s in %s" % [_v(g.player.global_position), g.level.map])
-		g._unhandled_input(r)
+		_press(KEY_R)
 		if g.rest_open():
 			return true
 		refusal = g.last_message if g.last_message != "" else "nothing opened"
@@ -1056,6 +1142,13 @@ func open_rest_screen() -> bool:
 		if attempt == 0 and not await _into_the_open():
 			break
 	return fail("the Rest screen will not open in %s: \"%s\"" % [g.level.map, refusal])
+
+
+func _press(key: Key) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = key
+	event.pressed = true
+	g._unhandled_input(event)
 
 
 ## Off the doorstep into the open, where the game opens the Rest screen: away from the

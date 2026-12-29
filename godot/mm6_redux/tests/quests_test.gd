@@ -33,12 +33,11 @@ const Level := preload("res://level.gd")
 const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
-	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3), then what Longfang carries
+	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
-	130: "what creatures carry",        # the Queen Spider carries her heart
-	200: "what creatures carry: the High Cleric's Key",       # and the High Sorcerer's, for the letter's chest in t7
-	201: "what creatures carry: the High Cleric's Key",       # it starts with 200
+	200: "cannot be reached in t7",     # the bot: the Superior Temple of Baa, where the letter's chest is
+	201: "cannot be reached in t7",     # it starts with 200
 }
 
 ## The food a party sets out with on every quest.
@@ -353,6 +352,18 @@ func _open_chest_with(item: int, name: String) -> bool:
 	return _check("the party carries %s" % name, main.items.has(item))
 
 
+## Slay the creature of this map that carries `item`, and search its body: the game's line calls
+## the item `unidentified`.
+func _take_from_carrier(item: int, name: String, unidentified: String) -> bool:
+	var who = bot.carrier(item)
+	if not _check("somebody in %s carries %s" % [main.level.info.title, name], who != null):
+		return false
+	if not (await bot.slay(who) and await bot.search_body(who)):
+		return false
+	return _check("the party carries %s (%s)" % [name, main.last_message],
+		main.items.has(item) and main.last_message.ends_with("an item (%s)!" % unidentified))
+
+
 ## From New Sorpigal to Castle Ironfist by the coach at the stables, or back.
 func _coach(to: String) -> bool:
 	return await bot.enter_house(48 if to == "outd3" else 49) and await bot.sail(to)
@@ -622,7 +633,7 @@ func _use_or_step(event: int, what: String) -> bool:
 
 ## 130, "Kill the Queen of the Spiders in the Abandoned Temple in New Sorpigal and return with
 ## her heart to Buford T. Allman": Buford gives the quest in his house; the Queen Spider in
-## the temple carries the heart, which no chest holds.
+## the temple carries the heart.
 func _quest_130() -> bool:
 	if not await _ask(207, 308):
 		return false
@@ -630,7 +641,7 @@ func _quest_130() -> bool:
 		return false
 	if not await _go_to("d02"):
 		return false
-	if not _lacks("what creatures carry: the Queen Spider carries her heart (item 481), and a body gives nothing yet"):
+	if not await _take_from_carrier(481, "the Spider Queen's Heart", "Heart"):
 		return false
 	if not await _go_to("oute3"):
 		return false
@@ -710,7 +721,7 @@ func _quest_89() -> bool:
 		return false
 	if not (await _travel("outc2") and await _travel("outc3") and await _go_to("zddb01")):
 		return false
-	if not _lacks("what creatures carry: Longfang Witherhide carries the Dragon Claw (item 455)"):
+	if not await _take_from_carrier(455, "the Dragon Claw", "Dragon Claw"):
 		return false
 	if not (await _go_to("outc3") and await _travel("outc2") and await _travel("outd3")):
 		return false
@@ -794,7 +805,8 @@ func _quest_96() -> bool:
 ## 200, "Find a cure for Slicker Silvertongue in the Superior Temple of Baa ... and return
 ## to Wilbur Humphrey": after the shield (86) Slicker, on the High Council in Free Haven,
 ## refuses the regent's order, and the regent sends the party to the temple beyond
-## Kriegspire, where the Letter from Zenofex lies in a chest.
+## Kriegspire, where the Letter from Zenofex lies in a chest that
+## opens for the keys of the High Cleric and the High Sorcerer.
 func _quest_200() -> bool:
 	# 86 taken as solved leaves Free Haven unvisited: the party walks there as in 86.
 	if not (_assume(81) and _assume(82) and _assume(86) and await _coach("outd3")):
@@ -809,8 +821,9 @@ func _quest_200() -> bool:
 		return false
 	if not await _go_to("t7"):
 		return false
-	# The letter's chest (event 40) opens only for the two keys, which no chest or script gives.
-	if not _lacks("what creatures carry: the High Cleric's Key (item 567) and the High Sorcerer's Key (item 492), which open the chest with the letter (event 40)"):
+	# The letter's chest (event 40) opens only for the keys that two of the priests carry.
+	if not (await _take_from_carrier(567, "the High Cleric's Key", "Key")
+			and await _take_from_carrier(492, "the High Sorcerer's Key", "Key")):
 		return false
 	if not await _open_chest_with(502, "the Letter from Zenofex"):
 		return false
