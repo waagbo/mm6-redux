@@ -88,9 +88,10 @@ As a player, I want to fight the creatures that attack me, so that a map is as d
 | Q or a click strikes a near creature, or shoots a far one with a bow, by the game's numbers | yes | Self-test: `Q: Roderick strikes the Goblin in front`, `Q with Alexis twenty metres off` |
 | Hostile creatures come for the party and strike it | yes | Self-test: `a hostile Goblin next to the party strikes it` |
 | A killed creature falls to the ground, and its body can be searched for its gold | yes | Focused tests: `a blow that kills a model creature makes it a ragdoll at once`, `using the body where it lies searches it` |
+| Searching a creature's body gives the item it carried | yes | Self-test: `thirteen creatures carry an item, and no other does`, `Longfang's body, left unsearched for 671 days, gives the gold of his Treasure`; Quest tests: `Kill the Queen of the Spiders`, `Destroy the Devil's Outpost` |
 | Members fall Unconscious or die, and a party that has fallen wakes a week later in New Sorpigal | yes | Self-test: `below 1 hit point a member is unconscious`, `a party in which nobody can act wakes a week later` |
 | The right button on a creature shows its name and health | yes | Self-test: `the right button on a Goblin opens its box at the game's place` |
-| Creatures carry items, cast spells and poison, curse or put to sleep | no | none |
+| Creatures leave items found by chance, cast spells and poison, curse or put to sleep | no | none |
 
 ### US-7: Cast spells
 
@@ -203,9 +204,9 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
-| Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter), Anthony Stone (#98, the Prince of Thieves) and Loretta Fleise (#116, the stable prices) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves`, `Fix the prices of the nine stables` |
+| Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter), Anthony Stone (#98, the Prince of Thieves), Loretta Fleise (#116, the stable prices) and Osric Temper (#113, the Devil's Outpost) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves`, `Fix the prices of the nine stables`, `Destroy the Devil's Outpost` |
 | The keepers of the nine stables agree to Loretta Fleise's prices one by one, and she pays more to a party that is back within 30 days | yes | Self-test: `a stable's keeper has the topic only while Lady Fleise's quest is open`, `eight keepers who agreed leave Lady Fleise's bit 117 unset and the ninth sets it`, `30 midnights after she gave the quest Lady Fleise pays 25000 gold`; Quest tests: `Fix the prices of the nine stables` |
-| The other two lords do too: the Hourglass of Time, the Devil's Outpost | no | none |
+| Albert Newton does too: the Hourglass of Time | no | none |
 | The letter from the Superior Temple of Baa exposes the traitor | no | none |
 | The door to the Oracle shows once all eight quests are done, and leads in | no | none |
 

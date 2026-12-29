@@ -7,8 +7,8 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 
 ## Where things stand
 
-The game has 52 quests (`quests.txt`, the quest bits with a text). 25 have a scenario:
-17 are solved, and 8 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+The game has 52 quests (`quests.txt`, the quest bits with a text). 26 have a scenario:
+19 are solved, and 7 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -101,6 +101,10 @@ It can:
 - wait for a building to open, the same way, by the hour where that is sooner than dawn
   (`wait_for()`). Where a hostile creature keeps the Rest screen from opening at the door,
   it walks into the open, away from it, first;
+- kill a creature with plain blows (`slay(c)`: Q each time the selected member can act) and search
+  its body (`search_body(c)`: E). `carrier(item)` finds the creature that carries an item and
+  `creature_near(at)` the one at a place; `_take_from_carrier(item, name, unidentified)` in the
+  scenario does all of it. All creatures are calm here, so none strikes back;
 - rest where it stands (`rest()`), and wait for days of the year, a dawn at a time with a
   rest in between, as for the Circus (`wait_for_season(first, last)`, #95). For that it
   walks into open country first (`_to_open_country()`): near anything built an encounter breaks one rest
@@ -147,9 +151,6 @@ on both. No quest needs the slope.
 When it happens again, look at the ground and at the mesh apart: send the real player along the
 way (`auto_walk`, in a script), and draw the polygons of the bot's squares from above, in
 one colour for all that the party can get to.
-
-The party can fight (#36), but a body gives nothing yet, so the items creatures carry are
-out of reach (#89, #130).
 
 ## Viewer bugs the tests found
 

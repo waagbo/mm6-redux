@@ -31,6 +31,8 @@ below; `make quests` checks that each stops exactly there.
 - Quest #98 (capture the Prince of Thieves for Lord Stone in the Frozen Highlands: he is in
   bed in the far west of the Free Haven Sewer, into which a house in Free Haven leads)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
+- Quest #113 (destroy the Devil's Outpost for Osric Temper in Free Haven: by coach to
+  Kriegspire, where the Devil of Baa in the outpost carries the Devil Plans, and back)
 - Quest #116 (fix the prices of the nine stables for Lady Fleise in Silver Cove: round them
   all by coach, by ship and once on foot, and back to her)
 - Quest #120 (end winter for Lord Stromgard: from Free Haven by coach to White Cap in the
@@ -39,6 +41,8 @@ below; `make quests` checks that each stops exactly there.
 - Quest #125 (the Enemies List from the Silver Helm Outpost, for the Constable of Mist)
 - Quest #126 (the candelabra from the Abandoned Temple)
 - Quest #128 (Andrew Besper's harp from the Dragoons' Caverns)
+- Quest #130 (the spider queen's heart, which the Queen Spider in the Abandoned Temple
+  carries, for Buford T. Allman)
 - Quest #134 (destroy the evil crystal in the Temple of the Fist, for Winston Schezar)
 - Quest #138 (rescue Sharry from the Shadow Guild Hideout)
 - Quest #139 (rescue Angela from the Abandoned Temple)
@@ -69,7 +73,10 @@ coach or ship.
   stops in `d07`: the bot does not climb the stairs to her yet. Their steps start inside
   the wall and come out as the party climbs (the switch, event 21, brings out the first
   three; each step's plate, events 22 to 42, the next; event 46 at the foot takes them all
-  back). Quest #89 starts with #88 and stops there too.
+  back).
+- Quest #89 (slay Longfang Witherhide) starts with #88 and stops there too. It needs nothing
+  else: Longfang, in `zddb01` Dragon's Lair (entrance on `outc3` Mire of the Damned), carries
+  the Dragon Claw.
 - Quest #110 (the Hourglass of Time for Albert Newton): the Key to Gharik's Laboratory is
   in chest 1 of `d07`, the hourglass in chest 5 of `d18` Gharik's Forge behind the lever
   that takes the key (event 16), and Albert is in the Throne Room in `oute2`. Its test
@@ -78,15 +85,18 @@ coach or ship.
   does not solve that yet.
 - Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
   List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
+- Quests #200 (a cure for Slicker Silvertongue) and #201 (the letter to the High Council,
+  after #200): the Letter from Zenofex is in chest 7 of `t7` Superior Temple of Baa (entrance
+  on `outb1` Kriegspire), which opens only for the High Cleric's Key (item 567) and the High
+  Sorcerer's Key (item 492), and takes them (event 40). Two Priests of Baa in the temple carry
+  the keys. The test of #200 walks to Free Haven as #86 does, goes by coach to Kriegspire and
+  into the temple, and stops there: the bot finds no way to the priests yet.
 
 ### Through maps built last, no test yet
 
 The maps these quests go through were the last to be built; as far as the scripts show,
 nothing else stands in their way unless said. They have no test yet.
 
-- Quest #113 (destroy the Devil's Outpost) goes through `zdwj02` Devil Outpost (entrance
-  on `outb1` Kriegspire); Osric Temper is in `outc2` Free Haven. The Devil Plans are in
-  no chest: a creature carries them (see Features: what creatures carry).
 - Quest #115 (defeat the Warlord): the Discharge Papers are in chest 11 of `d16`
   Warlord's Fortress (entrances on `outd1` and `outc2`).
 - Quest #119 (Altar of the Moon): the altar is in `t5` Temple of the Moon (event 27;
@@ -94,8 +104,10 @@ nothing else stands in their way unless said. They have no test yet.
   The party can wait for midnight on the Rest screen.
 - Quest #121 (the Dragon Tower keys): the keys are in chest 5 of `d15` Icewind Keep
   (entrance on `outc1`).
+- Quest #124 (kill Snergle): Snergle, in `d05` Snergle's Caverns (entrance on `outd3`),
+  carries the axe. Avinril Smythers in `outc3` Mire of the Damned asks to see it.
 - Quest #129 (Ethric's skull): Ethric carries it, in `d14` Tomb of Ethric the Mad
-  (entrance on `outc2`, where Gabriel Cartman is). It needs what creatures carry.
+  (entrance on `outc2`, where Gabriel Cartman is).
 - Quest #131 (deface the Monolith's altar): the altar is in `d13` The Monolith (event 24;
   entrance on `outd1`).
 - Quest #136 (rescue Emmanuel): he is in `t8` Temple of the Snake (event 25; entrance on
@@ -104,9 +116,9 @@ nothing else stands in their way unless said. They have no test yet.
   (entrance on `outc2`).
 - Quest #141 (destroy the werewolves' altar): the altar is in `d17` Lair of the Wolf
   (event 54; entrance on `outb2`).
-- Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar) goes through `d17`. The
-  pearl is in no chest (a creature carries it), and the ghost only speaks through
-  SpeakNPC. It needs what creatures carry and SpeakNPC.
+- Quest #143 (the Pearl of Putrescence for the Ghost of Balthasar): the Werewolf Leader in
+  `d17` Lair of the Wolf carries the pearl. The ghost only speaks through SpeakNPC, which
+  the viewer lacks (see Features).
 - Quest #144 (the jewelled egg): it is in chest 2 of `cd3` Castle Kriegspire (entrance on
   `outb1` Kriegspire, where Emil Lime is).
 - Quests #162, #163, #164, #165 (the four memory crystals) go through `oracle` Oracle of
@@ -126,39 +138,25 @@ nothing else stands in their way unless said. They have no test yet.
   spoken (event 77). Event 153 of `outc2` Free Haven leads in (MoveToMap to `Oracle.Blv`,
   house 170), but no face or decoration of the map starts it, while faces start events 150
   to 152 beside it. Its test walks to Free Haven and stops there.
-- Quests #200 (a cure for Slicker Silvertongue) and #201 (the letter to the High Council,
-  after #200) lack what creatures carry. The Letter from Zenofex is in chest 7 of `t7`
-  Superior Temple of Baa (entrance on `outb1` Kriegspire), which opens only for the High
-  Cleric's Key (item 567) and the High Sorcerer's Key (item 492), and takes them (event
-  40); no chest or script gives them. The test of #200 walks to Free Haven as #86 does,
-  goes by coach to Kriegspire and into the temple, and stops there. Its bot finds no way
-  to that chest yet either.
-- Quest #89 (slay Longfang Witherhide) lacks what creatures carry. The Dragon Claw is in no chest:
-  Longfang carries it, in `zddb01` Dragon's Lair (its entrance on `outc3` Mire of the
-  Damned).
-- Quest #124 (kill Snergle) lacks what creatures carry: Snergle, in `d05` Snergle's
-  Caverns, carries the axe. Avinril Smythers in `outc3` Mire of the Damned is built.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
   Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
   event 19), are built.
 - Quest #118 (Altar of the Sun) lacks SpeakNPC (see Features). The altar and Lady Fleise
   are in `outd1` Silver Cove, which is built; the altar answers on days 76, 161, 247 and
   329 of the year, which the party reaches by waiting on the Rest screen.
-- Quest #130 (the spider queen's heart) lacks what creatures carry, although its maps are
-  built. The heart is in no chest: the Queen Spider in `d02` Abandoned Temple carries it.
-  The party can fight her now, but her body gives nothing.
 - Quest #145 (unward the Fire Lord's doors) lacks SpeakNPC (see Features): the Lord of
   Fire gives the quest and takes it back only through it. The Hall of the Fire Lord
   (`d04`) is built: its two wards each take an Amber (item 482) once quest bit 41 is set.
 
 ## Features
 
-- **What creatures carry.** The party fights in real time (#36), but a body gives nothing:
-  the item a creature carries is not rolled. Quests #89, #113, #124, #129, #130 and #143
-  need an item that only a creature has. Also, `tools/extract.py` does not decode the item a map's creature
-  holds (the map files' creature records), so the Spider Queen's Heart, the Dragon Claw,
-  Snergle's Axe, Ethric's Skull, the Devil Plans and the Pearl of Putrescence appear
-  nowhere in `extracted/`. Needed before those quests can be checked at all.
+- **What creatures carry.** A body gives its gold, and the item that a map file gives the
+  creature. The random item of the Treasure column (`+L6`, `5%+L1`) is not rolled
+  (`docs/FORMATS.md`, "What a body gives"). No quest needs one.
+- **Loose objects.** An item that lies on the ground cannot be picked up, nor one be put there.
+  In the game devils, Air, Fire and Water Elementals, Patrol Units and Sea Serpents leave no
+  body, and what one of them carries falls to the ground: the Devil of Baa's plans (#113). In
+  the viewer they leave a body like everybody else, and the plans are found on it.
 - **SpeakNPC opens a conversation.** The viewer only says "X speaks to you." The game
   shows that person with their topics. Quests #118 and #119 are handed in this way
   (Loretta Fleise by telepathy, NPCs 305 and 306), #143 is given and handed in this way

@@ -145,7 +145,9 @@ Fighting
   recover. Each has its own sounds for attacking, being hit and dying.
 - A creature that is hit turns hostile, and so does its kind around it; it staggers. Low
   on hit points the timid ones run. At none it dies and its body stays; click it (within
-  5 m) to search it for the gold of the game's treasure dice.
+  5 m) to search it for the gold of the game's treasure dice and the item it carried.
+  Thirteen creatures of the game carry one, such as the Queen Spider her heart; a body that
+  is left unsearched keeps its item until the map refills.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
   Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
   17 conditions with the time each began; an Unconscious or Dead member shows the face
@@ -712,8 +714,10 @@ Sound effects
   part of the points of one who is poisoned, diseased or Insane; here a rest gives them
   all); Cursed, Paralyzed, Stoned and Eradicated change nothing. All of them show the
   face of one at ease, and such a member still acts. There are no temples to heal. Nobody gains levels: a
-  kill's experience is shared and kept, but not shown. Searching a body gives its gold;
-  the item it may carry is not rolled. The members' faces do not change when they are
+  kill's experience is shared and kept, but not shown. Searching a body gives its gold and
+  the item it carries; the random item of its Treasure is not rolled. Devils, elementals of
+  Air, Fire and Water, Patrol Units and Sea Serpents leave a body too, where the game leaves
+  none and drops what they carry on the ground. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
   Books of Learning it packs (each magic school's second spell) are left out: there are
   no packs. Enchanted items and hired people, which the game's routines
@@ -1147,7 +1151,10 @@ whichever is the last; the longest lists fit the board in both shapes of the scr
 (`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
 either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
-rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
+rule. Thirteen creatures of all the maps carry an item, and no other does. Longfang's body gives
+its gold and the Dragon Claw, once, also when it was left unsearched for 671 days; the refill
+brings him back with his claw; another Red Dragon's body gives gold alone.
+New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
 emptied chest, a picked apple, the sky and the well of Luck are looked at on the last day before
 it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
 day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
@@ -1315,7 +1322,7 @@ walking and loading maps. Every process keeps its whole log in
   buildings, for a change that touches only them. `tests/quest_maps.json` records where
   each quest goes; every run brings it up to date for the quests it played, so commit it
   with a scenario that changes it. A quest without a record is always played. Castle
-  Ironfist is the hub (19 of the 25 go through `outd3`); a dungeon or a building picks
+  Ironfist is the hub (20 of the 26 go through `outd3`); a dungeon or a building picks
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
@@ -1346,6 +1353,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 83 Find the Goblinwatch combination | Janice at the town hall, with the key | the Goblinwatch Code from its chest in Goblinwatch, back to Janice |
 | 84 Get the Chime of Harmony | Janice, after 83 | in the Temple of Baa: the statue's key, the keys behind each other's locked doors, the room of four doors opened in the order of the seasons, the chime from its chest; back to Janice |
 | 126 Retrieve the candelabra | Andover's second topic | the candelabra from its chest in the Abandoned Temple, back to Andover |
+| 130 Kill the Queen of the Spiders | Buford T. Allman in his house | the Queen Spider in the Abandoned Temple killed with plain blows and her body searched for the heart, back to Buford |
 | 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
@@ -1358,6 +1366,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 120 End winter for Lord Stromgard | Erik Von Stromgard in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap, on foot to the castle; then west over the edge into Kriegspire and up the mountain to the Hermit in his hut, and back to Stromgard the same way |
 | 98 Capture the Prince of Thieves | Anthony Stone in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap and back for the quest; a house in the south of Free Haven leads down into the sewer, where the Prince is in bed in the far west; with him by coach back to Stone |
 | 116 Fix the prices of the nine stables | Loretta Fleise in her castle in Silver Cove | on foot to Free Haven as in 86, the coach to Silver Cove; then her stable, Free Haven's two with Darkmoor, White Cap and Kriegspire between them, over the southern edge to Blackshire, Castle Ironfist and New Sorpigal, each by coach; and by ship back to her by way of Mist. It takes more than 30 days, so she pays 5,000 gold |
+| 113 Destroy the Devil's Outpost | Osric Temper in his castle in Free Haven | on foot to Free Haven as in 86, the coach to Kriegspire, the Devil of Baa in the outpost killed with plain blows and his body searched for the plans; by coach back to Temper |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
 so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
@@ -1369,9 +1378,8 @@ go and reports them as `BLOCKED`:
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
-| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: the letter's chest opens only for two keys that no chest or script gives (what creatures carry) |
+| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: two of its priests carry the keys to the letter's chest, and the bot finds no way to it yet |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
-| 130 Kill the Queen of the Spiders | her heart: the party can fight her, but a body gives nothing yet (what creatures carry) |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
 and the run fails. If it gets through, the run fails too and says so: it is solvable now,
@@ -1417,6 +1425,8 @@ which
   rests and waits there from dawn to dawn. A quest fails if its
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
+- kills a creature that carries something the quest needs: walks up to it, strikes it with Q each
+  time the selected member can act until it dies, and searches its body with E;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
   before tiles that move the party elsewhere in the map), uses a decoration that opens the

@@ -1039,7 +1039,7 @@ What a body gives (read from `MM6.exe`)
   2. One item, the first there is of: the one at 0x58, which no map file has; the one at 0xA4
      (0x4217bd); and in as many cases of 100 as 0x36 says, one that is rolled by the level at 0x39 and
      the kind at 0x3A (0x448790). So a creature that carries an item never gives a rolled one.
-- The line is `global.txt` 467 "You found %d gold!", 490 "You found %d gold and an item (%s)!" or, without
+- The line is `global.txt` 467 "You found %lu gold!", 490 "You found %d gold and an item (%s)!" or, without
   gold, 471 "You found an item (%s)!", for two seconds. The name is the "Not identified name" of
   `items.txt`: "Axe" for Snergle's Axe. An item whose ID/Rep/St is 0 is known as it is put away
   (0x47d697). With neither gold nor an item there is no line. The sound is 200, once for the gold
@@ -1061,10 +1061,10 @@ What a body gives (read from `MM6.exe`)
   0x405efd, 0x4065a9, 0x40739e) its picture is looked up (0x44c1ec); without one the creature is gone at
   once, its gold with it. Its item, from 0x58 or 0xA4, then lies where it died as a loose object
   (0x44c204-0x44c381). A click (0x4207fc) or Space (0x45bd12) picks it up with line 471 and the same quest
-  bits, and until then it stays on the map as a body does. These are the kinds whose dead frame is called
-  `null`, which `SPRITES.LOD` does not have, or have no such frame: 25-30 (the two kinds of devils), 49-51, 55-57
-  and 58-60 (Air, Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the
-  thirteen only the Devil of Baa is one of them.
+  bits, and until then it stays on the map as a body does. These kinds have no such picture, or one
+  called `null` that `SPRITES.LOD` does not have: 25-30 (the two kinds of devils), 49-51 and 55-60 (Air,
+  Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the thirteen only the
+  Devil of Baa is one of them.
 - The viewer leaves a body for these kinds too, in their last dying picture, and gives the item when
   it is searched. It has no loose objects that can be picked up. It does not roll the item of the
   Treasure column, and has no limit to what the party can carry.

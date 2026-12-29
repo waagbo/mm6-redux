@@ -22,8 +22,8 @@ Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE
 | ---- | --------- | ----------- | ----------- | ------- | ----------- |
 | Main | clock, timetable, coach, ship and foot travel, Town Portal, New Game, the viewer's keys | trips over several maps | music on every built map | | coach and ship routes that no test takes |
 | Screens | places, words and buttons of every screen, in wide and 4:3 windows | talking to people, waiting on the Rest screen | the Spellbook, as spells are cast from it | | how they look: the self-test saves a picture of each, and no step asks anyone to open them |
-| Fighting | members' numbers, blow, shot, death, conditions, days without rest | | the 37 spells that are built, bursts, ragdolls | | a creature that flees when it is low on hit points |
-| Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 17 maps | walking and finding the way on 21 maps | the high resolution ground; relief | the look of the ground | 42 of the 67 maps are never walked in; the frame time is printed, not judged |
+| Fighting | members' numbers, blow, shot, death, what a body gives, conditions, days without rest | a creature killed with plain blows, its body searched | the 37 spells that are built, bursts, ragdolls | | a creature that flees when it is low on hit points |
+| Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 19 maps | walking and finding the way on 22 maps | the high resolution ground; relief | the look of the ground | 41 of the 67 maps are never walked in; the frame time is printed, not judged |
 | Event scripts | members' numbers and conditions, dates, the days a quest took, quests, items, the people with the party | dialogue of the quests played | | | what the viewer cannot do is skipped with a note in the log, and no test counts the notes |
 | Viewer assets | each picture, sound and list a check needs is there | | relief for every surface of a map | | |
 | Asset build, Decoder | only through what the viewer shows | | | | neither has a test of its own |
