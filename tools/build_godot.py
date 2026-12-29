@@ -98,7 +98,7 @@ SHOOT_SOUND = 71                       # "shoot bow01"
 STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chain or plate or not (0x431be0)
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
-COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, revived=524,      # lines of global.txt
+COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, item=471, gold_and_item=490, revived=524,     # lines of global.txt
                     spell_hit=134, spell_fails=428, no_meteors=491, no_inferno=492, no_starburst=495,
                     no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586, select_target=39)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
@@ -667,6 +667,7 @@ class Build:
         self.groups = {f["group"].lower(): f["index"] for f in reversed(self.sft) if f["group"]}
         col = lambda n, c: {int(r[0]): r[c].strip() for r in rows(ex / "tables" / f"{n}.csv") if len(r) > c}
         self.items, self.houses, self.npcs, self.spells = col("items", 2), col("2devents", 5), col("npcdata", 1), col("spells", 2)
+        self.unidentified = col("items", 10)           # what an item is called until it is identified
         self.stats = {r[2].strip().lower().split(".")[0]: r for r in rows(ex / "tables" / "mapstats.csv")}
         self.flyers = {r[1].strip().lower() for r in rows(ex / "tables" / "monsters.csv")
                        if len(r) > 9 and r[9].strip().upper() == "Y"}
@@ -759,6 +760,11 @@ class Build:
                 if group is not None or kind in ("stand", "walk"):
                     out["views"][kind] = self.views(group if group is not None else g)
         return out
+
+    def carries(self, item):
+        """What a creature stored with a map has with it (`carries`): the item's number, its name,
+        and what the search of the body calls it, its name while it is not identified (0x4217e5)."""
+        return dict(carries=dict(id=item, name=self.items[item], unidentified=self.unidentified[item])) if item else {}
 
     def encounters(self, stem):
         """The map's three encounter slots from MapStats: strength setting, group size, and
@@ -968,12 +974,13 @@ class Build:
                                solid=rec["radius"] > 0 and rec["height"] > 0, frames=fr,
                                **({"sound": rec["sound"]} if rec.get("sound") else {}),
                                **({"hidden": True} if o.flags & D_HIDDEN else {})))
-        # creatures: the ones stored with the map, and the spawn points the viewer fills on entry
+        # creatures: the ones stored with the map, some with an item, and the spawn points the
+        # viewer fills on entry
         actors = []
         for a in delta.actors:
             b = self.monster(self.mon[a["monster"] - 1])
             if b:
-                actors.append(dict(b, name=a["name"], pos=to_godot(a["pos"])))
+                actors.append(dict(b, name=a["name"], pos=to_godot(a["pos"]), **self.carries(a["item"])))
             else:
                 missing.add(self.mon[a["monster"] - 1]["name"])
         encounters, no_picture = self.encounters(stem)

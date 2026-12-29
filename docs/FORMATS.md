@@ -117,10 +117,12 @@ from 0x455498 indoors and 0x469ea5 outdoors, and by the `SummonMonsters` script 
 - Fields the routines below use, by offset in the record. 0x24 `u32` flags (0x400: one of the near ones this tick).
   0x2C: a copy of the creature's 72-byte row of the monster table, in it 0x34 `u8` monster number, 0x3C `u8` movement
   type (0 short, 1 medium, 2 long, 3 global, 4 free: the "Move" column of `monsters`), 0x3E `u8` hostility now
-  (4 = hostile; 0 for the peasants), 0x68 `i32` speed ("Spd"). 0x78 `u16` radius, 0x7A height, 0x7C walking speed.
+  (4 = hostile; 0 for the peasants), 0x58 `u16` an item (0 in every map file), 0x68 `i32` speed ("Spd"). 0x78 `u16`
+  radius, 0x7A height, 0x7C walking speed.
   0x7E `i16[3]` position, 0x84 `i16[3]` velocity, 0x8A `i16` yaw (0-2047, 0 = +x, towards +y), 0x8C pitch, 0x90 `i16`
   length of the current action in ticks, 0x92 `i16[3]` where it started, 0xA0 `u16` state (0 standing, 1 walking
-  about, 4 dying, 5 dead, 9 fidgeting, 11 gone), 0xA8 `i32` ticks into the current action. In the map files every
+  about, 4 dying, 5 dead, 9 fidgeting, 11 gone), 0xA4 `u16` the item it carries, 0 for none ("What a body gives"),
+  0xA8 `i32` ticks into the current action. In the map files every
   actor looked at has yaw 0 and started where it stands; 0x7C is 140 and 0x68 is 8, 10, 14 or 140.
 - Speed: 0x44bf50 writes radius and height from DMONLIST and 0x7C from the monster table's "Spd". The spawn routine
   (0x455910) first writes DMONLIST's `velocity`, which is 140 for every creature, and then calls it.
@@ -166,7 +168,7 @@ Inferred, so check before relying on them:
 
 - Condition numbers in the script listings are not named, nor are skills: `Skill0`-`Skill30` are the skills in
   `skilldes.txt`'s order ("The member record", below).
-- Most actor fields (the extractor decodes only name, HP, level, AC, XP, size and position; the ones under "Creatures
+- Most actor fields (the extractor decodes only name, HP, level, AC, XP, size, position and the item it carries; the ones under "Creatures
   that wander" were read off the code that uses them), most object fields, DSOUNDS type and flags,
   and DLV/DDM time data.
 - `facet` and `decoration` ids in scripts are printed as stored.
@@ -479,8 +481,9 @@ The screen frame (the game draws at 640x480)
     "Active spells"), spell points stay, the first is selected, and the party stands in New
     Sorpigal at (-9728, -11319, 160) facing north, with global.txt 524.
   - A body (0x421670) is searched with a click (or Space) from within 512: the gold of
-    its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and with
-    P% an item of level k, and the body is gone.
+    its Treasure column ("[P%][NdS][+LkKIND]", parser 0x446fbe), rolled then, and the
+    item it carries, or else with P% an item of level k; and the body is gone ("What a
+    body gives").
 - Spells, read from `MM6.exe`: Fireball and Meteor Shower, spells' missiles, and what
   missiles do when they stop:
   - A spell's missile is the object in the table of int32 by spell number at 0x4bdbd4
@@ -1008,6 +1011,63 @@ Refills (read from `MM6.exe`)
 - Refilled or not, the creatures go back to where they started as the map is loaded (0x455447,
   0x469e5b, "Creatures go back" under "Resting and waiting"), unless bit 0x2000 of 0x6107d8 is
   set, and some loose objects go (0x409110).
+
+What a body gives (read from `MM6.exe`)
+- A creature that a map file places can carry one fixed item: the `u16` at 0xA4 of its record, the
+  number of the item in `items.txt`, 0 for none. Thirteen creatures of the game's maps have one:
+
+  | Map | Creature | Item |
+  |---|---|---|
+  | `cd2` | Lich King | 159 |
+  | `d02` | Queen Spider | 481, the Spider Queen's Heart |
+  | `d04` | Fallen Defender | 559 |
+  | `d05` | Snergle | 498, Snergle's Axe |
+  | `d12` | Warlock | 448 |
+  | `d14` | Ethric | 464 |
+  | `d17` | Werewolf Leader | 458 |
+  | `pyramid` | Sentinel of Varn | 575 |
+  | `t7` | two Priests of Baa | 567 and 492, two keys |
+  | `t8` | Q | 435 |
+  | `zddb01` | Longfang Witherhide | 455, the Dragon Claw |
+  | `zdwj02` | Devil of Baa | 506, the Devil Plans |
+
+- A creature made later, from a spawn point or by a script, carries nothing: its record is cleared
+  first (0x44c10c in 0x44c060).
+- The search (0x421670) comes from a click (0x420b20) and from Space (0x45bc55), and only for a
+  creature in state 5, dead (0x420afc, 0x45bc45). It gives, in this order:
+  1. The gold: as many dice as 0x37 of the record says, with as many sides as 0x38 says.
+  2. One item, the first there is of: the one at 0x58, which no map file has; the one at 0xA4
+     (0x4217bd); and in as many cases of 100 as 0x36 says, one that is rolled by the level at 0x39 and
+     the kind at 0x3A (0x448790). So a creature that carries an item never gives a rolled one.
+- The line is `global.txt` 467 "You found %d gold!", 490 "You found %d gold and an item (%s)!" or, without
+  gold, 471 "You found an item (%s)!", for two seconds. The name is the "Not identified name" of
+  `items.txt`: "Axe" for Snergle's Axe. An item whose ID/Rep/St is 0 is known as it is put away
+  (0x47d697). With neither gold nor an item there is no line. The sound is 200, once for the gold
+  (0x41f066) and once for the item (0x47d7de).
+- The item goes to the selected member, or to the first of the others with room for it (0x47d680).
+  When nobody has room it goes on the pointer (0x487750).
+- Item 506 sets quest bit 184 and item 455 bit 185 (0x421835-0x421866). `quests.txt` calls them "Quest
+  item bits for seer". The scripts that take the items clear the bits, and none asks for them.
+- Then 0xA4 is cleared (0x42188f) and the state is 11, gone (0x44c050). So a body gives nothing twice. Only
+  after a rolled item the body stays in 10 cases of 100 (0x42198a), and can be searched again.
+- A body that nobody searched stays on the map, and its item with it. When the party leaves, the
+  records of all creatures are kept whole, 0x224 bytes each (0x48b35a indoors, 0x46cd8b outdoors), and read
+  again when it comes back (0x48c08f, 0x46dc7b). A creature without hit points that is not gone is dead
+  again (0x455728, 0x46e8b1), and the walk back to where it started leaves out the dying, the dead and the
+  gone (0x408f80).
+- A refill takes the creatures from the map's own file ("Refills"). So whoever carried an item lives
+  again and has it again, whether or not the body was searched.
+- A kind without a picture of a dead one leaves no body. As the dying creature becomes dead (0x401b8a,
+  0x405efd, 0x4065a9, 0x40739e) its picture is looked up (0x44c1ec); without one the creature is gone at
+  once, its gold with it. Its item, from 0x58 or 0xA4, then lies where it died as a loose object
+  (0x44c204-0x44c381). A click (0x4207fc) or Space (0x45bd12) picks it up with line 471 and the same quest
+  bits, and until then it stays on the map as a body does. These are the kinds whose dead frame is called
+  `null`, which `SPRITES.LOD` does not have, or have no such frame: 25-30 (the two kinds of devils), 49-51, 55-57
+  and 58-60 (Air, Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the
+  thirteen only the Devil of Baa is one of them.
+- The viewer leaves a body for these kinds too, in their last dying picture, and gives the item when
+  it is searched. It has no loose objects that can be picked up. It does not roll the item of the
+  Treasure column, and has no limit to what the party can carry.
 
 People with the party (read from `MM6.exe`)
 - The game keeps a record of 60 bytes for each person, at 0x6aef28 + 60 x number. Whoever is with

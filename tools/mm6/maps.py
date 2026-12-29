@@ -159,7 +159,7 @@ def parse_delta(data, m):
                              maxHp=struct.unpack_from("<i", r, 0x5C)[0], ac=struct.unpack_from("<i", r, 0x60)[0],
                              experience=struct.unpack_from("<i", r, 0x64)[0],
                              radius=struct.unpack_from("<H", r, 0x78)[0], height=struct.unpack_from("<H", r, 0x7A)[0],
-                             pos=struct.unpack_from("<3h", r, 0x7E)))
+                             pos=struct.unpack_from("<3h", r, 0x7E), item=struct.unpack_from("<H", r, 0xA4)[0]))
     for _ in range(c.u32()):
         r = c.raw(100)
         d.objects.append(dict(type=struct.unpack_from("<H", r)[0], desc=struct.unpack_from("<H", r, 2)[0],
