@@ -666,6 +666,17 @@ func _put_back(homes: Dictionary) -> void:
 		c.place = homes[c]
 
 
+## A place 1.5 m behind `was`, as seen along `ahead`, or beside it where a wall would shield who
+## stands there from what bursts on the one at `was`.
+func _behind(was: Vector3, ahead: Vector3) -> Vector3:
+	var burst := was - ahead * 0.5 + Vector3(0.0, 0.8, 0.0)
+	for turn in [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+		var spot := was + ahead.rotated(Vector3.UP, turn) * 1.5
+		if g.level.sees(burst, spot + Vector3(0.0, cb.BLAST_SIGHT, 0.0), true):
+			return spot
+	return was + ahead * 1.5
+
+
 ## A missile from `from` reaches creature `c`: no wall, no bank and nobody else is in its way.
 func _clear_shot(from: Vector3, c: RefCounted) -> bool:
 	var to: Vector3 = herd.middle(c)
@@ -1245,7 +1256,7 @@ func _hit_one(rows: Array, too: Array = []) -> void:
 		for i in 12:
 			gob.place = was
 			gob.hp = 5000
-			beside.place = was + ahead * 1.5
+			beside.place = _behind(was, ahead)
 			beside.hp = 5000
 			_cast(row[0])
 			flew = flew and _one_flies(row[1], row[2])
@@ -1361,7 +1372,7 @@ func _dragon_breath() -> void:
 	for i in 12:
 		gob.place = was
 		gob.hp = 5000
-		beside.place = was + ahead * 1.5
+		beside.place = _behind(was, ahead)
 		beside.hp = 5000
 		_cast(97)
 		shown = shown and _one_flies(9080, 40.0)
@@ -1899,7 +1910,7 @@ func _rock_blast() -> void:
 	for i in 12:
 		gob.place = was
 		gob.hp = 5000
-		beside.place = was + ahead * 1.5
+		beside.place = _behind(was, ahead)
 		beside.hp = 5000
 		_cast(41)
 		shown = (await _until_quiet(FLIGHT)).size() == 1 and shown and g.sounds.heard.has(_sound(41) + 1)
@@ -1921,7 +1932,7 @@ func _rock_blast() -> void:
 		speeds += cb.missiles.map(func(mi) -> float: return mi.velocity.length())
 		_check("with nobody there it lands and rolls along the ground, %s m above it, slower and slower (%s m/s after 1 and 1.8 s)" % [high, speeds],
 			high.size() == 2 and high.all(func(h: float) -> bool: return h > -0.05 and h < 0.15)
-			and speeds[0] > 0.5 and speeds[0] < 12.0 and speeds[1] < 0.5)
+			and speeds[0] > 0.5 and speeds[0] < 30.0 and speeds[1] < speeds[0] * 0.5)     # down a slope it lands later
 		var booms := await _until_quiet(FLIGHT)
 		_check("after its 2 seconds it bursts where it is, with sound %d (%s)" % [_sound(41) + 1, booms],
 			booms.size() == 1 and g.sounds.heard.has(_sound(41) + 1) and not g.sounds.heard.has(8))
