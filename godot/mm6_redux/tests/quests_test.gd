@@ -205,6 +205,8 @@ func _table() -> Array:
 		[98, "Capture the Prince of Thieves", _quest_98],
 		# given in Silver Cove
 		[116, "Fix the prices of the nine stables", _quest_116],
+		# given in Free Haven
+		[113, "Destroy the Devil's Outpost", _quest_113],
 	]
 
 
@@ -1088,3 +1090,35 @@ func _fix_prices(house: int) -> bool:
 		return false
 	return _check("the keeper of %s has agreed" % main.world.houses[str(house)].name,
 		main.house.visible and main.house.text() != "" and bot.line_of(main.world.topics["99"]) < 0)
+
+
+# ---- given in Free Haven ---------------------------------------------------------------------
+
+## 113, "Destroy the Devil's Outpost and return to Lord Osric Temper at Castle Temper": one of the
+## council quests.  By way of Free Haven, on foot as a party first gets there; Temper, in his castle
+## there, sends the party to the devils' post in Kriegspire, a coach ride away.  One of the devils in
+## it carries their plans, and Temper asks for nothing else.
+func _quest_113() -> bool:
+	if not (await _coach("outd3") and await _walk_to_free_haven()):
+		return false
+	if not await _ask(6, 61):
+		return false
+	if not _check("quest 113 is given", _quest(113)):
+		return false
+	if not await _ask(6, 62):
+		return false
+	if not _check("Temper still waits before the party has the plans", _quest(113) and not main.awards.has(4)):
+		return false
+	if not (await _travel("outb1") and await _go_to("zdwj02")):
+		return false
+	if not await _take_from_carrier(506, "the Devil Plans", "Message Scroll"):
+		return false
+	if not _check("the find is noted for the seer (quest bit 184)", _quest(184)):
+		return false
+	if not (await _go_to("outb1") and await _travel("outc2")):
+		return false
+	if not await _ask(6, 62):
+		return false
+	return _check("Temper takes the plans", not main.items.has(506) and not _quest(184)) \
+		and _check("award 4: destroyed the Devil's Post", main.awards.has(4)) \
+		and _check("quest 113 is done", not _quest(113))
