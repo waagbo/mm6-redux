@@ -110,6 +110,17 @@ How high above the ground a flyer is drawn, as a share of its figure's height: i
 sprites leave that much empty below the figure. Its ground is that far below its feet.
 _Avoid_: lift, altitude, flying height
 
+**Creature state**:
+What a spell leaves a creature in until a time on the clock: Charmed, Cursed, Shrunk, Afraid,
+Stone, Paralysed, Slow or Feebleminded. It can be in several at once. A member has conditions, not
+states.
+_Avoid_: condition (for a creature), debuff, effect, status
+
+**Held**:
+Stone or paralysed: said of a creature that does nothing, and whose time stands still, until the
+state ends.
+_Avoid_: frozen, stunned, stuck
+
 ### Magic
 
 **Spellbook**:
@@ -152,13 +163,18 @@ A spell a member can cast only a few times a day, by its mastery, such as Armage
 count begins anew when the clock passes 3:00 and after a trip.
 _Avoid_: spell of the day, daily limit, charge
 
+**Take hold**:
+What a spell that changes a creature does or fails to do to it, by a roll against the creature's level
+and its resistance to Magic. The caster's skill does not count.
+_Avoid_: stick, succeed, land, hit (for such a spell)
+
 **Shard**:
 One of the seven missiles that Ice Blast's breaks into where it stops.
 _Avoid_: splinter, fragment
 
 **Look**:
 How a missile or an explosion is shown: with the game's own picture, or in high resolution,
-where it is an effect (fire, ice, lightning, smoke, poison) or a redrawn picture (what has a
+where it is an effect (fire, ice, lightning, smoke, poison, stars) or a redrawn picture (what has a
 shape). Its size, its speed and how long it lasts are the same in every look. The stars of
 a cast have both looks too; the icons of the active spells have only the game's.
 _Avoid_: skin, style, graphics

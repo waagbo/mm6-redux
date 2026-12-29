@@ -533,7 +533,8 @@ The screen frame (the game draws at 640x480)
     (0x423ddd).
 - Spells, read from `MM6.exe`: a member's cast (0x422510 puts it in a queue, 0x422580 works it):
   - The target is the creature under the mouse if it can be hit, else the nearest one in
-    view within 5120 units (0x42a430), as for an attack; with none the missile goes
+    view within 5120 units (0x42a430), as for an attack; but a spell passes over those whose
+    hostility is 0 (0x422700 passes 1, an attack 0 at 0x42a019). With none the missile goes
     straight ahead.
   - The mastery is the school's skill byte's: 0x80 Master, 0x40 Expert, else Normal. What a
     spell costs is a table of 14 bytes a spell at 0x4bdd6e + 14 x spell, seven int16: 0,
@@ -645,8 +646,8 @@ The screen frame (the game draws at 640x480)
       palettes at 0x902780 (0x46b76e, 0x46b8fe): red alone, as bright as the colour's average
       (made at 0x47c793); the sky too, whose shade comes from the same routine as the ground's.
     - Then (0x40188c) each actor of the map that is not dying, dead or removed, and has neither
-      of the timers at + 0x114 and + 0x124 running (0x4018a4, 0x4018bd; two of the states a
-      spell gives, which the viewer has not got yet), loses 50 + skill less its resistance to
+      of the timers at + 0x114 and + 0x124 running (0x4018a4, 0x4018bd: it is neither stone nor
+      paralysed, "Creature states" below), loses 50 + skill less its resistance to
       Magic (0x421dc0), Weak caster or not, with no line. Below 0 hit
       points it dies with its experience; with exactly 0 it dies in the next frame without
       (0x401a31). Every member not Dead, Stoned or Eradicated takes the same as a blow of kind
@@ -791,6 +792,94 @@ The screen frame (the game draws at 640x480)
     - The time that is left (0x41a2f0) ends 20 from the box's edge: days (56, 57) if there are
       any; hours (109, 110) if any; minutes (437, 436) if any and no days; seconds (439, 438) if
       any and no hours, also after days.
+- Creature states, read from `MM6.exe`: what a spell can leave a creature in for a while.
+  - An actor has nine timers from + 0xC4, 16 bytes each, laid out as an active spell: 1
+    Charmed (0xD4), 2 Cursed (0xE4), 3 Shrunk (0xF4), 4 Afraid (0x104), 5 Stone (0x114), 6
+    Paralysed (0x124), 7 Slow (0x134), 8 Feebleminded (0x144); what 0 is is not known. They
+    begin by 0x44a970, as an active spell does, so one that would end sooner than the one
+    there changes nothing; 0x44aa60 ends one; and the creatures' loop lets them run out
+    (0x401a85, 0x401ceb by 0x44ab00).
+  - Whether a spell takes hold of an actor (0x421e90): never with a resistance to Magic of 200
+    or more; else if rand() % (resistance + level + 30) < 30. The skill does not count.
+  - The spells; s is the skill, a minute is the clock's, and three values are Normal, Expert and
+    Master:
+
+    | Spell | Case | Object | What it does | Lasts |
+    | --- | --- | --- | --- | --- |
+    | Turn to Stone (42) | 0x423492 | 4080 | Stone | 5s, 10s, 20s minutes |
+    | Charm (61) | 0x423492 | 6050 | Charmed | 3s, 6s, 12s minutes |
+    | Feeblemind (63) | 0x423492 | 6070 | Feebleminded | 5s minutes |
+    | Slow (81) | 0x423492 | 8030 | Slow | 3s minutes |
+    | Paralyze (86) | 0x423492 | 8080 | Paralysed | 3s minutes |
+    | Shrinking Ray (93) | 0x423492 | 9040 | Shrunk 2, 3 or 4 times | 5s minutes |
+    | Finger of Death (95) | 0x423492 | 9060 | kills, in 3s, 4s, 5s of a hundred casts | |
+    | Stun (34) | 0x4230e1 | 4000 | delays the next attack, and pushes | |
+    | Dark Containment (99) | 0x4230e1 | 9100 | bursts, and any of the eight states | half a minute to 15 minutes |
+    | Turn Undead (52) | 0x426e16 | 5070 | the undead in view Afraid | 3s minutes and 3 seconds |
+    | Mass Fear (62) | 0x427819 | 6060 | all others in view Afraid | 3s minutes |
+    | Mass Curse (91) | 0x42928b | 9020 | those in view Cursed | 2s, 3s, 4s minutes |
+    | Dispel Magic (80) | 0x4287fd | 8020 | ends all states of those in view | |
+
+  - The missiles of 0x423492 start at a third of the party's height. Where one stops
+    (0x45d747) that is not on an actor, or on one that its spell does not take hold of, it is
+    gone without a sign. Else the timer begins, it becomes its object + 1 and the spell's
+    sound + 1 plays; Turn to Stone and Paralyze also set the actor's state to 0, standing. No
+    damage is done, and nobody turns hostile.
+  - Finger of Death (0x45d60d): on an actor, if rand() % 100 is below the chance, which the
+    missile carries, and then the spell takes hold, the actor dies at once (0x403050), a stone
+    one too, for no experience and with no line. The explosion always shows, without a sound.
+  - Stun stops as any missile for one creature (0x45d91b), its explosion and its sound on
+    anything. Its damage is 0. If it takes hold, the actor's recovery grows by (2s + 10, 4s + 10,
+    4s + 10) x 2.1333 ticks and it is pushed along the flight as hard as a spell can (10 x 50
+    units a second).
+  - Dark Containment (0x45d0fc): if it stops on an actor, eight times in this order, for Shrunk,
+    Stone, Paralysed, Cursed, Slow, Charmed, Afraid and Feebleminded, it rolls rand() % 30 + 1
+    seconds of real time (128 ticks each, half a minute of the clock), a mastery of rand() % 3
+    + 1 (the power, which only Shrunk uses, is one more) and whether it takes hold. Then,
+    wherever it stopped, it bursts as a Fireball for 50 + s (0x47f55e). Those it turned to
+    stone or paralysed the burst spares; those it charmed or frightened it wakes.
+  - Turn Undead takes the actors in view within 4096 units whose (number - 1) / 3 is 24, 31 or
+    51, whatever their resistance. Mass Fear leaves those out, shows its explosion on every
+    other and then looks whether it takes hold. Mass Curse shows one only on those it takes
+    hold of. All at 0.8 of the actor's height.
+  - Dispel Magic first takes s off the caster's recovery, which does not go below 0. On every actor
+    in view within 4096 units its explosion shows, twice in the same place, and its push ends;
+    if it takes hold, all nine timers end. It takes nothing from the party. A charmed actor
+    whose charm ends so keeps its hostility of 0 until something hits it.
+  - Held is one that is stone or paralysed. "Can be hit" (0x409170) is false for it, and so:
+    - the creatures' loop passes it over (0x401d7e): it does nothing, and its recovery and the
+      time of its action stand still;
+    - it is not the target when aimed at (0x42273e, 0x42a010), a click on it does nothing
+      (0x420bd6), a burst (0x430cd9) and Armageddon (0x4018a4, 0x4619b8) spare it, its kind
+      turning hostile passes it over (0x4325c4), and it does not count for an encounter
+      (0x454c3d);
+    - but it is among those in view, round the party and nearest, missiles meet it (0x45ee00),
+      and it keeps the party from resting (0x42a680);
+    - one that flies loses the flag for it while it is held (0x46162b), and falls;
+    - when the creatures go back (0x408f80) it stays as it is, but for its hostility.
+  - Stone also takes away all damage of a blow, an arrow (0x430f36) and a spell (0x431915), but
+    Moon Ray's (0x429938). Damage of 0, from stone or a resistance, neither angers the actor nor
+    makes it stagger, and no line says it (0x431303, 0x431935).
+  - Charmed: its hostility is 0. When its time is up it is its kind's again.
+  - Afraid: when its action is over, before anything else (0x402078), an actor within 10240
+    units runs from the party by the routine of one low on hit points (0x402dd0); further off it
+    walks about. That routine lets one with the party within 307.2 units of its rim not run: it
+    fidgets, or stands facing the party for 256 + rand() % 256 ticks, one time in two each.
+  - A hit (0x403730) ends Charmed and Afraid, and death Stone and Paralysed (0x403050).
+  - Cursed: rand() % 100 < 50 fails a blow, an arrow or a laser bolt before its roll to hit
+    (0x431c3e, 0x431f0a).
+  - Shrunk: what its blows and missiles do is divided by the power, after Shield and before the
+    member's resistance (0x431d6c, 0x431ff0). Its sounds play at 0x8133, 0xAC44 or 0xD755
+    instead of 22050 (0x4036a7), and it is drawn divided by the power (0x433d66, 0x46b576). Its
+    height, for what hits it, stays.
+  - Slow: it goes at half its speed, before the doubling of one that pursues or flees (0x46090d,
+    0x4616ef), and its recovery after an attack is doubled (0x403f19, 0x404109, 0x404312,
+    0x404522).
+  - Feebleminded: it does not cast its spell, but goes round the party instead (0x4041f0).
+  - One that is held shows the first picture of its animation (0x433be6, outdoors 0x46b402). A
+    stone one is drawn with a palette of its own (0x8fc380; 0x434886, 0x46b6fc), made at
+    0x47c5ef: a colour's saturation x 0.7034, its value (v - 0.8) x 0.8387 + 0.8, and then the
+    average of its red, green and blue for all three.
 - Read from `MM6.exe`, the creature's box (what a right click on a creature shows; MM6
   has no Identify Monster skill, so everyone sees the same):
   - While the right button is held in the 3D view the thing under the pointer is read
@@ -812,8 +901,10 @@ The screen frame (the game draws at 640x480)
     ((256 - W) / 2, 32) with `mhp_capl` left of it and `mhp_capr` right of it; over it at
     y 34 `mhp_grn`, `mhp_yel` or `mhp_red` cut to W x hit points / full: red at 0.34 of
     them or less, yellow at 0.67 or less (doubles at 0x4b9390, 0x4b9388).
-  - Then, in smallnum.fnt from the bottom up, the spells on it (Charmed, Cursed, Shrunk,
-    Afraid, Stoned, Paralyzed, Slowed, Feebleminded), and only if a member carries item
+  - Then, in smallnum.fnt, the spells on it ("Creature states" above), in the order of their
+    timers (0x41d1cf): Charmed (global.txt 591), Cursed (52), Shrunk (592), Afraid (4), Stoned
+    (220), Paralyzed (162), Slowed (593), Feebleminded (594), at x 12 from the bottom up, the
+    first of them three lines and 12 above the box's lower edge; and only if a member carries item
     435 (Horn of Ros) "Hit Points: N" (global.txt 108) centred at the bottom. Nothing
     else: no level, armour class, resistances or attacks.
 - Read from `MM6.exe`, the Escape menu: the draw code at 0x410128 puts `options`
