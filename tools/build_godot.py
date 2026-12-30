@@ -98,7 +98,7 @@ SHOOT_SOUND = 71                       # "shoot bow01"
 STRUCK = ((105, 106, 107, 45), (108, 109, 110, 44))   # a member is hit, in chain or plate or not (0x431be0)
 LEAST_BLOW = 30                        # a blow's recovery is never shorter (0x42a237)
 STUN = 20                              # a blow stuns a member for 20 less its Endurance bonus (0x431be0)
-COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, item=471, gold_and_item=490, revived=524,     # lines of global.txt
+COMBAT_TEXTS = dict(hit=164, kill=175, gold=467, get=470, item=471, gold_and_item=490, revived=524,     # lines of global.txt
                     spell_hit=134, spell_fails=428, no_meteors=491, no_inferno=492, no_starburst=495,
                     no_prismatic_light=497, no_moon_ray=498, no_armageddon=499, too_few=586, select_target=39)
 # A creature's Miss column -> the object it shoots (parsers 0x447af9 and 0x447e33, objects
@@ -117,6 +117,7 @@ SPELLS, SPELL_OBJECTS, SPELL_SOUNDS, SPELL_COSTS = range(1, 100), 0x4BDBD4, 0x4C
 SHARD = 3092
 GLINTS = ("over01", "over02", "over03")        # the overlays that are nothing but stars (DSFT groups)
 NO_GRAVITY = 0x20      # object list flag: it flies straight; without it, it falls (0x4625b2)
+NO_ITEM = 0x10         # object list flag: a missile, an explosion or a splash; nobody picks it up (0x420792), and none stays on a map (0x409110)
 BOUNCES = 0x80         # and it leaps up again from a level floor (0x46293d, 0x462fe7): Sparks' missile
 FIGHT_SOUNDS = {27, SHOOT_SOUND, *SWING.values(), *STRUCK[0], *STRUCK[1]}
 UI_FONTS = ("lucida", "smallnum")     # status bar text; food and gold
@@ -668,6 +669,7 @@ class Build:
         col = lambda n, c: {int(r[0]): r[c].strip() for r in rows(ex / "tables" / f"{n}.csv") if len(r) > c}
         self.items, self.houses, self.npcs, self.spells = col("items", 2), col("2devents", 5), col("npcdata", 1), col("spells", 2)
         self.unidentified = col("items", 10)           # what an item is called until it is identified
+        self.item_objects = col("items", 11)           # the object it is on the ground
         self.stats = {r[2].strip().lower().split(".")[0]: r for r in rows(ex / "tables" / "mapstats.csv")}
         self.flyers = {r[1].strip().lower() for r in rows(ex / "tables" / "monsters.csv")
                        if len(r) > 9 and r[9].strip().upper() == "Y"}
@@ -685,16 +687,23 @@ class Build:
         self.wrap_tex, self.terrain_tex = set(), set()
 
     # ---- sprites ----------------------------------------------------------------
+    def source(self, frame, view=0):
+        """The game's picture for a DSFT frame seen from side `view`, in the palette the frame
+        assigns, or None if the game's files have none."""
+        name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else str(view))
+        for src in (f"recolored/{name}.p{frame['palette']:03d}.png", f"{name}.png"):
+            if (self.ex / "sprites" / src).exists():
+                return self.ex / "sprites" / src
+        return None
+
     def sprite(self, frame, view=0):
         """Enlarged PNG for a DSFT frame, using the palette the frame assigns.  `view` is the
         side it is seen from: 0 = from the front, 4 = from behind."""
         name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else str(view))
         key = (name, frame["palette"])
         if key not in self.sprites:
-            src = self.ex / "sprites" / "recolored" / f"{name}.p{frame['palette']:03d}.png"
-            if not src.exists():
-                src = self.ex / "sprites" / f"{name}.png"
-            if not src.exists():
+            src = self.source(frame, view)
+            if src is None:
                 self.sprites[key] = None
             else:
                 fn = f"{src.stem.replace('.', '_')}.png"
@@ -761,10 +770,23 @@ class Build:
                     out["views"][kind] = self.views(group if group is not None else g)
         return out
 
+    def item(self, number, sft=None):
+        """An item that the party can find: its number, its name, what it is called while it is not
+        identified, as whoever finds it reads (0x4217e5, 0x4207fc), and its pictures as it lies on
+        the ground: those of `sft`, or of the object that an item which falls becomes (0x44c30d)."""
+        if sft is None:
+            sft = next(o["sft"] for o in self.obj if o["id"] == int(self.item_objects[number]))
+        return dict(id=number, name=self.items[number], unidentified=self.unidentified[number], frames=self.frames(sft))
+
     def carries(self, item):
-        """What a creature stored with a map has with it (`carries`): the item's number, its name,
-        and what the search of the body calls it, its name while it is not identified (0x4217e5)."""
-        return dict(carries=dict(id=item, name=self.items[item], unidentified=self.unidentified[item])) if item else {}
+        """What a creature stored with a map has with it."""
+        return dict(carries=self.item(item)) if item else {}
+
+    def bodiless(self, rec):
+        """Whether a kind of the monster list leaves no body: the game's files lack the picture of
+        a dead one that the list names (0x44c1ec)."""
+        index = self.groups.get(rec["actDead"].lower())
+        return index is None or self.source(self.sft[index]) is None
 
     def encounters(self, stem):
         """The map's three encounter slots from MapStats: strength setting, group size, and
@@ -986,12 +1008,9 @@ class Build:
         encounters, no_picture = self.encounters(stem)
         missing |= no_picture
         spawns = [dict(pos=to_godot(s.pos), index=s.index) for s in m.spawns if s.type == 3 and 1 <= s.index <= 12]
-        for o in delta.objects:
-            fr = self.frames(self.obj[o["desc"]]["sft"]) if o["desc"] < len(self.obj) else []
-            if fr:
-                name = self.items.get(o["item"]["id"], "") if o["item"] else ""
-                boards.append(dict(kind="object", name=name or self.obj[o["desc"]]["name"], pos=to_godot(o["pos"]),
-                                   radius=0, height=0, solid=False, frames=fr))
+        # the items on the ground; an object without a place in the object list is not there (0x463901)
+        loose = [dict(self.item(o["item"]["id"], self.obj[o["desc"]]["sft"]), pos=to_godot(o["pos"]))
+                 for o in delta.objects if o["desc"] and o["item"] and not self.obj[o["desc"]]["flags"] & NO_ITEM]
 
         chests = [[dict(id=i["id"], name=self.items.get(i["id"], f"item {i['id']}") if i["id"] > 0
                         else f"random item, treasure level {-i['id']}") for i in c["items"]] for c in delta.chests]
@@ -1002,7 +1021,7 @@ class Build:
                 swap_sprites[name] = self.frames(index)
         if start is None:
             start = self.entrance(stem)
-        info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards,
+        info = dict(title=title, kind=m.kind, factor=self.factor, pixel=SCALE, start=start, billboards=boards, loose=loose,
                     actors=actors, encounters=encounters, rest_encounter=self.rest_encounter(stem),
                     refill_days=self.refill_days(stem), spawns=spawns, faces=faces, events=events,
                     chests=chests, sprites=swap_sprites,
@@ -1132,10 +1151,10 @@ class Build:
     def creatures(self):
         """Every kind of creature in the game's table (monsters.csv), by its picture name in
         lower case, as the maps' creatures name their kind: its number, what it is called,
-        how strong it is, how it fights and what it carries.  Each attack has its Type, its
-        dice as written ("1D6+1") and as [count, sides, add], and the object it shoots (0 for
-        a blow).  `lower`: how many pixels further down than others its picture stands in the
-        box of a right click (negative: higher)."""
+        how strong it is, how it fights, what it carries, and `bodiless` if it leaves no body.
+        Each attack has its Type, its dice as written ("1D6+1") and as [count, sides, add], and
+        the object it shoots (0 for a blow).  `lower`: how many pixels further down than others
+        its picture stands in the box of a right click (negative: higher)."""
         num = lambda c: int(c.strip()) if c.strip().lstrip("-").isdigit() else 0
 
         def attack(r, at, second):
@@ -1154,6 +1173,7 @@ class Build:
             attacks = [dict(attack(r, 17, False), chance=100)]
             if num(r[20]) > 0:      # Att%: how often the second attack is used instead
                 attacks.append(dict(attack(r, 21, True), chance=num(r[20])))
+            listed = self.mon_by_name.get(r[1].strip().lower())
             out[r[1].strip().lower()] = dict(
                 id=int(r[0]), name=r[2].strip(), level=num(r[3]), hp=num(r[4]), ac=num(r[5]), exp=num(r[6]), treasure=r[7].strip(),
                 quest=num(r[8]), fly=r[9].strip().upper() == "Y", move=r[10].strip(), ai=r[11].strip(),
@@ -1161,7 +1181,8 @@ class Build:
                 attacks=attacks, spell=r[25].strip(), spell_chance=num(r[24]),
                 resist=dict(fire=num(r[26]), elec=num(r[27]), cold=num(r[28]), poison=num(r[29]), phys=num(r[30]),
                             magic=num(r[31])), special=r[32].strip(),
-                lower=struct.unpack("<b", at(INFO_OFFSETS + (int(r[0]) - 1) // 3, 1))[0])
+                lower=struct.unpack("<b", at(INFO_OFFSETS + (int(r[0]) - 1) // 3, 1))[0],
+                **({"bodiless": True} if listed is not None and self.bodiless(listed) else {}))
         return out
 
     def missiles(self):
