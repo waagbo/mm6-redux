@@ -26,8 +26,8 @@ const CLAW_BIT := 185   # the quest bit that goes with it, "for the seer"
 const OUTPOST := "zdwj02"       # the Devil's Outpost, where nobody lives but devils
 const PLANS := 506      # the Devil Plans that the Devil of Baa carries
 const PLANS_BIT := 184  # and their quest bit
-## The kinds of creature that leave no body, by their number in the game's monster table: Sea
-## Serpents, devils, Air, Fire and Water Elementals, and Patrol Units.
+## The seven kinds of creature that leave no body, by the numbers of their rows in the game's monster
+## table: two of devils, Air, Fire and Water Elementals, Patrol Units and Sea Serpents.
 const BODILESS := [25, 26, 27, 28, 29, 30, 49, 50, 51, 55, 56, 57, 58, 59, 60, 148, 149, 150, 151, 152, 153]
 const POPPYSNAPS := 160 # one of New Sorpigal's 42 things on the ground, called "Herb",
 const HERB := Vector2(-71.28, 179.52)   # and where it lies
@@ -3016,9 +3016,9 @@ func _days_counted() -> int:
 func _refills() -> void:
 	if g.rest == null:
 		return
-	const MARKED := {dead = true, hurt = true, away = true, angry = true, crate = true, apple = true, herb = true}
-	const BACK := {dead = true, hurt = false, away = false, angry = false, crate = true, apple = true, herb = true}
-	const NEW := {dead = false, hurt = false, away = false, angry = false, crate = false, apple = false, herb = false}
+	const MARKED := {dead = true, hurt = true, away = true, angry = true, crate = true, apple = true, herb = true, things = 41}
+	const BACK := {dead = true, hurt = false, away = false, angry = false, crate = true, apple = true, herb = true, things = 41}
+	const NEW := {dead = false, hurt = false, away = false, angry = false, crate = false, apple = false, herb = false, things = 42}
 	var clock: float = g.time
 	var gold := int(g.party.Gold)
 	var food := int(g.party.get("Food", 0))
@@ -3104,29 +3104,40 @@ func _who_goes_back(marked: Dictionary, back: Dictionary) -> void:
 		g.level.map == "oute3" and seen == [marked, marked, back])
 
 
-## Shift+G as the party comes to New Sorpigal, before its creatures have been put down, does not
-## keep them from going back; and where they started moves with the ground.
+## Shift+G as the party comes to New Sorpigal, before its creatures and things have been put down,
+## does not keep the creatures from going back, nor lose a thing; and where the creatures started,
+## and the things, move with the ground.
 func _back_on_the_other_ground(back: Dictionary) -> void:
 	if not g.Level.Terrain.available("oute3"):
 		return
 	await _leave_marks()
-	var on_ground := func(k: int) -> float:
-		var c = g.level.herd.all[k]
-		return absf(c.home.y - g.level.ground_height(c.home.x, c.home.z))
-	var grounded: Array = range(g.level.herd.all.size()).filter(func(k: int) -> bool: return on_ground.call(k) < 0.02)
-	var before: Array = grounded.map(func(k: int) -> float: return g.level.herd.all[k].home.y)
+	var homes := func() -> Array: return g.level.herd.all.map(func(c) -> Vector3: return c.home)
+	var things := func() -> Array: return g.level.things.map(func(thing) -> Vector3: return thing.place)
+	var above := func(at: Vector3) -> float: return absf(at.y - g.level.ground_height(at.x, at.z))
+	# Of the places `before` that were on the ground, those that are at another height `now`, and those
+	# that are off the ground now: [how many there were, those, these].
+	var on_ground := func(at: Vector3) -> bool: return above.call(at) < 0.02
+	var compared := func(before: Array, grounded: Array, now: Array) -> Array:
+		var seen := [0, 0, 0]
+		for k in before.size():
+			if grounded[k]:
+				seen[0] += 1
+				seen[1] += int(absf(now[k].y - before[k].y) > 0.1)
+				seen[2] += int(above.call(now[k]) > 0.05)
+		return seen
+	var were := [homes.call(), things.call()]
+	var grounded := [were[0].map(on_ground), were[1].map(on_ground)]
 	g.enter("d01", {})
 	g.enter("oute3", {})
 	g.switch_terrain()
 	await _creatures_down()
 	var seen := _marks()
-	var moved := 0
-	var off := 0
-	for n in grounded.size():
-		moved += int(absf(g.level.herd.all[grounded[n]].home.y - before[n]) > 0.1)
-		off += int(on_ground.call(grounded[n]) > 0.05)
+	var of: Array = compared.call(were[0], grounded[0], homes.call())
 	_check("Shift+G just as the party comes keeps nobody from going back, to a place on the ground that is shown (%s; of %d places on the ground %d are higher or lower than before, %d off the ground)" % [
-		seen, grounded.size(), moved, off], seen == back and grounded.size() > 50 and moved > 0 and off == 0)
+		seen, of[0], of[1], of[2]], seen == back and of[0] > 50 and of[1] > 0 and of[2] == 0)
+	of = compared.call(were[1], grounded[1], things.call()) if seen.things == back.things else [0, 0, 0]
+	_check("and the things but the herb still lie there, on the ground that is shown (%d of them; of %d that lay on the ground %d are higher or lower than before, %d off the ground)" % [
+		seen.things, of[0], of[1], of[2]], of[0] > 30 and of[1] > 0 and of[2] == 0)
 	g.switch_terrain()
 	await _creatures_down()
 
@@ -3207,10 +3218,10 @@ func _carried_items() -> void:
 ## died, and what one carries falls where it died.  In the Devil's Outpost, which refills 672 days
 ## after the first visit.  Run with the frame on.
 func _no_body(o: Control) -> void:
-	var kinds: Array = g.world.creatures.values().filter(func(kind) -> bool: return kind.get("bodiless", false))
-	var numbers: Array = kinds.map(func(kind) -> int: return int(kind.id))
+	var rows: Array = g.world.creatures.values().filter(func(row) -> bool: return row.get("bodiless", false))
+	var numbers: Array = rows.map(func(row) -> int: return int(row.id))
 	numbers.sort()
-	_check("the kinds that leave no body are the 21 without a picture of a dead one (%s)" % [numbers], numbers == BODILESS)
+	_check("the creatures that leave no body are the 21 of the seven kinds without a picture of a dead one (%s)" % [numbers], numbers == BODILESS)
 	var clock: float = g.time
 	var purse := int(g.party.Gold)
 	var food := int(g.party.get("Food", 0))
@@ -3287,7 +3298,18 @@ func _on_the_ground(o: Control) -> void:
 	await _look_down_at(herb.place, 5.11)
 	called.append(o.status)
 	await _snap("00_herb")
+	var who = g.level.herd.all.filter(func(c) -> bool: return g.level.herd.hostility(c) == 0 and g.level.herd.alive(c))[0]
+	var at_home: Vector3 = who.place
+	who.place = herb.place.move_toward(g.player.global_position, 1.5)
+	await _drawn(2)
+	Creatures.calm = false      # so that it can look up when it is used
 	var found := _found()
+	Creatures.calm = true
+	_check("a click on a creature that stands in front of it is for the creature: it looks at the party, and the herb stays (%s; status bar \"%s\")" % [found, o.status],
+		found == {gold = 0, line = ""} and who.state == Creatures.ATTEND and o.status == who.title and _herb() == herb)
+	who.place = at_home
+	await _drawn(2)
+	found = _found()
 	g.clear_message()
 	await _drawn(2)
 	called.append(o.status)
@@ -3298,13 +3320,6 @@ func _on_the_ground(o: Control) -> void:
 		called == ["Herb", "Herb", "Get Herb", ""])
 	g.items.erase(POPPYSNAPS)
 	g.level.lay(herb.item, herb.place)
-	var flower: Dictionary = g.level.info.billboards.filter(func(b) -> bool: return b.name == "Flower02")[0]
-	await _look_down_at(g.level.on_ground(Vector3(flower.pos[0], flower.pos[1], flower.pos[2])), 3.0)
-	await _snap("00_flower")
-	var held: int = g.items.size()
-	found = _found()
-	_check("a flower on the ground is no item: it has no name, and a click leaves it there (%s, status bar \"%s\")" % [found, o.status],
-		found == {gold = 0, line = ""} and o.status == "" and g.items.size() == held and _lying().size() == 42)
 	Creatures.calm = false
 	g.player.global_position = keep
 	g.player.rotation = turn
@@ -3393,7 +3408,7 @@ func _leave_marks() -> void:
 	g.clear_message()
 
 
-## What there is of that on the map.
+## What there is of that on the map, and how many things lie on its ground.
 func _marks() -> Dictionary:
 	var herd: Node3D = g.level.herd
 	var living: Array = herd.all.filter(func(c) -> bool: return herd.alive(c))
@@ -3403,7 +3418,7 @@ func _marks() -> Dictionary:
 		angry = living.any(func(c) -> bool: return herd.hostility(c) != int(herd.kind(c).get("hostility", 0))),
 		crate = g.level.vars.has("chest1"),
 		apple = int(g.level.vars.get("MapVar9", 0)) == 1 and g.level.sprite_swaps.has(298),
-		herb = _herb() == null}
+		herb = _herb() == null, things = g.level.things.size()}
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.

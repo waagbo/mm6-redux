@@ -355,16 +355,18 @@ func _open_chest_with(item: int, name: String) -> bool:
 
 
 ## Slay the creature of this map that carries `item`, and search its body, or pick the item up from
-## where it fell if the creature leaves none: the game's line calls the item `unidentified`, and
-## names the gold the body gives if it gives any.
-func _take_from_carrier(item: int, name: String, unidentified: String) -> bool:
+## where it fell if the creature is of a kind that leaves none (`body` false): the game's line calls
+## the item `unidentified`, and names the gold the body gives if it gives any.
+func _take_from_carrier(item: int, name: String, unidentified: String, body := true) -> bool:
 	var who = bot.carrier(item)
 	if not _check("somebody in %s carries %s" % [main.level.info.title, name], who != null):
 		return false
 	var gold := int(main.party.Gold)
 	if not await bot.slay(who):
 		return false
-	if not (await bot.search_body(who) if main.level.herd.all.has(who) else await bot.pick_up(item)):
+	if not _check("the %s leaves %s" % [who.rec.name, "its body" if body else "no body"], main.level.herd.all.has(who) == body):
+		return false
+	if not (await bot.search_body(who) if body else await bot.pick_up(item)):
 		return false
 	gold = int(main.party.Gold) - gold
 	var line := "You found an item (%s)!" % unidentified if gold == 0 \
@@ -1118,7 +1120,7 @@ func _quest_113() -> bool:
 		return false
 	if not (await _travel("outb1") and await _go_to("zdwj02")):
 		return false
-	if not await _take_from_carrier(506, "the Devil Plans", "Message Scroll"):
+	if not await _take_from_carrier(506, "the Devil Plans", "Message Scroll", false):
 		return false
 	if not _check("the find is noted for the seer (quest bit 184)", _quest(184)):
 		return false
