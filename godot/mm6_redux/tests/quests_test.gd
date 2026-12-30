@@ -34,7 +34,7 @@ const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
-	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
+	96: "Oracle has no topic 77",       # she sends the party to Nicolai only after quests of her own (162 to 166)
 }
 
 ## The food a party sets out with on every quest.
@@ -45,8 +45,9 @@ const FOOD := 1000
 ## without being played again.
 const AFTER := {89: 88}
 
-## The building of the High Council, in Free Haven.
+## The building of the High Council, in Free Haven, and the quests that open its door to the Oracle.
 const COUNCIL := 165
+const COUNCIL_QUESTS := [86, 98, 110, 113, 116, 120, 200, 201]
 
 var main: Node
 var bot: RefCounted
@@ -207,6 +208,8 @@ func _table() -> Array:
 		[116, "Fix the prices of the nine stables", _quest_116],
 		# given in Free Haven
 		[113, "Destroy the Devil's Outpost", _quest_113],
+		# no quest of the game's list: the bit that the council quests set together
+		[167, "Go through the council's door to the Oracle", _council_door],
 	]
 
 
@@ -280,7 +283,8 @@ func _along(npc: int) -> bool:
 # ---- steps more than one quest takes ------------------------------------------------------
 
 ## What solving a quest leaves behind, for the quests that come after it: the dialogue
-## events that give it and take it back, and the items the party fetches in between.
+## events that give it and take it back, and in between the items the party fetches, the person
+## who `joins` it, or the quest `bit` it earns.
 ## Only quests the run proves are here; a quest that builds on a blocked one plays it.
 const SOLVED := {
 	81: {give = [], fetch = [], back = [1]},            # a new party has the letter and the quest
@@ -288,8 +292,14 @@ const SOLVED := {
 	83: {give = [3], fetch = [[543, "Goblinwatch Code"]], back = [4]},
 	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
 	90: {give = [18], fetch = [], back = [20]},         # 20: he slips away while the party rests
+	98: {give = [32], fetch = [], joins = 17, back = [33]},     # the Prince of Thieves
+	110: {give = [51], fetch = [[433, "Hourglass of Time"]], back = [52]},
 	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
+	113: {give = [61], fetch = [[506, "Devil Plans"]], back = [62]},
+	116: {give = [79], fetch = [], bit = 117, back = [80]},     # the nine keepers have agreed
+	120: {give = [87, 96], fetch = [], back = [89]},    # 96: the Hermit ends the winter
 	200: {give = [380, 101], fetch = [[502, "Letter from Zenofex"]], back = [102]},     # 102 gives 201; the party keeps the letter
+	201: {give = [], fetch = [], back = [380]},         # Slicker leaves the council
 }
 
 
@@ -298,17 +308,33 @@ const SOLVED := {
 ## The quest a scenario plays is walked and travelled through; the ones it builds on are
 ## played by their own scenarios and only taken as done here.
 func _assume(n: int) -> bool:
-	var q: Dictionary = SOLVED[n]
-	for e in q.give:
-		main.events.run_dialogue(e)
-	var given := _quest(n)
-	for it in q.fetch:
-		main.items[it[0]] = it[1]
-	for e in q.back:
+	var given := _assume_fetched(n)
+	for e in SOLVED[n].back:
 		main.events.run_dialogue(e)
 	main.clear_message()
 	return _check("quest %d is taken as solved (its own scripts give it and take it back)" % n,
 		given and not _quest(n))
+
+
+## The first half of _assume(): the party has taken quest `n` and has what it asks for, but has not
+## brought it back yet.  Whether the quest is in its list.
+func _assume_fetched(n: int) -> bool:
+	var q: Dictionary = SOLVED[n]
+	for e in q.give:
+		main.events.run_dialogue(e)
+	for it in q.fetch:
+		main.items[it[0]] = it[1]
+	if q.has("joins"):
+		main.with_party[q.joins] = main.world.npcs[str(q.joins)].name
+	if q.has("bit"):
+		main.qbits[q.bit] = ""
+	main.clear_message()
+	return _quest(n)
+
+
+## The council quests as solved but for those in `open`, and before them the two that lead to the first.
+func _assume_council(open: Array = []) -> bool:
+	return ([81, 82] + COUNCIL_QUESTS).all(func(n: int) -> bool: return open.has(n) or _assume(n))
 
 
 ## Walk into the building where `npc` is now (scripts move people) in the current map.
@@ -402,12 +428,6 @@ func _travel(to: String) -> bool:
 func _walk_to_free_haven() -> bool:
 	return await bot.cross_edge("outd2", 6400.0) and await bot.cross_edge("outc2", -6000.0) \
 		and _check("Free Haven is now one of the places Royal Lines goes (quest bit 178)", main.qbits.has(178))
-
-
-## A step the viewer cannot take yet: the scenario stops here, saying what is missing
-## (BLOCKED holds the word it has to name).
-func _lacks(what: String) -> bool:
-	return bot.fail("the viewer lacks " + what)
 
 
 ## The first event of the current map that takes the party to `map`.
@@ -786,15 +806,19 @@ func _quest_95() -> bool:
 
 
 ## 96, "Find the Third Eye and bring it to Prince Nicolai": he offers it once the Oracle
-## beneath the High Council in Free Haven has told the party to free Archibald (event 77);
-## the eye is in the well of Castle Ironfist (event 231) and buys Tanir's Bell.
+## beneath the High Council in Free Haven has told the party to free Archibald (event 77), which she
+## does after her own quests, the four memory crystals and the Control Cube.  The panel at the way in
+## turns the power on, and standing at the one before her door, the party opens it.  The eye is in the
+## well of Castle Ironfist (event 231) and buys Tanir's Bell.
 func _quest_96() -> bool:
-	if not (await _coach("outd3") and await _walk_to_free_haven()):
+	if not (_assume_council() and await _coach("outd3") and await _walk_to_free_haven()):
 		return false
-	if not _lacks("a way into the Oracle: event 153 of Free Haven leads in (MoveToMap, house 170), but no face or decoration of the map starts it, as faces start 150 to 152 beside it"):
+	if not await bot.go_on_from(COUNCIL, "oracle"):
 		return false
-	if not await _go_to("oracle"):
-		return false
+	for e in [[14, "the panel of the power"], [6, "the floor before the panel of the door"], [1, "the panel of the door"]]:
+		if not await _use_or_step(e[0], e[1]):
+			return false
+	await bot.doors_rest()
 	if not await _ask(8, 77):
 		return false
 	if not (await _go_to("outc2") and await _travel("outd3")):
@@ -1162,3 +1186,28 @@ func _quest_113() -> bool:
 	return _check("Temper takes the plans", not main.items.has(506) and not _quest(184)) \
 		and _check("award 4: destroyed the Devil's Post", main.awards.has(4)) \
 		and _check("quest 113 is done", not _quest(113))
+
+
+# ---- the council's door ----------------------------------------------------------------------
+
+## The way to the Oracle, by quest bit 167: a door in the High Council that shows once the party has
+## done the eight council quests.  Seven are taken as solved, and for the last (113) the party has the
+## plans: with Slicker Silvertongue gone, only the bit still keeps the door away.  Temper, in his castle
+## in the same town, takes the plans, and the way is there.
+func _council_door() -> bool:
+	if not (_assume_council([113]) and _check("of quest 113 only the plans are left to hand in", _assume_fetched(113))):
+		return false
+	if not (await _coach("outd3") and await _walk_to_free_haven() and await bot.enter_house(COUNCIL)):
+		return false
+	var there: Array = main.house.people().map(func(p: Dictionary) -> String: return p.kind)
+	await bot.leave_house()
+	if not _check("before that the High Council has five councillors and shows no way on (%s)" % [there],
+			there == ["npc", "npc", "npc", "npc", "npc"] and not _quest(167)):
+		return false
+	if not await _ask(6, 62):
+		return false
+	if not _check("award 4 is the last of the seven, and sets quest bit 167",
+			[2, 3, 4, 5, 6, 7, 32].all(func(award: int) -> bool: return main.awards.has(award)) and _quest(167)):
+		return false
+	return await bot.go_on_from(COUNCIL, "oracle") \
+		and _check("the party stands in the Oracle of Enroth", main.level.map == "oracle" and main.player.is_on_floor())
