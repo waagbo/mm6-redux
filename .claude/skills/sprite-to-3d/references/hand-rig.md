@@ -341,9 +341,9 @@ body without limbs" first, for the net.
   a length, and stop with an error when all bones start at one point. Hence `Skull`, `RightBones`, `RightFingers`.
 - **The generator lines the cloth in the colour of its outside.** `mend(s)` paints it by which way the skin faces (`inwards`):
   towards the other sheet below, the arm in the sleeve, the neck in the hood. Run it once, on the untouched download.
-- **No coarser meshes for the distance** in any of his files, the standing ones included (`meshes/generate_lods=false`): from
-  about ten metres Godot's coarser cloth let the lining through in black flecks. His lining is dyed lighter than the
-  sprite's, for the viewer shades it darker.
+- **Coarser meshes for the distance** let the lining through too, in black flecks from about ten metres, until only the
+  outside was drawn. Look at such a creature from 20 and 45 metres as well.
+- **His lining is dyed lighter** than the sprite's, for the viewer shades it darker.
 - **He hovers**, so `monsters.json` has his `hover`, and `keep_ground.py` shows +3 to +17% in every clip but the death.
   Never settle him.
 
