@@ -3097,7 +3097,9 @@ func _carried_items() -> void:
 	listed.sort()
 	_check("thirteen creatures carry an item, and no other does (%s)" % [", ".join(listed)], listed == CARRIERS)
 	# The Dragon's Lair, where nobody lives but Longfang Witherhide with the Dragon Claw.  It refills
-	# 672 days after the first visit, and again 672 days after that.
+	# 672 days after the first visit, and again 672 days after that.  Three times the clock moves on by
+	# days: a rested party stands that, the fourth time could kill it (party.gd day_passes).
+	g.team.setup(g.world.get("party", []))
 	g.saved.erase(LAIR)
 	g.enter(LAIR, {})
 	await _creatures_down()
