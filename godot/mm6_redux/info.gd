@@ -2,10 +2,10 @@ extends Control
 ## The box a right click on a creature shows while the button is held, as MM6.exe draws it
 ## (docs/FORMATS.md, "the creature's box"): the game's parchment in its frame (0x40f710),
 ## the creature's own pictures seen from the front, now standing, now attacking or
-## fidgeting (0x41cf21), its name, and its health bar (0x417ab0); with the Horn of Ros in
-## the party, its hit points as well.  Nothing else: the game shows no level, armour,
-## resistances or damage.  It is laid out in pixels of the game's 640x480 screen, at the
-## frame's scale.
+## fidgeting (0x41cf21), its name, its health bar (0x417ab0) and the states that spells have
+## left it in (0x41d1cf); with the Horn of Ros in the party, its hit points as well.  Nothing
+## else: the game shows no level, armour, resistances or damage.  It is laid out in pixels of
+## the game's 640x480 screen, at the frame's scale.
 
 const GameFont := preload("res://font.gd")
 const Parchment := preload("res://parchment.gd")
@@ -26,6 +26,7 @@ const CAP := 5.0
 const RED := 0.34               # at or below this share of its hit points the bar is red,
 const YELLOW := 0.67            # at or below this yellow, above it green (0x4b9390, 0x4b9388)
 const PICTURE_AT := 50.0        # the top of the creature's picture, moved by its kind's `lower`
+const STATES_AT := 12.0         # the states are written this far from the left edge, and end two lines and this above the lower one
 const INNER := Rect2(12.0, 12.0, BOX.x - 26.0, BOX.y - 26.0)    # where the picture is cut off
 const TICK := 1.0 / 128.0       # the game's timer tick
 const STAND := 128              # it stands for STAND + up to STAND ticks,
@@ -133,11 +134,19 @@ func bar() -> Dictionary:
 	return {wide = wide, fill = roundf(wide * clampf(share, 0.0, 1.0)), colour = colour}
 
 
-## The lines the box writes: the name, and the hit points if the party has the Horn of Ros.
+## The names of the states the creature is in, in the game's order; none from a build that is
+## too old to have them.
+func states() -> Array:
+	var names: Array = _texts.get("states", [])
+	return who.states.places().filter(func(place: int) -> bool: return place <= names.size()).map(func(place: int) -> String: return names[place - 1])
+
+
+## The lines the box writes: the name, the states, and the hit points if the party has the Horn of
+## Ros.
 func lines() -> Array:
 	if who == null:
 		return []
-	var out := [String(who.title)]
+	var out := [String(who.title)] + states()
 	if game.items.has(HORN):
 		out.append("%s: %d" % [_texts.get("hit_points", "Hit Points"), who.hp])
 	return out
@@ -216,8 +225,12 @@ func _draw() -> void:
 		_box.part(self, _pic[b.colour], Rect2(0.0, 0.0, b.fill, 6.0), Vector2(left, BAR_AT + FILL_DOWN))
 	_box.part(self, _pic.mhp_capl, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left - CAP, BAR_AT))
 	_box.part(self, _pic.mhp_capr, Rect2(0.0, 0.0, CAP, BAR_HIGH), Vector2(left + b.wide, BAR_AT))
-	if said.size() > 1:
-		_small.draw_centred(self, PackedStringArray([said[1]]), 0.0, BOX.x, BOX.y - _small.height - 12.0)
+	var y: float = BOX.y - 2.0 * _small.height - STATES_AT      # from the bottom up
+	for state in states():
+		y -= _small.height
+		_small.draw(self, state, Vector2(STATES_AT, y))
+	if game.items.has(HORN):
+		_small.draw_centred(self, PackedStringArray([said[-1]]), 0.0, BOX.x, BOX.y - _small.height - 12.0)
 
 
 ## A picture drawn in `place`, only where it is inside `inside`.

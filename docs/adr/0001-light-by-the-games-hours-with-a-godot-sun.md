@@ -10,6 +10,10 @@ dark it gets stay the game's, so scripts, opening hours and the player's sense o
 falls still match the game. A Shift key, like the viewer's other switches, holds the world at
 daylight for checks and screenshots that need to see it.
 
+The sun is also drawn in the sky, where the light comes from. The game shades walls and ground by
+where its sun is, but shows none, though its files hold a picture of one. Here the shadows and the
+glints on the sea point at one spot in the sky, which looked wrong while it was empty.
+
 ## Considered options
 
 - **Exactly the game's look.** Dim the world's light and swap the sky picture, with no moving

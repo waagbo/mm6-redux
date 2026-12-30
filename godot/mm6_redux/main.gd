@@ -631,8 +631,8 @@ func restore_mouse() -> void:
 ## Use what is aimed at (`at`: a window position for the free pointer), as a click in the
 ## game does (0x420aef): a dead creature is searched, a peaceful one stops and looks at you,
 ## and at a hostile one the party attacks (combat.gd).  It attacks too when that one is still
-## dying: the attack is then for the nearest other (0x42a015).  An item on the ground is picked up
-## (0x4207fc).  Anything else runs its script.
+## dying: the attack is then for the nearest other (0x42a015).  One that is held is left alone.  An
+## item on the ground is picked up (0x4207fc).  Anything else runs its script.
 func use(at = null) -> void:
 	if _changing or house.visible or book_open() or maps_open():
 		return
@@ -642,6 +642,8 @@ func use(at = null) -> void:
 		if combat.in_reach(who.place):
 			combat.search(who)
 			return
+	elif who != null and herd.alive(who) and herd.is_held(who):     # stone or paralysed: nothing (0x420bd6)
+		return
 	elif who != null and herd.hostility(who) != 0:
 		combat.attack(at)
 		return

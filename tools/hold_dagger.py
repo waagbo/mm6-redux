@@ -136,7 +136,7 @@ def boxed(glb):
 
 def move(glb, shift):
     """Move the body by `shift`, in the model's units, through the whole of its clip."""
-    root = next(i for i, n in enumerate(glb.doc["nodes"]) if n.get("name") == "Hips")
+    root = glb.top()
     above = [i for i, n in enumerate(glb.doc["nodes"]) if root in n.get("children", [])]
     turn = np.linalg.inv(rest_world(glb, above[0])[:3, :3]) if above else np.eye(3)
     clip = glb.doc["animations"][0]

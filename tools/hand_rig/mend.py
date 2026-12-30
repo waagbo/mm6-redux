@@ -13,6 +13,10 @@ mend(skin) returns [(where, [wrong colours], right colour)], and after these, if
 darker than the right colour a texel may stay (painted()'s weave). where is either True for each vertex painted wrong,
 and the patch then ends along the edges of the triangles (cleric.py), or some measures of each vertex, (n, k) numbers:
 the patch is where all k are above 0, also between the vertices, so its edge can cross a triangle (thief.py).
+
+ONE_SIDED = True in the file has only the outside of the skin drawn, in the model and in every clip built from it. That is
+for cloth of two layers close together: a lining that comes through its outside as the cloth moves then turns its back to
+whoever looks, and is not seen. The skin must be closed, or there are holes in it.
 """
 import argparse
 import importlib
@@ -128,6 +132,11 @@ def main():
     raw = io.BytesIO()
     Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)).save(raw, "JPEG", quality=95, subsampling=0)
     put_texture(glb, raw.getvalue())
+    if getattr(creature, "ONE_SIDED", False):
+        _, times = np.unique(np.sort(own[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), 1), axis=0, return_counts=True)
+        assert (times == 2).all(), f"the skin is open along {(times != 2).sum()} edges"
+        for material in glb.doc["materials"]:
+            material["doubleSided"] = False
     glb.save(a.out or model)
 
 

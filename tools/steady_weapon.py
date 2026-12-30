@@ -18,6 +18,7 @@ on what is there is not applied.
     python tools/steady_weapon.py mage goblin archer --clips attack --bend
 """
 import argparse
+import copy
 from pathlib import Path
 
 import numpy as np
@@ -74,7 +75,7 @@ def slerp(a, b, share):
 
 
 class Clip:
-    """One animation, sampled at its rotation keys: per-key local translation and rotation of every node."""
+    """One animation, sampled at its rotation keys: per-key local translation, rotation and scale of every node."""
 
     def __init__(self, glb, animation):
         nodes = glb.doc["nodes"]
@@ -83,13 +84,14 @@ class Clip:
         depth = lambda i: 0 if i not in self.above else 1 + depth(self.above[i])
         self.order = sorted(range(len(nodes)), key=depth)
         self.rest = np.array([n.get("rotation", [0, 0, 0, 1]) for n in nodes], float)
-        self.scale = np.array([n.get("scale", [1, 1, 1]) for n in nodes], float)
         rotations = [c for c in animation["channels"] if c["target"]["path"] == "rotation"]
         inputs = {animation["samplers"][c["sampler"]]["input"] for c in rotations}
         assert len(inputs) == 1, "rotation channels with different key times are not handled"
         self.times = glb.get(inputs.pop()).ravel()
         self.q = np.tile(self.rest, (len(self.times), 1, 1))
         self.t = np.tile(np.array([n.get("translation", [0, 0, 0]) for n in nodes], float), (len(self.times), 1, 1))
+        self.scale = np.tile(np.array([n.get("scale", [1, 1, 1]) for n in nodes], float), (len(self.times), 1, 1))
+        self.still = self.t[:1].copy(), self.q[:1].copy(), self.scale[:1].copy()
         self.output = {}                         # node -> accessor holding its rotation keys
         for c in animation["channels"]:
             sampler, node, path = animation["samplers"][c["sampler"]], c["target"]["node"], c["target"]["path"]
@@ -97,15 +99,21 @@ class Clip:
             values = glb.get(sampler["output"]).astype(float)
             if path == "rotation":
                 self.q[:, node], self.output[node] = values, sampler["output"]
-            elif path == "translation":
-                at = glb.get(sampler["input"]).ravel()
-                self.t[:, node] = np.stack([np.interp(self.times, at, values[:, k]) for k in range(3)], axis=1)
+            elif path in ("translation", "scale"):
+                at, of = glb.get(sampler["input"]).ravel(), self.t if path == "translation" else self.scale
+                of[:, node] = np.stack([np.interp(self.times, at, values[:, k]) for k in range(3)], axis=1)
             else:
                 raise AssertionError(f"{path} channels are not handled")
 
+    def at_rest(self):
+        """The same skeleton as a clip of one key, in which it stands as it was built."""
+        out = copy.copy(self)
+        out.t, out.q, out.scale = self.still
+        return out
+
     def world(self):
         """World matrix of every node at every key: (keys, nodes, 4, 4)."""
-        local = matrix(self.t, self.q, np.broadcast_to(self.scale, self.t.shape))
+        local = matrix(self.t, self.q, self.scale)
         out = np.empty_like(local)
         for i in self.order:
             out[:, i] = out[:, self.above[i]] @ local[:, i] if i in self.above else local[:, i]
@@ -148,7 +156,7 @@ def steady(glb, clip, side, hand, chain, weapon, height, rng, measure=False, ben
         negative where it is inside."""
         m = root
         for k, n in enumerate(arm):
-            m = m @ matrix(clip.t[:, n], q[:, k], np.broadcast_to(clip.scale[n], clip.t[:, n].shape))
+            m = m @ matrix(clip.t[:, n], q[:, k], clip.scale[:, n])
         at = np.einsum("kij,pj->kpi", m[:, :3, :3], blade) + m[:, None, :3, 3]
         square = (at ** 2).sum(-1)[:, :, None] + (surface ** 2).sum(-1)[:, None, :] - 2 * at @ surface.transpose(0, 2, 1)
         nearest = square.argmin(-1)

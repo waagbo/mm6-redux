@@ -1,7 +1,7 @@
 extends RefCounted
 ## Armageddon (docs/FORMATS.md, "Spells"), from the cast (MM6.exe 0x4299e1) until its blow
 ## (0x4017d4): for SHAKES seconds the ground shakes, and then it hurts every creature on the
-## map and every member of the party.  spells.gd starts it and says who may; combat.gd, whose
+## map that is not held and every member of the party.  spells.gd starts it and says who may; combat.gd, whose
 ## missiles its rocks are, keeps it and lets its time run.
 
 const SPELL := 98

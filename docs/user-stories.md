@@ -106,8 +106,10 @@ As a player, I want to cast my members' spells, so that magic is worth choosing.
 | C opens the selected member's Spellbook with the spells it knows, and a second click on one casts it | yes | Self-test: `C opens the Spellbook in the frame`; Focused tests: `a second click closes the book and casts it` |
 | The right button on a spell shows what it does and costs | yes | Self-test: `held on Spirit Arrow it shows a box` |
 | F and Ctrl+click cast the member's quick spell | yes | Focused tests: `F casts it: 7 spell points to`, `Ctrl+click casts Roderick's Spirit Arrow at the creature clicked` |
-| 56 of the 99 spells cost and do what they do in the game: 37 that attack, and 19 that last a while on a member or the party | yes | Focused tests: `it always hits, armour class 200 or not`, `with no spell points nothing is cast and nothing spent`, `its cost and sound, whom it is for, what it adds`, `a rest ends every active spell` |
-| The other 43 spells work: healing, sight, flight, spells that change a creature, and the rest | no | none |
+| 69 of the 99 spells cost and do what they do in the game: 37 that attack, 19 that last a while on a member or the party, and 13 that change a creature | yes | Focused tests: `it always hits, armour class 200 or not`, `with no spell points nothing is cast and nothing spent`, `its cost and sound, whom it is for, what it adds`, `a rest ends every active spell`, `puts the creature it is cast at into its state`, `reaches at once whom it is for`, `Dispel Magic ends all eight states` |
+| A creature that is stone, paralysed, charmed, cursed, shrunk, slow or afraid acts so, and its box says what it is | yes | Focused tests: `it cannot be hit, but it is alive and in view`, `is peaceful while charmed`, `of 200 blows, arrows and fire bolts of a cursed creature`, `a shrunk one's blow and its fire bolt`, `a slow Goblin walks`, `runs from the party`; Self-test: `it names the states a creature is in` |
+| Reanimate raises a dead creature that is not too strong, whole and as hostile or peaceful as its kind | yes | Focused tests: `Reanimate raises a dead Goblin of up to 10, 20 or 30 hit points`, `with nobody dead in view`, `is as hostile as its kind again`, `leaves the party in peace`, `gets up from as it lies` |
+| The other 29 spells work: healing, sight, flight, and the rest | no | none |
 | Members learn spells from Books of Learning and cast from Spell Scrolls | no | none |
 
 ### US-8: Rest and wait
@@ -135,7 +137,8 @@ As a player, I want the world to follow the clock, so that the hour and the day 
 | --------- | ----- | ----- |
 | T or the frame's spine opens the Calendar with the time, the date and the moon | yes | Self-test: `T opens it in the frame, with the book's sound`, `on Monday 1 January 1165 at 9:00 am it writes the game's lines` |
 | Outdoors the sunlight moves from east to west, night falls and the party's own light shows what is near | yes | Self-test: `the sun shines from where the clock has it`, `at midnight there is no sun` |
-| The sun itself stands in the sky, and the sea shows it as small broken glints | no | none |
+| The sun itself stands in the sky, where the light comes from | yes | Focused tests: `the sun stands in the sky where the light comes from`, `it comes as the night ends, and is not there yet at 5:00`, `it fades as night falls, and is gone at 21:00`, `it shows in each of the game's` |
+| The sea shows a low sun as small broken glints | yes | Focused tests: `the sun glints in small pieces on the`, `the sea does not mirror the sun in the sky besides`; by hand: [The sun on the sea looks right](testing.md#the-sun-on-the-sea-looks-right) |
 | An outdoor map's sky changes from day to day | yes | Self-test: `New Sorpigal has the game's first sky when the party first comes to it`, `on another day it is chosen again` |
 | Timers run by the clock, and wells fill again after a day away | yes | Self-test: `a timer of each day has not fired at 23:59`, `the well of Luck is full on a first visit` |
 | A map refills when its Refill Days have passed, and before that its living creatures are back where they started | yes | Self-test: `it refills 168 days after the refill, not before`, `back on the last day before a refill, the dead are dead, the chest is empty and the herb is gone` |

@@ -157,6 +157,7 @@ class Skeleton:
         self.head = {b[0]: self.joints[b[1]] for b in bones}
         self.tail = {b[0]: self.joints[b[2]] for b in bones}
         self.skin = {}                              # bone -> places of skin that it leads (build.py fills it in)
+        self.out = {}                               # bone -> the way its third axis points, where that matters (a net's)
 
     @classmethod
     def humanoid(cls, joints, extra=()):
