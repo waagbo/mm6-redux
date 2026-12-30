@@ -23,6 +23,14 @@ const LAIR := "zddb01"  # the Dragon's Lair, where Longfang Witherhide lives
 const NEXT_LAIR := "zddb02"     # an empty one
 const CLAW := 455       # the Dragon Claw he carries
 const CLAW_BIT := 185   # the quest bit that goes with it, "for the seer"
+const OUTPOST := "zdwj02"       # the Devil's Outpost, where nobody lives but devils
+const PLANS := 506      # the Devil Plans that the Devil of Baa carries
+const PLANS_BIT := 184  # and their quest bit
+## The kinds of creature that leave no body, by their number in the game's monster table: Sea
+## Serpents, devils, Air, Fire and Water Elementals, and Patrol Units.
+const BODILESS := [25, 26, 27, 28, 29, 30, 49, 50, 51, 55, 56, 57, 58, 59, 60, 148, 149, 150, 151, 152, 153]
+const POPPYSNAPS := 160 # one of New Sorpigal's 42 things on the ground, called "Herb",
+const HERB := Vector2(-71.28, 179.52)   # and where it lies
 
 const BODY_HIGH := 0.2      # metres above the ground at which a body is looked at
 
@@ -967,6 +975,8 @@ func _screen_frame() -> void:
 	await _price_fixing()
 	await _refills()
 	await _carried_items()
+	await _no_body(o)
+	await _on_the_ground(o)
 	await _sky_by_day(o)
 	await _light(o)
 	await _spellbook(o)
@@ -1207,12 +1217,42 @@ func _combat(o: Control) -> void:
 ## Stand the party `metres` from the middle of the body `c`, looking down at it, once the eye has
 ## come to rest.
 func _aim_at_body(c, metres: float) -> void:
-	_face(c, metres - c.radius)
+	await _look_down_at(c.place, metres)
+
+
+## The same for what lies at `place`.
+func _look_down_at(place: Vector3, metres: float) -> void:
+	_go_to_clear_side(place, metres)
+	_face({place = place, radius = 0.0}, metres)
 	await _frames(30)
-	var off: Vector3 = g.player.global_position - c.place
+	var off: Vector3 = g.player.global_position - place
 	var flat := Vector3(off.x, 0.0, off.z).normalized() * sqrt(metres * metres - off.y * off.y)
-	g.player.global_position = c.place + flat + Vector3(0.0, off.y, 0.0)
-	_turn(g.player.camera.global_position, c.place + Vector3(0.0, BODY_HIGH, 0.0))
+	g.player.global_position = place + flat + Vector3(0.0, off.y, 0.0)
+	_turn(g.player.camera.global_position, place + Vector3(0.0, BODY_HIGH, 0.0))
+	await _drawn(2)
+
+
+## Put the party on a side of `place` from which it can stand `metres` away with nothing under its
+## feet but the floor and nothing in its view: the side it is on, or else the next one round.
+func _go_to_clear_side(place: Vector3, metres: float) -> void:
+	var to: Vector3 = g.player.global_position - place
+	var side := Vector3(to.x, 0.0, to.z).normalized() if Vector2(to.x, to.z).length() > 0.1 else Vector3.RIGHT
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = SphereShape3D.new()
+	room.shape.radius = 0.6
+	room.collision_mask = Creatures.L_WORLD
+	for k in 8:
+		var at := place + side.rotated(Vector3.UP, TAU * k / 8.0) * metres
+		var floor_there: Dictionary = g.level.ray(at + Vector3(0.0, 2.0, 0.0), at - Vector3(0.0, 2.0, 0.0))
+		if floor_there.is_empty():
+			continue
+		at = floor_there.position
+		room.transform.origin = at + Vector3(0.0, 0.7, 0.0)
+		if g.level.get_world_3d().direct_space_state.intersect_shape(room, 1).is_empty() \
+				and g.level.sees(at + Vector3(0.0, g.player.EYE, 0.0), place + Vector3(0.0, BODY_HIGH, 0.0)):
+			g.player.global_position = at
+			return
+	_check("the party can stand %.2f m from %v" % [metres, place], false)
 
 
 ## The box a right click on a creature shows (info.gd): where it opens, the creature's
@@ -2979,9 +3019,9 @@ func _days_counted() -> int:
 func _refills() -> void:
 	if g.rest == null:
 		return
-	const MARKED := {dead = true, hurt = true, away = true, angry = true, crate = true, apple = true}
-	const BACK := {dead = true, hurt = false, away = false, angry = false, crate = true, apple = true}
-	const NEW := {dead = false, hurt = false, away = false, angry = false, crate = false, apple = false}
+	const MARKED := {dead = true, hurt = true, away = true, angry = true, crate = true, apple = true, herb = true}
+	const BACK := {dead = true, hurt = false, away = false, angry = false, crate = true, apple = true, herb = true}
+	const NEW := {dead = false, hurt = false, away = false, angry = false, crate = false, apple = false, herb = false}
 	var clock: float = g.time
 	var gold := int(g.party.Gold)
 	var food := int(g.party.get("Food", 0))
@@ -2992,7 +3032,7 @@ func _refills() -> void:
 	await _leave_marks()
 	seen.append(_marks())
 	seen.append(await _return_on(170, "20:00"))
-	_check("back on the last day before a refill, the dead are dead and the chest is empty, but who was hurt, led away and angry is at its place, whole and peaceful (%s)" % [seen],
+	_check("back on the last day before a refill, the dead are dead, the chest is empty and the herb is gone, but who was hurt, led away and angry is at its place, whole and peaceful (%s)" % [seen],
 		seen == [NEW, MARKED, BACK])
 	for i in 10:        # the well's timer catches up with the clock
 		g.pass_time(1.0)
@@ -3003,7 +3043,7 @@ func _refills() -> void:
 	g.pass_time(1.0)
 	await _drawn(2)
 	drinks.append(_says(110))
-	_check("just after midnight, 168 days after the first visit and four hours after the last, the map is as on a first visit: its sky the first one, its well of Luck full (%s, %s)" % [
+	_check("just after midnight, 168 days after the first visit and four hours after the last, the map is as on a first visit: its herb back on the ground, its sky the first one, its well of Luck full (%s, %s)" % [
 		seen, drinks], seen == [NEW, "sky01"] and drinks == ["Refreshing!", "+2 Luck permanent"])
 	await _leave_marks()
 	seen = [await _return_on(338, "23:00")]
@@ -3166,27 +3206,148 @@ func _carried_items() -> void:
 	await _home_again(clock, purse, food, [LAIR, NEXT_LAIR])
 
 
+## The kinds that leave no body (docs/FORMATS.md, "What a body gives"): they are gone once they have
+## died, and what one carries falls where it died.  In the Devil's Outpost, which refills 672 days
+## after the first visit.  Run with the frame on.
+func _no_body(o: Control) -> void:
+	var kinds: Array = g.world.creatures.values().filter(func(kind) -> bool: return kind.get("bodiless", false))
+	var numbers: Array = kinds.map(func(kind) -> int: return int(kind.id))
+	numbers.sort()
+	_check("the kinds that leave no body are the 21 without a picture of a dead one (%s)" % [numbers], numbers == BODILESS)
+	var clock: float = g.time
+	var purse := int(g.party.Gold)
+	var food := int(g.party.get("Food", 0))
+	g.team.setup(g.world.get("party", []))
+	g.saved.erase(OUTPOST)
+	g.enter(OUTPOST, {})
+	await _creatures_down()
+	g.items.erase(PLANS)
+	g.qbits.erase(PLANS_BIT)
+	var first: int = g.day()
+	var herd: Node3D = g.level.herd
+	var devil = _carrier()
+	var others: Array = herd.all.filter(func(c) -> bool: return c != devil)
+	herd.wound(devil, 10000)
+	await _drawn(2)
+	var dying: bool = herd.all.has(devil) and not herd.alive(devil) and g.level.loose.is_empty()
+	await _fell(devil)
+	var lies: Array = g.level.loose.duplicate()
+	_check("the Devil of Baa is gone once it has died, not while it dies, and its plans lie on the ground where it died (%s)" % [_lying()],
+		dying and not herd.all.has(devil) and not g.level.population.has(devil.entry) and _lying() == ["Devil Plans"]
+		and lies[0].place.distance_to(devil.place) < 0.05)
+	for c in others:
+		herd.wound(c, 10000)
+	for c in others:
+		await _fell(c)
+	_check("the %d other devils carry nothing: they are gone and leave nothing (%d there, %s)" % [others.size(), herd.all.size(), _lying()],
+		others.size() >= 6 and herd.all.is_empty() and _lying() == ["Devil Plans"])
+	var seen := [await _carrier_on(first + 671, OUTPOST)]
+	await _look_down_at(devil.place, 5.13)
+	var far := _found()
+	var called := [o.status]
+	await _look_down_at(devil.place, 5.11)
+	called.append(o.status)
+	await _snap("00_devil_plans")
+	var found := _found()
+	_check("the plans, left for 671 days, still lie there; the party picks them up from 511 units away and not from 513, with the game's line and the quest bit for the seer (%s, %s, then %s)" % [seen, far, found],
+		seen == ["gone"] and far == {gold = 0, line = ""} and found == {gold = 0, line = "You found an item (Message Scroll)!"}
+		and g.items.get(PLANS, "") == "Devil Plans" and g.qbits.has(PLANS_BIT) and _lying().is_empty())
+	_check("the status bar names them from there, and says that the party can get them from here (%s)" % [called],
+		called == ["Message Scroll", "Get Message Scroll"])
+	g.items.erase(PLANS)
+	g.clear_message()
+	await _drawn(2)
+	found = _found()
+	_check("where they lay there is nothing more to find (%s, status bar \"%s\")" % [found, o.status],
+		found == {gold = 0, line = ""} and not g.items.has(PLANS) and o.status == "")
+	seen = [await _carrier_on(first + 671, OUTPOST), _lying(), await _carrier_on(first + 672, OUTPOST), _lying()]
+	g.level.herd.wound(_carrier(), 10000)
+	seen.append_array([await _carrier_on(first + 672, OUTPOST), _lying()])
+	_check("after the refill, not before, the devil lives and has them again; left while it dies, it is gone and they lie there on the return (%s)" % [seen],
+		seen == ["gone", [], "alive", [], "gone", ["Devil Plans"]])
+	g.qbits.erase(PLANS_BIT)
+	await _home_again(clock, purse, food, [OUTPOST, NEXT_LAIR])
+
+
+## What the map's file puts on the ground (docs/FORMATS.md, "Things on the ground"), in New Sorpigal;
+## that it is gone until the refill is looked at with the refills.  Run with the frame on.
+func _on_the_ground(o: Control) -> void:
+	await _creatures_down()
+	var keep: Vector3 = g.player.global_position
+	var turn: Vector3 = g.player.rotation
+	g.items.erase(POPPYSNAPS)
+	var there := _lying().size()
+	var herb := _herb()
+	Creatures.calm = true       # nobody walks into the way
+	for c in g.level.herd.all:
+		if c.place.distance_to(herb.place) < 12.0:
+			c.place = g.level.floor_at(c.place.x + 24.0, c.place.z)
+	await _look_down_at(herb.place, 12.0)
+	var called := [o.status]
+	await _look_down_at(herb.place, 5.13)
+	called.append(o.status)
+	var far := _found()
+	await _look_down_at(herb.place, 5.11)
+	called.append(o.status)
+	await _snap("00_herb")
+	var found := _found()
+	g.clear_message()
+	await _drawn(2)
+	called.append(o.status)
+	_check("a herb that the map's file put on the ground is picked up from 511 units away and not from 513, and is gone (%s, then %s; %d of %d things left)" % [far, found, _lying().size(), there],
+		there == 42 and far == {gold = 0, line = ""} and found == {gold = 0, line = "You found an item (Herb)!"}
+		and g.items.get(POPPYSNAPS, "") == "Poppysnaps" and _lying().size() == 41 and _herb().is_empty())
+	_check("the status bar names it from afar, and says that the party can get it from near (%s)" % [called],
+		called == ["Herb", "Herb", "Get Herb", ""])
+	g.items.erase(POPPYSNAPS)
+	g.level.lay(herb.thing, herb.place)
+	var flower: Dictionary = g.level.info.billboards.filter(func(b) -> bool: return b.name == "Flower02")[0]
+	await _look_down_at(g.level.on_ground(Vector3(flower.pos[0], flower.pos[1], flower.pos[2])), 3.0)
+	await _snap("00_flower")
+	var held: int = g.items.size()
+	found = _found()
+	_check("a flower on the ground is no item: it has no name, and a click leaves it there (%s, status bar \"%s\")" % [found, o.status],
+		found == {gold = 0, line = ""} and o.status == "" and g.items.size() == held and _lying().size() == 42)
+	Creatures.calm = false
+	g.player.global_position = keep
+	g.player.rotation = turn
+	g.player.camera.rotation = Vector3.ZERO
+
+
+## The herb that lies at HERB, as level.gd has it (`loose`), or {}.
+func _herb() -> Dictionary:
+	for lies in g.level.loose:
+		if Vector2(lies.place.x, lies.place.z).distance_to(HERB) < 0.1:
+			return lies
+	return {}
+
+
+## The names of the things that lie on the ground of this map and can be picked up.
+func _lying() -> Array:
+	return g.level.loose.map(func(lies) -> String: return lies.thing.name)
+
+
 ## The creature on the map that carries an item, or its body, or null.
 func _carrier():
 	var there: Array = g.level.herd.all.filter(func(c) -> bool: return c.rec.has("carries"))
 	return there[0] if not there.is_empty() else null
 
 
-## The party leaves the Dragon's Lair for the empty map beside it and comes back at noon of day
-## `day`: how Longfang is then.
-func _carrier_on(day: int) -> String:
+## The party leaves for an empty map and comes back to `map` at noon of day `day`: how the one who
+## carries an item is then.
+func _carrier_on(day: int, map := LAIR) -> String:
 	g.enter(NEXT_LAIR, {})
 	await _until(day, "12:00")
-	g.enter(LAIR, {})
+	g.enter(map, {})
 	await _creatures_down()
 	var c = _carrier()
 	return "gone" if c == null else "alive" if g.level.herd.alive(c) else "dead"
 
 
-## Kill creature `c`, and wait until its body lies still.
+## Kill creature `c`, and wait until its body lies still, or until it is gone if it leaves none.
 func _fell(c) -> void:
 	g.level.herd.wound(c, 10000)
-	while c.state != Creatures.DEAD or c.ragdoll != null:
+	while g.level.herd.all.has(c) and (c.state != Creatures.DEAD or c.ragdoll != null):
 		await _drawn(1)
 
 
@@ -3215,7 +3376,7 @@ func _creatures_down() -> void:
 
 
 ## What the party can leave behind in New Sorpigal: a hostile creature dead, a peaceful one hurt,
-## angry and 8 m from its place, the crate of event 75 empty and the apple of event 111 picked.
+## angry and 8 m from its place, the crate of event 75 empty, the apple of event 111 and a herb picked.
 ## What the map keeps of its creatures is brought up to date once a frame.
 func _leave_marks() -> void:
 	var herd: Node3D = g.level.herd
@@ -3228,6 +3389,9 @@ func _leave_marks() -> void:
 	calm[0].place = g.level.floor_at(calm[0].home.x + 8.0, calm[0].home.z)
 	g.events.run(75)
 	g.events.run(111)
+	if not _herb().is_empty():
+		g.combat.pick_up(_herb())
+		g.items.erase(POPPYSNAPS)
 	await _drawn(2)
 	g.clear_message()
 
@@ -3241,7 +3405,8 @@ func _marks() -> Dictionary:
 		away = living.any(func(c) -> bool: return Vector2(c.place.x - c.home.x, c.place.z - c.home.z).length() > 1.0),
 		angry = living.any(func(c) -> bool: return herd.hostility(c) != int(herd.kind(c).get("hostility", 0))),
 		crate = g.level.vars.has("chest1"),
-		apple = int(g.level.vars.get("MapVar9", 0)) == 1 and g.level.sprite_swaps.has(298)}
+		apple = int(g.level.vars.get("MapVar9", 0)) == 1 and g.level.sprite_swaps.has(298),
+		herb = _herb().is_empty()}
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.

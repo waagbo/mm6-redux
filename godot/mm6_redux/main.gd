@@ -601,6 +601,13 @@ func creature(at = null, reach := REACH) -> RefCounted:
 	return null if ray.is_empty() else level.creature_at(ray[0], ray[1])
 
 
+## What is aimed at if it lies on the ground for the party to pick up (level.gd `loose`), however
+## far off, else {}.
+func lying(at = null) -> Dictionary:
+	var ray := aim(at, SEEN)
+	return {} if ray.is_empty() else level.lying(ray[0], ray[1])
+
+
 ## The box of the creature at the pointer (`at`, a window position) or the crosshair
 ## (null), or none if no creature is there.
 func look_at_creature(at = null) -> void:
@@ -625,18 +632,23 @@ func restore_mouse() -> void:
 ## Use what is aimed at (`at`: a window position for the free pointer), as a click in the
 ## game does (0x420aef): a dead creature is searched, a peaceful one stops and looks at you,
 ## and at a hostile one the party attacks (combat.gd).  It attacks too when that one is still
-## dying: the attack is then for the nearest other (0x42a015).  Anything else runs its script.
+## dying: the attack is then for the nearest other (0x42a015).  An item on the ground is picked up
+## (0x4207fc).  Anything else runs its script.
 func use(at = null) -> void:
 	if _changing or house.visible or book_open() or maps_open():
 		return
 	var herd: Node3D = level.herd
 	var who = creature(at, combat.PICK)
 	if who != null and who.state == herd.DEAD:
-		if who.place.distance_to(player.global_position) <= combat.SEARCH:
+		if combat.in_reach(who.place):
 			combat.search(who)
 			return
 	elif who != null and herd.hostility(who) != 0:
 		combat.attack(at)
+		return
+	var lies := lying(at)
+	if not lies.is_empty() and combat.in_reach(lies.place):
+		combat.pick_up(lies)
 		return
 	who = creature(at)
 	var event := target(at)
@@ -1172,8 +1184,13 @@ func _process(delta: float) -> void:
 			_lay_message()
 	var event := target()
 	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var usable := (event != 0 or who != null) and not panel_open()
-	var hint: String = (who.title if who != null else level.info.events[str(event)].hint) if usable else ""
+	var lies := lying() if not panel_open() else {}
+	var usable: bool = (event != 0 or who != null or not lies.is_empty() and combat.in_reach(lies.place)) and not panel_open()
+	var hint := ""
+	if not lies.is_empty():
+		hint = combat.words_for(lies)
+	elif usable:
+		hint = who.title if who != null else level.info.events[str(event)].hint
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
 	_hint.text = "E: " + (hint if hint != "" else "use") if usable and not named else ""

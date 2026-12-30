@@ -15,7 +15,8 @@ extends Node3D
 ## lands when its swing ends.  One that shoots does so from wherever it sees the party, and
 ## goes round the party while it recovers.  A hit turns a creature and its kind round it
 ## hostile and makes it stagger; low on hit points it runs, and at none it dies and leaves a
-## body that can be searched.  combat.gd does the rolls.
+## body that can be searched.  A kind without a picture of a dead one leaves none: it is gone
+## once it has died, and an item it carries falls to the ground.  combat.gd does the rolls.
 ##
 ## Whoever is alive goes back to where it started, whole and as peaceful as its kind, as the
 ## party comes to the map, when Exit or Esc passes more than four hours of a rest or a wait, and
@@ -35,9 +36,6 @@ extends Node3D
 ## - A model creature with a skeleton that is killed falls as a ragdoll (`_ragdoll`) instead of
 ##   playing its death clip, and lies as it fell.  The push of an explosion that throws it is the
 ##   game's (combat.gd, `_burst`); any other death topples it away from the party.
-## - Every creature leaves a body.  In the game devils, Air, Fire and Water Elementals, Patrol
-##   Units and Sea Serpents have no picture of a dead one: they are gone once they have died, and
-##   an item one of them carries falls to the ground (0x44c1ec).
 
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const L_WORLD := 1          # the level's layer of solid things
@@ -571,6 +569,8 @@ func _think(c: Creature, delta: float, party: Vector3) -> void:
 		DYING:
 			if c.left <= 0.0:
 				c.state = DEAD
+				if c.kind.get("bodiless", false):
+					vanish(c)
 			return
 		STUNNED:
 			if c.left > 0.0:
@@ -750,7 +750,17 @@ func _die(c: Creature) -> void:
 	_sound(c, 1)
 
 
-## The body is searched: it is gone.
+## A creature whose kind leaves no body has died: it is gone, and what it carries falls where it
+## died (0x44c1ec, 0x44c204).
+func vanish(c: Creature) -> void:
+	if c.ragdoll != null:
+		_drop_ragdoll(c)
+	if c.rec.has("carries"):
+		level.lay(c.rec.carries, c.place)
+	remove(c)
+
+
+## The body is searched, or there is none: it is gone.
 func remove(c: Creature) -> void:
 	c.kept.gone = true
 	all.erase(c)
