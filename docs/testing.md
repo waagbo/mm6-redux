@@ -73,4 +73,4 @@ When: a creature's model, rig or clip is made or changed. The sheets come from B
 
 1. Start a map that has the creature: `<godot> --path godot/mm6_redux -- --map d06`, with `--window` after `queue.py`.
 2. Go up to one of each kind. Let it come and strike, hit it, and kill it.
-3. It passes when it stands on the ground at the size of the sprite, its skin is smooth and shaded as the sheets show it, and its body lies on the ground when it is dead.
+3. It passes when it stands on the ground (or hovers as the sprite does) at the size of the sprite, its skin is smooth and shaded as the sheets show it, and its body lies on the ground when it is dead.
