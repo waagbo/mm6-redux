@@ -437,7 +437,7 @@ The screen frame (the game draws at 640x480)
     of its kind ((number - 1) / 3; plain peasants 40, 41, 44 together) within 4096
     (0x432550). Unless it is attacking it turns to the party and staggers for its stagger
     animation, with its get-hit sound. At 0 hit points it dies (state 4, then 5) and
-    the body stays until it is searched.
+    the body stays until it is searched; some kinds leave none ("What a body gives").
   - A hostile creature (0x4017a0, 0x402135) deals with the party within 5120 of its rim.
     It picks its attack (0x421c50): the spell with Use%, else the second with Att%, else
     the first. A blow: within 307.2 and ready, it swings (0x404380); the blow lands when
