@@ -361,7 +361,7 @@ func _learning() -> void:
 				right = right and m.skills[12 + school].map(func(v) -> int: return int(v)) == ([15, press] if can else [0, 0])
 				for k in range(1, 12):
 					right = right and m.spells.has(school * 11 + k) == can
-			right = right and m.skills[26] == [15, press]
+			right = right and m.skills[Member.PERCEPTION] == [15, press]
 			for k in range(12) + range(21, 26) + range(27, 31):
 				right = right and m.skills[k] == own[n].skills[k]
 		_check("press %d of Shift+K: every member knows Perception and all the spells of its class's schools at %s 15, no other skill has changed, and the status bar says so (%s)" % [

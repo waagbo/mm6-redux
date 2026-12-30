@@ -1653,8 +1653,9 @@ What scripts read and change of a member (read from `MM6.exe`; the viewer's `eve
   asked for, and an Expert's 64 do not count, as they do in Compare.
   - It asks the members ForPlayer chose (table 0x43e474): one of the four (0x43c988), the
     selected one (0x43c9ac), all (0x43c9c8) or a random one (0x43ca2b). For all four the code
-    has a fault: it tests one byte four times, that of the member an earlier Compare for All
-    ended at. No script asks it so, and the viewer takes any of the four.
+    has a fault: it tests one byte four times, at the place in the party where the last
+    instruction for All stopped (0x43c9d9), which can be past the fourth member (0x43d1c8). No
+    script asks it so, and the viewer takes any of the four.
   - One script uses it: event 1 of `t7`, a door, for Perception 8 of the selected member. The
     other doors there that ask (events 2-18, 20 and 21) do so with Compare Skill26 4, which any
     Expert passes. A door that is refused deals damage (DamagePlayer, op 9 at 0x43d575, a blow

@@ -152,23 +152,23 @@ func learn(mastery: int, skill := LEARNED_SKILL, stats := LEARNED_STATS) -> void
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
 		if learned < 0:
-			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
+			m.own = {skills = m.skills.duplicate(true), spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
-		m.skills = m.own.skills.duplicate(true)
 		Member.learn(m, rules, skill, mastery)
 		_raise(n, stats)
 		m.sp = int(m.full_sp)
 	learned = mastery
 
 
-## Each member has the skills, spells, quick spell, statistics and spell points it had before
-## learn() again.
+## Each member has the spells, quick spell, statistics and spell points it had before learn()
+## again, and the skills that learn() gave it as they were; any other skill stays as it is now.
 func forget() -> void:
 	if learned < 0:
 		return
 	for n in range(1, members.size() + 1):
 		var m: Dictionary = members[n - 1]
-		m.skills = m.own.skills
+		for k in Member.taught(m, rules):
+			m.skills[k] = m.own.skills[k]
 		m.spells = m.own.spells
 		m.quick = m.own.quick
 		m.sp = m.own.sp

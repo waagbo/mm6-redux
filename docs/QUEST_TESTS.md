@@ -61,7 +61,9 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
     entrance of `t7` are doors that ask the selected member for Perception 4 or 8. A new party
     has 1 at best, and nothing in the viewer raises a skill. The scenario presses Shift+K once
     at the temple (`bot.learn()`) and takes it back on leaving (`bot.forget()`), so the rest of
-    the quest is played by the party as it was. Do not press it anywhere else.
+    the quest is played by the party as it was. The key gives more than Perception: the spells,
+    2000 spell points and 50 of every statistic, so the two priests with the keys fall to
+    fewer blows than they would. Do not press it anywhere else.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
   waits for a route's day on the Rest screen, a dawn at a time. `houses[*].hours` gives a

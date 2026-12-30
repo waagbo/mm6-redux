@@ -353,7 +353,9 @@ Spells
   Perception comes with the schools, at the same skill and mastery, to those whose class can
   learn it by the game's table (all six can): no trainer raises a skill in the viewer, and
   the doors of the Superior Temple of Baa ask for Perception 4 and 8 where the party has 1
-  at best. The other scripts that ask for it, chests and people's topics, see it too.
+  at best. The two other scripts that ask for it see it too: a chest of that temple
+  (event 39 of `t7`) and a trap in the Temple of Baa (event 26 of `t1`). The fourth press gives back the skills it raised, and
+  leaves any other that a script has taught since.
   The 50 are not kept with the bonuses, so a rest leaves them and a script that asks for a
   bonus, such as a fountain's, does not see them.
 - A spell is cast at the creature in the crosshair, or else the nearest one in view that is not

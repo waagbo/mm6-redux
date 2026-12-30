@@ -3349,11 +3349,13 @@ func _temple_doors() -> void:
 		for perception in row[1]:
 			opens.append((await _tries(row[0], SERENA, perception))[0])
 		_check("door %d for Serena with Perception, level and mastery, %s: %s" % [row[0], row[1], opens], opens == row[2])
-	t.members[SERENA - 1].skills[PERCEPTION] = [15, 0]
-	var others := await _tries(2, ALEXIS, [3, 0])
-	var hers := await _tries(2, SERENA, [15, 0])
-	_check("the selected member counts, not the best of the four: with Serena's 15 door 2 stays shut for Alexis's 3 and opens for Serena (%s, %s)" % [others, hers],
-		others == [false, "You take 50 damage."] and hers == [true, ""])
+	for row in [[1, 7], [2, 3]]:
+		await _aim_at_event(row[0], 2.5)
+		t.members[SERENA - 1].skills[PERCEPTION] = [15, 0]
+		var others := await _tries(row[0], ALEXIS, [row[1], 0])
+		var hers := await _tries(row[0], SERENA, [15, 0])
+		_check("the selected member counts, not the best of the four: with Serena's 15 door %d stays shut for Alexis's %d and opens for Serena (%s, %s)" % [row[0], row[1], others, hers],
+			others == [false, "You take 50 damage."] and hers == [true, ""])
 	t.setup(g.world.get("party", []))
 
 
@@ -4228,6 +4230,16 @@ func _perception() -> void:
 	rows[1].append(float(PERCEPTION))
 	t.forget()
 	_check("if the table had none for a Cleric, Serena would get none (%s)" % [without], without == [15, 15, 0, 15])
+	# As the Control Center's terminal does it (event 61 of sci-fi), between the first press and the second.
+	g._unhandled_input(_viewer_key(KEY_K))
+	_script([{"op": "ForPlayer", "who": 5}, {"op": "Set", "var": "Skill7", "value": 1}])
+	var blaster: Array = []
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+		blaster.append(range(4).all(func(who: int) -> bool: return _is(who, "Skill7", 1)))
+	_check("a skill that a script teaches while Shift+K is on stays through the presses after it, the fourth too (%s)" % [blaster],
+		blaster == [true, true, true] and t.learned < 0)
+	t.setup(g.world.get("party", []))
 	g.clear_message()
 
 

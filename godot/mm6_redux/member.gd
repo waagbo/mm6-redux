@@ -414,17 +414,22 @@ static func _skill_byte(s: Array) -> int:
 	return int(s[0]) + (int(s[1]) << 6)
 
 
-## Member `m` learns every spell of the schools its class can learn, and Perception if it can
-## (the build's table from MM6.exe, 0x4c2694), each at skill `skill` with `mastery`.
+## The skills that Shift+K gives member `m`: of the schools of magic and Perception, those its
+## class can learn (the build's table from MM6.exe, 0x4c2694).
+static func taught(m: Dictionary, r: Dictionary) -> Array:
+	return (range(FIRE, FIRE + SCHOOLS) + [PERCEPTION]).filter(func(k: int) -> bool:
+		return r.can_learn[int(m.cls_number) / 3].has(float(k)))
+
+
+## Member `m` learns the skills of taught(), each at `skill` with `mastery`, and every spell of
+## the schools among them.
 static func learn(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:
 	m.spells = []
-	for k in r.can_learn[int(m.cls_number) / 3]:
-		var school := int(k) - FIRE
-		var magic := school >= 0 and school < SCHOOLS
-		if magic:
+	for k in taught(m, r):
+		m.skills[k] = [skill, mastery]
+		if k != PERCEPTION:
+			var school: int = k - FIRE
 			m.spells.append_array(range(school * SCHOOL_SPELLS + 1, (school + 1) * SCHOOL_SPELLS + 1))
-		if magic or int(k) == PERCEPTION:
-			m.skills[int(k)] = [skill, mastery]
 
 
 ## The item member `m` wears in body slot `slot`, as party_rules lists it; {} for none.
