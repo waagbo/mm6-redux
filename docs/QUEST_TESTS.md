@@ -101,8 +101,10 @@ It can:
 - walk over a narrow gap in a floor, where the mesh ends on both sides of it: the 16 units at each end of
   the bridge in Gharik's Forge (#110). It asks the party's own body (`carries()`): put down anywhere on
   the way over, or 15 cm to either side, it has to come to rest at once on something it can stand on. So
-  the party cannot fall in, however slowly it walks. Gaps up to about half a metre pass.
-  `tests/stairs_test.gd` has such gaps and wider ones;
+  the party cannot fall in, however slowly it walks. The bot looks for floor 1 m out from the mesh, so it
+  finds the way over gaps up to about 0.4 m wide. A gap whose far side is 0.2 m higher or lower it leaves
+  alone, though the party gets over a narrow one. `tests/stairs_test.gd` checks `carries()` on such gaps
+  and wider ones, and #110 that the bot finds the way over the two at the bridge;
 - use levers in an order that the scenario writes down, as the four doors of the Temple of Baa (#84) and the
   hall of levers in Gharik's Forge (#110);
 - ride a lift (`ride(door, event, name)`): walk onto its floor, use its lever from there, and check that the

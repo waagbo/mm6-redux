@@ -599,6 +599,15 @@ func set_bump(on: bool) -> void:
 		ground.set_bump(on)
 
 
+## Corner `k` of the face `rec`, in game units, where the door that carries it stands now.
+func _corner(rec: Dictionary, k: int) -> Vector3:
+	var p := Vector3(rec.pos[k][0], rec.pos[k][1], rec.pos[k][2])
+	if rec.has("vdoor") and int(rec.vdoor[k]) >= 0:
+		var d: Dictionary = doors[int(rec.vdoor[k])]
+		p += d.dir * d.dist
+	return p
+
+
 ## Rebuild one face for the current door positions and texture.  Door faces get their
 ## texture coordinates the way the game computes them: projected from the vertex
 ## positions, re-anchored to the face's edge (align flags) or carried along with the door.
@@ -613,11 +622,7 @@ func _update_face(f: Dictionary) -> void:
 	uvs.resize(n)
 	var moving: bool = rec.has("vdoor")
 	for k in n:
-		var p := Vector3(rec.pos[k][0], rec.pos[k][1], rec.pos[k][2])
-		if moving and int(rec.vdoor[k]) >= 0:
-			var d: Dictionary = doors[int(rec.vdoor[k])]
-			p += d.dir * d.dist
-		pts[k] = p
+		pts[k] = _corner(rec, k)
 	if moving:
 		var ua := Vector3(rec.ua[0], rec.ua[1], rec.ua[2])
 		var va := Vector3(rec.va[0], rec.va[1], rec.va[2])
@@ -722,11 +727,22 @@ static func _tangents(wv: PackedVector3Array, uvs: PackedVector2Array, nw: Vecto
 	return out
 
 
+## The middle of face `key` where the map's file has it.
 func face_centre(key: String) -> Vector3:
 	var rec: Dictionary = faces[key].rec
 	var c := Vector3.ZERO
 	for p in rec.pos:
 		c += g2w(p)
+	return c / rec.pos.size()
+
+
+## The middle of face `key` where it stands now: a lever that has been pulled stands lower than
+## before, and a lift has taken its floor along.
+func face_now(key: String) -> Vector3:
+	var rec: Dictionary = faces[key].rec
+	var c := Vector3.ZERO
+	for k in rec.pos.size():
+		c += g2w(_corner(rec, k))
 	return c / rec.pos.size()
 
 

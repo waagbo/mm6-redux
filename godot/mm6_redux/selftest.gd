@@ -5399,7 +5399,7 @@ func _aim_at_event(event: int, distance: float) -> void:
 		return
 	# Not at the very middle: there the two triangles of a door meet, and a ray that runs along their
 	# seam, within a millionth of a metre, now and then goes through between them.
-	var c: Vector3 = g.level.face_centre(key) + Vector3(0.02, 0.03, 0.02)
+	var c: Vector3 = g.level.face_now(key) + Vector3(0.02, 0.03, 0.02)
 	_aim(c + g.level.face_normal(key) * distance + Vector3(0, 0.3, 0), c)
 	await _frames(5)
 

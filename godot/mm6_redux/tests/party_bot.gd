@@ -31,10 +31,10 @@ const WALK_LIMIT := 120.0   # game seconds for one walk before it counts as stuc
 const RUN_FROM := 3.0       # the party runs (Shift) while its path goes on straight for longer than this
 const RUN_TURN := 0.94      # ... straight: turning by less than 20 degrees (cosine) ...
 const RUN_DROP := 1.0       # ... and not dropping or climbing more than this from point to point
-const DROP_STEP := 1.0      # indoors, a drop off a ledge is looked for every metre of it (_drops())
-const DROP_OUT := 1.0       # ... this far out from the mesh's edge
-const DROP_MAX := 8.0       # ... and taken down to this many metres
-const DROP_COST := 20.0     # ... costing this many metres of walking more
+const DROP_STEP := 1.0      # indoors, a drop off a ledge or a gap in the floor is looked for every metre of the
+const DROP_OUT := 1.0       # ... mesh's edge, this far out from it (_join())
+const DROP_COST := 20.0     # ... and costs this many metres of walking more
+const DROP_MAX := 8.0       # a drop is taken down to this many metres
 const HOLD_STEP := 0.05     # over a gap in the floor (carries()) the party's body is put down every so many metres
 const HOLD_LIFT := 0.25     # ... from this far above the mesh, which lies up to 0.1 m over the floor
 const HOLD_SINK := 0.2      # ... and has to come to rest no further than this below it,
@@ -407,23 +407,11 @@ func floors_with(event: int) -> Array:
 	return out
 
 
-## The centre of face `key` where it is now: a lever that has been pulled stands lower than before, and a
-## lift has taken its floor along.  (level.gd face_centre() has the place the map's file keeps it at.)
-func _centre(key: String) -> Vector3:
-	var c: Vector3 = g.level.face_centre(key)
-	var carried: Array = g.level.faces[key].rec.get("vdoor", [])
-	for index in carried:
-		if int(index) >= 0:
-			var d: Dictionary = g.level.doors[int(index)]
-			c += g.level.g2w(d.dir * d.dist) / carried.size()
-	return c
-
-
 ## The spot from which the crosshair lands on face `key`.  A spot is [the place on the mesh the
 ## party can walk to, the point to look at from there]; this and the other functions that look
 ## for one give null if there is none.
 func use_spot(key: String) -> Variant:
-	var c: Vector3 = _centre(key)
+	var c: Vector3 = g.level.face_now(key)
 	var n: Vector3 = g.level.face_normal(key)
 	var event := int(g.level.faces[key].rec.event)
 	for d in [1.0, 2.0, 0.6, 3.0, 4.0]:
@@ -667,7 +655,7 @@ func _way_on(goal: Vector3, used: Dictionary) -> Array:
 		var kind := _way_kind(ev)
 		if kind == 0 or used.has(ev):
 			continue
-		var score: float = float(kind) * 10000.0 + _centre(key).distance_to(goal)
+		var score: float = float(kind) * 10000.0 + g.level.face_now(key).distance_to(goal)
 		if best.is_empty() or score < best[0]:
 			var spot: Variant = _floor_spot(key) if on_floor else use_spot(key)
 			if spot != null:
@@ -689,7 +677,7 @@ func _way_on(goal: Vector3, used: Dictionary) -> Array:
 
 ## The spot (use_spot()) on floor face `key`.
 func _floor_spot(key: String) -> Variant:
-	var c: Vector3 = _centre(key)
+	var c: Vector3 = g.level.face_now(key)
 	var p := NavigationServer3D.map_get_closest_point(_nav, c)
 	return [p, c] if p.distance_to(c) < 0.6 and _reaches(p) else null
 
@@ -705,8 +693,8 @@ func _take_way(way: Array) -> bool:
 			return false
 		look_at_point(way[1])
 		await frames(3)
-		if not _is_on(way[2]):
-			return fail("the crosshair is on %s, not on %s" % [_aimed(), what])
+		if not _aimed_at(way[2], what):
+			return false
 		await _use(what)
 	elif not await walk_to(way[3]) or not await use_face(way[1], what):
 		return false
@@ -754,7 +742,7 @@ func reach_face(keys: Array, what: String) -> String:
 	if keys.is_empty():
 		fail("%s: no such thing in %s" % [what, g.level.map])
 		return ""
-	var found: Variant = await _find_spot(_centre(keys[0]), what, keys, use_spot)
+	var found: Variant = await _find_spot(g.level.face_now(keys[0]), what, keys, use_spot)
 	return found[2] if await _go_to_spot(found) else ""
 
 
@@ -795,7 +783,7 @@ func _look_further(goal: Vector3, what: String, search: Search) -> Look:
 func use_face(key: String, what: String) -> bool:
 	var event := int(g.level.faces[key].rec.event)
 	for attempt in 2:
-		look_at_point(_centre(key))
+		look_at_point(g.level.face_now(key))
 		await frames(3)
 		if _is_on(event):
 			await _use(what)
@@ -805,7 +793,8 @@ func use_face(key: String, what: String) -> bool:
 		var spot: Variant = use_spot(key) if attempt == 0 else null
 		if spot == null or not await walk_to(spot[0]):
 			break
-	return fail("the crosshair is on %s, not on %s (event %d)" % [_aimed(), what, event])
+	_aimed_at(event, what)
+	return false
 
 
 ## Whether E now uses `event`: the crosshair is on it, and no creature stands before it (_uses()).
@@ -813,9 +802,10 @@ func _is_on(event: int) -> bool:
 	return g.target() == event and g.creature() == null
 
 
-## What the crosshair is on, for a failure.
-func _aimed() -> String:
-	return "event %d" % g.target() if g.creature() == null else "the " + str(g.creature().rec.name)
+## As _is_on(), for `what`, and a failure that says what the crosshair is on if it is not.
+func _aimed_at(event: int, what: String) -> bool:
+	return _is_on(event) or fail("the crosshair is on %s, not on %s (event %d)" % [
+		"event %d" % g.target() if g.creature() == null else "the " + str(g.creature().rec.name), what, event])
 
 
 ## Use what the crosshair is on, as E does.
@@ -848,8 +838,8 @@ func use_thing(event: int, what: String) -> bool:
 		return fail("%s: no such thing in %s" % [what, g.level.map])
 	if not await _go_to_spot(await _find_spot(things[0].global_position, what, things, _thing_spot.bind(event))):
 		return false
-	if not _is_on(event):
-		return fail("the crosshair is on %s, not on %s (event %d)" % [_aimed(), what, event])
+	if not _aimed_at(event, what):
+		return false
 	await _use(what)
 	return true
 
@@ -902,7 +892,7 @@ func step_on(event: int, what: String) -> bool:
 	var keys := floors_with(event)
 	if keys.is_empty():
 		return fail("%s: no floor with event %d in %s" % [what, event, g.level.map])
-	var found: Variant = await _find_spot(_centre(keys[0]), what, keys, _floor_spot)
+	var found: Variant = await _find_spot(g.level.face_now(keys[0]), what, keys, _floor_spot)
 	if found == null:
 		return false
 	note("step onto %s" % what)
@@ -915,23 +905,24 @@ func ride(door: int, event: int, what: String) -> bool:
 	var floors: Array = g.level.door(door).faces.filter(func(key: String) -> bool: return g.level.face_normal(key).y > 0.7)
 	if floors.is_empty():
 		return fail("%s: door %d of %s moves no floor" % [what, door, g.level.map])
-	if not await _go_to_spot(await _find_spot(_centre(floors[0]), what, floors, _lift_spot.bind(event))):
+	if not await _go_to_spot(await _find_spot(g.level.face_now(floors[0]), what, floors, _lift_spot.bind(event))):
 		return false
-	if not _is_on(event):
-		return fail("the crosshair is on %s, not on the lever of %s (event %d)" % [_aimed(), what, event])
-	var from := _centre(floors[0]).y
+	if not _aimed_at(event, "the lever of %s" % what):
+		return false
+	var from: float = g.level.face_now(floors[0]).y
 	await _use("the lever of %s" % what)
 	await doors_rest()
-	var to := _centre(floors[0]).y
+	var to: float = g.level.face_now(floors[0]).y
+	var lift: Dictionary = g.level.door(door)
 	note("ride %s from %.1f m to %.1f m" % [what, from, to])
-	return to != from and absf(g.player.global_position.y - to) < 0.2 \
+	return to != from and lift.dist == lift.target and absf(g.player.global_position.y - to) < 0.2 \
 		or fail("%s has gone from %.1f m to %.1f m, and the party is at %s" % [what, from, to, _v(g.player.global_position)])
 
 
 ## The spot (use_spot()) on lift floor `key` from which the crosshair lands on its lever, event `event`:
 ## in the middle of the floor, or towards its corners where a creature stands in the way.
 func _lift_spot(key: String, event: int) -> Variant:
-	var middle := _centre(key)
+	var middle: Vector3 = g.level.face_now(key)
 	var corners: Array = g.level.faces[key].rec.pos.map(func(p: Array) -> Vector3:
 		return Vector3(g.level.g2w(p).x, middle.y, g.level.g2w(p).z))
 	for out in [0.0, 0.3, 0.6]:
@@ -939,7 +930,7 @@ func _lift_spot(key: String, event: int) -> Variant:
 			var p := NavigationServer3D.map_get_closest_point(_nav, middle.lerp(corner, out))
 			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
 			for lever in faces_with(event):
-				var c := _centre(lever)
+				var c: Vector3 = g.level.face_now(lever)
 				if eye.distance_to(c) <= REACH and _uses(eye, c, event) and p.distance_to(middle.lerp(corner, out)) < 0.3 and _reaches(p):
 					return [p, c]
 	return null

@@ -1317,8 +1317,9 @@ sends players side by side up slopes laid in triangles as the game's outdoor gro
 fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. It
 sends players up ramps along a wall, and fails if the wall slows them by more than what goes
 into it, or makes them hop. Last it sends players creeping, walking and running over gaps in a floor
-from 0.04 m to 1.2 m wide, and fails if one falls into a gap that the bot of the quest tests
-goes over, or if the bot leaves out one of up to 0.45 m. Add `-- fast` to do all of it at running speed.
+from 0.04 m to 1.2 m wide, some with a floor 0.1 or 0.2 m higher or lower on the far side, and fails if one
+falls into a gap that the rule of the quest tests' bot (`carries()`) allows, or if the rule refuses a level
+one of up to 0.45 m. Add `-- fast` to do all of it at running speed.
 
     Godot --headless --path godot/mm6_redux -s tests/music_test.gd
 
