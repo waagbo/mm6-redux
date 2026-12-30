@@ -852,17 +852,17 @@ func search_body(c: RefCounted) -> bool:
 
 ## Walk up to item `item`, which lies on the ground of this map, and pick it up, with E.
 func pick_up(item: int) -> bool:
-	var there: Array = g.level.loose.filter(func(lies: Dictionary) -> bool: return int(lies.thing.id) == item)
+	var there: Array = g.level.things.filter(func(thing: RefCounted) -> bool: return int(thing.item.id) == item)
 	if there.is_empty():
 		return fail("item %d does not lie on the ground of %s" % [item, g.level.map])
-	var what := "the %s on the ground" % there[0].thing.name
-	if not await _go_to_spot(await _find_spot(there[0].place, what, there, _loose_spot)):
+	var what := "the %s on the ground" % there[0].item.name
+	if not await _go_to_spot(await _find_spot(there[0].place, what, there, _ground_spot)):
 		return false
-	var lies: Dictionary = g.lying()
-	if not there.has(lies):
+	var thing: RefCounted = g.thing()
+	if not there.has(thing):
 		return fail("the crosshair is not on %s" % what)
 	await _use(what)
-	return not g.level.loose.has(lies) or fail("%s is still there" % what)
+	return not g.level.things.has(thing) or fail("%s is still there" % what)
 
 
 ## Walk to where the crosshair can be put on creature `c` from within `reach` metres of its place,
@@ -882,10 +882,10 @@ func _creature_spot(c: RefCounted, reach: float) -> Variant:
 		return g.level.creature_at(eye, to) == c)
 
 
-## The spot (use_spot()) from which `lies`, one of the level's loose things, can be picked up.
-func _loose_spot(lies: Dictionary) -> Variant:
-	return _spot_within(lies.place, g.combat.SEARCH, lies.shape.global_position, func(eye: Vector3, to: Vector3) -> bool:
-		return g.level.lying(eye, to) == lies)
+## The spot (use_spot()) from which `thing`, a thing on the ground, can be picked up.
+func _ground_spot(thing: RefCounted) -> Variant:
+	return _spot_within(thing.place, g.combat.SEARCH, thing.shape.global_position, func(eye: Vector3, to: Vector3) -> bool:
+		return g.level.thing_at(eye, to) == thing)
 
 
 ## The spot (use_spot()) round `place`, `reach` metres from it at most, where a look at `at` meets

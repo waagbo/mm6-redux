@@ -699,19 +699,14 @@ class Build:
     def sprite(self, frame, view=0):
         """Enlarged PNG for a DSFT frame, using the palette the frame assigns.  `view` is the
         side it is seen from: 0 = from the front, 4 = from behind."""
-        name = frame["sprite"].lower() + ("" if frame["flags"] & SINGLE_VIEW else str(view))
-        key = (name, frame["palette"])
-        if key not in self.sprites:
-            src = self.source(frame, view)
-            if src is None:
-                self.sprites[key] = None
-            else:
-                fn = f"{src.stem.replace('.', '_')}.png"
-                w, h, _ = upscale(src, self.out / "sprites" / fn, self.factor, False)
-                box = Image.open(src).convert("RGBA").getchannel("A").getbbox() or (0, 0, w, h)
-                # body = the drawn part of the picture: [height, gap below it], in source pixels
-                self.sprites[key] = dict(file=f"sprites/{fn}", w=w, h=h, body=[box[3] - box[1], h - box[3]])
-        return self.sprites[key]
+        src = self.source(frame, view)
+        if src is not None and src not in self.sprites:
+            fn = f"{src.stem.replace('.', '_')}.png"
+            w, h, _ = upscale(src, self.out / "sprites" / fn, self.factor, False)
+            box = Image.open(src).convert("RGBA").getchannel("A").getbbox() or (0, 0, w, h)
+            # body = the drawn part of the picture: [height, gap below it], in source pixels
+            self.sprites[src] = dict(file=f"sprites/{fn}", w=w, h=h, body=[box[3] - box[1], h - box[3]])
+        return self.sprites.get(src)
 
     def frames(self, index, view=0):
         res = []

@@ -65,7 +65,7 @@ var animated: Array = []    # [sprite, [textures], [durations], frame, time left
 var timers: Array = []      # what the timer lines of the map's scripts ask for (_timer())
 var creatures: Array = []   # creatures shown as 3D models
 var population: Array = []  # every creature on the map: [record, where it is, what is kept of it (creatures.gd)]
-var loose: Array = []       # what lies on the ground for the party to pick up: {thing, place, picture, shape} (lay())
+var things: Array[Thing] = []   # the things on the ground, which the party can pick up (lay())
 var herd: Node3D            # the creatures themselves: what they do and how they are shown (creatures.gd)
 var populated := false      # false for the first moments on a map, until the creatures are put down
 var rng := RandomNumberGenerator.new()
@@ -107,11 +107,19 @@ var _ghost: StaticBody3D
 var refill_day := 0         # the day of the map's last refill; its first visit is one
 var stays := false          # the party never left the map: it was only built again
 var _kept = null            # the creatures this map had when the player last left it
-var _kept_loose: Array = [] # and what lay on its ground, as [thing, place]
+var _kept_things: Array = []    # and its things on the ground, {item, place} each
 var _kept_hd := false     # which ground they stood on then
 var _waiting: Array = []    # groups a script asked for before the creatures were put down
 var _boards: Node3D
 var _board_solids: StaticBody3D
+
+
+## A thing on the ground.
+class Thing extends RefCounted:
+	var item: Dictionary    # what it is, as the build lists it (scene.json "loose", a creature's "carries")
+	var place: Vector3
+	var picture: Sprite3D
+	var shape: CollisionShape3D     # where the crosshair finds it
 
 
 static func g2w(p) -> Vector3:
@@ -161,7 +169,7 @@ func setup(g: Node, map_name: String, saved: Dictionary, staying := false) -> vo
 	else:
 		rng.randomize()
 	_kept = saved.get("population")
-	_kept_loose = saved.get("loose", [])
+	_kept_things = saved.get("things", [])
 	_kept_hd = saved.get("hd", false)
 	_populate()
 	var kept: Dictionary = saved.get("sprites", {})
@@ -209,10 +217,10 @@ func snapshot(left: float) -> Dictionary:
 	if populated:
 		_land()
 		state.population = population
-		state.loose = loose.map(func(lies: Dictionary) -> Array: return [lies.thing, lies.place])
+		state.things = things.map(func(thing: Thing) -> Dictionary: return {item = thing.item, place = thing.place})
 	elif _kept != null:
 		state.population = _kept
-		state.loose = _kept_loose
+		state.things = _kept_things
 	return state
 
 
@@ -728,13 +736,12 @@ func pick(from: Vector3, to: Vector3) -> int:
 	return 0 if met == null else int(met.get_meta("event", 0))
 
 
-## What the segment from..to reaches before anything else, if it lies on the ground for the party
-## to pick up: one of `loose`, else {}.
-func lying(from: Vector3, to: Vector3) -> Dictionary:
+## The thing on the ground that the segment from..to reaches before anything else, or null.
+func thing_at(from: Vector3, to: Vector3) -> Thing:
 	var met := _met(from, to)
-	if met == null or not met.has_meta("lies") or creature_at(from, to) != null:
-		return {}
-	return met.get_meta("lies")
+	if met == null or not met.has_meta("thing") or creature_at(from, to) != null:
+		return null
+	return met.get_meta("thing")
 
 
 ## The shape of the map that the segment from..to reaches first, or null.
@@ -993,29 +1000,30 @@ func add_billboard(b: Dictionary, at: Vector3) -> Sprite3D:
 
 # ---- things on the ground ("Things on the ground" in docs/FORMATS.md) -------------------------
 
-## Something the party can pick up lies on the ground from now on: `thing`, an item as the build
-## lists it (scene.json "loose", a creature's "carries").  It lies on what is under `at`, at once:
-## in the game it falls there.  The crosshair finds it where its picture is.
-func lay(thing: Dictionary, at: Vector3) -> void:
-	var lies := {thing = thing, place = _settle(at, false)}
-	lies.picture = add_billboard(thing, lies.place)
-	var first: Dictionary = thing.frames[0]
+## `item` lies on the ground from now on, on what is under `at`, at once: in the game it falls
+## there.  The crosshair finds it where its picture is.
+func lay(item: Dictionary, at: Vector3) -> void:
+	var thing := Thing.new()
+	thing.item = item
+	thing.place = _settle(at, false)
+	thing.picture = add_billboard(item, thing.place)
+	var first: Dictionary = item.frames[0]
 	var cyl := CylinderShape3D.new()
 	cyl.radius = first.w * info.pixel * float(first.scale) / 2.0
 	cyl.height = first.h * info.pixel * float(first.scale)
-	lies.shape = CollisionShape3D.new()
-	lies.shape.shape = cyl
-	lies.shape.position = lies.place + Vector3(0.0, cyl.height / 2.0, 0.0)
-	lies.shape.set_meta("lies", lies)
-	_ghost.add_child(lies.shape)
-	loose.append(lies)
+	thing.shape = CollisionShape3D.new()
+	thing.shape.shape = cyl
+	thing.shape.position = thing.place + Vector3(0.0, cyl.height / 2.0, 0.0)
+	thing.shape.set_meta("thing", thing)
+	_ghost.add_child(thing.shape)
+	things.append(thing)
 
 
 ## It has been picked up.
-func take(lies: Dictionary) -> void:
-	loose.erase(lies)
-	lies.picture.queue_free()
-	lies.shape.free()
+func take(thing: Thing) -> void:
+	things.erase(thing)
+	thing.picture.queue_free()
+	thing.shape.free()
 
 
 ## SetSprite: show or hide a decoration, or give it another picture (a picked fruit tree).
@@ -1149,8 +1157,8 @@ func _populate() -> void:
 				if kept.has("home"):
 					kept.home = _on_new_ground(t, kept.home, c[0].fly)
 			_add_creature(c[0], p, kept)
-		for lies in _kept_loose:
-			lay(lies[0], lies[1])
+		for kept in _kept_things:
+			lay(kept.item, kept.place)
 		if not stays:
 			herd.send_back()
 	else:
@@ -1158,8 +1166,8 @@ func _populate() -> void:
 			_add_creature(a, _settle(Vector3(a.pos[0], a.pos[1], a.pos[2]), a.fly))
 		for sp in info.spawns:
 			spawn_group(Vector3(sp.pos[0], sp.pos[1], sp.pos[2]), int(sp.index), 0)
-		for thing in info.get("loose", []):
-			lay(thing, Vector3(thing.pos[0], thing.pos[1], thing.pos[2]))
+		for item in info.get("loose", []):
+			lay(item, Vector3(item.pos[0], item.pos[1], item.pos[2]))
 	populated = true
 	for o in _waiting:
 		summon(o)
@@ -1326,13 +1334,12 @@ func _step_apart(at: Vector3, group: Array) -> void:
 			return
 
 
-## The party leaves the map: whoever a push still has in the air, and a body that still falls,
-## comes to rest where it would have, and one that leaves no body is gone (0x455743, 0x46e91c).
+## The party leaves the map: whoever is dying has died (0x455743, 0x46e91c), and whoever a push still
+## has in the air, and a body that still falls, comes to rest where it would have.
 func _land() -> void:
 	for c in herd.all.duplicate():
-		if c.state == herd.DYING and herd.kind(c).get("bodiless", false):
-			herd.vanish(c)
-			continue
+		if c.state == herd.DYING:
+			herd.died(c)
 		if c.ragdoll != null or (c.push != Vector3.ZERO and not c.rec.fly):
 			c.entry[1] = _settle(c.place, false)
 

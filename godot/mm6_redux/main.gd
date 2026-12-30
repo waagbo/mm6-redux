@@ -601,11 +601,10 @@ func creature(at = null, reach := REACH) -> RefCounted:
 	return null if ray.is_empty() else level.creature_at(ray[0], ray[1])
 
 
-## What is aimed at if it lies on the ground for the party to pick up (level.gd `loose`), however
-## far off, else {}.
-func lying(at = null) -> Dictionary:
+## The thing on the ground that is aimed at, however far off, or null.
+func thing(at = null) -> RefCounted:
 	var ray := aim(at, SEEN)
-	return {} if ray.is_empty() else level.lying(ray[0], ray[1])
+	return null if ray.is_empty() else level.thing_at(ray[0], ray[1])
 
 
 ## The box of the creature at the pointer (`at`, a window position) or the crosshair
@@ -646,9 +645,9 @@ func use(at = null) -> void:
 	elif who != null and herd.hostility(who) != 0:
 		combat.attack(at)
 		return
-	var lies := lying(at)
-	if not lies.is_empty() and combat.in_reach(lies.place):
-		combat.pick_up(lies)
+	var found := thing(at)
+	if found != null and combat.in_reach(found.place):
+		combat.pick_up(found)
 		return
 	who = creature(at)
 	var event := target(at)
@@ -1182,15 +1181,22 @@ func _process(delta: float) -> void:
 		_message_time -= delta
 		if _message_time <= 0.0:
 			_lay_message()
-	var event := target()
-	var who := creature()       # named like anything else that can be used, as the game names what the mouse is on
-	var lies := lying() if not panel_open() else {}
-	var usable: bool = (event != 0 or who != null or not lies.is_empty() and combat.in_reach(lies.place)) and not panel_open()
+	# What is aimed at: its name, as the game names what the mouse is on, and whether E does anything with it.
 	var hint := ""
-	if not lies.is_empty():
-		hint = combat.words_for(lies)
-	elif usable:
-		hint = who.title if who != null else level.info.events[str(event)].hint
+	var usable := false
+	if not panel_open():
+		var event := target()
+		var who := creature()
+		var found := thing()
+		if found != null:
+			hint = combat.words_for(found)
+			usable = combat.in_reach(found.place)
+		elif who != null:
+			hint = who.title
+			usable = true
+		elif event != 0:
+			hint = level.info.events[str(event)].hint
+			usable = true
 	# With the frame on, a thing's name shows where the game puts it: in the status bar.
 	var named := framed and hint != ""
 	_hint.text = "E: " + (hint if hint != "" else "use") if usable and not named else ""

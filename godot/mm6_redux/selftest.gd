@@ -3226,12 +3226,12 @@ func _no_body(o: Control) -> void:
 	var others: Array = herd.all.filter(func(c) -> bool: return c != devil)
 	herd.wound(devil, 10000)
 	await _drawn(2)
-	var dying: bool = herd.all.has(devil) and not herd.alive(devil) and g.level.loose.is_empty()
+	var dying: bool = herd.all.has(devil) and not herd.alive(devil) and g.level.things.is_empty()
 	await _fell(devil)
-	var lies: Array = g.level.loose.duplicate()
+	var plans: Array = g.level.things.duplicate()
 	_check("the Devil of Baa is gone once it has died, not while it dies, and its plans lie on the ground where it died (%s)" % [_lying()],
 		dying and not herd.all.has(devil) and not g.level.population.has(devil.entry) and _lying() == ["Devil Plans"]
-		and lies[0].place.distance_to(devil.place) < 0.05)
+		and plans[0].place.distance_to(devil.place) < 0.05)
 	for c in others:
 		herd.wound(c, 10000)
 	for c in others:
@@ -3293,11 +3293,11 @@ func _on_the_ground(o: Control) -> void:
 	called.append(o.status)
 	_check("a herb that the map's file put on the ground is picked up from 511 units away and not from 513, and is gone (%s, then %s; %d of %d things left)" % [far, found, _lying().size(), there],
 		there == 42 and far == {gold = 0, line = ""} and found == {gold = 0, line = "You found an item (Herb)!"}
-		and g.items.get(POPPYSNAPS, "") == "Poppysnaps" and _lying().size() == 41 and _herb().is_empty())
+		and g.items.get(POPPYSNAPS, "") == "Poppysnaps" and _lying().size() == 41 and _herb() == null)
 	_check("the status bar names it from afar, and says that the party can get it from near (%s)" % [called],
 		called == ["Herb", "Herb", "Get Herb", ""])
 	g.items.erase(POPPYSNAPS)
-	g.level.lay(herb.thing, herb.place)
+	g.level.lay(herb.item, herb.place)
 	var flower: Dictionary = g.level.info.billboards.filter(func(b) -> bool: return b.name == "Flower02")[0]
 	await _look_down_at(g.level.on_ground(Vector3(flower.pos[0], flower.pos[1], flower.pos[2])), 3.0)
 	await _snap("00_flower")
@@ -3311,17 +3311,17 @@ func _on_the_ground(o: Control) -> void:
 	g.player.camera.rotation = Vector3.ZERO
 
 
-## The herb that lies at HERB, as level.gd has it (`loose`), or {}.
-func _herb() -> Dictionary:
-	for lies in g.level.loose:
-		if Vector2(lies.place.x, lies.place.z).distance_to(HERB) < 0.1:
-			return lies
-	return {}
+## The herb that lies at HERB (level.gd, Thing), or null.
+func _herb() -> RefCounted:
+	for thing in g.level.things:
+		if Vector2(thing.place.x, thing.place.z).distance_to(HERB) < 0.1:
+			return thing
+	return null
 
 
-## The names of the things that lie on the ground of this map and can be picked up.
+## The names of the things on the ground of this map.
 func _lying() -> Array:
-	return g.level.loose.map(func(lies) -> String: return lies.thing.name)
+	return g.level.things.map(func(thing) -> String: return thing.item.name)
 
 
 ## The creature on the map that carries an item, or its body, or null.
@@ -3386,7 +3386,7 @@ func _leave_marks() -> void:
 	calm[0].place = g.level.floor_at(calm[0].home.x + 8.0, calm[0].home.z)
 	g.events.run(75)
 	g.events.run(111)
-	if not _herb().is_empty():
+	if _herb() != null:
 		g.combat.pick_up(_herb())
 		g.items.erase(POPPYSNAPS)
 	await _drawn(2)
@@ -3403,7 +3403,7 @@ func _marks() -> Dictionary:
 		angry = living.any(func(c) -> bool: return herd.hostility(c) != int(herd.kind(c).get("hostility", 0))),
 		crate = g.level.vars.has("chest1"),
 		apple = int(g.level.vars.get("MapVar9", 0)) == 1 and g.level.sprite_swaps.has(298),
-		herb = _herb().is_empty()}
+		herb = _herb() == null}
 
 
 ## Let time pass to `at` ("9:01") of day `day` of the game, and the game look at it.

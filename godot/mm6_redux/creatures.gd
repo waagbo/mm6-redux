@@ -568,9 +568,7 @@ func _think(c: Creature, delta: float, party: Vector3) -> void:
 			return
 		DYING:
 			if c.left <= 0.0:
-				c.state = DEAD
-				if c.kind.get("bodiless", false):
-					vanish(c)
+				died(c)
 			return
 		STUNNED:
 			if c.left > 0.0:
@@ -750,9 +748,12 @@ func _die(c: Creature) -> void:
 	_sound(c, 1)
 
 
-## A creature whose kind leaves no body has died: it is gone, and what it carries falls where it
-## died (0x44c1ec, 0x44c204).
-func vanish(c: Creature) -> void:
+## The dying of `c` is over.  It leaves its body, or if it has none to leave it is gone, and what it
+## carries falls where it died (0x44c1ec, 0x44c204).
+func died(c: Creature) -> void:
+	c.state = DEAD
+	if not c.kind.get("bodiless", false):
+		return
 	if c.ragdoll != null:
 		_drop_ragdoll(c)
 	if c.rec.has("carries"):

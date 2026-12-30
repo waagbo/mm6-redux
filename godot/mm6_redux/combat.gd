@@ -23,7 +23,7 @@ const ActiveSpells := preload("res://active_spells.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
-const SEARCH := 5.12        # a body is searched, and a thing on the ground picked up, from this near (the pick depth 512, 0x420aef, 0x4207b2)
+const SEARCH := 5.12        # a body is searched, and a thing on the ground picked up, from this near (the pick depth 512, 0x420b0e, 0x4207b2)
 const SEER_BITS := {506: 184, 455: 185}     # an item that is found -> the quest bit that notes it for the seer (0x421835)
 const CLOSE_SHOT := 10.24   # a shot from nearer than this rolls to hit as a blow does (range class 1),
 const MID_SHOT := 25.6      # from nearer than this one and a half times as hard (2), further twice (3)
@@ -714,20 +714,20 @@ func search(c: RefCounted) -> void:
 	game.say(_text("gold_and_item") % [gold, carries.unidentified] if gold > 0 else _text("item") % carries.unidentified)
 
 
-## Pick up what lies on the ground (0x4207fc), one of level.loose.
-func pick_up(lies: Dictionary) -> void:
-	game.level.take(lies)
+## Pick up `thing`, a thing on the ground (0x4207fc).
+func pick_up(thing: RefCounted) -> void:
+	game.level.take(thing)
 	game.sound(Sounds.GOLD)
-	_put_away(lies.thing)
-	game.say(_text("item") % lies.thing.unidentified, SAID)
+	_put_away(thing.item)
+	game.say(_text("item") % thing.item.unidentified, SAID)
 
 
 ## An item that is found goes to the party, and the seer's quest bit with it if it has one.
-func _put_away(thing: Dictionary) -> void:
-	var item := int(thing.id)
-	game.items[item] = thing.name
-	if SEER_BITS.has(item):
-		game.qbits[SEER_BITS[item]] = ""
+func _put_away(item: Dictionary) -> void:
+	var number := int(item.id)
+	game.items[number] = item.name
+	if SEER_BITS.has(number):
+		game.qbits[SEER_BITS[number]] = ""
 
 
 ## Whether a body or a thing on the ground at `place` is near enough for the party to have.
@@ -735,11 +735,11 @@ func in_reach(place: Vector3) -> bool:
 	return place.distance_to(game.player.global_position) <= SEARCH
 
 
-## What the status bar says of a thing on the ground (0x41f565): from near that the party can get
+## What the status bar says of a thing on the ground (0x41f589): from near that the party can get
 ## it, from further off what it is.
-func words_for(lies: Dictionary) -> String:
-	var name: String = lies.thing.unidentified
-	return _text("get") % name if in_reach(lies.place) else name
+func words_for(thing: RefCounted) -> String:
+	var name: String = thing.item.unidentified
+	return _text("get") % name if in_reach(thing.place) else name
 
 
 ## The gold dice of a Treasure entry ("[P%][NdS][+LkKIND]", 0x446fbe), rolled.
