@@ -623,24 +623,26 @@ func restore_mouse() -> void:
 
 
 ## Use what is aimed at (`at`: a window position for the free pointer), as a click in the
-## game does (0x420aef): a body is searched, a hostile creature attacked (combat.gd), a
-## peaceful one stops and looks at you; anything else runs its script.
+## game does (0x420aef): a dead creature is searched, a peaceful one stops and looks at you,
+## and at a hostile one the party attacks (combat.gd).  It attacks too when that one is still
+## dying: the attack is then for the nearest other (0x42a015).  Anything else runs its script.
 func use(at = null) -> void:
 	if _changing or house.visible or book_open() or maps_open():
 		return
+	var herd: Node3D = level.herd
 	var who = creature(at, combat.PICK)
-	if who != null and not level.herd.alive(who):
+	if who != null and who.state == herd.DEAD:
 		if who.place.distance_to(player.global_position) <= combat.SEARCH:
 			combat.search(who)
 			return
-		who = null
-	if who != null and level.herd.hostility(who) != 0:
+	elif who != null and herd.hostility(who) != 0:
 		combat.attack(at)
 		return
 	who = creature(at)
 	var event := target(at)
-	if who != null and level.herd.alive(who):
-		level.herd.greet(who)
+	if who != null:
+		if herd.alive(who):
+			herd.greet(who)
 	elif event != 0:
 		events.run(event)
 

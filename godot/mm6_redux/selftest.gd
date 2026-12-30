@@ -1105,6 +1105,14 @@ func _combat(o: Control) -> void:
 		cb.attack()
 		tries += 1
 	var killed: String = g.last_message
+	# While it falls a click on it is an attack (0x420b93), here with nobody to hit.
+	t.members[0].recovery = 0.0
+	t.choose(1)
+	_turn(g.player.camera.global_position, gob.place + Vector3(0.0, BODY_HIGH, 0.0))
+	var aimed: bool = g.creature() == gob and gob.state == herd.DYING
+	g.use()
+	_check("a click on it while it is still dying does not search it: Roderick attacks (%.2f s to recover)" % t.members[0].recovery,
+		aimed and herd.all.has(gob) and int(g.party.get("Gold", 0)) == gold and t.members[0].recovery > 0.0)
 	await _frames(90)
 	_check("at no hit points it dies, the line says so, and its body stays (%s)" % killed,
 		not herd.alive(gob) and gob.state == herd.DEAD and herd.all.has(gob) and killed.contains("killing"))
