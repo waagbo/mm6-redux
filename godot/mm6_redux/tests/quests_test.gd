@@ -36,8 +36,8 @@ const BLOCKED := {
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
-	200: "cannot be reached in t7",     # the bot: the Superior Temple of Baa, where the letter's chest is
-	201: "cannot be reached in t7",     # it starts with 200
+	200: "the Priest of Baa cannot be reached in t7",   # the bot: who carries a key to the letter's chest
+	201: "the Priest of Baa cannot be reached in t7",   # it starts with 200
 }
 
 ## The food a party sets out with on every quest.
@@ -355,15 +355,19 @@ func _open_chest_with(item: int, name: String) -> bool:
 
 
 ## Slay the creature of this map that carries `item`, and search its body: the game's line calls
-## the item `unidentified`.
+## the item `unidentified`, and names the gold the body gives if it gives any.
 func _take_from_carrier(item: int, name: String, unidentified: String) -> bool:
 	var who = bot.carrier(item)
 	if not _check("somebody in %s carries %s" % [main.level.info.title, name], who != null):
 		return false
+	var gold := int(main.party.Gold)
 	if not (await bot.slay(who) and await bot.search_body(who)):
 		return false
+	gold = int(main.party.Gold) - gold
+	var line := "You found an item (%s)!" % unidentified if gold == 0 \
+		else "You found %d gold and an item (%s)!" % [gold, unidentified]
 	return _check("the party carries %s (%s)" % [name, main.last_message],
-		main.items.has(item) and main.last_message.ends_with("an item (%s)!" % unidentified))
+		main.items.has(item) and main.last_message == line)
 
 
 ## From New Sorpigal to Castle Ironfist by the coach at the stables, or back.
