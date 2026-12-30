@@ -4,7 +4,7 @@
 rigging service. It costs no credits, a rebuild takes 5 to 25 seconds (with much cloth 90 to 110; name one clip
 to build only that, and build several clips side by side), and every pose is written down as numbers read off the sprite's frames. Why it exists and how it compares: `docs/adr/0002-rig-creatures-by-hand.md`.
 
-It builds four kinds of body:
+It builds five kinds of body:
 
 - **A humanoid**, on the rigging service's bones and Blender's bone heat. The female Cannibal
   (`cannibal_female.py`) is the example; for one with a cape, a long tunic or a staff the Cleric (`cleric.py`): read
@@ -16,8 +16,10 @@ It builds four kinds of body:
 - **A flyer**, with wings, a neck and a tail. The Blood Sucker (`bloodsucker.py`) is the example; read "A body that is
   not humanoid" first, then "A flyer".
 - **A body without limbs**, that swells, sinks and runs. The Ooze (`ooze.py`) is the example: "A body without limbs".
+- **Clothes with no body in them**, that hang in the air. The Ghost (`ghost.py`) is the example: "A shroud with nobody
+  in it".
 
-A snake's body on the ground and a ghost have no solve in `posing.py` yet: add it with the first creature that needs it.
+A snake's body on the ground has no solve in `posing.py` yet: add it with the first creature that needs it.
 
 ## The files
 
@@ -311,6 +313,39 @@ What the Ooze taught: a flat slab that runs as a heap, grows an arm out of its m
   not show this, because Blender works the normals out anew: look at the arm in the viewer, close up.
 - **Keep a thin floor.** Where the top sinks (a crater, a puddle), leave a fifth of the height above the underside, or
   the two cross.
+
+## A shroud with nobody in it
+
+What the Ghost taught: a skull and two bare forearms in a torn shroud, no trunk and no legs, hanging in the air. Read "A
+body without limbs" first, for the net.
+
+- **Moulded, not let fall.** `cloth.py` needs a body for the cloth to fall on, and here there is none. So the shroud is
+  a `blob.Net`, and each clip's function says where its cloth goes. An armature that only the creature's file knows
+  (`FIGURE`, posed as any humanoid) carries skull and arms; `worn` moves the cloth on an arm with it, and the cloth under
+  the arm less and less the farther down it hangs. `swayed` swings tail and tatters, `swept` lets the sleeve trail, `strewn`
+  throws strands up.
+- **Take the outline from the sprite, height by height.** By eye the clips looked right, yet the hem opened half as far as
+  the sprite's and the attack's sleeve trailed twice as far. How far the sprite's outline goes to the left and right of the
+  head, at every tenth of its height in each of the six frames, beside the same of the posed model, shows it in numbers.
+- **Two layers, 0.014 apart.** White outside, dark inside: wherever they swap, the lining shows as flecks with hard
+  edges. `ONE_SIDED = True` in his file ends that: `mend.py` then has only the outside of the skin drawn, and a lining that comes
+  through turns its back to whoever looks. It needs a closed skin, two triangles at every edge, and `mend.py` stops at an
+  open one. Beside that, three things keep the layers in order, for a swap still moves the shading: turn the cloth with
+  the line that it follows (`ridge`, `heading`); keep its thickness whatever the shape says (`Shroud.mould`); give both layers
+  the weights of the place midway between them (`midway`).
+- **What falls below the ground runs out along it.** Cut off at the ground, tail and hem are pressed flat and turn inside out.
+- **A sleeve's end goes with the forearm bone**, not the net, whose bones are 0.115 apart: too wide for an elbow. Before
+  that the cuff stretched 25 times and the bones stuck out through it. A raised arm still stretches it, up to 14 times in
+  the attack.
+- **Name stiff bones for what they are not.** `clip_hits.py` and `keep_ground.py` take a bone called `RightHand` for an arm with
+  a length, and stop with an error when all bones start at one point. Hence `Skull`, `RightBones`, `RightFingers`.
+- **The generator lines the cloth in the colour of its outside.** `mend(s)` paints it by which way the skin faces (`inwards`):
+  towards the other sheet below, the arm in the sleeve, the neck in the hood. Run it once, on the untouched download.
+- **Coarser meshes for the distance** let the lining through too, in black flecks from about ten metres, until only the
+  outside was drawn. Look at such a creature from 20 and 45 metres as well.
+- **His lining is dyed lighter** than the sprite's, for the viewer shades it darker.
+- **He hovers**, so `monsters.json` has his `hover`, and `keep_ground.py` shows +3 to +17% in every clip but the death.
+  Never settle him.
 
 ## What to know about each clip
 

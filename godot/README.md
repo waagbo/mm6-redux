@@ -162,9 +162,9 @@ Fighting
   It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
   where it lies. Once it lies still the physics lets go of it, and it lies the same when the
   party comes back to the map. It is dying for as long as its death clip runs.
-  The death clip is still what the models without a skeleton show (bat, cobra, dragon,
-  drake), a body that got through the ground or a wall, and one that was still falling when
-  the party left the map.
+  The death clip is still what these show: models without a skeleton (bat, cobra, dragon,
+  drake) or with bones that have no length (Ooze, Ghost), a body that got through the ground
+  or a wall, and one that was still falling when the party left the map.
 - A creature's missile that stops (on the party, a wall or the ground) turns into its
   explosion, as in the game: fire, lightning, cold, poison, energy, magic and rock each
   have their own pictures. Arrows just stop.

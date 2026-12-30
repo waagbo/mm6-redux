@@ -67,6 +67,7 @@ camera.data.clip_end = reach * 20
 scene.render.engine = "BLENDER_WORKBENCH"
 shading = scene.display.shading
 shading.light, shading.color_type, shading.show_shadows = job.get("light", "STUDIO"), "TEXTURE", False
+shading.show_backface_culling = any(m.use_backface_culling for m in bpy.data.materials)     # as the viewer draws it
 scene.render.resolution_x = scene.render.resolution_y = job.get("size", 320)
 scene.world = bpy.data.worlds.new("world")
 scene.world.color = (0.35, 0.35, 0.42)

@@ -22,7 +22,7 @@ Before a merge, run the checks that the change touches, as [CLAUDE.md](../CLAUDE
 | ---- | --------- | ----------- | ----------- | ------- | ----------- |
 | Main | clock, timetable, coach, ship and foot travel, Town Portal, New Game, the viewer's keys | trips over several maps | music on every built map | | coach and ship routes that no test takes |
 | Screens | places, words and buttons of every screen, in wide and 4:3 windows | talking to people, waiting on the Rest screen | the Spellbook, as spells are cast from it | | how they look: the self-test saves a picture of each, and no step asks anyone to open them |
-| Fighting | members' numbers, blow, shot, death, conditions, days without rest | | the spells that are built, bursts, ragdolls, the states a spell leaves a creature in, a creature that flees, one that is raised | | how a spell or a state looks, beyond its size, its colours and that it has a look |
+| Fighting | members' numbers, blow, shot, death, conditions, days without rest | | the spells that are built, bursts, ragdolls, the states a spell leaves a creature in, a creature that flees, one that is raised | | how a spell or a state looks, beyond its size, its colours and that it has a look; a flyer killed over lower ground: one without a ragdoll (Ghost, bat, dragon, drake) stays in the air there |
 | Level | doors, switches, chests, timers, refills, light, sky, how creatures walk and are rolled, on 17 maps | walking and finding the way on 17 maps | the high resolution ground; relief; the sun in New Sorpigal's sky and on its sea | the look of the ground | 46 of the 67 maps are never walked in; the frame time is printed, not judged |
 | Event scripts | members' numbers and conditions, dates, quests, items | dialogue of the quests played | | | what the viewer cannot do is skipped with a note in the log, and no test counts the notes |
 | Viewer assets | each picture, sound and list a check needs is there | | relief for every surface of a map | | |
@@ -73,4 +73,4 @@ When: a creature's model, rig or clip is made or changed. The sheets come from B
 
 1. Start a map that has the creature: `<godot> --path godot/mm6_redux -- --map d06`, with `--window` after `queue.py`.
 2. Go up to one of each kind. Let it come and strike, hit it, and kill it.
-3. It passes when it stands on the ground at the size of the sprite, its skin is smooth and shaded as the sheets show it, and its body lies on the ground when it is dead.
+3. It passes when it stands on the ground (or hovers as the sprite does) at the size of the sprite, its skin is smooth and shaded as the sheets show it, and its body lies on the ground when it is dead.
