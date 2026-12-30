@@ -3319,6 +3319,8 @@ func _superior_temple() -> void:
 	g.saved.erase(TEMPLE)
 	g.enter(TEMPLE, {})
 	await _creatures_down()
+	for c in g.level.herd.all.duplicate():      # nobody walks in between the party and a door
+		g.level.herd.remove(c)
 	await _temple_doors()
 	await _letters_chest()
 	g.saved.erase(TEMPLE)
@@ -3374,6 +3376,7 @@ func _tries(door: int, who: int, perception: Array) -> Array:
 ## time calls four creatures in.
 func _letters_chest() -> void:
 	var keys := [567, 492]
+	var carried_before: Dictionary = g.items.duplicate()
 	for item in keys + [LETTER]:
 		g.items.erase(item)
 	for bit in [8, 190]:
@@ -3397,7 +3400,8 @@ func _letters_chest() -> void:
 		g.items.get(LETTER, "") == "Letter from Zenofex" and not keys.any(func(item: int) -> bool: return g.items.has(item)))
 	found = _found()
 	_check("after that it is empty (%s)" % found.line, found.line == "The chest is empty.")
-	g.items.erase(LETTER)
+	g.items.clear()     # the letter, and the Temple Gong that lies with it
+	g.items.merge(carried_before)
 	for bit in [8, 190]:
 		g.qbits.erase(bit)
 
@@ -5354,7 +5358,9 @@ func _aim_at_event(event: int, distance: float) -> void:
 	var key := _face_with_event(event, g.player.global_position)
 	if key == "":
 		return
-	var c: Vector3 = g.level.face_centre(key)
+	# Not at the very middle: there the two triangles of a door meet, and a ray that runs along their
+	# seam, within a millionth of a metre, now and then goes through between them.
+	var c: Vector3 = g.level.face_centre(key) + Vector3(0.02, 0.03, 0.02)
 	_aim(c + g.level.face_normal(key) * distance + Vector3(0, 0.3, 0), c)
 	await _frames(5)
 
