@@ -8,15 +8,13 @@ where a place on it goes. Skull, forearms and hands are stiff, and hang on an ar
 All bones start at one point, as the Ooze's: the viewer then shows his death clip, and no ragdoll. Places are in the
 model's units, x his left, y up from the lowest tatter as he stands, z his front; his ground is a hover below that.
 """
-import math
-
 import numpy as np
 
 from blob import Net
 from posing import SIDES, X, Y, Z, Pose, Skeleton, curve, looped, rot, smooth, through
 
 PX = 1.8965 / 241               # a pixel of the sprite, whose first frame is 241 high
-GROUND = -30 * PX               # and hangs 30 above the ground
+GROUND = -30 * PX               # and hangs 30 above the ground: "hover" in monsters.json, as a share of his height
 
 # ------------------------------------------------------------------ the armature
 
@@ -48,8 +46,17 @@ HOOD = 1.66                     # from here up all goes with the head
 def bare(at):
     """Which places are on the bones that stick out of the sleeves."""
     x, y, z = np.abs(at[:, 0]), at[:, 1], at[:, 2]
-    along = (at * [1, 1, 0] * np.sign(at[:, :1]) ** [1, 0, 0] - REST["ForeArm"] * [1, 1, 0])
-    return (x > 0.32) & (z > 0.40) & (y > 1.0) & (z + 0.55 * (x - 0.36) > 0.415) & (np.abs(along[:, 1]) < 0.4)
+    return (x > 0.32) & (z > 0.40) & (y > 1.0) & (y < 1.775) & (z + 0.55 * (x - 0.36) > 0.415)
+
+
+def nearest(at, a, b):
+    """The places on the line between two places that are nearest to others."""
+    return a + np.clip((at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None] * (b - a)
+
+
+def line(at, a, b):
+    """How far places are from the line between two others."""
+    return np.linalg.norm(at - nearest(at, a, b), axis=1)
 
 
 def before(at):
@@ -60,7 +67,7 @@ def before(at):
     return smooth((z - low - (high - low) * smooth((y - 0.4) / 0.4)) / 0.06 + 0.5)
 
 
-def between(at, out):
+def midway(at, out):
     """For places on a thin sheet, the places midway to its other side."""
     to = at.copy()
     for some in np.array_split(np.arange(len(at)), len(at) // 500 + 1):
@@ -84,7 +91,7 @@ class Shroud(Net):
     def shares(self):
         """Both layers by the places midway between them, so that they go together."""
         out, at, places = np.zeros((len(self.soft), len(self.names))), self.at, self.places
-        self.at = between(at, self.out)
+        self.at = midway(at, self.out)
         self.places = self.at[np.linalg.norm(at[:, None] - places, axis=2).argmin(0)]
         out[self.soft] = super().shares()
         self.at, self.places = at, places
@@ -124,16 +131,18 @@ def inwards(at, out):
     two sheets that is what lies between them, at the shoulders the arm in the sleeve, and above them the neck."""
     x, y, z = np.abs(at[:, 0]), at[:, 1], at[:, 2]
     front, high = 2 * before(at) - 1, smooth((y - 1.10) / 0.12)
-    a, b, own = REST["Arm"], REST["ForeArm"], np.stack([x, y, z], 1)
-    arm = a + np.clip((own - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None] * (b - a)
+    own = np.stack([x, y, z], 1)
+    arm = nearest(own, REST["Arm"], REST["ForeArm"])
     sleeve = smooth((x - 0.15) / 0.06)[:, None]
     neck = np.stack([0 * x, np.minimum(y, 1.75), 0.24 - 0.10 * front * (1 - smooth((y - 1.52) / 0.06))], 1)
     round_it = neck * (1 - sleeve) + arm * sleeve
     low = np.stack([0 * x, y, 0.05 - 0.5 * front], 1)
-    way = (own - round_it * high[:, None] - low * (1 - high[:, None])) * np.stack([np.sign(at[:, 0]), 1 + 0 * x, 1 + 0 * x], 1)
+    way = own - round_it * high[:, None] - low * (1 - high[:, None])
+    way[:, 0] *= np.sign(at[:, 0])
     return -(way * out).sum(1) / np.maximum(np.linalg.norm(way, axis=1), 1e-6)
 
 
+ONE_SIDED = True                # the shroud's two layers cross where it is stretched: see mend.py
 DARK = (34, 34, 35)
 GREY = (96, 98, 96), (140, 142, 141), (200, 200, 200)
 
@@ -167,23 +176,24 @@ def trunk(fig, at):
 
 def arm(fig, side, at):
     """Where the places go with an arm."""
-    up, low, hand = (fig.sk.head[side + b] for b in ("Arm", "ForeArm", "Hand"))
+    up, low = (fig.sk.head[side + b] for b in ("Arm", "ForeArm"))
     bend = low - up
     k = smooth(0.5 + (at - low) @ (bend / np.linalg.norm(bend)) / 0.12)[:, None]
     return moved(fig.world(side + "Arm"), at) * (1 - k) + moved(fig.world(side + "ForeArm"), at) * k
 
 
-def line(at, a, b):
-    """How far places are from the line between two others."""
-    t = np.clip((at - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)
-    return np.linalg.norm(at - a - t[:, None] * (b - a), axis=1)
+def off_arm(side, at):
+    """How far places are from an arm's bones as he stands."""
+    up, low, hand = (REST[b] * [SIDES[side], 1, 1] for b in ("Arm", "ForeArm", "Hand"))
+    return np.minimum(line(at, up, low), line(at, low, hand))
 
 
 CUFF = 0.36                     # the x of a sleeve's end
-LIFT, DRAG = (0.55, 1.25), (0.75, 0.95)     # how much less the cloth goes up, and sideways, with the arm, and how far below
+# how much less the cloth goes up, and sideways, with the arm, and how far below
+LIFT, DRAG = (0.55, 1.25), (0.75, 0.95)
 
 
-def worn(fig, at, lift=LIFT, drag=DRAG):
+def worn(fig, at):
     """Where the places go with the armature: what lies on an arm goes with it, and what hangs under it is lifted and
     drawn along, less and less the farther down it is."""
     base = out = trunk(fig, at)
@@ -195,10 +205,10 @@ def worn(fig, at, lift=LIFT, drag=DRAG):
         held[:, 0] *= sign
         goes = arm(fig, side, held) - trunk(fig, held)
         below = np.maximum(held[:, 1] - at[:, 1], 0)
-        share = np.stack([1 - drag[0] * smooth(below / drag[1]), 1 - lift[0] * smooth(below / lift[1]),
-                          1 - drag[0] * smooth(below / drag[1])], 1)
+        level = 1 - DRAG[0] * smooth(below / DRAG[1])
+        share = np.stack([level, 1 - LIFT[0] * smooth(below / LIFT[1]), level], 1)
         hung = base + goes * share * smooth((sign * at[:, 0] - 0.12) / 0.17)[:, None]
-        near = np.minimum(line(at, up, low), line(at, low, hand))
+        near = off_arm(side, at)
         lies = (1 - smooth((near - 0.05) / 0.10)) * smooth((sign * at[:, 0] - 0.12) / 0.08)
         lies = np.maximum(lies, smooth((sign * at[:, 0] - 0.32) / 0.03) * smooth((at[:, 2] - 0.36) / 0.05)
                           * (1 - smooth((near - 0.06) / 0.05)))[:, None]
@@ -218,7 +228,7 @@ TAIL = np.array([
     [(-0.03, 0.80), (-0.07, 0.59), (-0.18, 0.38), (-0.34, 0.18), (-0.53, -0.03)],
     [(-0.03, 0.80), (-0.09, 0.60), (-0.24, 0.42), (-0.45, 0.27), (-0.70, 0.08)]])
 SWING = [0.0, 0.04, 0.21, 0.36, 0.40, 0.10]     # how far the tatters before him swing forward at their tips
-WIDE = [0.0, 0.22, 0.42, 0.46, 0.38, 0.14]      # how much wider the hem is than as modelled
+WIDE = [0.0, 0.32, 0.72, 0.80, 0.72, 0.14]      # how much wider the hem is than as modelled
 
 
 def ridge(at):
@@ -234,19 +244,19 @@ def ridge(at):
     return along, 1 - smooth(np.sqrt(near) / 0.42) * smooth((0.85 - at[:, 1]) / 0.1), off
 
 
-def heading(line):
+def heading(way):
     """Which way a line of (z, y) goes at each of its places, in radians."""
-    return np.unwrap(np.arctan2(*np.gradient(line, axis=0).T[::-1]))
+    return np.unwrap(np.arctan2(*np.gradient(way, axis=0).T[::-1]))
 
 
 def strewn(at, n, degrees, short=1.0, top=1.42):
     """How far places go when the strands they hang on swing up: n: the way each swings, degrees: how far, short: how
     much of a strand's length is left to be seen, top: the height that they hang from."""
-    d, a = np.clip(top - at[:, 1], 0, 1.1)[:, None], np.radians(degrees)[:, None]
+    d, a = np.maximum(top - at[:, 1], 0)[:, None], np.radians(degrees)[:, None]
     return d * (short * np.sin(a) * n + (1 - short * np.cos(a)) * Y)
 
 
-def frames(rows, u):
+def off_first(rows, u):
     """What those six rows give at a share of a round, less what they give at its start, for he stands as he is modelled."""
     return looped(u, rows) - np.asarray(rows[0], float)
 
@@ -261,17 +271,20 @@ def swayed(at, tail, swing, wide, aside=0.0):
     along, back, off = ridge(at)
     go = np.stack([np.interp(along, range(5), tail[:, k]) for k in (0, 1)], 1)
     a = np.interp(along, range(5), heading(TAIL[0] + tail) - heading(TAIL[0])) * back      # its folds turn with the ridge
-    turned = np.stack([np.cos(a) * off[:, 0] - np.sin(a) * off[:, 1], np.sin(a) * off[:, 0] + np.cos(a) * off[:, 1]], 1) - off
+    c, s = np.cos(a), np.sin(a)
+    turned = np.stack([c * off[:, 0] - s * off[:, 1], s * off[:, 0] + c * off[:, 1]], 1) - off
     out = np.zeros_like(at)
     out[:, 2] = (go[:, 0] * (0.30 + 0.70 * back) + turned[:, 0]) * (1 - front) + front * swing * down ** 2
     out[:, 1] = (go[:, 1] * (0.15 + 0.85 * back) + turned[:, 1]) * (1 - front) + front * 0.10 * abs(swing) * down ** 3
-    out[:, 0] = x * wide * (1 - 0.45 * front) * smooth(down / 0.9) + np.dot(np.broadcast_to(aside, 2), [1 - front, front]) * down ** 1.5
+    out[:, 0] = x * wide * (1 - 0.45 * front) * smooth(down / 0.75)
+    out[:, 1] += 0.20 * wide * (1 - front) * smooth((np.abs(x) - 0.08) / 0.25) * down ** 2      # its corners rise with that
+    out[:, 0] += np.dot(np.broadcast_to(aside, 2), [1 - front, front]) * down ** 1.5
     return out
 
 
 def hanging(u, much=1.0):
     """swayed()'s numbers at a share of his round."""
-    return frames(TAIL, u) * much, float(frames(SWING, u)) * much, float(frames(WIDE, u)) * much
+    return off_first(TAIL, u) * much, float(off_first(SWING, u)) * much, float(off_first(WIDE, u)) * much
 
 
 def dress(p, fig, change):
@@ -284,19 +297,20 @@ def dress(p, fig, change):
 # ------------------------------------------------------------------ the clips
 # A sprite frame of six lasts a sixth of the clip; its pose is met in the middle of it: 0.083, 0.25, 0.417, ...
 
-ROUND = 1 / 12                  # he stands as in the first frame, so his rounds begin in its middle
-PACE = 2.4 / 1.4                # the viewer plays the walk that many times as fast, for he flies 2.4 m a second
-WALK = 0.75 * PACE              # so that the shroud billows in it at the sprite's pace
+FIRST = 1 / 12                  # he stands as in the first frame, so his rounds begin in its middle
+PACE = 2.4 / 1.4                # the viewer plays the walk that many times as fast for the Ghost, who flies 2.4 m a second
+WALK = 0.75 * PACE              # so that the shroud billows in it at the sprite's pace, 0.75 s. The Evil Spirit (2.6 m) and the
+                                # Specter (3.0) have the same clip and billow faster, in 0.69 and 0.64 s
 BOB = [0.0, 0.02, 0.0, -0.02, -0.04, -0.02]             # his head goes up and down by a few pixels
-HANDS = [0.0, 0.7, 1.0, 0.6, -0.1, -0.3]                # the right hand rises and sinks, the left a little after it
+RISES = [0.0, 0.7, 1.0, 0.6, -0.1, -0.3]                # the left hand rises and sinks, the right a little after it
 
 
 def hovering(p, u, lean=0.0, much=1.0):
-    u = u + ROUND
+    u = u + FIRST
     fig = Pose(FIGURE)
-    fig.body(shift=(0, float(frames(BOB, u)), 0), bow=lean, neck=(-0.7 * lean, 0, 0))
-    for (side, sign), late in zip(SIDES.items(), (0.0, 0.17)):
-        k = float(looped(u - late, HANDS) - looped(ROUND - late, HANDS))
+    fig.body(shift=(0, float(off_first(BOB, u)), 0), bow=lean, neck=(-0.7 * lean, 0, 0))
+    for side, late in (("Left", 0.0), ("Right", 0.17)):
+        k = float(looped(u - late, RISES) - looped(FIRST - late, RISES))
         fig.turn(side + "ForeArm", rot(X, -9 * k))
         fig.turn(side + "Hand", rot(X, -16 * k))
     sway = hanging(u, much)
@@ -322,7 +336,7 @@ def hands(fig, u, table):
         fig.turn(s + "Hand", rot(Y, left) @ rot(X, -up))
 
 
-def loose(u, *rows):
+def billows(u, *rows):
     """swayed()'s numbers at a share of a clip that starts and ends as he stands: rows of (share, which of the six frames
     the tail hangs as, how far the tatters swing, how much wider the hem, how far aside the cape and the tatters)."""
     still = TAIL[0]
@@ -331,9 +345,24 @@ def loose(u, *rows):
     return (tail, *(curve(u, *((r[0], np.array(r[k], float)) for r in rows)) for k in (2, 3, 4)))
 
 
+# the right edge of the shroud as the hand sweeps across: at heights on it, how far that goes out to his right, and up. It
+# is drawn out to a point at his waist, and the hem comes up under it
+SWEPT = ([0.0, 0.24, 0.52, 0.81, 1.00, 1.19, 1.38], [-0.04, 0.06, 0.20, 0.40, 0.52, 0.30, 0.0],
+         [0.32, 0.26, 0.16, 0.06, 0.0, -0.06, 0.0])
+
+
+def swept(at, much):
+    """How far places go with the sleeve that trails behind the right hand."""
+    x, y, _ = at.T
+    side = smooth((0.02 - x) / 0.36) ** 1.5
+    far = np.interp(y, SWEPT[0], SWEPT[1]) * side
+    high = np.interp(y, SWEPT[0], SWEPT[2]) * side + 0.24 * np.clip((0.95 - y) / 0.9, 0, 1) ** 2 * (1 - side)
+    return much * np.stack([-far, high, -0.15 * far], 1)
+
+
 def attack(p, u):
-    # the right hand comes up (1), goes high to the side as he leans away from it, the left before the chest (2, 3), sinks
-    # out to the side (4), is swept across the body to the left with the sleeve trailing (5), and both hang again (6)
+    # the right hand comes up (1), goes high to the side as he leans towards it, the left before the chest (2, 3), sinks out
+    # to the side (4), is swept across the hip to the left with the sleeve trailing (5), and both hang again (6)
     fig = Pose(FIGURE)
     fig.body(shift=curve(u, (0, (0, 0, 0)), (0.25, (0.02, 0, 0)), (0.42, (0.02, 0.0, 0)), (0.58, (0.03, 0, 0)),
                          (0.75, (0.05, 0, 0)), (1, (0, 0, 0))),
@@ -341,24 +370,23 @@ def attack(p, u):
              tilt=float(curve(u, (0, 0), (0.083, 1), (0.25, 8), (0.42, 9), (0.58, 3), (0.75, -2), (1, 0))),
              neck=curve(u, (0, (0, 0, 0)), (0.25, (0, 14, -5)), (0.42, (0, 16, -5)), (0.75, (0, -8, 0)), (1, (0, 0, 0))))
     fig.wrists(u, {
-        "Right": [(0, None, None), (0.083, (-0.36, 1.36, 0.46), (-0.6, -0.8, 0)), (0.25, (-0.50, 1.66, 0.34), (-0.5, -0.8, 0.1)),
-                  (0.42, (-0.43, 1.75, 0.34), (-0.6, -0.7, 0.1)), (0.58, (-0.52, 1.55, 0.36), (-0.3, -0.9, 0)),
-                  (0.67, (-0.28, 1.42, 0.60), (-0.6, -0.7, 0)), (0.75, (0.15, 1.28, 0.56), (-0.7, -0.6, 0.2)),
-                  (0.84, (-0.20, 1.24, 0.60), (-0.8, -0.5, 0)), (0.92, (-0.36, 1.25, 0.52), None), (1, None, None)],
-        "Left": [(0, None, None), (0.083, (0.37, 1.26, 0.48), None), (0.25, (0.12, 1.46, 0.56), (0.9, -0.4, 0)),
-                 (0.42, (0.06, 1.56, 0.56), (0.9, -0.4, 0)), (0.58, (0.36, 1.28, 0.46), None),
+        "Right": [(0, None, None), (0.083, (-0.40, 1.38, 0.44), (-0.6, -0.8, 0)), (0.25, (-0.61, 1.62, 0.28), (-0.4, -0.9, 0.1)),
+                  (0.42, (-0.57, 1.70, 0.28), (-0.5, -0.8, 0.1)), (0.58, (-0.62, 1.54, 0.30), (-0.3, -0.9, 0)),
+                  (0.67, (-0.30, 1.32, 0.60), (-0.6, -0.7, 0)), (0.75, (0.08, 1.15, 0.52), (-0.8, -0.5, 0.2)),
+                  (0.84, (-0.20, 1.18, 0.58), (-0.8, -0.5, 0)), (0.92, (-0.36, 1.23, 0.52), None), (1, None, None)],
+        "Left": [(0, None, None), (0.083, (0.37, 1.26, 0.48), None), (0.25, (0.12, 1.46, 0.56), (0.3, -0.8, 0.5)),
+                 (0.42, (0.06, 1.56, 0.56), (0.3, -0.8, 0.5)), (0.58, (0.36, 1.28, 0.46), None),
                  (0.75, (0.36, 1.16, 0.36), (0.9, -0.2, -0.4)), (0.92, (0.39, 1.23, 0.50), None), (1, None, None)]})
     hands(fig, u, {"Right": [(0, 0, 0), (0.083, 55, -30), (0.25, 40, -15), (0.42, 40, 0), (0.58, 15, -35), (0.67, 10, 10),
                              (0.75, 5, 50), (0.84, 0, 20), (1, 0, 0)],
                    "Left": [(0, 0, 0), (0.25, 10, -20), (0.42, 20, -30), (0.58, 0, 0), (0.75, -25, 0), (1, 0, 0)]})
-    sway = loose(u, (0.083, 1, 0.05, 0.12, (0.06, 0.04)), (0.25, 2, 0.10, 0.40, (0.16, 0.02)), (0.42, 2, 0.10, 0.45, (0.14, 0.02)),
-                 (0.58, 3, 0.10, 0.70, (0.04, 0.0)), (0.75, 4, 0.10, 0.45, (-0.12, -0.10)), (0.92, 4, 0.10, 0.45, (-0.02, 0.0)))
+    sway = billows(u, (0.083, 1, 0.05, 0.12, (0.04, 0.03)), (0.25, 2, 0.10, 0.45, (0.01, 0.02)),
+                   (0.42, 2, 0.10, 0.50, (0.0, 0.02)), (0.58, 3, 0.10, 0.80, (0.02, 0.0)),
+                   (0.75, 4, 0.10, 0.10, (0.02, 0.0)), (0.92, 4, 0.10, 0.60, (-0.02, 0.0)))
     trail = float(curve(u, (0, 0), (0.60, 0), (0.75, 1), (0.84, 0.45), (0.92, 0.10), (1, 0)))
 
     def change(at):
-        out = worn(fig, at) + swayed(at, *sway)
-        side = smooth((-at[:, 0] + 0.02) / 0.34) * trail            # the right sleeve and the cape's right edge are left
-        return out + strewn(at, -X - 0.15 * Z, 74 * side, 1 - 0.38 * side[:, None], 1.30)       # behind as the hand goes across
+        return worn(fig, at) + swayed(at, *sway) + swept(at, trail)
     dress(p, fig, change)
 
 
@@ -377,26 +405,31 @@ def flinch(p, u):
     k = float(curve(u, (0, 0), (0.083, 0.15), (0.25, 0.6), (0.42, 1), (0.58, 0.5), (0.75, 0.12), (1, 0)))
     fig.body(shift=(0.0, 0.05 * k, -0.03 * k), tilt=4 * k, spine=(-9 * k, 0, -8 * k), neck=(-22 * k, 6 * k, 0))
     struck(fig, u, [(0, None, 0, None, 0), (0.083, (-0.38, 1.33, 0.46), 30, (0.41, 1.25, 0.48), 30),
-                    (0.25, (-0.38, 1.50, 0.42), 60, (0.42, 1.32, 0.46), 35), (0.42, (-0.31, 1.86, 0.32), 20, (0.46, 1.62, 0.38), 25),
-                    (0.58, (-0.38, 1.54, 0.40), 45, (0.42, 1.40, 0.44), 45), (0.75, (-0.39, 1.31, 0.47), 30, (0.41, 1.26, 0.48), 30),
+                    (0.25, (-0.38, 1.50, 0.42), 60, (0.42, 1.32, 0.46), 35),
+                    (0.42, (-0.31, 1.86, 0.32), 20, (0.46, 1.62, 0.38), 25),
+                    (0.58, (-0.38, 1.54, 0.40), 45, (0.42, 1.40, 0.44), 45),
+                    (0.75, (-0.39, 1.31, 0.47), 30, (0.41, 1.26, 0.48), 30),
                     (0.92, None, 8, None, 8), (1, None, 0, None, 0)])
-    sway = loose(u, (0.083, 1, 0.02, 0.18, (0, 0)), (0.25, 2, 0.05, 0.35, (0.02, 0.0)), (0.42, 2, 0.10, 0.45, (-0.02, -0.02)),
-                 (0.58, 3, 0.15, 0.55, (0.03, 0)), (0.75, 3, 0.20, 0.50, (0, 0)), (0.92, 5, 0.06, 0.18, (0, 0)))
+    sway = billows(u, (0.083, 1, 0.02, 0.40, (0, 0)), (0.25, 2, 0.05, 0.70, (0.0, 0.0)),
+                   (0.42, 2, 0.10, 0.55, (-0.04, -0.02)), (0.58, 3, 0.15, 1.00, (0.0, 0)),
+                   (0.75, 3, 0.20, 1.00, (-0.04, 0)), (0.92, 5, 0.06, 0.40, (0, 0)))
     dress(p, fig, lambda at: worn(fig, at) + swayed(at, *sway))
 
 
 # the heap he ends as: how high over the ground what was at a height is, and how far out from under his neck
-HEAP = [0.0, 0.3, 0.6, 0.9, 1.2, 1.45], [0.012, 0.06, 0.13, 0.20, 0.27, 0.33], [0.52, 0.47, 0.41, 0.34, 0.27, 0.18]
+HEAP = [0.0, 0.3, 0.6, 0.9, 1.2, 1.45], [0.012, 0.07, 0.15, 0.24, 0.30, 0.34], [0.54, 0.46, 0.36, 0.26, 0.21, 0.16]
 
 
 def heap(at, middle):
-    """The shroud fallen together round a place on the ground, in folds."""
-    x, y, z = at.T
-    rel = np.stack([x, z - 0.22 + 0.55 * np.clip(0.75 - y, 0, 1)], 1)       # round the middle of each height
-    r, a = np.hypot(*rel.T), np.arctan2(rel[:, 0], rel[:, 1])
-    fold = np.cos(9 * a + 2.2 * np.sin(3 * a))
-    out = np.interp(y, HEAP[0], HEAP[2]) * (0.55 + 0.45 * np.clip(r / 0.32, 0, 1.25)) * (1 + 0.13 * fold)
-    high = np.interp(y, HEAP[0], HEAP[1]) * (1 + 0.22 * fold) + 0.02 * before(at)
+    """The shroud fallen together round a place on the ground, in folds: the sheet before him lies before that place and
+    the cape behind it, so that no cloth lies in other cloth."""
+    x, y, _ = at.T
+    front = before(at)
+    a = np.clip(x / 0.40, -1, 1) * np.pi / 2
+    a = front * a + (1 - front) * (np.where(x < 0, -np.pi, np.pi) - a)
+    fold = np.cos(6 * a + 1.5 * np.sin(2 * a + 1)) * smooth((1.0 - y) / 0.5)     # the net is too wide for folds higher up
+    out = np.interp(y, HEAP[0], HEAP[2]) * (1 + 0.10 * fold)
+    high = np.interp(y, HEAP[0], HEAP[1]) * (1 + 0.25 * fold)
     return np.stack([middle[0] + out * np.sin(a), GROUND + high, middle[2] + 0.85 * out * np.cos(a)], 1)
 
 
@@ -410,34 +443,41 @@ def death(p, u):
     fig.body(shift=(-0.03 * k - 0.05 * down, fall, -0.02 * k), tilt=4 * k, spine=(-9 * k, 0, -8 * k),
              neck=(-20 * k - 38 * down, 0, -12 * down))
     struck(fig, u, [(0, None, 0, None, 0), (0.10, (-0.38, 1.35, 0.46), 35, (0.41, 1.26, 0.48), 30),
-                    (0.30, (-0.37, 1.55, 0.40), 60, (0.42, 1.38, 0.44), 45), (0.50, (-0.31, 1.88, 0.32), 20, (0.46, 1.65, 0.36), 25),
-                    (0.70, (-0.36, 1.66, 0.34), 20, (0.50, 1.53, 0.36), 20), (0.90, (-0.40, 0.84, 0.34), 60, (0.54, 0.72, 0.38), 20),
-                    (0.98, (-0.42, 0.06, 0.36), 10, (0.30, -0.08, 0.46), 25), (1, (-0.42, 0.06, 0.36), 10, (0.30, -0.08, 0.46), 25)])
+                    (0.30, (-0.37, 1.55, 0.40), 60, (0.42, 1.38, 0.44), 45),
+                    (0.50, (-0.31, 1.88, 0.32), 20, (0.46, 1.65, 0.36), 25),
+                    (0.70, (-0.36, 1.66, 0.34), 20, (0.50, 1.53, 0.36), 20),
+                    (0.90, (-0.40, 0.84, 0.34), 60, (0.54, 0.72, 0.38), 20),
+                    (0.98, (-0.42, 0.06, 0.36), 10, (0.30, -0.08, 0.46), 25),
+                    (1, (-0.42, 0.06, 0.36), 10, (0.30, -0.08, 0.46), 25)])
     still = TAIL[0]
     tail = curve(u, (0, 0 * still), (0.10, TAIL[1] - still), (0.30, TAIL[2] - still), (1, TAIL[2] - still))
     swing, wide = (float(curve(u, *rows)) for rows in (
-        ((0, 0), (0.30, 0.05), (0.50, 0.12), (0.70, 0.22), (1, 0.3)), ((0, 0), (0.10, 0.18), (0.30, 0.35), (0.50, 0.5), (0.70, 0.5), (0.90, 0.2), (1, 0.2))))
-    blown = float(curve(u, (0, 0), (0.30, 0), (0.50, 0.08), (0.70, 0.32), (0.90, 1), (1, 1)))
+        ((0, 0), (0.30, 0.05), (0.50, 0.12), (0.70, 0.22), (1, 0.3)),
+        ((0, 0), (0.10, 0.45), (0.30, 0.65), (0.50, 0.75), (0.70, 0.6), (0.90, 0.2), (1, 0.2))))
+    blown = float(curve(u, (0, 0), (0.30, 0), (0.50, 0.05), (0.70, 0.24), (0.90, 1), (1, 1)))
     lies = float(curve(u, (0, 0), (0.86, 0), (0.98, 1), (1, 1)))
     middle = moved(fig.world("Spine2"), REST["Neck"][None])[0]
 
     def change(at):
         flies = worn(fig, at) + swayed(at, tail, swing, wide)
-        # he falls faster than the shroud: it opens all round him, widest to the sides, but for the tail that hangs down
-        along, back, _ = ridge(at)
-        n = (at - [0, 0, 0.24]) * [1, 0, 1]
-        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 0.05)
-        much = blown * (1 - 0.6 * back * smooth((along - 0.8) / 2.5) * (1 - before(at)) * (1 - smooth(np.abs(at[:, 0]) / 0.3)))
-        flies += strewn(at, n, much * (60 + 40 * n[:, 0] ** 2 - 15 * before(at)), 1 - 0.35 * much[:, None])
+        # he falls faster than the shroud: it opens to both sides of him, but for the tail that hangs down, and for the
+        # jerkin and what is under it, which only swings up before him at the end. Nothing of it gets wider than the hem
+        front, (along, back, _), aside = before(at), ridge(at), smooth((np.abs(at[:, 0]) - 0.05) / 0.25)
+        n = np.zeros_like(at)
+        n[:, 0] = np.clip(at[:, 0] / 0.32, -1, 1)
+        n[:, 2] = (2 * front - 1) * np.sqrt(1 - n[:, 0] ** 2)
+        much = blown * (1 - 0.8 * back * smooth((along - 0.8) / 2.5) * (1 - front) * (1 - aside))
+        still_on = front * (1 - aside) * (1 - blown ** 2)
+        much *= 1 - still_on
+        flies += strewn(at, n, much * (76 + 10 * n[:, 0] ** 2), 1 - 0.45 * much[:, None], 1.34 - 0.42 * still_on)
+        # what reaches the ground runs out along it, before him or behind
+        over = flies[:, 1] - GROUND - 0.015
+        up = (np.hypot(over, 0.3 * blown * smooth((1.40 - at[:, 1]) / 0.4)) - over) / 2
+        flies += up[:, None] * (Y + 0.7 * (2 * front - 1)[:, None] * Z)
         on = lies * smooth((1.53 - at[:, 1]) / 0.12)
         for sd in SIDES:                                            # sleeves stay on the arms
-            near = np.minimum(line(at, FIGURE.head[sd + "Arm"], FIGURE.head[sd + "ForeArm"]),
-                              line(at, FIGURE.head[sd + "ForeArm"], FIGURE.head[sd + "Hand"]))
-            on = on * smooth((near - 0.03) / 0.10)
-        flies = flies * (1 - on[:, None]) + heap(at, middle) * on[:, None]
-        low = GROUND + 0.012 + 0.012 * before(at)
-        flies[:, 1] = np.maximum(flies[:, 1], low)
-        return flies
+            on = on * smooth((off_arm(sd, at) - 0.04) / 0.16)
+        return flies * (1 - on[:, None]) + heap(at, middle) * on[:, None]
     dress(p, fig, change)
 
 

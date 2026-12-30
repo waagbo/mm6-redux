@@ -37,7 +37,8 @@ A humanoid's file may also give:
   the belt, falls over them as over a body, and a pose can stand on them (Pose.stand).
 - DAGGERS {clip: {side: (the middle of the fist, the way the blade points, the way its edge faces)}} at rest, for what
   only that clip shows in his hands, and BLADE, how long it is as a share of his height (../hold_dagger.py).
-A body without limbs gives JOINTS and BONES for its root, called Body, and NET, a blob.Net; its clips call NET.mould.
+A body without limbs gives JOINTS and BONES for its root, called Body, and for what is stiff on it (ghost.py: skull and
+hands), and NET, a blob.Net; its clips call NET.mould.
 Any file may give:
 - MODEL, the model it is rigged from, when that is not <name>.glb, and STANDS, a clip whose first pose is how the
   creature stands: <name>.glb is then written from that, without a skeleton (monk.py: his arms are folded, and the
@@ -47,7 +48,8 @@ Any file may give:
   makes a model as high as the picture. WET, how rough its skin is, from 0 to 1.
 - STRETCHED, the clips that stretch the skin far: each gets normals of its own (normals.py).
 cannibal_female.py, cleric.py (a cape, a long tunic, a staff), thief.py (a cloak, daggers), monk.py (a habit), lich.py
-(bare bones, cut where they meet), spider.py, bloodsucker.py and ooze.py (no limbs) are the examples to start from;
+(bare bones, cut where they meet), spider.py, bloodsucker.py, ooze.py (no limbs) and ghost.py (a shroud with nobody in it)
+are the examples to start from;
 references/hand-rig.md in the sprite-to-3d skill is the way to make one.
 """
 import functools

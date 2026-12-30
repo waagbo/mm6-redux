@@ -322,13 +322,21 @@ body without limbs" first, for the net.
 - **Moulded, not let fall.** `cloth.py` needs a body for the cloth to fall on, and here there is none. So the shroud is
   a `blob.Net`, and each clip's function says where its cloth goes. An armature that only the creature's file knows
   (`FIGURE`, posed as any humanoid) carries skull and arms; `worn` moves the cloth on an arm with it, and the cloth under
-  the arm less and less the farther down it hangs. `swayed` swings tail and tatters, `strewn` throws strands up.
-- **Two layers, 0.014 apart.** White outside, dark inside: wherever they swap, the lining shows as flecks. Three
-  things together cured that: turn the cloth with the line that it follows, for a shape that only shifts it squeezes the
-  folds flat (`ridge`, `heading`); keep its thickness whatever the shape says (`Shroud.mould`); give both layers the
-  weights of the place midway between them (`between`). To thicken it where a bone turns far made it worse.
+  the arm less and less the farther down it hangs. `swayed` swings tail and tatters, `swept` lets the sleeve trail, `strewn`
+  throws strands up.
+- **Take the outline from the sprite, height by height.** By eye the clips looked right, yet the hem opened half as far as
+  the sprite's and the attack's sleeve trailed twice as far. How far the sprite's outline goes to the left and right of the
+  head, at every tenth of its height in each of the six frames, beside the same of the posed model, shows it in numbers.
+- **Two layers, 0.014 apart.** White outside, dark inside: wherever they swap, the lining shows as flecks with hard
+  edges. `ONE_SIDED = True` in his file ends that: `mend.py` then has only the outside of the skin drawn, and a lining that comes
+  through turns its back to whoever looks. It needs a closed skin, two triangles at every edge, and `mend.py` stops at an
+  open one. Beside that, three things keep the layers in order, for a swap still moves the shading: turn the cloth with
+  the line that it follows (`ridge`, `heading`); keep its thickness whatever the shape says (`Shroud.mould`); give both layers
+  the weights of the place midway between them (`midway`).
+- **What falls below the ground runs out along it.** Cut off at the ground, tail and hem are pressed flat and turn inside out.
 - **A sleeve's end goes with the forearm bone**, not the net, whose bones are 0.115 apart: too wide for an elbow. Before
-  that the cuff stretched 25 times and the bones stuck out through it.
+  that the cuff stretched 25 times and the bones stuck out through it. A raised arm still stretches it, up to 14 times in
+  the attack.
 - **Name stiff bones for what they are not.** `clip_hits.py` and `keep_ground.py` take a bone called `RightHand` for an arm with
   a length, and stop with an error when all bones start at one point. Hence `Skull`, `RightBones`, `RightFingers`.
 - **The generator lines the cloth in the colour of its outside.** `mend(s)` paints it by which way the skin faces (`inwards`):

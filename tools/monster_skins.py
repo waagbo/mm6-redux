@@ -57,7 +57,8 @@ CHROMA = {"cannibal_female": 24.0}
 # frames), and where on the model it is found if a mix of two others looks like it: the least and the most x, y (from the
 # feet) and z. All three skins are then made from this table and the palettes are not asked. A material that is right as it is
 # (the Lich's bones) stands there with its own colour four times, so that no other one's takes hold of it. The Ooze is
-# here for being darker than its sprite: half of that is shadow, which TONE would paint on it in black
+# here for being darker than its sprite: half of that is shadow, which TONE would paint on it in black. The Ghost is
+# here for his white cloth, which came out grey, and for the lining that mend.py painted
 ANY = 9.0
 MATERIALS = {"cleric": [
     ((126, 58, 28), (186, 94, 62), (182, 182, 182), (232, 22, 20), None),           # cape
@@ -110,7 +111,8 @@ MATERIALS = {"cleric": [
     ((219, 13, 6), (219, 13, 6), (219, 13, 6), (219, 13, 6), None),                 # red marks on both
 ], "ghost": [
     ((150, 152, 151), (194, 191, 193), (194, 191, 193), (194, 191, 193), None),     # shroud
-    ((34, 34, 35), (50, 50, 51), (50, 50, 51), (50, 50, 51), None),                 # its lining, as mend.py painted it
+    ((34, 34, 35), (50, 50, 51), (50, 50, 51), (50, 50, 51), None),                 # its lining: lighter than the
+    # sprite's (40 to 48), for the viewer's light leaves it darker than the sprite has it
     ((34, 34, 35), (34, 34, 35), (34, 34, 35), (34, 34, 35), ((-0.25, 0.25), (1.52, ANY), (-ANY, ANY))),       # the hood's
     ((24, 18, 27), (50, 45, 60), (28, 35, 60), (60, 23, 23), None),                 # jerkin
     ((30, 28, 33), (54, 49, 64), (31, 38, 65), (65, 26, 26), ((-0.13, 0.13), (1.00, 1.38), (0.25, ANY))),      # its ribs
