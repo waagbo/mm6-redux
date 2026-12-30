@@ -361,6 +361,14 @@ static func read(m: Dictionary, r: Dictionary, v: String) -> int:
 	return int(at[0][at[1]])
 
 
+## Whether member `m` has skill `k` as a script's CheckSkill asks (0x43c94f): at least at `level`,
+## which its mastery does not count towards, as it does in Compare (read()), and with `mastery` itself: 0 asks for
+## none, 1 for Expert's bit and 2 for Master's, so a Master does not pass for an Expert.
+static func skilled(m: Dictionary, k: int, mastery: int, level: int) -> bool:
+	var s: Array = m.skills[k]
+	return int(s[0]) >= level and (mastery == Mastery.NORMAL or int(s[1]) == mastery)
+
+
 ## A script's Set (`how` 0), Add (1) or Subtract (-1) of the variable `v` on the record of
 ## member `m` (the switches at 0x440834, 0x441303 and 0x44212f).  Set keeps the low byte of
 ## the value and Add stops at 255; Subtract takes the low byte from a level and an armour class

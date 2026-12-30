@@ -245,6 +245,11 @@ func passes(n: int, v: String, value: int) -> bool:
 	return Member.read(m, rules, v) >= value
 
 
+## Whether a script's CheckSkill of skill `k` at `mastery` and `level` is true for member `n`.
+func skilled(n: int, k: int, mastery: int, level: int) -> bool:
+	return Member.skilled(members[n - 1], k, mastery, level)
+
+
 ## A script's Set (`how` 0), Add (1) or Subtract (-1) of variable `v` with `value` on member
 ## `n`, at the clock's time `now` (the switches at 0x440834, 0x441303 and 0x44212f).
 func change(n: int, v: String, how: int, value: int, now: float) -> void:

@@ -325,7 +325,8 @@ The screen frame (the game draws at 640x480)
     Sorcerer Fire, Air, Water, Earth, Light and Dark, a Paladin Spirit, Mind and Body, an
     Archer Fire, Air, Water and Earth, a Druid all but Light and Dark, a Knight none; a
     Paladin starts with Sword and Spirit, an Archer Bow and Air, a Cleric Mace and Body, a
-    Sorcerer Dagger and Fire) and the first spell of each of
+    Sorcerer Dagger and Fire; Perception a Knight, a Paladin and an Archer can choose and the
+    other three learn later, and Thievery nobody can) and the first spell of each of
     their schools. The Quick Start (0x485540, then 0x485769-0x485eb1) sets the stats:
     Roderick 17 5 15 15 15 13 6 (Might, Intellect, Personality, Endurance, Accuracy,
     Speed, Luck), Alexis 14 15 5 15 17 13 6, Serena 11 7 17 15 13 11 12, Zoltan 11 17 7 15
@@ -1644,6 +1645,20 @@ What scripts read and change of a member (read from `MM6.exe`; the viewer's `eve
 - Add HasFullHP and HasFullSP also clear the member's bonus to its full hit points
   (+0x1578, +0x1579) or spell points (+0x157a, +0x157b): 0x44153f, 0x4415a4. Nothing in
   the viewer gives that bonus but Shift+K, whose 2000 spell points stay.
+- CheckSkill (op 0x2B, case 0x43c94f) is another question than Compare of a skill. Its record
+  holds the skill (+5), the mastery (+6), the level (+7, int32) and the step to jump to
+  (+0xb). It is true when the level alone, the low six bits of the byte, is at least the level
+  asked for, and the mastery is the one asked for: 0 asks for none, 1 for Expert (0x40), 2 for
+  Master (0x80) (0x43ca65-0x43ca98; the jump is at 0x43ca9e). So a Master fails where Expert is
+  asked for, and an Expert's 64 do not count, as they do in Compare.
+  - It asks the members ForPlayer chose (table 0x43e474): one of the four (0x43c988), the
+    selected one (0x43c9ac), all (0x43c9c8) or a random one (0x43ca2b). For all four the code
+    has a fault: it tests one byte four times, that of the member an earlier Compare for All
+    ended at. No script asks it so, and the viewer takes any of the four.
+  - One script uses it: event 1 of `t7`, a door, for Perception 8 of the selected member. The
+    other doors there that ask (events 2-18, 20 and 21) do so with Compare Skill26 4, which any
+    Expert passes. A door that is refused deals damage (DamagePlayer, op 9 at 0x43d575, a blow
+    of 0x47fee0); in the viewer that is a line of text.
 - `Skill28` (Thievery) has no case in any of the four: Compare is false and the rest do
   nothing. No script asks for it.
 - Set of hit points below 1 leaves the member as it is; the clock's routine makes it

@@ -129,6 +129,9 @@ func _run(ops: Array, quiet: bool, from: int, who := -1) -> void:
 			"Compare":
 				if _test(o):
 					jump = int(o.jump)
+			"CheckSkill":           # 0x43c94f
+				if _chosen().any(func(n: int) -> bool: return game.team.skilled(n, int(o.skill), int(o.mastery), int(o.level))):
+					jump = int(o.jump)
 			"Set":
 				_write(o, int(o.value), 0, quiet)
 			"Add":

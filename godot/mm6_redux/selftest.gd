@@ -32,7 +32,11 @@ const BODILESS := [25, 26, 27, 28, 29, 30, 49, 50, 51, 55, 56, 57, 58, 59, 60, 1
 const POPPYSNAPS := 160 # one of New Sorpigal's 42 things on the ground, called "Herb",
 const HERB := Vector2(-71.28, 179.52)   # and where it lies
 
+const ALEXIS := 2           # members, by their number
+const SERENA := 3
 const PERCEPTION := 26      # the skill, by its place in the member record
+const TEMPLE := "t7"        # the Superior Temple of Baa
+const LETTER := 502         # the Letter from Zenofex in it
 
 const BODY_HIGH := 0.2      # metres above the ground at which a body is looked at
 
@@ -978,6 +982,7 @@ func _screen_frame() -> void:
 	await _refills()
 	await _carried_items()
 	await _no_body(o)
+	await _superior_temple()
 	await _on_the_ground(o)
 	await _sky_by_day(o)
 	await _light(o)
@@ -2189,6 +2194,14 @@ func _scripts_on_members(_o: Control) -> void:
 		t.learn(mastery, 10, 0)
 		fire.append([10, 74, 138].map(func(value: int) -> bool: return _is(3, "Skill12", value)))
 	_check("Expert counts 64 more and Master 128: 10, 74 and 138 for Fire at 10", fire == [[true, false, false], [false, true, false], [false, false, true]])
+	# CheckSkill, by hand from 0x43c94f, of the same three: Normal, Expert and Master asked for at 10,
+	# then no mastery at 11.
+	var checked: Array = []
+	for mastery in 3:
+		t.learn(mastery, 10, 0)
+		checked.append([[0, 10], [1, 10], [2, 10], [0, 11]].map(func(asked: Array) -> bool: return _checks(3, 12, asked[0], asked[1])))
+	_check("CheckSkill counts the level without the mastery, and passes for any mastery where it asks for none, else for the one it asks for alone (%s)" % [checked],
+		checked == [[true, false, false, false], [true, true, false, false], [true, false, true, false]])
 	_script([{"op": "ForPlayer", "who": 3}, {"op": "Subtract", "var": "Skill12", "value": 4}])
 	_check("Subtract Skill12 4 leaves Zoltan Fire at 6, Master still (%s)" % t.describe(4)[2],
 		_is(3, "Skill12", 134) and t.describe(4)[2].contains("Fire Master 6") and _is(1, "Skill12", 138))
@@ -2335,6 +2348,14 @@ func _numbers_in_a_fight() -> void:
 func _asks(who: int, variable: String, value: int) -> bool:
 	g.level.vars.erase("MapVar99")
 	_script([{"op": "ForPlayer", "who": who}, {"op": "Compare", "var": variable, "value": value, "jump": 3},
+		{"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 1}])
+	return int(g.level.vars.get("MapVar99", 0)) == 1
+
+
+## A script's CheckSkill of skill `k` at `mastery` and `level` for the members ForPlayer `who` chooses.
+func _checks(who: int, k: int, mastery: int, level: int) -> bool:
+	g.level.vars.erase("MapVar99")
+	_script([{"op": "ForPlayer", "who": who}, {"op": "CheckSkill", "skill": k, "mastery": mastery, "level": level, "jump": 3},
 		{"op": "Exit"}, {"op": "Set", "var": "MapVar99", "value": 1}])
 	return int(g.level.vars.get("MapVar99", 0)) == 1
 
@@ -3291,6 +3312,94 @@ func _no_body(o: Control) -> void:
 		seen == ["gone", [], "alive", [], "gone", ["Devil Plans"]])
 	g.qbits.erase(PLANS_BIT)
 	await _home_again(clock, purse, food, [OUTPOST, NEXT_LAIR])
+
+
+## The Superior Temple of Baa, as on a first visit: its doors and the chest with the letter.
+func _superior_temple() -> void:
+	g.saved.erase(TEMPLE)
+	g.enter(TEMPLE, {})
+	await _creatures_down()
+	await _temple_doors()
+	await _letters_chest()
+	g.saved.erase(TEMPLE)
+	_first_visit()
+	g.clear_message()
+	await _frames(20)
+
+
+## The doors of the temple ask the selected member for Perception (docs/FORMATS.md, "What scripts
+## read and change of a member"): that of event 1 for the level 8 (CheckSkill), the others for 4 (Compare).
+func _temple_doors() -> void:
+	var t: RefCounted = g.team
+	t.setup(g.world.get("party", []))
+	var skills := {}
+	for door in [1, 2]:
+		await _aim_at_event(door, 2.5)
+		_check("the crosshair finds door %d of the temple" % door, g.target() == door)
+		skills[door] = await _tries(door, ALEXIS, [1, 0])
+	_check("with Alexis selected as the game starts her, Perception 1, neither opens, and the script says what it does (%s); her hit points stay (%s)" % [skills, _hit_points()],
+		skills.values().all(func(got: Array) -> bool: return got == [false, "You take 50 damage."]) and _hit_points() == [31, 31, 24, 24])
+	# [level, mastery] of the selected member's Perception -> whether the door opens.
+	for row in [[1, [[7, 0], [8, 0], [7, 1], [7, 2], [8, 2]], [false, true, false, false, true]],
+			[2, [[3, 0], [4, 0], [3, 1]], [false, true, true]]]:
+		await _aim_at_event(row[0], 2.5)
+		var opens: Array = []
+		for perception in row[1]:
+			opens.append((await _tries(row[0], SERENA, perception))[0])
+		_check("door %d for Serena with Perception, level and mastery, %s: %s" % [row[0], row[1], opens], opens == row[2])
+	t.members[SERENA - 1].skills[PERCEPTION] = [15, 0]
+	var others := await _tries(2, ALEXIS, [3, 0])
+	var hers := await _tries(2, SERENA, [15, 0])
+	_check("the selected member counts, not the best of the four: with Serena's 15 door 2 stays shut for Alexis's 3 and opens for Serena (%s, %s)" % [others, hers],
+		others == [false, "You take 50 damage."] and hers == [true, ""])
+	t.setup(g.world.get("party", []))
+
+
+## Member `who`, selected, has `perception`, [level, mastery], and uses door `door` in the
+## crosshair: whether it opens, and the line.  It is shut again before it has got far.
+func _tries(door: int, who: int, perception: Array) -> Array:
+	g.team.members[who - 1].skills[PERCEPTION] = perception
+	g.team.choose(who)
+	g.clear_message()
+	g.last_message = ""
+	g.use()
+	var got := [g.level.door(door).target > 0.0, g.last_message]
+	g.level.door_set(door, 0)
+	await _until_doors_rest(12.0)
+	return got
+
+
+## The chest with the letter in the temple (event 40): it opens for the High Cleric's Key and
+## the High Sorcerer's Key together, and takes them.  Without, it says that it is locked, and the first
+## time calls four creatures in.
+func _letters_chest() -> void:
+	var keys := [567, 492]
+	for item in keys + [LETTER]:
+		g.items.erase(item)
+	for bit in [8, 190]:
+		g.qbits.erase(bit)
+	await _aim_at_event(40, 1.5)
+	var before: int = g.level.herd.all.size()
+	var seen: Array = []
+	for carried in [[], [567], [492]]:
+		for item in keys:
+			g.items.erase(item)
+		for item in carried:
+			g.items[item] = "Key"
+		var found := _found()
+		seen.append([found.line, g.items.keys().filter(func(item: int) -> bool: return item in keys + [LETTER]), g.level.herd.all.size() - before])
+	_check("the letter's chest stays shut without the two keys and with either alone, takes neither, and calls four creatures in the first time (%s)" % [seen],
+		g.target() == 40 and seen == [["Chest Is locked.", [], 4], ["Chest Is locked.", [567], 4], ["Chest Is locked.", [492], 4]])
+	for item in keys:
+		g.items[item] = "Key"
+	var found := _found()
+	_check("with both it gives the Letter from Zenofex and takes them (%s)" % found.line.replace("\n", " / "),
+		g.items.get(LETTER, "") == "Letter from Zenofex" and not keys.any(func(item: int) -> bool: return g.items.has(item)))
+	found = _found()
+	_check("after that it is empty (%s)" % found.line, found.line == "The chest is empty.")
+	g.items.erase(LETTER)
+	for bit in [8, 190]:
+		g.qbits.erase(bit)
 
 
 ## What the map's file puts on the ground (docs/FORMATS.md, "Things on the ground"), in New Sorpigal;
