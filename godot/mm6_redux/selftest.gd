@@ -1222,8 +1222,8 @@ func _aim_at_body(c, metres: float) -> void:
 
 ## The same for what lies at `place`.
 func _look_down_at(place: Vector3, metres: float) -> void:
-	_go_to_clear_side(place, metres)
-	_face({place = place, radius = 0.0}, metres)
+	g.player.global_position = _clear_side(place, metres) + Vector3(0.0, 0.05, 0.0)
+	g.player.reset_physics_interpolation()
 	await _frames(30)
 	var off: Vector3 = g.player.global_position - place
 	var flat := Vector3(off.x, 0.0, off.z).normalized() * sqrt(metres * metres - off.y * off.y)
@@ -1232,27 +1232,24 @@ func _look_down_at(place: Vector3, metres: float) -> void:
 	await _drawn(2)
 
 
-## Put the party on a side of `place` from which it can stand `metres` away with nothing under its
-## feet but the floor and nothing in its view: the side it is on, or else the next one round.
-func _go_to_clear_side(place: Vector3, metres: float) -> void:
+## Where the party can stand `metres` away from `place`, about as high as it, with nothing under its
+## feet but the floor and nothing in its view: on the side it is on, or else the next one round.
+func _clear_side(place: Vector3, metres: float) -> Vector3:
 	var to: Vector3 = g.player.global_position - place
 	var side := Vector3(to.x, 0.0, to.z).normalized() if Vector2(to.x, to.z).length() > 0.1 else Vector3.RIGHT
 	var room := PhysicsShapeQueryParameters3D.new()
 	room.shape = SphereShape3D.new()
 	room.shape.radius = 0.6
 	room.collision_mask = Creatures.L_WORLD
-	for k in 8:
-		var at := place + side.rotated(Vector3.UP, TAU * k / 8.0) * metres
-		var floor_there: Dictionary = g.level.ray(at + Vector3(0.0, 2.0, 0.0), at - Vector3(0.0, 2.0, 0.0))
-		if floor_there.is_empty():
-			continue
-		at = floor_there.position
+	for k in 16:
+		var at := place + side.rotated(Vector3.UP, TAU * k / 16.0) * metres
+		at = g.level._settle(at, false)      # up to the ground, if it is higher there
 		room.transform.origin = at + Vector3(0.0, 0.7, 0.0)
-		if g.level.get_world_3d().direct_space_state.intersect_shape(room, 1).is_empty() \
+		if absf(at.y - place.y) < 0.3 and g.level.get_world_3d().direct_space_state.intersect_shape(room, 1).is_empty() \
 				and g.level.sees(at + Vector3(0.0, g.player.EYE, 0.0), place + Vector3(0.0, BODY_HIGH, 0.0)):
-			g.player.global_position = at
-			return
+			return at
 	_check("the party can stand %.2f m from %v" % [metres, place], false)
+	return place
 
 
 ## The box a right click on a creature shows (info.gd): where it opens, the creature's
