@@ -30,7 +30,8 @@ As a player, I want to walk about a map and use what I find, so that I can see t
 | Switches, teleporters and floor plates do what the game's scripts say | yes | Self-test: `switch event 20 moved doors 55 and 56`, `the teleporter moves the player inside the map`, `stepping on the trigger floor runs its event` |
 | A chest gives its named items, once | yes | Self-test: `chest 1 gives up its named item`, `the chest is empty the second time` |
 | The compass and the small map show where the party is and which way it faces | yes | Self-test: `the party starts facing north`, `indoors the small map has the map's wall lines` |
-| Traps hurt the party, and loot lies about to be picked up | no | none |
+| An item that lies on the ground can be picked up, and lies there again after the refill | yes | Self-test: `a herb that the map's file put on the ground is picked up from 511 units away`, `the dead are dead, the chest is empty and the herb is gone`, `its herb back on the ground` |
+| Traps hurt the party | no | none |
 
 ### US-3: Travel between maps
 
@@ -88,7 +89,8 @@ As a player, I want to fight the creatures that attack me, so that a map is as d
 | Q or a click strikes a near creature, or shoots a far one with a bow, by the game's numbers | yes | Self-test: `Q: Roderick strikes the Goblin in front`, `Q with Alexis twenty metres off` |
 | Hostile creatures come for the party and strike it | yes | Self-test: `a hostile Goblin next to the party strikes it` |
 | A killed creature falls to the ground, and its body can be searched for its gold | yes | Focused tests: `a blow that kills a model creature makes it a ragdoll at once`, `using the body where it lies searches it` |
-| Searching a creature's body gives the item it carried | yes | Self-test: `thirteen creatures carry an item, and no other does`, `Longfang's body, left unsearched for 671 days, gives the gold of his Treasure`; Quest tests: `Kill the Queen of the Spiders`, `Destroy the Devil's Outpost` |
+| Searching a creature's body gives the item it carried | yes | Self-test: `thirteen creatures carry an item, and no other does`, `Longfang's body, left unsearched for 671 days, gives the gold of his Treasure`; Quest tests: `Kill the Queen of the Spiders` |
+| What a creature that leaves no body carried lies on the ground and can be picked up | yes | Self-test: `the Devil of Baa is gone once it has died, not while it dies`, `the plans, left for 671 days, still lie there`; Quest tests: `Destroy the Devil's Outpost` |
 | Members fall Unconscious or die, and a party that has fallen wakes a week later in New Sorpigal | yes | Self-test: `below 1 hit point a member is unconscious`, `a party in which nobody can act wakes a week later` |
 | The right button on a creature shows its name and health | yes | Self-test: `the right button on a Goblin opens its box at the game's place` |
 | Creatures leave items found by chance, cast spells and poison, curse or put to sleep | no | none |

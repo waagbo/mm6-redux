@@ -214,5 +214,11 @@ the four)
 
 **Carried item**:
 The one item that a creature placed on a map has with it, the same in every game. The party
-gets it by searching the creature's body.
+gets it by searching the creature's body, or picks it up where the creature died if its kind
+leaves no body.
 _Avoid_: loot, drop, treasure (what a body gives by chance)
+
+**Thing on the ground**:
+An item that lies in the world and can be picked up. A map has its own, and a carried item becomes one
+when a creature that leaves no body dies.
+_Avoid_: loose object (the game's word, also for missiles and explosions), drop, pickup

@@ -151,10 +151,10 @@ nothing else stands in their way unless said. They have no test yet.
 - **What creatures carry.** A body gives its gold, and the item that a map file gives the
   creature. The random item of the Treasure column (`+L6`, `5%+L1`) is not rolled
   (`docs/FORMATS.md`, "What a body gives"). No quest needs one.
-- **Loose objects.** An item that lies on the ground cannot be picked up, nor one be put there.
-  In the game devils, Air, Fire and Water Elementals, Patrol Units and Sea Serpents leave no
-  body, and what one of them carries falls to the ground: the Devil of Baa's plans (#113). In
-  the viewer they leave a body like everybody else, and the plans are found on it.
+- **The rest of what the game does with things on the ground** (`docs/FORMATS.md`, "Things on the
+  ground"). Items there can be picked up. The party cannot put one down, count two of a kind,
+  look at one with the right button or fetch it with Telekinesis. The items that the game rolls at
+  a map's spawn points (0x455ed0) are not there. No quest needs any of this.
 - **SpeakNPC opens a conversation.** The viewer only says "X speaks to you." The game
   shows that person with their topics. Quests #118 and #119 are handed in this way
   (Loretta Fleise by telepathy, NPCs 305 and 306), #143 is given and handed in this way

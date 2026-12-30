@@ -58,7 +58,7 @@ step afterwards only redoes what changed.
 | Alt | mouse look on / off. Off, the mouse is the game's free pointer: what it is on is named in the status bar, E uses it, and the frame's buttons and faces can be clicked; the crosshair goes. A left click into the view, or Alt again, turns mouse look back on |
 | Left / Right | turn, at the turn rate set on the Controls page |
 | Esc | the game's menu: Resume Game, Controls, New Game, Load Game, Save Game, Quit |
-| E / left click | use what the crosshair (with E, also the free pointer) names: doors, switches, chests, buildings, trees. A hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
+| E / left click | use what the crosshair (with E, also the free pointer) names: doors, switches, chests, buildings, trees. An item on the ground is picked up, a hostile creature is attacked, a body searched, a peaceful creature stops and looks at you |
 | Ctrl + click | on a living creature: the selected member casts its quick spell at it, if that is a spell aimed at a creature, and never attacks; on anything else as a click without Ctrl |
 | Right button (held) | on a creature: the game's box with its picture, name and health bar (`info.gd`); on a spell in the Spellbook: what it does; with the free pointer, on a face: the member's hit points, spell points, condition, quick spell and active spells, and on the icons over the frame's lower right panel: the party's active spells (`active_box.gd`); let go, it closes |
 | Q | the selected member attacks (the game's A, which strafes here): the creature in the crosshair, or else the nearest one in view; a blow if it is near, else a shot with a bow, else the member passes |
@@ -148,7 +148,13 @@ Fighting
   5.12 m) to search it for the gold of the game's treasure dice and the item it carried.
   While it is still dying a click on it is an attack, on the nearest other creature in view.
   Thirteen creatures of the game carry one, such as the Queen Spider her heart; a body that
-  is left unsearched keeps its item until the map refills.
+  is left unsearched keeps its item until the map refills. Devils, elementals of Air, Fire and
+  Water, Patrol Units and Sea Serpents leave no body: they are gone once they have died, and what
+  one carried falls to the ground, as the Devil of Baa's plans do.
+- What lies on the ground can be picked up, from as near as a body is searched: herbs, potion
+  bottles and the like that a map has there (345 of them on 26 maps, 42 in New Sorpigal), and what
+  has fallen. The status bar names it from afar and says "Get Herb" from near. It is gone until the
+  map refills.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
   Unconscious, and Dead once below minus their Endurance. Each member keeps the game's
   17 conditions with the time each began; an Unconscious or Dead member shows the face
@@ -716,9 +722,8 @@ Sound effects
   all); Cursed, Paralyzed, Stoned and Eradicated change nothing. All of them show the
   face of one at ease, and such a member still acts. There are no temples to heal. Nobody gains levels: a
   kill's experience is shared and kept, but not shown. Searching a body gives its gold and
-  the item it carries; the random item of its Treasure is not rolled. Devils, elementals of
-  Air, Fire and Water, Patrol Units and Sea Serpents leave a body too, where the game leaves
-  none and what they carry falls to the ground. The members' faces do not change when they are
+  the item it carries; the random item of its Treasure is not rolled. An item on the ground lies
+  where it would fall at once, and the party cannot put one down. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
   Books of Learning it packs (each magic school's second spell) are left out: there are
   no packs. Enchanted items and hired people, which the game's routines
@@ -829,7 +834,8 @@ Sound effects
   dead pictures from every side, and every creature its four sounds; the fight's sounds
   (blows, the bow, a member being hit) go into `assets/sounds`. Every creature's record
   has the front of its attack and fidget (`front`) for the box of a right click, and
-  each kind in `creatures` how far its picture is moved there (`lower`).
+  each kind in `creatures` how far its picture is moved there (`lower`), and whether it leaves
+  no body (`bodiless`: the game's files lack the picture of a dead one).
 - The music is not changed: the tracks the built maps play are copied from
   `game/Sounds` to `assets/music`, with `tracks.json` saying which map plays which.
   Godot does not import that folder; the viewer reads the MP3 files directly.
@@ -850,7 +856,8 @@ Sound effects
   door sound, and decorations and doors their sound or silence. Each outdoor map's
   `scene.json` also gets the food a rest takes on every square (`rest_food`) and the
   circle round each of its models (`model_circles`), and every map's the chances of an
-  encounter that breaks a rest (`rest_encounter`).
+  encounter that breaks a rest (`rest_encounter`) and the items on its ground with their
+  pictures (`loose`).
   `tools/build_godot.py --sounds-only` makes `assets/sounds` again.
 - The arch of the small map is written once for each part of the day (`assets/ui/arch`), cut
   from the frame put together with it, and the skies once for all maps (`assets/sky`). Which
@@ -1154,7 +1161,7 @@ whichever is the last; the longest lists fit the board in both shapes of the scr
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
 either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
 rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
-emptied chest, a picked apple, the sky and the well of Luck are looked at on the last day before
+emptied chest, a picked apple, a herb taken from the ground, the sky and the well of Luck are looked at on the last day before
 it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
 day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
 goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a Town Portal
@@ -1162,6 +1169,11 @@ and a ship within the map, the fall of the whole party, and Shift+G just as the 
 Thirteen creatures of all the maps carry an item, and no other does. Longfang's body, left
 unsearched for 671 days, gives nothing from 513 units away and its gold and the Dragon Claw from
 511, once; the refill brings him back with his claw; another Red Dragon's body gives gold alone.
+Twenty-one kinds leave no body. The Devil of Baa is gone once it has died, its plans lie there
+and the other devils leave nothing; the plans are still there on the last day before the refill,
+and are picked up from 511 units away and not from 513, once (`00_devil_plans.png`). After the
+refill the devil lives and has them again. A herb of New Sorpigal is picked up in the same way
+(`00_herb.png`), and a flower, which is no item, stays.
 It checks the light of the hour: the night's share, the sun and the arch at hours worked out
 from the game's rules, Shift+L at midnight, then in the world the sun's place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
@@ -1368,7 +1380,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 120 End winter for Lord Stromgard | Erik Von Stromgard in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap, on foot to the castle; then west over the edge into Kriegspire and up the mountain to the Hermit in his hut, and back to Stromgard the same way |
 | 98 Capture the Prince of Thieves | Anthony Stone in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap and back for the quest; a house in the south of Free Haven leads down into the sewer, where the Prince is in bed in the far west; with him by coach back to Stone |
 | 116 Fix the prices of the nine stables | Loretta Fleise in her castle in Silver Cove | on foot to Free Haven as in 86, the coach to Silver Cove; then her stable, Free Haven's two with Darkmoor, White Cap and Kriegspire between them, over the southern edge to Blackshire, Castle Ironfist and New Sorpigal, each by coach; and by ship back to her by way of Mist. It takes more than 30 days, so she pays 5,000 gold |
-| 113 Destroy the Devil's Outpost | Osric Temper in his castle in Free Haven | on foot to Free Haven as in 86, the coach to Kriegspire, the Devil of Baa in the outpost killed with plain blows and his body searched for the plans; by coach back to Temper |
+| 113 Destroy the Devil's Outpost | Osric Temper in his castle in Free Haven | on foot to Free Haven as in 86, the coach to Kriegspire, the Devil of Baa in the outpost killed with plain blows and the plans picked up from the ground where it died; by coach back to Temper |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
 so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
@@ -1428,7 +1440,8 @@ which
   party ever goes two days without a rest. Each quest's party sets out with 1000 food,
   so that a rest never runs short;
 - kills a creature that carries something the quest needs: walks up to it, strikes it with Q each
-  time the selected member can act until it dies, and searches its body with E;
+  time the selected member can act until it dies, and searches its body with E, or picks up what
+  lies on the ground if it leaves none;
 - when what it needs is out of reach, uses the nearest door or switch it can reach that it
   has not used yet (plain doors before switches that also close something, and those
   before tiles that move the party elsewhere in the map), uses a decoration that opens the

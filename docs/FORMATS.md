@@ -1010,7 +1010,7 @@ Refills (read from `MM6.exe`)
   kind (0x455050, kept in the bytes from 0x5b2347 on; what it starts is not traced).
 - Refilled or not, the creatures go back to where they started as the map is loaded (0x455447,
   0x469e5b, "Creatures go back" under "Resting and waiting"), unless bit 0x2000 of 0x6107d8 is
-  set, and some loose objects go (0x409110).
+  set, and some loose objects go (0x409110, "Things on the ground").
 
 What a body gives (read from `MM6.exe`)
 - A creature that a map file places can carry one fixed item: the `u16` at 0xA4 of its record, the
@@ -1062,18 +1062,61 @@ What a body gives (read from `MM6.exe`)
   gone (0x408f80).
 - A refill takes the creatures from the map's own file ("Refills"). So whoever carried an item lives
   again and has it again, whether or not the body was searched.
-- A kind without a picture of a dead one leaves no body. As the dying creature becomes dead (0x401b8a,
-  0x405efd, 0x4065a9, 0x40739e) its picture is looked up (0x44c1ec); without one the creature is gone at
-  once, its gold with it. Its item, from 0x58 or 0xA4, then lies where it died as a loose object
-  (0x44c204-0x44c381). A click (0x4207fc) or Space (0x45bd12) picks it up with line 471 and the same quest
-  bits, and until then it stays on the map as a body does. These kinds have no such picture, or one
-  called `null` that `SPRITES.LOD` does not have: 25-30 (the two kinds of devils), 49-51 and 55-60 (Air,
-  Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the thirteen only the
-  Devil of Baa is one of them.
-- The viewer leaves a body for these kinds too, and gives the item when it is searched. The devils
-  28-30, the Devil of Baa among them, have a 3D model and fall as a ragdoll; the others lie in
-  their last dying picture. The viewer has no loose objects that can be picked up. It does not
-  roll the item of the Treasure column, and has no limit to what the party can carry.
+- A kind without a picture of a dead one leaves no body. Its dying pictures run to their end. As it
+  then becomes dead (0x401b8a, 0x405efd, 0x4065a9, 0x40739e) the picture is looked up (0x44c1ec); without
+  one the creature is gone at once, its gold with it. Its item, from 0x58 or 0xA4, falls where it died
+  (0x44c204-0x44c381, "Things on the ground"). These kinds have no such picture, or one called `null`
+  that `SPRITES.LOD` does not have: 25-30 (the two kinds of devils), 49-51 and 55-60 (Air, Fire and Water
+  Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the thirteen only the Devil of Baa
+  is one of them.
+- A creature that the party leaves while it is dying becomes dead by the same routine as the map is
+  loaded again (0x455743, 0x46e91c). So one of these kinds is gone then too, and its item lies there.
+- The build looks for the picture of a dead one that `DMONLIST.BIN` names for each kind, and marks
+  those whose picture is not there (`bodiless` in `world.json`). The viewer treats them as the game
+  does. It does not roll the item of the Treasure column, and has no limit to what the party can
+  carry.
+
+Things on the ground (read from `MM6.exe`)
+- An item on the ground is a loose object, as a missile in flight and an explosion are: a record of
+  100 bytes, up to 1000 of them from 0x5c9ad8. The object list (`DOBJLIST.BIN`) says what each is. In the
+  record: + 0 `u16` the object's number, + 2 `u16` its place in the object list, 0 for no object
+  (0x463901), + 4 `i32[3]` position, + 0x10 `i16[3]` velocity, + 0x1a `u16` flags, + 0x1e `i16` its age in
+  ticks, + 0x24 the item (28 bytes: `i32` its number first, its flags at + 0x14, of which 1 is
+  "identified"), + 0x58 `i32[3]` where it started.
+- The files of the maps have 348 of these records. Three have place 0, so there is nothing. The other
+  345 are items on 26 maps, from the Temple Gong alone in `t1` to 72 things in `cd2`; New Sorpigal
+  has 42. None of them is identified.
+- An item is shown by the picture of its object. The one that falls from a creature becomes the
+  object whose number is the item's "Sprite Index" in `items.txt` (0x44c2f0-0x44c31c).
+- It falls with every tick (0x4638d0; 0x4623f0 indoors, 0x462de0 outdoors), unless the object list has
+  flag 0x20 for it, and lies on the floor or the ground under it. In the files of the maps nearly
+  all of them lie there already; four bones in `t3` are stored 256 above their floor. Outdoors one
+  that comes to a tile of water (flag 2 in `DTILE.BIN`, 0x47215d) is gone with a splash (0x462e5b,
+  0x4637ac). None is stored over one: the herbs by the sea are on tiles of shore. An item stays for any
+  length of time: only objects with flag 4 run out (0x463918), and no item has it.
+- What has flag 0x10 in the object list cannot be picked up: missiles, explosions and splashes. The
+  click (0x420792), Space (0x45bb66), the name in the status bar (0x41f57e) and the box of the right button
+  (0x4116ac) all pass over it. Nothing that the files of the maps put on the ground has it.
+- A click picks an item up from less than 512 away (0x4207b2), by the depth at which it is drawn, as a
+  body is searched. The line is `global.txt` 471 "You found an item (%s)!" for two seconds, with the
+  "Not identified name" of `items.txt` (0x4207fc). Item 506 sets quest bit 184 and item 455 bit 185
+  (0x420825, 0x42083e). The item is put away as one from a body is, with sound 200 (0x47d680), and the
+  object is gone (0x42abd0). Gold on the ground (an item of type 0x12) would go to the party's gold (0x4207d0);
+  no map file has any.
+- Space (0x45bd12) does the same with the nearest thing that can be used in the middle of the
+  picture, 100 pixels wide, up to 512 away (0x45b93f). It leaves items alone while one is on the
+  pointer (0x45bb97).
+- The status bar names an item under the pointer however far off it is. Nearer than 512 and with
+  nothing on the pointer it says `global.txt` 470 "Get %s" (0x41f589-0x41f5c8). The name is the "Not
+  identified name" unless the item is identified (0x448660).
+- What lies on the ground is kept with the map ("Refills"). As the map is loaded again, objects with
+  flag 0x10 in the object list go, and so do those with bit 8 at + 0x1a, which the party itself has
+  put down from the pointer (0x42094d; 0x409110). A refill brings what the map's own file has, and
+  nothing else: what a creature has left is gone with it.
+- In the viewer an item lies at once on what is under it. E or a click picks it up from as near as a
+  body is searched; Space jumps there. The party's list has each kind of item once, so a second herb
+  of a kind goes from the ground and changes nothing. The box of the right button on an item,
+  Telekinesis on one (0x427b98), and putting something down are not there.
 
 People with the party (read from `MM6.exe`)
 - The game keeps a record of 60 bytes for each person, at 0x6aef28 + 60 x number. Whoever is with
