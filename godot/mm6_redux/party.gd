@@ -17,7 +17,7 @@ const LOOK := 10240.0       # creatures further off are not looked at
 const GREEN := 0
 const NEAR := 1
 const CLOSE := 2
-const LEARNED_SKILL := 15   # Shift+K, the viewer's own: the skill it gives in each school,
+const LEARNED_SKILL := 15   # Shift+K, the viewer's own: the skill it gives in each school and in Perception,
 const LEARNED_SP := 2000    # the spell points it adds: ten times the dearest spell's cost,
 const LEARNED_STATS := 50   # and what it adds to each of the seven statistics
 const START_YEAR := 1165    # the clock's year at day 0
@@ -66,7 +66,7 @@ var danger := GREEN         # what the gems show: GREEN, NEAR (yellow) or CLOSE 
 var days_without_rest := 0  # the days counted since the party last rested or travelled (the byte 0x908d6c)
 var rng := RandomNumberGenerator.new()      # the dice of day_passes(); a check may seed them
 var _acted := [false, false, false, false]  # who has had a turn this round (0x970cfc)
-var learned := -1           # the mastery Shift+K has given the members' schools; -1: their records are their own
+var learned := -1           # the mastery Shift+K has given the members; -1: their records are their own
 
 
 func setup(party: Array) -> void:
@@ -132,7 +132,8 @@ func age_to(y: int) -> void:
 		refresh(n)
 
 
-## Shift+K, the viewer's own, for trying spells: the members learn every spell of the schools
+## Shift+K, the viewer's own, for trying spells and getting past what asks for Perception, which
+## nothing in the viewer raises: the members learn Perception and every spell of the schools
 ## their classes can learn, at LEARNED_SKILL and Normal, the next time at Expert, then at
 ## Master, with LEARNED_SP more spell points and LEARNED_STATS more of every statistic.  The
 ## fourth time each has what it had before again.
@@ -143,8 +144,8 @@ func learn_next() -> void:
 		forget()
 
 
-## Every member knows every spell of its class's schools, each school at `skill` with `mastery`,
-## and has all its spell points, until forget().  `stats` is added to each of its statistics,
+## Every member knows every spell of its class's schools, each school at `skill` with `mastery`, and
+## Perception at the same, and has all its spell points, until forget().  `stats` is added to each of its statistics,
 ## apart from its bonuses, which scripts ask for and a rest ends; what that adds to its full
 ## hit points it has too.
 func learn(mastery: int, skill := LEARNED_SKILL, stats := LEARNED_STATS) -> void:
@@ -154,7 +155,7 @@ func learn(mastery: int, skill := LEARNED_SKILL, stats := LEARNED_STATS) -> void
 			m.own = {skills = m.skills, spells = m.spells, quick = m.quick, sp = m.sp}
 			m.bonus.sp += LEARNED_SP
 		m.skills = m.own.skills.duplicate(true)
-		Member.learn_schools(m, rules, skill, mastery)
+		Member.learn(m, rules, skill, mastery)
 		_raise(n, stats)
 		m.sp = int(m.full_sp)
 	learned = mastery

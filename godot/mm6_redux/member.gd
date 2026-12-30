@@ -60,6 +60,7 @@ const SCHOOLS := 9          # schools of magic, with
 const SCHOOL_SPELLS := 11   # spells each: the first of school k (0 Fire ... 8 Dark) is 11k + 1
 const BODYBUILDING := 24
 const MEDITATION := 25
+const PERCEPTION := 26
 const BORN_ROLL := 6        # the birth year is the build's less rand() % this (0x483e4d)
 
 
@@ -405,13 +406,17 @@ static func _skill_byte(s: Array) -> int:
 	return int(s[0]) + (int(s[1]) << 6)
 
 
-## Member `m` learns every spell of the schools its class can learn (the build's table from
-## MM6.exe, 0x4c2694), each school at skill `skill` with `mastery`.
-static func learn_schools(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:
+## Member `m` learns every spell of the schools its class can learn, and Perception if it can
+## (the build's table from MM6.exe, 0x4c2694), each at skill `skill` with `mastery`.
+static func learn(m: Dictionary, r: Dictionary, skill: int, mastery: int) -> void:
 	m.spells = []
-	for school in r.schools[int(m.cls_number) / 3]:
-		m.skills[FIRE + int(school)] = [skill, mastery]
-		m.spells.append_array(range(int(school) * SCHOOL_SPELLS + 1, (int(school) + 1) * SCHOOL_SPELLS + 1))
+	for k in r.can_learn[int(m.cls_number) / 3]:
+		var school := int(k) - FIRE
+		var magic := school >= 0 and school < SCHOOLS
+		if magic:
+			m.spells.append_array(range(school * SCHOOL_SPELLS + 1, (school + 1) * SCHOOL_SPELLS + 1))
+		if magic or int(k) == PERCEPTION:
+			m.skills[int(k)] = [skill, mastery]
 
 
 ## The item member `m` wears in body slot `slot`, as party_rules lists it; {} for none.

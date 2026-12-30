@@ -340,7 +340,7 @@ func _learn(mastery: int) -> void:
 
 
 ## Shift+K: each press teaches every member all the spells of the schools its class can
-## learn, at skill 15, Normal, then Expert, then Master, with 2000 spell points and 50 of every
+## learn, and Perception, at skill 15, Normal, then Expert, then Master, with 2000 spell points and 50 of every
 ## statistic more; the fourth brings back the record the game starts with.
 func _learning() -> void:
 	var own: Array = g.team.members.map(func(m: Dictionary) -> Dictionary: return m.duplicate(true))
@@ -361,8 +361,10 @@ func _learning() -> void:
 				right = right and m.skills[12 + school].map(func(v) -> int: return int(v)) == ([15, press] if can else [0, 0])
 				for k in range(1, 12):
 					right = right and m.spells.has(school * 11 + k) == can
-			right = right and m.skills.slice(0, 12) == own[n].skills.slice(0, 12) and m.skills.slice(21) == own[n].skills.slice(21)
-		_check("press %d of Shift+K: every member knows all the spells of its class's schools at %s 15, and the status bar says so (%s)" % [
+			right = right and m.skills[26] == [15, press]
+			for k in range(12) + range(21, 26) + range(27, 31):
+				right = right and m.skills[k] == own[n].skills[k]
+		_check("press %d of Shift+K: every member knows Perception and all the spells of its class's schools at %s 15, no other skill has changed, and the status bar says so (%s)" % [
 			press + 1, word, g.last_message], right and g.last_message.contains(word + " 15"))
 		_check("and has 50 more of every statistic, and with that and 2000 more its full spell points and hit points (%s; %s)" % [
 			g.team.members.map(func(m: Dictionary) -> Array: return [m.sp, m.hp]), g.team.describe(1)[1]], range(4).all(func(n: int) -> bool:

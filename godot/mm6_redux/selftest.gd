@@ -32,6 +32,8 @@ const BODILESS := [25, 26, 27, 28, 29, 30, 49, 50, 51, 55, 56, 57, 58, 59, 60, 1
 const POPPYSNAPS := 160 # one of New Sorpigal's 42 things on the ground, called "Herb",
 const HERB := Vector2(-71.28, 179.52)   # and where it lies
 
+const PERCEPTION := 26      # the skill, by its place in the member record
+
 const BODY_HIGH := 0.2      # metres above the ground at which a body is looked at
 
 const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
@@ -981,6 +983,7 @@ func _screen_frame() -> void:
 	await _light(o)
 	await _spellbook(o)
 	await _every_spell(o)
+	_perception()
 	await _active_spells(o)
 	g.set_interface_visible(false)
 	g.set_frame(false)
@@ -4020,8 +4023,8 @@ func _every_spell(o: Control) -> void:
 	for press in 3:
 		g._unhandled_input(_viewer_key(KEY_K))
 	await _drawn(2)
-	_check("three presses of Shift+K teach everyone their schools' spells at Master, and the status bar says so (%s)" % o.status,
-		o.status == "Everyone knows every spell of their schools, at Master 15")
+	_check("three presses of Shift+K teach everyone their schools' spells and Perception at Master, and the status bar says so (%s)" % o.status,
+		o.status == "Everyone knows their spells and Perception, at Master 15")
 	var tabs: Array = []
 	for n in range(1, 5):
 		g.team.members[n - 1].recovery = 0.0
@@ -4085,6 +4088,39 @@ func _every_spell(o: Control) -> void:
 	g.team.choose(1)
 	g.clear_message()
 	await _frames(5)
+
+
+## Shift+K gives Perception as well, at the skill and the mastery of the schools: by the game's table
+## (0x4c2694) every class can learn it.  A class that could not would get none.
+func _perception() -> void:
+	var t: RefCounted = g.team
+	var rows: Array = g.team.rules.can_learn
+	_check("by the game's table every one of the six classes can learn Perception, and none Thievery (%s)" % [rows.map(func(row: Array) -> int: return row.size())],
+		rows.size() == 6 and rows.all(func(row: Array) -> bool: return row.has(float(PERCEPTION)) and not row.has(float(PERCEPTION + 2))))
+	t.setup(g.world.get("party", []))
+	var own: Array = t.members.map(func(m: Dictionary) -> Array: return m.skills.duplicate(true))
+	var bytes := [range(4).map(_perception_of)]
+	for press in 3:
+		g._unhandled_input(_viewer_key(KEY_K))
+		bytes.append(range(4).map(_perception_of))
+	var others := range(4).all(func(n: int) -> bool: return range(31).all(func(k: int) -> bool:
+		return k == PERCEPTION or (k >= 12 and k <= 20) or t.members[n].skills[k] == own[n][k]))
+	g._unhandled_input(_viewer_key(KEY_K))
+	bytes.append(range(4).map(_perception_of))
+	_check("Shift+K gives everyone Perception at 15, Normal, then Expert, then Master, and no other skill but the schools; the fourth press brings back Alexis's 1 and nobody else's (%s)" % [bytes],
+		others and bytes == [[0, 1, 0, 0], [15, 15, 15, 15], [79, 79, 79, 79], [143, 143, 143, 143], [0, 1, 0, 0]])
+	rows[1].erase(float(PERCEPTION))
+	g._unhandled_input(_viewer_key(KEY_K))
+	var without: Array = range(4).map(_perception_of)
+	rows[1].append(float(PERCEPTION))
+	t.forget()
+	_check("if the table had none for a Cleric, Serena would get none (%s)" % [without], without == [15, 15, 0, 15])
+	g.clear_message()
+
+
+## The byte of Perception that a script finds in the record of the member ForPlayer `who` chooses.
+func _perception_of(who: int) -> int:
+	return range(256).filter(func(value: int) -> bool: return _asks(who, "Skill26", value)).max()
 
 
 ## The boxes of the active spells (active_box.gd), which the right button shows while it is held:
