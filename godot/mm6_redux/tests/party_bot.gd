@@ -909,6 +909,42 @@ func step_on(event: int, what: String) -> bool:
 	return await walk_to(found[0])
 
 
+## Walk onto lift `what`, the floor that door `door` moves, use its lever (event `event`) from there and
+## ride to the other end.
+func ride(door: int, event: int, what: String) -> bool:
+	var floors: Array = g.level.door(door).faces.filter(func(key: String) -> bool: return g.level.face_normal(key).y > 0.7)
+	if floors.is_empty():
+		return fail("%s: door %d of %s moves no floor" % [what, door, g.level.map])
+	if not await _go_to_spot(await _find_spot(_centre(floors[0]), what, floors, _lift_spot.bind(event))):
+		return false
+	if not _is_on(event):
+		return fail("the crosshair is on %s, not on the lever of %s (event %d)" % [_aimed(), what, event])
+	var from := _centre(floors[0]).y
+	await _use("the lever of %s" % what)
+	await doors_rest()
+	var to := _centre(floors[0]).y
+	note("ride %s from %.1f m to %.1f m" % [what, from, to])
+	return to != from and absf(g.player.global_position.y - to) < 0.2 \
+		or fail("%s has gone from %.1f m to %.1f m, and the party is at %s" % [what, from, to, _v(g.player.global_position)])
+
+
+## The spot (use_spot()) on lift floor `key` from which the crosshair lands on its lever, event `event`:
+## in the middle of the floor, or towards its corners where a creature stands in the way.
+func _lift_spot(key: String, event: int) -> Variant:
+	var middle := _centre(key)
+	var corners: Array = g.level.faces[key].rec.pos.map(func(p: Array) -> Vector3:
+		return Vector3(g.level.g2w(p).x, middle.y, g.level.g2w(p).z))
+	for out in [0.0, 0.3, 0.6]:
+		for corner in corners:
+			var p := NavigationServer3D.map_get_closest_point(_nav, middle.lerp(corner, out))
+			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
+			for lever in faces_with(event):
+				var c := _centre(lever)
+				if eye.distance_to(c) <= REACH and _uses(eye, c, event) and p.distance_to(middle.lerp(corner, out)) < 0.3 and _reaches(p):
+					return [p, c]
+	return null
+
+
 # ---- creatures -----------------------------------------------------------------------------------
 
 ## The creature of this map that carries item `item`, alive or a body, or null.

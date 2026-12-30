@@ -32,7 +32,6 @@ const Level := preload("res://level.gd")
 ## proven quests).
 const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
-	110: "cannot be reached in d18",    # the bot: the forge's buttons (events 33 to 40), before the tile down to the levers
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
@@ -882,9 +881,10 @@ func _quest_201() -> bool:
 
 # ---- given in Mist ---------------------------------------------------------------------------
 
-## 110, "Find and return the Hourglass of Time to Lord Albert Newton in Mist": the hourglass
-## is in a chest of Gharik's Forge near New Sorpigal, behind a door that takes the Key to
-## Gharik's Laboratory, which is in a chest of the Silver Helm Outpost on the Misty Islands.
+## 110, "Find and return the Hourglass of Time to Lord Albert Newton in Mist": one of the council
+## quests.  The hourglass is in a chest of Gharik's Forge near New Sorpigal, down a lift behind the hall
+## of levers and behind a door that takes the Key to Gharik's Laboratory, which is in a chest of the
+## Silver Helm Outpost on the Misty Islands.
 func _quest_110() -> bool:
 	if not await _travel("oute2"):
 		return false
@@ -898,9 +898,18 @@ func _quest_110() -> bool:
 		return false
 	if not (await _go_to("oute2") and await _travel("outd3") and await _coach("oute3") and await _go_to("d18")):
 		return false
-	if not await _open_chest_with(433, "the Hourglass of Time"):
+	# The hall of levers, whose bridge is on the west side: down in its pit one lever moves the bridge to
+	# the east for good and shuts the door at its south end, and another opens that door.  The tile there
+	# leads back up, and over the bridge and through the door at its north end, open from the start, the
+	# party gets to the lift.
+	for e in [[8, "the lever of the bridge"], [40, "the lever of the door to the bridge"], [31, "the tile out of the pit"]]:
+		if not await bot.go_and_use(e[0], e[1]):
+			return false
+	if not (await bot.ride(28, 15, "the lift") and await _open_chest_with(433, "the Hourglass of Time")):
 		return false
-	if not (await _go_to("oute3") and await _travel("oute2")):
+	if not _check("the door to the laboratory has taken the key", not main.items.has(487) and main.level.door(30).target > 0.0):
+		return false
+	if not (await bot.ride(28, 15, "the lift") and await _go_to("oute3") and await _travel("oute2")):
 		return false
 	if not await _ask(5, 52):
 		return false
