@@ -1,7 +1,10 @@
 extends SceneTree
 ## Walks the project's player up flights of stairs of different step heights and treads, up
 ## slopes laid as the game lays its outdoor ground (squares of 5.12 m, two triangles each),
-## and up ramps along a wall.  `-- fast` does all of it at running speed.
+## up ramps along a wall, and over gaps in a floor.  `-- fast` does all of it at running speed.
+## At the gaps it also asks the bot of the quest tests which of them it would send the party over.
+
+const Bot := preload("res://tests/party_bot.gd")
 
 const HEIGHTS := [0.04, 0.08, 0.12, 0.16, 0.2, 0.24, 0.28, 0.32, 0.4, 0.5, 0.55, 0.7]
 const TREADS := [0.3, 0.6]
@@ -23,10 +26,21 @@ const RAMP_LENGTH := 48.0
 const RAMP_WIDTH := 4.0
 const WALL_TURNS := [3.0, 15.0, 30.0]       # degrees into the wall beside the ramp
 
+## Gaps in a floor, in metres, and whether the party gets over them however slowly it goes: 0.16 is the
+## one at each end of the bridge in Gharik's Forge (d18).  None is between 0.5 m and the party's own width,
+## 0.64 m: there it sinks in by more than 0.1 m but cannot fall through.
+const GAPS := {0.04: true, 0.16: true, 0.3: true, 0.45: true, 0.7: false, 0.9: false, 1.2: false}
+const GAP_WALLED := 0.17        # this one has a low wall on its far side
+const GAP_RIM := 0.2            # so far outside a floor's edge the party still finds a hold, and 15 cm further out not
+const GAP_PACES := [0.1, 1.0, 2.2]      # creeping, walking, running (player.gd RUN)
+const GAP_DEPTH := 8.0
+const GAP_MESH := 0.4           # metres from each side of the gap at which the bot's mesh ends
+
 var world: Node3D
 var walkers: Array = []
 var climbers: Array = []        # [player, index into SLOPES, turn, height of the slope's top]
 var brushers: Array = []        # [player, the ramp's angle, turn into the wall]
+var crossers: Array = []        # [player, width of the gap, pace, whether it should get over]
 
 
 func _initialize() -> void:
@@ -58,6 +72,9 @@ func _initialize() -> void:
 		_slope(tris, Player, i, 100.0 + i * (SLOPE_SQUARES + 1) * SQUARE)
 	for i in RAMPS.size():
 		_walled_ramp(tris, Player, RAMPS[i], -10.0 - i * (RAMP_WIDTH + 2.0))
+	for i in GAPS.size():
+		_gap(tris, Player, GAPS.keys()[i], GAPS.values()[i], -40.0 - i * 10.0)
+	_gap(tris, Player, GAP_WALLED, false, -40.0 - GAPS.size() * 10.0)
 	var shape := ConcavePolygonShape3D.new()
 	shape.backface_collision = true
 	shape.set_faces(tris)
@@ -111,6 +128,24 @@ func _walled_ramp(tris: PackedVector3Array, Player: GDScript, angle: float, x0: 
 		brushers.append([p, angle, turn])
 
 
+## A floor with a gap `width` wide across it, a deep pit below, its left edge at `x0`.
+func _gap(tris: PackedVector3Array, Player: GDScript, width: float, over: bool, x0: float) -> void:
+	var x1 := x0 + 6.0
+	var down := Vector3(0, -GAP_DEPTH, 0)
+	for z in [[8.0, 0.0], [-width, -width - 30.0]]:
+		_quad(tris, Vector3(x0, 0, z[0]), Vector3(x1, 0, z[0]), Vector3(x1, 0, z[1]), Vector3(x0, 0, z[1]))
+	for z in [0.0, -width]:
+		_quad(tris, Vector3(x0, 0, z), Vector3(x1, 0, z), Vector3(x1, 0, z) + down, Vector3(x0, 0, z) + down)
+	_quad(tris, Vector3(x0, 0, 1) + down, Vector3(x1, 0, 1) + down, Vector3(x1, 0, -3) + down, Vector3(x0, 0, -3) + down)
+	if width == GAP_WALLED:
+		_quad(tris, Vector3(x0, 0, -width), Vector3(x1, 0, -width), Vector3(x1, 0.8, -width), Vector3(x0, 0.8, -width))
+	for k in GAP_PACES.size():
+		var p: CharacterBody3D = Player.new()
+		world.add_child(p)
+		p.position = Vector3(x0 + 1.0 + 2.0 * k, 0.05, 0.6)
+		crossers.append([p, width, GAP_PACES[k], over])
+
+
 func _run() -> void:
 	for k in 30:
 		await physics_frame
@@ -149,6 +184,7 @@ func _run() -> void:
 			print("FAIL  step %.2f m, tread %.1f m: did not come back down (y %.2f, z %.1f)" % [w[1], w[2], p.global_position.y, p.global_position.z])
 	bad += await _climb_slopes()
 	bad += await _follow_walls()
+	bad += await _cross_gaps()
 	print("STAIRS %d wrong" % bad)
 	quit(1 if bad > 0 else 0)
 
@@ -209,4 +245,38 @@ func _follow_walls() -> int:
 		bad += 0 if ok else 1
 		print("%s  ramp of %.0f degrees, %.0f into the wall: %.2f m/s of %.2f, longest frame %.3f m of %.3f" % [
 			"ok  " if ok else "FAIL", w[1], w[2], speed, fair, longest[w[0]], fair / 60.0])
+	return bad
+
+
+## Over the gaps at every pace, and what the bot says of each before anybody sets out.  Returns how
+## many it judges wrongly, or are crossed when they should not be, or the other way round: a gap
+## counts as crossed when even the party that creeps gets over it.
+func _cross_gaps() -> int:
+	var says := {}
+	for w in crossers:
+		var at: Vector3 = w[0].global_position
+		says[w[1]] = Bot.carries(w[0], Vector3(at.x, 0.1, GAP_MESH), Vector3(at.x, 0.1, -w[1] - GAP_MESH))
+	var outside: float = crossers[0][0].global_position.x - 1.0 - GAP_RIM       # beside the first floor (_gap())
+	var on_the_rim: bool = Bot.carries(crossers[0][0], Vector3(outside, 0.1, 6.0), Vector3(outside, 0.1, 2.0))
+	for w in crossers:
+		w[0].auto_walk = Vector3.FORWARD * w[2]
+	var lowest := {}
+	for k in 420:
+		await physics_frame
+		for w in crossers:
+			lowest[w[0]] = minf(lowest.get(w[0], 0.0), w[0].global_position.y)
+			if w[0].global_position.z < -w[1] - 1.0:
+				w[0].auto_walk = Vector3.ZERO
+	var bad := 1 if on_the_rim else 0
+	print("%s  along the edge of a floor, %.1f m outside it: the bot %s" % [
+		"FAIL" if on_the_rim else "ok  ", GAP_RIM, "goes there" if on_the_rim else "does not"])
+	for width in says:
+		var tried := crossers.filter(func(w): return w[1] == width)
+		var over := tried.map(func(w): return w[0].global_position.z < -width - 0.5 and lowest[w[0]] > -0.3)
+		var should: bool = tried[0][3]
+		var ok: bool = says[width] == should and (not over.has(false) if should else not over[0])
+		bad += 0 if ok else 1
+		print("%s  gap of %.2f m%s: creeping, walking, running over it %s, lowest %s; the bot %s" % [
+			"ok  " if ok else "FAIL", width, " and a wall" if width == GAP_WALLED else "", over,
+			tried.map(func(w): return "%.2f" % lowest[w[0]]), "goes over it" if says[width] else "does not"])
 	return bad

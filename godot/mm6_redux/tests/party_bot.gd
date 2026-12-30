@@ -35,6 +35,10 @@ const DROP_STEP := 1.0      # indoors, a drop off a ledge is looked for every me
 const DROP_OUT := 1.0       # ... this far out from the mesh's edge
 const DROP_MAX := 8.0       # ... and taken down to this many metres
 const DROP_COST := 20.0     # ... costing this many metres of walking more
+const HOLD_STEP := 0.05     # over a gap in the floor (carries()) the party's body is put down every so many metres
+const HOLD_LIFT := 0.25     # ... from this far above the mesh, which lies up to 0.1 m over the floor
+const HOLD_SINK := 0.2      # ... and has to come to rest no further than this below it,
+const HOLD_ASIDE := 0.15    # ... also this far beside the line, for it does not walk to the centimetre
 const EDGE_INSIDE := 400.0  # game units inside a map's edge the walk over it starts (cross_edge())
 const WAIT_DAYS := 7        # after so many days for a building to open or a route to leave, no other wait (wait_for())
 const RESTS := 5            # Rest & Heal this many times at most, each broken by an encounter (rest_up())
@@ -73,7 +77,7 @@ var _squares := {}          # outdoors: Vector2i(square) -> the region of each s
 var _shift := 0             # index into SHIFTS of the squares baked next
 var _squares_shift := 0     # ... and of the squares there are
 var _baked := ""            # _world_state() of the mesh there is
-var _links: Array[RID] = [] # indoors: the drops off ledges baked last (_drops())
+var _links: Array[RID] = [] # indoors: the drops off ledges and the ways over gaps laid last (_join())
 var _nav: RID
 var _level: Node            # the level the mesh was baked for
 var _cell := CELL_INSIDE
@@ -146,7 +150,7 @@ func bake(around: Array = [], margin: float = AREA_MARGINS[0]) -> void:
 	NavigationServer3D.map_set_cell_height(_nav, CELL_HEIGHT)
 	# The map and its regions take what changed in one step, not each on a thread of its
 	# own: else the map moves on to a new iteration while some squares, or the regions
-	# under the drops, are still on their old mesh, and a path found then is not there
+	# under the links, are still on their old mesh, and a path found then is not there
 	# a moment later.
 	NavigationServer3D.map_set_use_async_iterations(_nav, false)
 	var state := _world_state()
@@ -172,8 +176,11 @@ func bake(around: Array = [], margin: float = AREA_MARGINS[0]) -> void:
 			_region = NavigationRegion3D.new()
 			_region.name = "TestNavigation"
 			lvl.add_child(_region)
-		_drops(nm)
 		await _take([_region], [nm])
+		var before := NavigationServer3D.map_get_iteration_id(_nav)
+		_join(nm)
+		if not _links.is_empty():
+			await _synced(before)
 	else:
 		var box := AABB(g.player.global_position, Vector3.ZERO)
 		for p in around:
@@ -252,7 +259,7 @@ func _world_state() -> String:
 	return ",".join(out)
 
 
-## Let go of the drops made for the last mesh: the navigation server keeps them until then.
+## Let go of the links made for the last mesh: the navigation server keeps them until then.
 func release() -> void:
 	for rid in _links:
 		NavigationServer3D.free_rid(rid)
@@ -268,12 +275,13 @@ func _synced(before: int) -> void:
 			return
 
 
-## Indoors: one-way links from the open edges of mesh `nm` down to the floor below them,
-## where the party lands by walking off.  The baker knows only walking, but the game lets
-## the party step off any ledge, and some ways need it (Dragoons' Caverns: down the shaft
-## of a lift that is not there).  A drop counts as DROP_COST metres more than its length,
-## so the party walks round where that is not much longer.
-func _drops(nm: NavigationMesh) -> void:
+## Indoors: links from the open edges of mesh `nm`, where the party gets further than the mesh
+## leads: down to the floor below, where it lands by walking off, and over a narrow gap to the
+## mesh on its other side (_over_gap()), and back.  The baker knows only walking on a whole floor,
+## but the game lets the party step off any ledge, and some ways need it (Dragoons' Caverns: down
+## the shaft of a lift that is not there; Gharik's Forge: onto its bridge).  A link counts as
+## DROP_COST metres more than its length, so the party walks round where that is not much longer.
+func _join(nm: NavigationMesh) -> void:
 	var verts := nm.get_vertices()
 	var edges := {}         # Vector2i(vertex, vertex) -> polygons it borders
 	var centres: Array[Vector3] = []
@@ -285,7 +293,6 @@ func _drops(nm: NavigationMesh) -> void:
 			var key := Vector2i(mini(poly[k], poly[(k + 1) % poly.size()]), maxi(poly[k], poly[(k + 1) % poly.size()]))
 			edges[key] = edges.get(key, []) + [i]
 		centres.append(c / poly.size())
-	var nav: RID = g.level.get_world_3d().navigation_map
 	var knee: float = g.player.STEP + 0.05
 	for key in edges:
 		if edges[key].size() != 1:
@@ -303,15 +310,60 @@ func _drops(nm: NavigationMesh) -> void:
 					or not g.level._ray(s + Vector3(0, 1.5, 0), q + Vector3(0, 1.5, 0), g.level.L_WORLD).is_empty():
 				continue        # a wall, not a ledge
 			var hit: Dictionary = g.level._ray(q + Vector3(0, knee, 0), q - Vector3(0, DROP_MAX, 0), g.level.L_WORLD)
-			if hit.is_empty() or hit.normal.y < 0.7 or s.y - hit.position.y < knee:
+			if hit.is_empty() or hit.normal.y < 0.7:
 				continue
-			var link := NavigationServer3D.link_create()
-			NavigationServer3D.link_set_map(link, nav)
-			NavigationServer3D.link_set_bidirectional(link, false)
-			NavigationServer3D.link_set_start_position(link, s)
-			NavigationServer3D.link_set_end_position(link, hit.position)
-			NavigationServer3D.link_set_enter_cost(link, DROP_COST)
-			_links.append(link)
+			if s.y - hit.position.y >= knee:
+				_link(s, hit.position, false)
+				continue
+			var over: Variant = _over_gap(s, hit.position)
+			if over != null:
+				_link(s, over, true)
+
+
+func _link(from: Vector3, to: Vector3, both_ways: bool) -> void:
+	var link := NavigationServer3D.link_create()
+	NavigationServer3D.link_set_map(link, _nav)
+	NavigationServer3D.link_set_bidirectional(link, both_ways)
+	NavigationServer3D.link_set_start_position(link, from)
+	NavigationServer3D.link_set_end_position(link, to)
+	NavigationServer3D.link_set_enter_cost(link, DROP_COST)
+	_links.append(link)
+
+
+## From `from` on the mesh's edge, with floor at `beyond` on the same level: the place on the mesh
+## over there, when the mesh ended at a gap in the floor and the party gets over it (carries());
+## else null.  The mesh keeps RADIUS away from both sides of even the narrowest gap.
+func _over_gap(from: Vector3, beyond: Vector3) -> Variant:
+	var to := NavigationServer3D.map_get_closest_point(_nav, beyond)
+	if to.distance_to(beyond) > _cell * 3.0:
+		return null
+	var gap := false
+	var lifted := Vector3(0, HOLD_LIFT, 0)
+	for i in int(from.distance_to(to) / HOLD_STEP):
+		var at := from.move_toward(to, i * HOLD_STEP)
+		gap = gap or g.level._ray(at + lifted, at - lifted, g.level.L_WORLD).is_empty()
+	return to if gap and carries(g.player, from, to) else null
+
+
+## Whether the party `p` gets straight from `from` to `to`, both on a floor, and cannot fall in between
+## however slowly it walks: nothing stands in its way, and its body, put down anywhere on the line
+## or a little beside it, comes to rest at once on something it can stand on.
+static func carries(p: CharacterBody3D, from: Vector3, to: Vector3) -> bool:
+	var lifted := Vector3(0, HOLD_LIFT, 0)
+	if p.test_move(Transform3D(Basis.IDENTITY, from + lifted), to - from):
+		return false
+	var hit := KinematicCollision3D.new()
+	var steps := ceili(from.distance_to(to) / HOLD_STEP)
+	var aside := (to - from).cross(Vector3.UP).normalized() * HOLD_ASIDE
+	for i in steps + 1:
+		for beside in [Vector3.ZERO, aside, -aside]:
+			var at := Transform3D(Basis.IDENTITY, from.lerp(to, float(i) / steps) + lifted + beside)
+			if p.test_move(at, Vector3.ZERO, null, 0.001, true):
+				continue        # inside a wall: the party cannot get there
+			if not p.test_move(at, Vector3.DOWN * (HOLD_LIFT + HOLD_SINK), hit) \
+					or hit.get_normal().angle_to(Vector3.UP) > p.floor_max_angle:
+				return false
+	return true
 
 
 ## The way over the mesh from the party to `to`, or to the place nearest `to` it leads to.
