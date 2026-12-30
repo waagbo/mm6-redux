@@ -54,6 +54,8 @@ below; `make quests` checks that each stops exactly there.
   of its priests. The temple's doors ask for a Perception that no party can have yet, so the
   test presses Shift+K there; see Features)
 - Quest #201 (the letter to the High Council in Free Haven, after #200)
+- The council's door, quest bit 167 (no quest of the table): with #86, #98, #110, #113, #116, #120,
+  #200 and #201 done, the way from the High Council in Free Haven into the Oracle
 
 ### Every map built, not yet proven
 
@@ -85,6 +87,10 @@ coach or ship.
 - Quest #89 (slay Longfang Witherhide) starts with #88 and stops there too. It needs nothing
   else: Longfang, in `zddb01` Dragon's Lair (entrance on `outc3` Mire of the Damned), carries
   the Dragon Claw.
+- Quest #96 (the Third Eye): the eye is in the well of `outd3` (event 231), but Nicolai only offers
+  the quest after the Oracle has spoken of Archibald (event 77), which she does once her own quests
+  are done, #162 to #165 and then #166. Its test goes through the council's door to her and stops
+  there: she has no such topic yet.
 
 ### Through maps built last, no test yet
 
@@ -117,21 +123,17 @@ nothing else stands in their way unless said. They have no test yet.
   `outb1` Kriegspire, where Emil Lime is).
 - Quests #162, #163, #164, #165 (the four memory crystals) go through `oracle` Oracle of
   Enroth, `t6` Supreme Temple of Baa, `cd1` Castle Alamos, `cd2` Castle Darkmoor and `cd3`
-  Castle Kriegspire. The Oracle has no way in yet (see #96).
+  Castle Kriegspire. The Oracle gives them (event 73). The party gets to her by the council's
+  door, and into her room as the test of #96 does (events 14, 6 and 1 of `oracle`).
 - Quest #166 (the Control Cube) goes through `pyramid` Tomb of VARN (chest 1; entrance on
   `outb3` Dragonsand) and `oracle`.
 - Quest #204 (destroy the Book of Liches): the book is in `cd2` Castle Darkmoor (event 34;
   entrance on `outc3` Mire of the Damned, where Terry Ros is).
-- Quest #235 (Arcane Magic from Archibald): the Oracle gives it (event 77), and Archibald
-  is in the King's Library in `outd3`. The Oracle has no way in yet (see #96).
+- Quest #235 (Arcane Magic from Archibald): the Oracle gives it (event 77), once #166 is done, and
+  Archibald is in the King's Library in `outd3`.
 
 ### Blocked by a missing feature only
 
-- Quest #96 (the Third Eye) lacks a way into `oracle` Oracle of Enroth: the eye is in the
-  well of `outd3` (event 231), but Nicolai only offers the quest after the Oracle has
-  spoken (event 77). Event 153 of `outc2` Free Haven leads in (MoveToMap to `Oracle.Blv`,
-  house 170), but no face or decoration of the map starts it, while faces start events 150
-  to 152 beside it. Its test walks to Free Haven and stops there.
 - Quest #105 (Stonecutter and Carpenter for Temple Stone) lacks hiring by profession (see
   Features). Its maps, `outc1` Frozen Highlands and `outc2` Free Haven (Temple Stone,
   event 19), are built.

@@ -1031,8 +1031,18 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   is in, the text "Do you wish to leave %s?" (409), the status bar "Leave %s" (410). A
   castle's gate is such an instruction with no map and no place; the script goes on
   with its next line, an `EnterHouse` for the throne room.
-- The way on from inside a building (0x42f036) leads to the start of its map, unless the
-  Questbit column of `2DEvents.txt` is below 0: then its number without the sign, 1 to 6, picks a
+- The way on from inside a building: the columns Pic, Map and Questbit of `2DEvents.txt` are three
+  int16 at + 0x28, + 0x2a and + 0x2c of the building's record (0x52d558, 0x52d55a and 0x52d55c +
+  0x30 x number). While the last is above 0 and that quest bit is not set, the board leaves the way
+  out (0x43c17d), as if the building had none: who is then alone there is turned to at once. Two
+  buildings have such a bit. The High Council (165) has 167 for the way to the Oracle: each script
+  that rewards one of the council quests with an award sets it when it finds the other six awards
+  there, whichever comes last (`Global.evt` 11, 33, 52, 62, 80, 89 and 380). The Oracle's room (170)
+  has 169 for the way to the Control Center, which she sets herself (event 77).
+- The board has room for six pictures (the table at 0x4be7e0), and the way comes last. The six
+  councillors would leave it none, but Slicker Silvertongue is gone before bit 167 can be set.
+- The way on (0x42f036) leads to the start of its map, unless the Questbit column is below 0. Such a
+  number is no bit, and the board always shows the way. Without the sign, 1 to 6, it picks a
   place from the tables of x, y, z and yaw at 0x4be3b8, 0x4be3d0, 0x4be3e8 and 0x4be400 (six dwords
   each). Six houses in Free Haven have -1 to -6: each leads down its own ladder into the sewer. The
   viewer puts the party at the map's start marker, by whichever house it goes in. The marker is at the

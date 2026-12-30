@@ -605,6 +605,11 @@ Buildings
   the game's description of the place, and Yes and Cancel. Ways out of a dungeon ask
   "Do you wish to leave ...?" on the same board, with the world still in view. A
   castle's gate asks and then leads into the throne room.
+- Some buildings lead on from inside: a picture of the way hangs beside the people, and a click
+  on it asks "Enter ...". The High Council's, to the Oracle, is there only once the
+  party has done all eight council quests, and the one behind the Oracle, to the Control Center,
+  once she has given the party access; the six houses over the Free Haven Sewer always show theirs
+  (`docs/FORMATS.md`, "The screen inside a building").
 - In a wide window the board moves out with the right-hand panel and the leather strip
   runs the whole width. The room fills the wider opening with its wide, high
   resolution picture ("Wide rooms" below); with the game's own textures (Shift+T) the video
@@ -1202,7 +1207,11 @@ whichever is the last; the longest lists fit the board in both shapes of the scr
 (`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
 either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
-rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
+rule. The High Council shows the way to the Oracle with quest bit 167 and not without it, also once
+Slicker Silvertongue has left (`00_council_door.png` and `00_council_door_original.png`), and
+whichever of the council quests is rewarded last, the way is there after that and not before; the
+Oracle shows the way to the Control Center with bit 169 only, and the six houses over the Free Haven
+Sewer show theirs without any. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
 emptied chest, a picked apple, a herb taken from the ground, the sky and the well of Luck are looked at on the last day before
 it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
 day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
@@ -1400,7 +1409,8 @@ run them side by side. With a window instead of
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
-result as it comes; a full run takes about seven minutes for its 26 quests, most of it
+result as it comes; a full run takes about seven minutes for its 26 quests and the
+council's door (167), most of it
 walking and loading maps. Every process keeps its whole log in
 `godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
 
@@ -1409,11 +1419,12 @@ walking and loading maps. Every process keeps its whole log in
   buildings, for a change that touches only them. `tests/quest_maps.json` records where
   each quest goes; every run brings it up to date for the quests it played, so commit it
   with a scenario that changes it. A quest without a record is always played. Castle
-  Ironfist is the hub (20 of the 26 go through `outd3`); a dungeon or a building picks
+  Ironfist is the hub (21 of the 27 go through `outd3`); a dungeon or a building picks
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86, 201 after 200)
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86, 201 after 200,
+96 after all eight council quests)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
 and take it back run as they do in play, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
@@ -1457,6 +1468,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 113 Destroy the Devil's Outpost | Osric Temper in his castle in Free Haven | on foot to Free Haven as in 86, the coach to Kriegspire, the Devil of Baa in the outpost killed with plain blows and the plans picked up from the ground where it died; by coach back to Temper |
 | 200 Find a cure for Slicker Silvertongue | Wilbur Humphrey, after 86, when Slicker on the High Council has refused the party | on foot to Free Haven as in 86, to Slicker and by coach back to Wilbur; by coach to Kriegspire and into the Superior Temple of Baa, whose doors open for the Perception of one press of Shift+K; two of its priests killed with plain blows and searched for the keys, the Letter from Zenofex from the chest they open; by coach back to Wilbur |
 | 201 Bring the letter of his treason to the High Council | Wilbur, after 200 | on foot to Free Haven as in 86, the letter to Slicker, who flees |
+| 167 Go through the council's door to the Oracle (no quest of the game's list, but the quest bit that the council quests set together) | the High Council, after 86, 98, 110, 113, 116, 120, 200 and 201 | on foot to Free Haven as in 86, with seven of the eight taken as solved and the Devil Plans (113) in hand: the High Council shows no way on; the plans to Temper in his castle there; back at the High Council the way is there, and leads into the Oracle |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
 so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
@@ -1466,7 +1478,7 @@ go and reports them as `BLOCKED`:
 | Quest | Stops at |
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
-| 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
+| 96 Find the Third Eye | the Oracle, where the party gets by the council's door: she sends it to Nicolai only after her own quests (162 to 166), which have no scenario yet |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
@@ -1498,7 +1510,7 @@ which
 - goes into buildings through their doors (a ship at its dock is a decoration: it walks up
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, goes on from inside by the
-  way the board shows (the houses over the Free Haven Sewer), and
+  way the board shows (the houses over the Free Haven Sewer, the High Council), and
   travels by the routes of docks and stables, choosing the route on the keeper's board, where it
   also chooses what else a keeper has to say (the stable prices);
   where it does not leave today, it goes out, presses R and clicks Wait until Dawn on the

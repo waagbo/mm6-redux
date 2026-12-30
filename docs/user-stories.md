@@ -206,7 +206,7 @@ As a player, I want the game's music and sounds where the game plays them, so th
 
 As a player, I want to earn each lord's support and expose the traitor, so that the council lets me in to the Oracle.
 
-**Status:** partly implemented (#74)
+**Status:** implemented
 
 | Criterion | Built | Tests |
 | --------- | ----- | ----- |
@@ -214,7 +214,7 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 | The keepers of the nine stables agree to Loretta Fleise's prices one by one, and she pays more to a party that is back within 30 days | yes | Self-test: `a stable's keeper has the topic only while Lady Fleise's quest is open`, `eight keepers who agreed leave Lady Fleise's bit 117 unset and the ninth sets it`, `30 midnights after she gave the quest Lady Fleise pays 25000 gold`; Quest tests: `Fix the prices of the nine stables` |
 | The laboratory with the Hourglass of Time opens only for its key | yes | Self-test: `without its key it says that the door is locked`; Quest tests: `Find the Hourglass of Time` |
 | The letter from the Superior Temple of Baa exposes the traitor. The temple's doors ask for more Perception than a party can have, so only Shift+K lets it through | yes | Self-test: `the letter's chest stays shut without the two keys`, `with both it gives the Letter from Zenofex`; Quest tests: `Find a cure for Slicker Silvertongue`, `Bring the letter of Silvertongue's treason to the High Council` |
-| The door to the Oracle shows once all eight quests are done, and leads in | no | none |
+| The door to the Oracle shows once all eight quests are done, and leads in | yes | Self-test: `the High Council shows no way on, also when Slicker Silvertongue has left, until quest bit 167 is set`, `whichever of the council quests is the last`; Quest tests: `Go through the council's door to the Oracle` |
 
 ### US-16: Earn promotions
 

@@ -8,7 +8,8 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 26 have a scenario:
-22 are solved, and 4 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+22 are solved, and 4 are `BLOCKED`, each stopping where `TODO.md` says. The run also plays the
+council's door to the Oracle, by the number of its quest bit, 167. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -57,6 +58,11 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   from the earlier one taken as solved (`_assume(n)`). This works only for quests that
   the run proves, which are listed in `SOLVED`. A quest after a blocked one plays that
   quest itself (`await _quest_88()`), and it stops where that quest stops.
+  - `_assume_council()` takes all eight council quests as solved, for what lies behind the council's
+    door: the Oracle and her quests (#162 to #166, #96 and #235). `_council_door()` (167) proves the
+    door. It takes seven as solved and hands in the eighth, the plans of #113, to Temper, who lives in
+    Free Haven too, and looks at the council's board before and after. Slicker Silvertongue has to be
+    gone before: while he is there, the six councillors fill the board, and a missing door proves nothing.
   - **One exception: Shift+K in the Superior Temple of Baa (#200).** All ways on from the
     entrance of `t7` are doors that ask the selected member for Perception 4 or 8. A new party
     has 1 at best, and nothing in the viewer raises a skill. The scenario presses Shift+K once
@@ -80,7 +86,8 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   `_coach(map)` is the New Sorpigal coach.
 - **BLOCKED:** the reason is a piece of the failure message, and it must name the first
   thing in the way, not the last missing map:
-  - Put a `_lacks("…")` where the viewer lacks a feature.
+  - Where the viewer lacks a feature, stop the scenario with
+    `bot.fail("the viewer lacks …")`.
   - When something earlier starts to block, every quest that comes after it gets a new
     reason. After #32, for example, #96 stopped at the coach to Free Haven before it
     reached the Oracle.
@@ -115,8 +122,8 @@ It can:
   counts that member alone, as the script does, and leaves the door alone otherwise: the
   script would hurt the party;
 - go on from inside a building by the way its board shows beside its people (`go_on_from()`):
-  the six houses over the Free Haven Sewer. The viewer puts the party down in one place
-  whichever of them it takes; 290 is the one the game has there (`TODO.md`);
+  the six houses over the Free Haven Sewer, and the High Council's door to the Oracle. The viewer puts
+  the party down in one place whichever of the six it takes; 290 is the one the game has there (`TODO.md`);
 - choose any other line of a keeper's board by its words (`choose_line()`), as the stable
   prices (#116), and stay at the board to travel on from it (`sail()`);
 - wait for a coach's or ship's day: out of the building, R, Wait until Dawn until the
