@@ -171,6 +171,7 @@ Fighting
   It comes to rest on the ground, walls and trees, is in nobody's way, and is searched
   where it lies. Once it lies still the physics lets go of it, and it lies the same when the
   party comes back to the map. It is dying for as long as its death clip runs.
+  A devil that has a model falls like this too and is then gone; the game's pictures show it burn up.
   The death clip is still what the models without a skeleton show (bat, cobra, dragon,
   drake), a body that got through the ground or a wall, and one that was still falling when
   the party left the map.
