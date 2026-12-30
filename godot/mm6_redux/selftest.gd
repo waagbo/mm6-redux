@@ -242,6 +242,7 @@ func run(game: Node, out_dir: String) -> void:
 	await _creatures("05_d18_creature", 2)
 	await _sides()
 	await _frame_time("d18")
+	await _laboratory_lever()
 	_through(_event_leading_to("oute3"))
 	await _frames(120)
 	_check("the forge exit leads back to the town map", g.level.map == "oute3" and g.player.is_on_floor())
@@ -648,6 +649,32 @@ func _shadow_guild() -> void:
 		g.qbits.has(12) and _who_is_along().has(193) and g.last_message.contains("Sharry"))
 	g.place(g.entry)
 	await _frames(10)
+
+
+## Gharik's Forge: the lever of the door to the laboratory (event 16) wants the Key to Gharik's
+## Laboratory, and takes it.  Without the key neither the door (30) nor the lever itself (29) moves.
+func _laboratory_lever() -> void:
+	var key := 487
+	g.items.erase(key)
+	await _aim_at_event(16, 1.5)
+	_check("the crosshair finds the lever of the laboratory (%d)" % g.target(), g.target() == 16)
+	var seen: Array = []
+	for carried in [false, true]:
+		if carried:
+			g.items[key] = "Key to Gharik's Laboratory"
+		var bits: Array = g.qbits.keys()
+		g.clear_message()
+		g.last_message = ""
+		g.use()
+		await _until_doors_rest(12.0)
+		seen.append([g.last_message, [29, 30].map(func(id: int) -> bool: return g.level.door(id).dist > 0.0),
+			g.items.has(key), g.qbits.keys() == bits])
+	_check("without its key it says that the door is locked and does nothing else, with it the door opens and the key is gone (%s)" % [seen],
+		seen == [["The Door is locked", [false, false], false, true], ["You hand over: Key to Gharik's Laboratory.", [true, true], false, false]])
+	g.qbits.erase(376)
+	for id in [29, 30]:
+		g.level.door_set(id, 0)
+	await _until_doors_rest(12.0)
 
 
 ## Snergle's Caverns: a gold vein gives 1 to 400, 600 or 800 gold (Add GoldRandom), or
