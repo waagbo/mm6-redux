@@ -23,7 +23,7 @@ const ActiveSpells := preload("res://active_spells.gd")
 const TICK := 1.0 / 128.0
 const MELEE := 4.072        # metres (407.2 units, 0x42a19d): this near a creature's rim the member strikes
 const PICK := 51.2          # the A key's reach for a creature when none is aimed at (0x42a430(5120))
-const SEARCH := 5.12        # a body is searched, and a thing on the ground picked up, from this near (the pick depth 512, 0x420b0e, 0x4207b2)
+const SEARCH := 5.12        # a body is searched, and a thing on the ground picked up, from nearer than this (the pick depth 512, 0x420b0e, 0x4207b2)
 const SEER_BITS := {506: 184, 455: 185}     # an item that is found -> the quest bit that notes it for the seer (0x421835)
 const CLOSE_SHOT := 10.24   # a shot from nearer than this rolls to hit as a blow does (range class 1),
 const MID_SHOT := 25.6      # from nearer than this one and a half times as hard (2), further twice (3)
@@ -732,7 +732,7 @@ func _put_away(item: Dictionary) -> void:
 
 ## Whether a body or a thing on the ground at `place` is near enough for the party to have.
 func in_reach(place: Vector3) -> bool:
-	return place.distance_to(game.player.global_position) <= SEARCH
+	return place.distance_to(game.player.global_position) < SEARCH
 
 
 ## What the status bar says of a thing on the ground (0x41f589): from near that the party can get
