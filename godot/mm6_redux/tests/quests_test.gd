@@ -36,8 +36,6 @@ const BLOCKED := {
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair
 	112: "moved the party",     # the bot: Corlagon's Estate's teleport pads (events 69, 70) lie on its way
 	96: "a way into the Oracle",        # on foot to Free Haven; nothing there starts event 153, the way in
-	200: "the Priest of Baa cannot be reached in t7",   # the bot: who carries a key to the letter's chest
-	201: "the Priest of Baa cannot be reached in t7",   # it starts with 200
 }
 
 ## The food a party sets out with on every quest.
@@ -46,7 +44,10 @@ const FOOD := 1000
 ## A quest whose scenario plays another one first (`await _quest_88()`).  When that one
 ## was blocked in the same run, this one stops at the same place: it is reported blocked
 ## without being played again.
-const AFTER := {89: 88, 201: 200}
+const AFTER := {89: 88}
+
+## The building of the High Council, in Free Haven.
+const COUNCIL := 165
 
 var main: Node
 var bot: RefCounted
@@ -289,6 +290,7 @@ const SOLVED := {
 	86: {give = [10], fetch = [[499, "Lord Kilburn's Shield"]], back = [11]},
 	90: {give = [18], fetch = [], back = [20]},         # 20: he slips away while the party rests
 	111: {give = [55], fetch = [], back = [58]},        # the fountain opens Albert's topic 58
+	200: {give = [380, 101], fetch = [[502, "Letter from Zenofex"]], back = [102]},     # 102 gives 201; the party keeps the letter
 }
 
 
@@ -832,13 +834,26 @@ func _quest_200() -> bool:
 		return false
 	if not await _go_to("t7"):
 		return false
+	# All ways on from the entrance are doors that ask the selected member for Perception 4 or 8 (events
+	# 1 to 5, 12 and 13).  A member has 1 at best, and in the viewer nothing but Shift+K gives more: it is
+	# pressed here, and taken back on leaving, the one thing in these tests that the game does not have.
+	var shut: Array = range(1, 22).filter(func(door: int) -> bool: return not bot.may_open(door))
+	bot.learn()
+	if not _check("the party may use only door 19 of the 21 as it is, and all of them with the Perception that Shift+K gives",
+			shut == range(1, 19) + [20, 21] and range(1, 22).all(func(door: int) -> bool: return bot.may_open(door))):
+		return false
 	# The letter's chest (event 40) opens only for the keys that two of the priests carry.
 	if not (await _take_from_carrier(567, "the High Cleric's Key", "Key")
 			and await _take_from_carrier(492, "the High Sorcerer's Key", "Key")):
 		return false
 	if not await _open_chest_with(502, "the Letter from Zenofex"):
 		return false
-	if not (await _go_to("outb1") and await _travel("outc2") and await _travel("outd3")):
+	if not _check("the chest takes both keys", not main.items.has(567) and not main.items.has(492)):
+		return false
+	if not await _go_to("outb1"):
+		return false
+	bot.forget()
+	if not (await _travel("outc2") and await _travel("outd3")):
 		return false
 	if not await _ask(4, 102):
 		return false
@@ -849,13 +864,20 @@ func _quest_200() -> bool:
 ## 201, "Bring the letter detailing Silvertongue's treason to the High Council in Free
 ## Haven": after 200, the letter shown to Slicker himself, who flees.
 func _quest_201() -> bool:
-	if not await _quest_200():
+	if not (_assume(81) and _assume(82) and _assume(86) and _assume(200)
+			and _check("quest 201 is given, and the party has the letter", _quest(201) and main.items.has(502))):
 		return false
-	if not (await _travel("outc2") and await _ask(304, 380)):
+	if not (await _coach("outd3") and await _walk_to_free_haven() and await _ask(304, 380)):
 		return false
-	return _check("the letter is taken", not main.items.has(502)) \
-		and _check("award 32: exposed the traitor on the High Council", main.awards.has(32)) \
-		and _check("quest 201 is done", not _quest(201))
+	if not (_check("the letter is taken", not main.items.has(502))
+			and _check("award 32: exposed the traitor on the High Council", main.awards.has(32))
+			and _check("quest 201 is done", not _quest(201))):
+		return false
+	if not await bot.enter_house(COUNCIL):
+		return false
+	var gone: bool = not main.house.residents().has(304)
+	await bot.leave_house()
+	return _check("Slicker Silvertongue is gone from the council", gone)
 
 
 # ---- given in Mist ---------------------------------------------------------------------------

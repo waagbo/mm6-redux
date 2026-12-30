@@ -529,14 +529,22 @@ func doors_rest(limit := 20.0) -> void:
 # ---- getting to things ------------------------------------------------------------------------
 
 ## What using `event` would do to the doors: 0 = nothing (or it is not a door or switch the
-## bot may use on the way: a locked one the party has no key for, one that hurts the party
-## when it is used out of turn), 1 = only opens doors, 2 = also closes some.
+## bot may use on the way: a locked one the party has no key for, one that asks for a skill the
+## selected member has not, one that hurts the party when it is used out of turn), 1 = only
+## opens doors, 2 = also closes some.
 func _door_kind(event: int) -> int:
 	var e = g.level.info.events.get(str(event))
 	if e == null:
 		return 0
 	var kind := 0
+	var step := 0       # the script goes on from here: past what it does to one who lacks the skill it asks for
 	for o in e.ops:
+		if int(o.step) < step:
+			continue
+		if o.op == "CheckSkill" or (o.op == "Compare" and String(o.var).begins_with("Skill")):
+			if not _has_skill(o):
+				return 0
+			step = int(o.jump)
 		if o.op in ["MoveToMap", "EnterHouse", "OpenChest", "DamagePlayer"]:
 			return 0
 		if o.op == "Compare" and o.var == "Item" and not g.items.has(int(o.value)):
@@ -544,6 +552,20 @@ func _door_kind(event: int) -> int:
 		if o.op == "SetDoorState":
 			kind = maxi(kind, 1 if int(o.state) == 1 else 2)
 	return kind
+
+
+## Whether the selected member has the skill that `o`, a CheckSkill or a Compare of a skill, asks for.
+func _has_skill(o: Dictionary) -> bool:
+	var n: int = g.team.selected
+	if n == 0:
+		return false
+	return g.team.skilled(n, int(o.skill), int(o.mastery), int(o.level)) if o.op == "CheckSkill" \
+		else g.team.passes(n, o.var, int(o.value))
+
+
+## Whether the bot may use `event` on its way to open a door.
+func may_open(event: int) -> bool:
+	return _door_kind(event) > 0
 
 
 ## What using or stepping on `event` would do on the way: 3 = moves the party elsewhere in
@@ -641,7 +663,10 @@ func _find_spot(goal: Vector3, what: String, things: Array, spot_for: Callable) 
 				return null
 			if look == Look.AGAIN:
 				continue
-		# Out of reach: take the nearest way on that has not been tried yet.
+		# Out of reach: take the nearest way on that has not been tried yet.  A door may ask the
+		# selected member for a skill, and just after a fight nobody may be selected.
+		while g.team.selected == 0:
+			await tree.physics_frame
 		var way := _way_on(goal, used)
 		if way.is_empty():
 			fail("%s cannot be reached in %s: no door or switch left to try (used %s)" % [
@@ -1145,11 +1170,26 @@ func open_rest_screen() -> bool:
 	return fail("the Rest screen will not open in %s: \"%s\"" % [g.level.map, refusal])
 
 
-func _press(key: Key) -> void:
+func _press(key: Key, shift := false) -> void:
 	var event := InputEventKey.new()
 	event.physical_keycode = key
+	event.shift_pressed = shift
 	event.pressed = true
 	g._unhandled_input(event)
+
+
+## Shift+K, the viewer's own, which the game does not have: Perception 15 for every member, for the
+## doors that ask for more than a new party has, with all that comes with it (party.gd, learn_next()).
+func learn() -> void:
+	_press(KEY_K, true)
+	note("press Shift+K: \"%s\"" % g.last_message)
+
+
+## Shift+K until each member has its own skills, spells and statistics again.
+func forget() -> void:
+	while g.team.learned >= 0:
+		_press(KEY_K, true)
+	note("press Shift+K until it says \"%s\"" % g.last_message)
 
 
 ## Off the doorstep into the open, where the game opens the Rest screen: away from the
