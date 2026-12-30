@@ -1,5 +1,5 @@
 shader_type spatial;
-// Fire, ice, lightning, smoke and poison: what spells send and leave behind that has no
+// Fire, ice, lightning, smoke, poison and stars: what spells send and leave behind that has no
 // shape of its own, drawn on a square that faces the camera instead of the game's pictures
 // (missile.gd, which says what each looks like).  How large it is, how far on it is and its
 // colours are those of the game's pictures; what it is made of is noise.
@@ -10,6 +10,7 @@ const int CLOUD = 1;        // an explosion that swells, cools and thins out
 const int FLAME = 2;        // a fire that licks up and breaks into sparks
 const int RAYS = 3;         // bolts (`bend`) or straight rays out of a bright middle
 const int SPLASH = 4;       // drops flung out on all sides
+const int STARS = 5;        // four-pointed stars, or round lights (`globe`) that get their points at the end
 
 uniform int shape = 0;
 uniform vec3 colours[6] : source_color;     // from the coldest and darkest to the hottest
@@ -24,14 +25,21 @@ uniform float wide = 1.0;       // its width to its height
 uniform float tongue = 0.3;     // how far flames eat into the edge
 uniform float rise = 0.0;
 uniform float bend = 1.0;
-uniform int rays = 15;
+uniform int rays = 15;          // as many of them, or of the stars
 uniform float least = 0.6;      // the shortest of them, to the longest
 uniform float thick = 1.0;      // how thick they are
+uniform float core = 0.0;       // a round glow in their middle, this share of the radius, and twice that at the beginning
 uniform float kindle = 0.0;     // how much colder they begin
 uniform float hot = 0.8;        // how hot an explosion begins
 uniform float arcs = 0.0;       // lightning over a ball or in a cloud
+uniform float hollow = 0.0;     // how much of a ball is open, but for shreds, so that only its shell burns
 uniform float specks = 0.0;     // how thickly bright specks are strewn
 uniform float ring = 0.0;       // a flat ring that runs outwards
+uniform float star = 0.05;      // how far the points of the largest star reach, to the side of the square
+uniform float twinkle = 0.0;    // how much smaller they are at times
+uniform float thin = 0.0;       // the share of them that is gone at the end,
+uniform float gather = 0.0;     // or not there yet at the beginning
+uniform float globe = 0.0;      // half the height of the largest light, to the radius
 uniform float smoke = 0.8;      // how much its cold parts hide
 uniform sampler2D depth : hint_depth_texture, repeat_disable, filter_nearest;
 
@@ -110,6 +118,9 @@ void fragment() {
 		heat = clamp((f - 0.5) * 2.0 + 0.44 + z * 0.12 - (1.0 - z) * 0.08 - rise * up * 0.20, 0.0, 1.0);
 		heat = mix(heat, heat * 0.72, arcs) + arcs * lightning(vec3(b, z) * 1.3);
 		hides = mix(smoke, 1.0, z);
+		if (hollow > 0.0) {
+			cover *= smoothstep(hollow - 0.25, hollow + 0.1, e + (f - 0.5) * 1.6 + arcs * lightning(vec3(b, z) * 1.3));
+		}
 	} else if (shape == CLOUD) {
 		vec3 q = vec3(p * mix(1.9, 1.5, age), seed + clock * 0.6);
 		float warp = fbm(q + 5.2, 4);
@@ -150,6 +161,40 @@ void fragment() {
 		heat += 0.09 / (r * r * 14.0 + 0.05);
 		heat = (1.0 - exp(-heat)) * (1.0 - kindle * smoothstep(0.5, 0.0, age));
 		cover = smoothstep(0.10, 0.55, heat) * smoothstep(1.2, 1.05, r);
+		if (core > 0.0) {
+			float e = r / (core * mix(2.0, 1.0, smoothstep(0.0, 0.33, age))) + 0.35 * fbm(vec3(way * 5.0, seed + clock * 3.0), 3);
+			heat = max(heat, smoothstep(1.35, 0.15, e));
+			cover = max(cover, smoothstep(1.2, 1.0, e));
+		}
+		hides = smoke;
+	} else if (shape == STARS) {
+		float beat = floor(clock * 8.0) + seed;
+		float gone = thin * smoothstep(0.25, 1.0, age);
+		float there = 1.0 - gather * (1.0 - age);
+		for (int i = 0; i < rays; i++) {
+			float n = float(i);
+			float lot = hash(vec3(n, 4.0, seed));
+			if (lot < gone || lot > there) {
+				continue;
+			}
+			vec2 at = vec2(hash(vec3(n, 1.0, seed)), hash(vec3(n, 2.0, seed))) * 2.0 - 1.0;
+			at *= sqrt(1.0 - 0.5 * at.yx * at.yx) * (0.95 - globe);      // in a round field
+			vec2 d = abs(p - at) * vec2(wide, 1.0);
+			float large = mix(0.35, 1.0, pow(hash(vec3(n, 5.0, seed)), 1.4)) * mix(1.0 - twinkle, 1.0, hash(vec3(n, 6.0, beat)));
+			float reach = large * (globe > 0.0 ? globe * 1.5 : star * quad.y / max(radius, 0.005));
+			float point = max(smoothstep(reach, 0.0, d.x) * smoothstep(reach * 0.14, 0.0, d.y), smoothstep(reach, 0.0, d.y) * smoothstep(reach * 0.14, 0.0, d.x));
+			float light_of = smoothstep(reach * 0.42, 0.0, length(d)) + point * 0.8 + 0.12 * smoothstep(reach * 0.8, 0.0, length(d));
+			float there_is = smoothstep(0.03, 0.3, light_of);
+			if (globe > 0.0) {
+				float e = length(d / vec2(0.62, 1.0)) / (globe * large);
+				point *= smoothstep(0.55, 0.95, age);
+				light_of = max(mix(1.0, 0.1, smoothstep(0.05, 0.95, e)) * step(e, 1.0), point);
+				there_is = max(smoothstep(1.0, 0.9, e), smoothstep(0.1, 0.4, point));
+			}
+			heat = max(heat, light_of);
+			cover = max(cover, there_is);
+		}
+		heat = min(heat, 1.0);
 		hides = smoke;
 	} else {
 		float reach = 0.34 + 0.62 * pow(noise(vec3(way * 5.0, seed)), 1.3) + 0.55 * pow(noise(vec3(way * 11.0, seed + 5.0)), 2.0);      // splinters of many lengths

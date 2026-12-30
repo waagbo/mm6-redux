@@ -10,7 +10,7 @@ The viewer (`godot/mm6_redux`), one Godot process:
 
 - **Main** (`main.gd`): what outlives a map: the clock, quest bits, items, each visited map's state, travel and the keys. It creates every other part of the viewer.
 - **Screens** (`overlay.gd`, `house.gd`, `book_page.gd`, `rest.gd`, `menu.gd` and others): the game's frame, buildings, books, Rest screen and menu, drawn over a world that stands still.
-- **Fighting** (`party.gd`, `member.gd`, `combat.gd`, `spells.gd`): the members in play, blows, missiles and spells.
+- **Fighting** (`party.gd`, `member.gd`, `combat.gd`, `spells.gd`, `active_spells.gd`, `creature_states.gd`): the members in play, blows, missiles and spells.
 - **Level** (`level.gd`, `creatures.gd`, `terrain_hd.gd`, `daylight.gd`): one map: its geometry, doors, creatures, light and timers.
 - **Event scripts** (`events.gd`): runs the game's decoded scripts, both a map's own and the dialogue.
 

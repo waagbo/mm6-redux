@@ -5,7 +5,7 @@ extends Sprite3D
 ## In high resolution
 ## - what has a shape (an arrow, a rock, a swirl) has a redrawn picture for each of the
 ##   game's, in res://spells_hd (tools/hd_spells.py);
-## - fire, ice, lightning, smoke and poison are drawn by a shader (shaders/spell.gdshader), as
+## - fire, ice, lightning, smoke, poison and stars are drawn by a shader (shaders/spell.gdshader), as
 ##   EFFECTS says, by the names of the game's pictures.
 ## Either way it is as large as the game's from frame to frame, and lasts as long.  What has
 ## neither, as in a checkout without the redrawn pictures, stays the game's.
@@ -18,7 +18,7 @@ const DIR := "res://spells_hd/"
 const ROOM := 1.2           # a redrawn picture shows this much more than the game's, for its glow (tools/hd_spells.py), and an effect's square too
 const TICK := 1.0 / 128.0
 enum Look {GAME, REDRAWN, EFFECT}
-enum {BALL, CLOUD, FLAME, RAYS, SPLASH}     # the shader's shapes
+enum {BALL, CLOUD, FLAME, RAYS, SPLASH, STARS}      # the shader's shapes
 
 # What the shader draws in place of each animation, by the name of its pictures without the
 # letter that numbers them (with "_p" and the palette, where the game gave them another one):
@@ -35,12 +35,15 @@ const EFFECTS := {
 	"proj07": {last = "f", shape = BALL, tongue = 0.5, rise = 0.5, colours = ["1c2c3a", "395882", "4783a0", "56a3b4", "8fd0c8", "e8fff6"]},       # Starburst
 	"proj10": {last = "f", shape = BALL, tongue = 0.35, colours = ["0a0846", "1220a0", "0350f8", "0684fa", "18c8fa", "d0faff"]},      # Cold Beam
 	"proj23": {last = "f", shape = BALL, tongue = 0.25, colours = ["4d5c70", "8fa8bc", "bccad4", "d8e6ec", "f0f8fc", "ffffff"]},      # Ice Bolt and Ice Blast
+	"proj18": {last = "f", shape = BALL, tongue = 0.12, colours = ["020008", "1c0a80", "5612d0", "8c24f4", "d894ff", "ffffff"]},      # Slow and Paralyze
+	"proj19": {last = "f", shape = BALL, tongue = 0.12, colours = ["000000", "060505", "1c1a1a", "5c5856", "ccc8c4", "ffffff"]},      # Finger of Death and Dark Containment
 	"proj13": {last = "f", shape = BALL, tongue = 0.12, arcs = 1.0, colours = ["0c0a07", "1c160f", "2c2218", "4a3a26", "d8c060", "fffce0"]},      # Lightning Bolt and Implosion
 	"explo01": {last = "f", shape = CLOUD, smoke = 0.95, hot = 1.0, colours = ["140302", "4a120a", "a2331a", "ef6c29", "fbcc48", "fffdf0"]},      # bursts: Fire Blast's, Meteor Shower's; Incinerate
 	"explo02": {last = "f", shape = CLOUD, wide = 1.2, smoke = 0.95, colours = ["300402", "7c1404", "b83208", "ec660e", "fbb02a", "fffbb0"]},      # bursts: Fireball's, Inferno's, Sun Ray's; Dragon Breath
 	"explo06": {last = "f", shape = CLOUD, smoke = 0.8, hot = 0.9, wide = 1.15, colours = ["01407c", "0a70d8", "2c98f8", "6cc0fb", "b8e4fb", "ffffff"]},      # bursts: Cold Beam's, Ice Bolt's, Ice Blast's
 	"explo13": {last = "f", shape = CLOUD, smoke = 0.85, arcs = 1.0, wide = 1.15, colours = ["484446", "6a5e58", "7c7571", "998b79", "c4c298", "fcfce4"]},      # Lightning Bolt's burst
 	"explo12": {last = "f", shape = CLOUD, ring = 1.0, wide = 1.1, colours = ["180f54", "6f2293", "d8486a", "ee7a62", "f6be8c", "fffcf4"]},      # Death Blossom's burst
+	"splat03": {last = "c", shape = BALL, tongue = 0.3, hollow = 0.75, wide = 0.95, arcs = 1.0, smoke = 0.7, colours = ["1c0400", "6a1004", "c03008", "f07808", "f8d828", "fffff0"]},      # Finger of Death's burst
 	"explo05": {last = "e", drawn = {c = [101, 32]}, shape = CLOUD, smoke = 0.95, hot = 0.62, specks = 0.6, colours = ["1a2805", "35490a", "507709", "869f34", "c8cc3a", "f6f8c0"]},      # Toxic Cloud and its burst, Acid Burst's burst
 	"splat06": {last = "e", shape = CLOUD, smoke = 0.95, hot = 0.55, specks = 0.5, speck = "fff27a", colours = ["10153b", "2c4070", "4d6397", "7c8cb4", "c0cce0", "fbfcff"]},      # Moon Ray
 	"effec10": {last = "f", shape = FLAME, specks = 0.25, speck = "fac83a", colours = ["7a1c02", "d84604", "ee6a0a", "f49a0c", "fac83a", "fff0a0"]},      # bursts: Fire Bolt's, Ring of Fire's
@@ -48,6 +51,11 @@ const EFFECTS := {
 	"explo03_p003": {last = "f", shape = RAYS, smoke = 0.9, colours = ["16202c", "2e414f", "477c80", "65b290", "8cecb8", "f4fbc8"]},      # the end of Acid Burst's burst
 	"proj05": {last = "f", shape = RAYS, rays = 19, bend = 0.8, wide = 1.7, least = 0.75, thick = 1.6, smoke = 0.9, colours = ["10143f", "2a3c78", "5468a8", "8a9cd8", "c8d4f8", "ffffff"]},      # Static Charge and Sparks
 	"effec08_p001": {last = "d", drawn = {b = [60, 71]}, shape = RAYS, rays = 8, bend = 0.0, least = 0.85, smoke = 0.6, colours = ["4a1408", "a81a14", "d83828", "ee7434", "fac890", "fffaf0"]},      # Sun Ray
+	"effec08": {last = "d", drawn = {a = [36, 86], b = [60, 71]}, shape = RAYS, rays = 8, bend = 0.0, least = 0.85, core = 0.45, smoke = 0.6, colours = ["500838", "c01888", "f040a0", "fbd030", "fff8a0", "ffffff"]},      # Stun, Turn to Stone and their bursts
+	"effec06": {last = "d", shape = STARS, rays = 20, globe = 0.27, gather = 0.7, wide = 0.8, smoke = 0.9, colours = ["2a18a0", "6a30e0", "c848b0", "f49a48", "fce068", "ffffff"]},      # Turn Undead's, Charm's, Mass Fear's and Feeblemind's bursts
+	"spark01": {last = "f", shape = STARS, rays = 24, star = 0.05, thin = 0.95, wide = 1.3, smoke = 0.5, colours = ["2a2a00", "6a6a00", "b0b000", "e4e41c", "fcfc58", "ffffe0"]},      # Slow's burst
+	"spark02": {last = "f", shape = STARS, rays = 26, star = 0.065, twinkle = 0.8, wide = 0.78, smoke = 0.5, colours = ["003008", "00701a", "10b838", "58ec80", "d0fcdc", "ffffff"]},      # Dispel Magic's
+	"spark03": {last = "f", shape = STARS, rays = 26, star = 0.085, twinkle = 0.7, wide = 0.78, smoke = 0.9, colours = ["500010", "900020", "c80c38", "e82850", "f84870", "ff90a8"]},      # Paralyze's, Mass Curse's, Shrinking Ray's and Reanimate's
 	"explo07": {last = "f", shape = SPLASH, smoke = 1.0, colours = ["0a0f05", "15260a", "1f4a08", "3a6c10", "61a814", "b4e84c"]},      # Poison Spray and its burst, Acid Burst
 }
 

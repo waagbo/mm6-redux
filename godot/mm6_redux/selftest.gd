@@ -1247,6 +1247,19 @@ func _creature_info(_o: Control) -> void:
 	g.items.erase(box.HORN)
 	_check("with the Horn of Ros in the party the box says its hit points (%s)" % ", ".join(said),
 		said.size() == 2 and said[1] == "Hit Points: %d" % c.hp)
+	# And the states that spells have left it in, as the game names them.
+	for state in range(8, 0, -1):
+		c.states.begin(state, g.time + 10.0, 2, 0)
+	await _drawn(2)
+	await _snap("00_creature_states")
+	said = box.lines()
+	var named: Array = box._texts.states
+	box._texts.erase("states")      # as an older build left it
+	_check("a build without their names leaves them out (%s)" % ", ".join(box.lines()), box.lines() == ["Goblin"])
+	box._texts.states = named
+	c.states.end_all()
+	_check("it names the states a creature is in (%s)" % ", ".join(said),
+		said == ["Goblin", "Charmed", "Cursed", "Shrunk", "Afraid", "Stoned", "Paralyzed", "Slowed", "Feebleminded"] and box.lines() == ["Goblin"])
 	right.pressed = false
 	g._unhandled_input(right)
 	await _drawn(2)

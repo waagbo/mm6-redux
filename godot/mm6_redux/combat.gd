@@ -13,6 +13,7 @@ const Party := preload("res://party.gd")
 const Member := preload("res://member.gd")
 const Spells := preload("res://spells.gd")
 const Armageddon := preload("res://armageddon.gd")
+const CreatureStates := preload("res://creature_states.gd")
 const Missile := preload("res://missile.gd")
 const ActiveSpells := preload("res://active_spells.gd")
 const TICK := 1.0 / 128.0
@@ -58,6 +59,7 @@ const FLAT := 0.999         # a face with a normal this steep is a level floor (
 const FLOOR_OFF := 0.02     # it goes on this far above it (its body 1 unit up, 0x463463, and the next look for a face 1 more, 0x4630bf),
 const ON_FLOOR := 0.05      # and is still on it this far above it (3 units, 0x4624db, and FLOOR_OFF),
 const LIES := 0.2           # and lies still once it goes slower than this over it (20 units, 0x46297e, 0x463472)
+const CURSE := 50           # percent of a cursed creature's blows, arrows and laser bolts that fail (0x431c3e)
 const SKILL_ROLL := 5       # each point of skill adds this to a spell's roll to hit (0x431867)
 
 var game: Node
@@ -65,12 +67,14 @@ var rng := RandomNumberGenerator.new()
 var missiles: Array = []    # each {node, object, at, start, velocity, left (seconds), falls, bounces, roams, what it is: member n (with spell, skill, mastery), creature c, attack, or harmless}
 var bursts: Array = []      # explosions being shown: {node, left (seconds)}
 var armageddon := Armageddon.new()      # the one that shakes the ground now, if any
+var creature_states := CreatureStates.new()     # what the spells do that change a creature
 
 
 func setup(g: Node) -> void:
 	game = g
 	rng.randomize()
 	armageddon.setup(g)
+	creature_states.setup(g)
 
 
 ## Forget the missiles in flight, the explosions and an Armageddon: the map they were in is gone.
@@ -117,11 +121,11 @@ func attack(at = null) -> void:
 		game.sound(int(m.melee.sound))
 
 
-## The creature an attack or a spell is for: the one aimed at (`at` as for use()) if it can be
-## hit, or else the nearest one in view; null if there is none.
-func picked(at = null) -> RefCounted:
+## The creature an attack or, `to_cast`, a spell is for: the one aimed at (`at` as for use()) if
+## it can be hit, or else the nearest one in view; null if there is none.
+func picked(at = null, to_cast := false) -> RefCounted:
 	var c = game.creature(at, PICK)
-	return c if c != null and _herd().hittable(c) else nearest_in_view()
+	return c if c != null and _herd().hittable(c) else nearest_in_view(to_cast)
 
 
 ## Where a shot goes with nobody to shoot at: PICK away, the way the party looks.
@@ -142,24 +146,35 @@ func _reach(c: RefCounted, party: Vector3) -> float:
 
 
 ## The nearest creature in view within PICK, as the game picks one from what it has drawn
-## (0x42a430), or null.
-func nearest_in_view() -> RefCounted:
-	var seen := in_view(PICK)
-	return null if seen.is_empty() else seen[0]
+## (0x42a430), or null.  A spell passes over those that are peaceful, an attack does not
+## (0x422700, 0x42a019).
+func nearest_in_view(to_cast := false) -> RefCounted:
+	for c in in_view(PICK):
+		if not to_cast or _herd().hostility(c) != 0:
+			return c
+	return null
 
 
-## The creatures in view that are not dying or dead, within `reach` metres in front of the
-## eye, the nearest first; peaceful ones too.  (For a spell the game takes those with a
-## pixel in the picture it has drawn, 0x45be00; here a creature's middle must be seen.)
-func in_view(reach: float) -> Array:
+## The nearest body in view within `reach` metres, or null (0x45bf20): that of a creature that is
+## dead, not of one that is still dying.
+func nearest_body(reach: float) -> RefCounted:
+	var bodies := in_view(reach, true)
+	return bodies[0] if not bodies.is_empty() else null
+
+
+## The creatures in view that are not dying or dead, or with `dead` those that are dead, within
+## `reach` metres in front of the eye, the nearest first; peaceful ones and those that are held
+## too.  (For a spell the game takes those with a pixel in the picture it has drawn, 0x45be00;
+## here a creature's middle must be seen.)
+func in_view(reach: float, dead := false) -> Array:
 	var cam: Camera3D = game.player.camera
 	var eye := cam.global_position
 	var herd := _herd()
 	var seen: Array = []
 	for c in herd.all:
-		if not herd.hittable(c):
+		if not (c.state == herd.DEAD if dead else herd.alive(c)):
 			continue
-		var mid: Vector3 = herd.middle(c)
+		var mid: Vector3 = c.place + Vector3(0.0, herd.LYING / 2.0, 0.0) if dead else herd.middle(c)
 		var depth := -(cam.global_transform.affine_inverse() * mid).z
 		if depth > 0.0 and depth < reach and cam.is_position_in_frustum(mid) and game.level.sees(eye, mid):
 			seen.append([depth, c])
@@ -173,7 +188,7 @@ func around(reach: float) -> Array:
 	var herd := _herd()
 	var party: Vector3 = game.player.global_position
 	return herd.all.filter(func(c: RefCounted) -> bool:
-		return herd.hittable(c) and Party.distance(c.place - party) <= reach)
+		return herd.alive(c) and Party.distance(c.place - party) <= reach)
 
 
 ## Member `n` strikes creature `c` (0x430e50): the roll to hit, then the weapon's dice with
@@ -198,9 +213,18 @@ func _hits(attack: int, ac: int, range_class: int, bonus := 0) -> bool:
 	return rng.randi() % (ac + 2 * attack + 30) + bonus >= (ac + 15) * ROLLS[range_class]
 
 
-## Damage done to creature `c` by member `n`, less what its resistance takes away.
+## Damage done to creature `c` by member `n`, less what its resistance takes away.  With none
+## left nothing happens: it is not made hostile either (0x431303).
 func _wound(n: int, c: RefCounted, damage: int, type: String) -> void:
-	_hurt(n, c, resisted(damage, resistance(_herd().kind(c), type)))
+	damage = 0 if _is_stone(c) else resisted(damage, resistance(_herd().kind(c), type))
+	if damage > 0:
+		_hurt(n, c, damage)
+
+
+## Creature `c` is stone, which no blow, arrow or spell can hurt (0x430f36, 0x431915) but Moon Ray
+## (drain()).
+func _is_stone(c: RefCounted) -> bool:
+	return c.states.has(ActiveSpells.OnCreature.STONED)
 
 
 ## Creature `c` loses `damage` hit points to member `n`, and a kill brings experience.  If
@@ -301,8 +325,10 @@ func creature_blow(c: RefCounted) -> void:
 
 ## A blow of creature `c` with its attack `index` reaches the party, or its missile, object
 ## `missile`.  Only blows, arrows and laser bolts roll to hit; anything else always hits
-## (0x431e5e).  The arrow or laser bolt that hits a member with Shield does half its damage,
-## before the member's resistance (0x431f3e).
+## (0x431e5e), and one who is cursed fails half of those before the roll (0x431c3e, 0x431f0a).
+## The arrow or laser bolt that hits a member with Shield does half its damage (0x431f3e), and
+## what a shrunk creature does is then divided by how many times it is shrunk (0x431d6c,
+## 0x431ff0), before the member's resistance.
 func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	var team: RefCounted = game.team
 	var shot := missile in SHOTS
@@ -312,6 +338,8 @@ func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	if n == 0:
 		return
 	var m: Dictionary = team.members[n - 1]
+	if rolls and c.states.has(ActiveSpells.OnCreature.CURSED) and rng.randi() % 100 < CURSE:
+		return
 	if rolls and rng.randi() % (int(m.ac) + 2 * int(kind.get("level", 1)) + 10) + 1 <= int(m.ac) + 5:
 		return     # missed (0x421d50)
 	var attacks: Array = kind.get("attacks", [])
@@ -319,6 +347,7 @@ func _strike_party(c: RefCounted, index: int, missile := 0) -> void:
 	var damage := creature_damage(kind, index)
 	if shot and m.active.has(ActiveSpells.OnMember.SHIELD):
 		damage = damage >> 1
+	damage /= c.shrunk()
 	team.hurt(n, on_member(n, damage, type), game.time)
 	if rolls:
 		team.stun(n)
@@ -444,7 +473,7 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 	var c = null
 	if not mi.has("creature") and not Spells.does(mi.get("spell", 0), "through"):
 		c = _herd().aimed(a, end)
-		hit = c != null and _herd().hittable(c)
+		hit = c != null and _herd().alive(c)
 	if not mi.has("member") and not hit:
 		var p: Vector3 = game.player.global_position
 		hit = _passes(a, end, p, p + Vector3(0.0, PARTY_HEIGHT, 0.0), PARTY_BODY)
@@ -459,13 +488,17 @@ func _arrive(mi: Dictionary, a: Vector3, b: Vector3) -> bool:
 		return false
 	if mi.has("spell"):
 		if Spells.does(mi.spell, "bursts"):
+			if hit and Spells.does(mi.spell, "contains"):
+				creature_states.contain(c)
 			_burst(mi, end)
 		elif not Spells.shard(mi.spell) in [0, int(mi.object)]:     # it breaks, and is not a shard itself
 			_shatter(mi, end if hit else end - mi.velocity.normalized() * MISSILE_BODY)
+		elif Spells.changes(mi.spell):
+			creature_states.lands(mi, end, c if hit else null)
 		else:
 			_spell_lands(mi, end, c if hit else null)
 		return true
-	_explode(int(mi.object), end)
+	explode(int(mi.object), end)
 	if hit and not mi.has("harmless"):
 		if mi.has("member"):
 			_arrow_lands(mi, c)
@@ -526,7 +559,7 @@ func _run_out(mi: Dictionary, at: Vector3) -> void:
 	if Spells.does(mi.get("spell", 0), "bursts"):
 		_burst(mi, at)
 		return
-	_explode(int(mi.object), at)
+	explode(int(mi.object), at)
 	if game.sounds != null and not mi.has("harmless"):      # (the sound of spell 0, + 1, is none)
 		game.sounds.play_at(Sounds.EXPLOSION, at)
 
@@ -534,7 +567,7 @@ func _run_out(mi: Dictionary, at: Vector3) -> void:
 ## Show the explosion object `object` turns into where it stops, if it has one (the next
 ## object of the game's list, 0x45c88a; a shard's is the one before it, 0x45cb71): its
 ## pictures play once, for their time.
-func _explode(object: int, at: Vector3) -> void:
+func explode(object: int, at: Vector3) -> void:
 	var listed := _object(object)
 	if not listed.has("explosion"):
 		return
@@ -575,8 +608,8 @@ static func _passes(a: Vector3, b: Vector3, p: Vector3, q: Vector3, r: float) ->
 ## (0x431867); from afar it is no harder (docs/FORMATS.md, "the missile of Spirit Arrow").
 ## A miss does nothing.
 func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
-	_explode(int(mi.object), at)
-	_play_stop(mi, at)
+	explode(int(mi.object), at)
+	play_stop(mi, at)
 	if c == null or not Spells.concerns(mi.spell, _herd().kind(c)):
 		return
 	if Spells.does(mi.spell, "rolls"):
@@ -590,7 +623,7 @@ func _spell_lands(mi: Dictionary, at: Vector3, c: RefCounted) -> void:
 ## shard leaves in each of SHARD_WAYS directions but its own, level, and falls.  Each does
 ## the spell's damage to whom it stops on (0x45cb71), as any missile for one creature.
 func _shatter(mi: Dictionary, at: Vector3) -> void:
-	_play_stop(mi, at)
+	play_stop(mi, at)
 	var ahead := Vector3(mi.velocity.x, 0.0, mi.velocity.z)
 	if ahead.is_zero_approx():      # it flew straight up or down: the way the party looks, the viewer's own
 		ahead = -game.player.global_transform.basis.z
@@ -604,7 +637,7 @@ func _shatter(mi: Dictionary, at: Vector3) -> void:
 ## damage, but does not push it.  `what` is the caster and the spell, as for launch().
 func strike(creatures: Array, object: int, what: Dictionary) -> void:
 	for c in creatures:
-		_show_struck(c, object)
+		show_struck(c, object)
 		_spell_hurts(what, c, Vector3.ZERO)
 
 
@@ -612,16 +645,17 @@ func strike(creatures: Array, object: int, what: Dictionary) -> void:
 ## resists it, no line says so and a kill brings no experience.
 func drain(creatures: Array, object: int, points: int) -> void:
 	for c in creatures:
-		_show_struck(c, object)
+		show_struck(c, object)
 		_herd().wound(c, points)
 
 
-func _show_struck(c: RefCounted, object: int) -> void:
-	_explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
+## The explosion object `object` turns into shows on creature `c`, whom a spell reaches at once.
+func show_struck(c: RefCounted, object: int) -> void:
+	explode(object, c.place + Vector3(0.0, float(c.rec.height) * STRUCK_HIGH, 0.0))
 
 
 ## The sound of a spell's missile where it stops: the next one after the spell's own (0x45d99c).
-func _play_stop(mi: Dictionary, at: Vector3) -> void:
+func play_stop(mi: Dictionary, at: Vector3) -> void:
 	if game.sounds != null:
 		game.sounds.play_at(int(game.spells.entry(int(mi.spell)).sound) + 1, at)
 
@@ -637,7 +671,7 @@ func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
 	var damage: int = game.team.weakened(int(what.member), game.spells.damage(int(what.spell), int(what.skill), int(c.hp)))
 	if not Spells.does(what.spell, "undead"):
 		damage = resisted(damage, resistance(kind, String(spell.resistance)))
-	if damage > 0:
+	if damage > 0 and not _is_stone(c):
 		var knock := mini(KNOCK * damage / maxi(int(kind.get("hp", 1)), 1), KNOCK_MOST)
 		_hurt(int(what.member), c, damage, along * float(knock) * KNOCK_SPEED, String(spell.name))
 
@@ -650,8 +684,8 @@ func _spell_hurts(what: Dictionary, c: RefCounted, along: Vector3) -> void:
 ## too, Weak caster or not, less what its own resistance takes away (on_member), if the
 ## party is within BLAST + BLAST_PARTY and sees it.
 func _burst(mi: Dictionary, at: Vector3) -> void:
-	_explode(int(mi.object), at)
-	_play_stop(mi, at)
+	explode(int(mi.object), at)
+	play_stop(mi, at)
 	var herd := _herd()
 	for c in herd.all.duplicate():
 		if not herd.hittable(c):
@@ -690,10 +724,11 @@ func _sees_burst(eye: Vector3, at: Vector3) -> bool:
 # ---- the dead, and a party that is all down ------------------------------------------------
 
 ## Search the body of creature `c` (0x421670): the gold of its Treasure column, rolled now.
-## The body is gone afterwards.  The item it may carry is not rolled here.
+## The body is gone afterwards.  The item it may carry is not rolled here.  One that Reanimate had
+## raised has nothing left (0x42926f).
 func search(c: RefCounted) -> void:
 	var herd := _herd()
-	var gold := treasure_gold(String(herd.kind(c).get("treasure", "")))
+	var gold := 0 if c.kept.has("raised") else treasure_gold(String(herd.kind(c).get("treasure", "")))
 	herd.remove(c)
 	if gold > 0:
 		game.party.Gold = int(game.party.get("Gold", 0)) + gold

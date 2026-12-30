@@ -1,14 +1,19 @@
 extends RefCounted
-## The active spells on the party or on one member, as MM6.exe keeps them: a place for each,
-## with the time it ends, its power and its caster's mastery (docs/FORMATS.md, "Active
-## spells").  The party has one list (party.gd, `active`; 0x908e34) and each member another
-## (its record's `active`; member + 0x1268).  What they are worth is member.gd's and
-## combat.gd's to say; what casts them, spells.gd's.  Times are the clock's minutes.
+## The active spells on the party, on one member or on a creature, as MM6.exe keeps them: a
+## place for each, with the time it ends, its power and its caster's mastery (docs/FORMATS.md,
+## "Active spells" and "Creature states").  The party has one list (party.gd, `active`;
+## 0x908e34), each member another (its record's `active`; member + 0x1268) and each creature a
+## third (creatures.gd, `states`; creature + 0xc4).  What they are worth is member.gd's,
+## combat.gd's and creatures.gd's to say; what casts them, spells.gd's.  Times are the clock's
+## minutes.
 
 ## The places of the party's list.  (The game's place 9 is not known.)
 enum OnParty {FIRE, COLD, ELECTRICITY, MAGIC, POISON, FEATHER_FALL, WATER_WALK, FLY, GUARDIAN_ANGEL, WIZARD_EYE = 10, TORCH_LIGHT}
 ## The places of a member's.
 enum OnMember {BLESS, HEROISM, HASTE, SHIELD, STONE_SKIN, LUCK, INTELLECT, PERSONALITY, ACCURACY, SPEED, MIGHT, ENDURANCE}
+## And the places of a creature's: the states a spell can leave it in.  (The game's place 0 is
+## not known.)
+enum OnCreature {CHARMED = 1, CURSED, SHRUNK, AFRAID, STONED, PARALYSED, SLOWED, FEEBLEMINDED}
 
 var _spells := {}       # place -> {until, power, mastery}
 
@@ -49,10 +54,17 @@ func begin(place: int, until: float, how_strong: int, by_mastery: int) -> void:
 
 ## The spells whose time is up at `now` end (0x44ab00).  Returns their places.
 func run_out(now: float) -> Array:
+	if _spells.is_empty():
+		return []
 	var ended := _spells.keys().filter(func(place: int) -> bool: return _spells[place].until < now)
 	for place in ended:
 		_spells.erase(place)
 	return ended
+
+
+## The spell in `place` ends before its time (0x44aa60), if there is one.
+func end(place: int) -> void:
+	_spells.erase(place)
 
 
 func end_all() -> void:
