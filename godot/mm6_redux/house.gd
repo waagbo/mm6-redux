@@ -276,7 +276,8 @@ func residents() -> Array:
 
 
 ## Whoever has a portrait on the board, in the game's order: the keeper, the people who
-## live here, and the way on if the building has one.  At most six.
+## live here, and the way on if the building has one and the quest bit that guards it is set
+## (0x43c17d; a number below 0 is no bit but a place).  At most six.
 func people() -> Array:
 	var out: Array = []
 	if house_id <= 0 or not way.is_empty():
@@ -287,7 +288,8 @@ func people() -> Array:
 	for npc in residents():
 		var n: Dictionary = game.world.npcs[str(npc)]
 		out.append({kind = "npc", npc = npc, name = n.name, label = n.name, face = "npc%03d" % int(n.get("pic", 0))})
-	if int(h.get("way_pic", 0)) != 0:
+	var bit := int(h.get("way_bit", 0))
+	if int(h.get("way_pic", 0)) != 0 and (bit <= 0 or game.qbits.has(bit)):
 		var to: String = game.world.maps.get(h.way, h.way)
 		out.append({kind = "way", npc = 0, name = to, label = to, face = WAYS[int(h.way_pic)]})
 	return out.slice(0, 6)

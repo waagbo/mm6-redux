@@ -14,6 +14,13 @@ const FIX_PRICES := 79          # the topic with which Lady Fleise gives the que
 const FLEISE_PAYS := 80         # and the one that takes it back and pays
 const STABLES := [48, 49, 50, 51, 52, 53, 54, 55, 56]
 const SHIPS := [57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67]
+const COUNCIL := 165            # the High Council in Free Haven, whose way on leads to the Oracle,
+const ORACLE := 170             # and the Oracle's room, whose way on leads to the Control Center
+const SEWER_HOUSES := [286, 290, 316, 323, 331, 528]    # over the Free Haven Sewer, each with a ladder down
+const SLICKER := 304            # Slicker Silvertongue, the traitor on the council
+## The topics that end the council quests: those of Wilbur Humphrey, Anthony Stone, Albert Newton, Osric Temper,
+## Loretta Fleise and Erik Von Stromgard, and Slicker's own, once the party has the letter.
+const COUNCIL_REWARDS := [11, 33, 52, 62, 80, 89, 380]
 
 ## Every creature of the game that carries an item: its map, its name, the item's number.
 const CARRIERS := ["cd2 Lich King 159", "d02 Queen Spider 481", "d04 Fallen Defender 559", "d05 Snergle 498",
@@ -1006,6 +1013,7 @@ func _screen_frame() -> void:
 	await _nicolai_slips_away()
 	_several_with_the_party()
 	await _price_fixing()
+	await _council_door()
 	await _refills()
 	await _carried_items()
 	await _no_body(o)
@@ -2857,7 +2865,7 @@ func _several_with_the_party() -> void:
 ## What scripts change of the party, copied before a check that runs some, for _restore_party().
 func _keep_party() -> Dictionary:
 	var kept := {}
-	for what in ["party", "qbits", "awards", "npc_topics", "with_party"]:
+	for what in ["party", "qbits", "items", "awards", "npc_topics", "npc_house", "with_party"]:
 		kept[what] = g.get(what).duplicate(true)
 	return kept
 
@@ -3071,6 +3079,89 @@ func _fleise_pays(given: String, back: String) -> int:
 ## The midnights DayCounter2 has counted, by the most of them (up to 9) that a script's Compare finds passed.
 func _days_counted() -> int:
 	return range(1, 10).filter(func(days: int) -> bool: return _asks(0, "DayCounter2", days)).size()
+
+
+## The way on from inside a building (docs/FORMATS.md, "The screen inside a building"): the board leaves it
+## out while the quest bit that guards it is not set.  The High Council's, to the Oracle, has bit 167, which
+## the last of the council quests sets, whichever it is; the one behind the Oracle has 169, and the houses
+## over the Free Haven Sewer have none.  Run with the frame on; ends with everything as it was.
+func _council_door() -> void:
+	var h: Control = g.house
+	var before := _keep_party()
+	var wide_rooms: bool = g.Level.hd_textures
+	g.Level.hd_textures = false     # without the wide pictures of the rooms, as in _price_fixing()
+	var seen := [_ways_on(COUNCIL, 0)]
+	g.npc_house[SLICKER] = 0
+	for bit in [0, 169, 167]:
+		seen.append(_ways_on(COUNCIL, bit))
+	_check("the High Council shows no way on, also when Slicker Silvertongue has left, until quest bit 167 is set (%s)" % [seen],
+		seen == [[], [], [], ["Oracle of Enroth"]])
+	var sixth: Vector2 = h.FACES[6][5] + h.FACE / 2.0
+	var hangs: bool = h.people().size() == 6 and h.thing_at(sixth) == "face:5" and not h.asking()
+	await _both_shapes("00_council_door")
+	h.press(sixth)
+	_check("it hangs as the sixth picture, beside the five councillors who are left, and a click on it asks (%s)" % h.hint(),
+		hangs and h.asking() and h.hint() == "Enter Oracle of Enroth")
+	seen = []
+	for bit in [0, 167, 169]:
+		seen.append([_ways_on(ORACLE, bit), h.chosen])
+	_check("the Oracle shows the way to the Control Center only with quest bit 169; without it she is alone there and turned to at once (%s)" % [seen],
+		seen == [[[], 0], [[], 0], [["Control Center"], -1]])
+	seen = SEWER_HOUSES.map(func(id: int) -> Array: return _ways_on(id, 0))
+	_check("the six houses over the Free Haven Sewer show their way down without any quest bit (%s)" % [seen],
+		seen.size() == 6 and seen.all(func(ways: Array) -> bool: return ways == ["Free Haven Sewer"]))
+	seen = []
+	for last in COUNCIL_REWARDS:
+		h.close(false)
+		_council_quests_open()
+		var others := COUNCIL_REWARDS.filter(func(topic: int) -> bool: return topic != last)
+		if COUNCIL_REWARDS.find(last) % 2 == 1:
+			others.reverse()
+		for topic in others:
+			g.events.run_dialogue(topic)
+		h.open(COUNCIL)
+		var awards: int = g.awards.size()
+		var early := _ways_shown()
+		h.close(false)
+		g.events.run_dialogue(last)
+		h.open(COUNCIL)
+		if awards != 6 or g.awards.size() != 7 or not early.is_empty() or _ways_shown() != ["Oracle of Enroth"]:
+			seen.append([last, awards, early, g.awards.size(), _ways_shown()])
+	_check("whichever of the council quests is the last, the way to the Oracle is not there before its reward and is there after it (wrong: %s)" % [seen],
+		seen.is_empty())
+	g.Level.hd_textures = wide_rooms
+	h.close(false)
+	_restore_party(before)
+	g.clear_message()
+
+
+## The names of the ways on that building `id` shows on its board, with quest bit `bit` set and neither
+## of the two that guard a way else (0: none).
+func _ways_on(id: int, bit: int) -> Array:
+	g.qbits.erase(167)
+	g.qbits.erase(169)
+	if bit != 0:
+		g.qbits[bit] = ""
+	g.house.open(id)
+	return _ways_shown()
+
+
+## The names of the ways on that the open board shows.
+func _ways_shown() -> Array:
+	return g.house.people().filter(func(p: Dictionary) -> bool: return p.kind == "way").map(func(p: Dictionary) -> String: return p.name)
+
+
+## The party has what each of COUNCIL_REWARDS asks for, and none of them has been given yet: the shield,
+## the Prince of Thieves, the hourglass, the plans, the stables' word and the letter (Stromgard asks for
+## nothing: he has this topic only once the Hermit has been asked).
+func _council_quests_open() -> void:
+	g.awards.clear()
+	g.qbits.erase(167)
+	g.qbits[117] = ""
+	g.npc_house.erase(SLICKER)
+	g.with_party[17] = "the Prince of Thieves"
+	for item in [499, 433, PLANS, LETTER]:
+		g.items[item] = ""
 
 
 ## Refills (docs/FORMATS.md, "Refills"), on New Sorpigal, which refills when 168 days have gone by
