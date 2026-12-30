@@ -1313,7 +1313,7 @@ run them side by side. With a window instead of
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
-result as it comes; a full run takes about seven minutes for its 25 quests, most of it
+result as it comes; a full run takes about seven minutes for its 26 quests, most of it
 walking and loading maps. Every process keeps its whole log in
 `godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
 
