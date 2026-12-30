@@ -1296,7 +1296,8 @@ range, walks into water or ends up in the air, and that they do not turn to the 
 Then it uses one and checks that it is named, stops and turns to look, and goes back to
 its business (`00_creature_walking.png`, `00_creature_fidget.png` where a model has the
 clip, `00_creature_used.png`). In the forge it turns a sprite creature in eighths and
-checks the side it shows. The test's pictures of single creatures are taken after using
+checks the side it shows, and uses the lever of the laboratory's door without its key (the
+door stays shut) and with it. The test's pictures of single creatures are taken after using
 them, so they face the camera there.
 
 `-- --terrain <dir>` saves the same views of the start map (`--map <name>` for another)
@@ -1313,9 +1314,11 @@ the checks run without a window (and without pictures).
 walks the player up and down test staircases with steps from 0.04 m to 0.7 m and fails
 if a step of up to 0.55 m (the climbing limit) is not taken, or a higher one is. Then it
 sends players side by side up slopes laid in triangles as the game's outdoor ground is, and
-fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. Last it
+fails if one of up to 50 degrees holds any of them, or a steeper one lets one up. It
 sends players up ramps along a wall, and fails if the wall slows them by more than what goes
-into it, or makes them hop. Add `-- fast` to do all of it at running speed.
+into it, or makes them hop. Last it sends players creeping, walking and running over gaps in a floor
+from 0.04 m to 1.2 m wide, and fails if one falls into a gap that the bot of the quest tests
+goes over, or if the bot leaves out one of up to 0.45 m. Add `-- fast` to do all of it at running speed.
 
     Godot --headless --path godot/mm6_redux -s tests/music_test.gd
 
@@ -1440,6 +1443,7 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 128 Retrieve Andrew Besper's harp | Andrew in his house in Castle Ironfist | the harp from its chest in the Dragoons' Caverns (down a lift shaft), back to Andrew |
 | 138 Rescue Sharry | Frank Fairchild at the town hall | the Guild Key from its chest in the Shadow Guild Hideout, Sharry behind its door, back to Frank |
 | 139 Rescue Angela | Violet Dawson in her house | finding Angela in the Abandoned Temple, back to Violet |
+| 110 Find the Hourglass of Time | Albert Newton in Mist | the Key to Gharik's Laboratory from its chest in the Silver Helm Outpost; in Gharik's Forge, down into the pit of the hall of levers, where one lever moves the bridge and another opens the door to it, up again by the tile there, over the bridge and down with the lift; the laboratory's door takes the key, the hourglass from its chest; back to Albert |
 | 111 Drink from the Fountain of Magic | Albert Newton in Mist | the Adventure from Mist to Bootleg Bay, the fountain, back by way of Castle Ironfist |
 | 134 Destroy the crystal in the Temple of the Fist | Winston Schezar in his house in Bootleg Bay | the Zephyr from Castle Ironfist; in the temple a door, the flickering torch, the switch, then the crystal; back to Winston, who leaves |
 | 125 Find evidence against the Silver Helms | Charles D'Sorpigal at Mist's town hall | the boat from New Sorpigal to the Misty Islands, the Enemies List from its chest in the Silver Helm Outpost, back to Charles |
@@ -1461,7 +1465,6 @@ go and reports them as `BLOCKED`:
 | Quest | Stops at |
 |---|---|
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
-| 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 
@@ -1489,7 +1492,8 @@ which
 - keeps the mesh while nothing it is made from has changed (doors, faces a script made
   passable, decorations that appeared), and indoors bakes it with coarse height samples:
   the Temple of Baa, after a door, in under a second instead of eight;
-- uses things the way E does: from a spot within reach, with the crosshair on them;
+- uses things the way E does: from a spot within reach, with the crosshair on them and no
+  creature before them;
 - goes into buildings through their doors (a ship at its dock is a decoration: it walks up
   to it, as to any decoration it uses: the evil crystal of the Temple of the Fist), talks
   to the people listed inside and chooses topics as the panel does, goes on from inside by the
@@ -1523,7 +1527,9 @@ which
   Superior Temple of Baa); a quest that needs keys fetches them itself, in order;
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
   the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of
-  walking so it walks round where that is not much longer);
+  walking so it walks round where that is not much longer), and walks over a narrow gap in a floor
+  the same way, where the party's body finds a hold all the way over, so that it cannot fall in;
+- rides a lift: walks onto it, uses its lever from there and checks that the party has come along;
 - outdoors, bakes only the box around the party and the goal, 60 m larger than the two and
   not beyond the map's edge, in squares of 51.2 m that the navigation server joins: one
   bake a few hundred metres wide outgrows the baker's 16-bit counts and loses parts of the

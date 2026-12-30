@@ -8,7 +8,7 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 26 have a scenario:
-21 are solved, and 5 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+22 are solved, and 4 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -98,6 +98,17 @@ It can:
 - use teleport tiles (click faces that move the party within the map) and step on floor
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
+- walk over a narrow gap in a floor, where the mesh ends on both sides of it: the 16 units at each end of
+  the bridge in Gharik's Forge (#110). It asks the party's own body (`carries()`): put down anywhere on
+  the way over, or 15 cm to either side, it has to come to rest at once on something it can stand on. So
+  the party cannot fall in, however slowly it walks. Gaps up to about half a metre pass.
+  `tests/stairs_test.gd` has such gaps and wider ones;
+- use levers in an order that the scenario writes down, as the four doors of the Temple of Baa (#84) and the
+  hall of levers in Gharik's Forge (#110);
+- ride a lift (`ride(door, event, name)`): walk onto its floor, use its lever from there, and check that the
+  party has come along to the other end (#110);
+- use a thing only from where no creature stands before it: E would strike the creature and leave the thing
+  alone. A Sorcerer can stand in the middle of the lift in Gharik's Forge;
 - open a door that asks for a skill, when the selected member has it (`may_open(event)`). It
   counts that member alone, as the script does, and leaves the door alone otherwise: the
   script would hurt the party;
@@ -132,9 +143,6 @@ Each of these ways is tried once, nearest first. That greedy search is not enoug
 - **#88 and #89, the stairs in `d07`.** The switch (event 21) brings out three steps.
   Each step's plate (events 22 to 42) brings out the next step and takes in the ones
   behind it. The bot would have to walk up as the steps come out.
-- **#110, the buttons in `d18`.** Events 33 to 40 move doors 41 to 53 in pairs, which
-  guard the tile down (event 43). This needs a search over door states, not one try per
-  button.
 - **#112, the teleport pads in `d11`.** Events 69 and 70 lie on the way to chest 9, and
   the bot walks over them. Its path should go round in-map teleport faces unless they are
   the goal.

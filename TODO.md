@@ -30,6 +30,9 @@ below; `make quests` checks that each stops exactly there.
   waits for on the Rest screen until day 84 of the year)
 - Quest #98 (capture the Prince of Thieves for Lord Stone in the Frozen Highlands: he is in
   bed in the far west of the Free Haven Sewer, into which a house in Free Haven leads)
+- Quest #110 (the Hourglass of Time for Albert Newton: the Key to Gharik's Laboratory is in
+  chest 1 of `d07`, and in `d18` Gharik's Forge the way down to the hourglass is the lift behind
+  the hall of levers)
 - Quest #111 (drink from the Fountain of Magic in Bootleg Bay, for Albert Newton)
 - Quest #113 (destroy the Devil's Outpost for Osric Temper in Free Haven: by coach to
   Kriegspire, where the Devil of Baa in the outpost carries the Devil Plans, and back)
@@ -82,12 +85,6 @@ coach or ship.
 - Quest #89 (slay Longfang Witherhide) starts with #88 and stops there too. It needs nothing
   else: Longfang, in `zddb01` Dragon's Lair (entrance on `outc3` Mire of the Damned), carries
   the Dragon Claw.
-- Quest #110 (the Hourglass of Time for Albert Newton): the Key to Gharik's Laboratory is
-  in chest 1 of `d07`, the hourglass in chest 5 of `d18` Gharik's Forge behind the lever
-  that takes the key (event 16), and Albert is in the Throne Room in `oute2`. Its test
-  stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
-  lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
-  does not solve that yet.
 
 ### Through maps built last, no test yet
 
