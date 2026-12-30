@@ -138,7 +138,7 @@ As a player, I want the world to follow the clock, so that the hour and the day 
 | The sun itself stands in the sky, and the sea shows it as small broken glints | no | none |
 | An outdoor map's sky changes from day to day | yes | Self-test: `New Sorpigal has the game's first sky when the party first comes to it`, `on another day it is chosen again` |
 | Timers run by the clock, and wells fill again after a day away | yes | Self-test: `a timer of each day has not fired at 23:59`, `the well of Luck is full on a first visit` |
-| A map refills when its Refill Days have passed, and before that its living creatures are back where they started | yes | Self-test: `it refills 168 days after the refill, not before`, `back on the last day before a refill, the dead are dead and the chest is empty` |
+| A map refills when its Refill Days have passed, and before that its living creatures are back where they started | yes | Self-test: `it refills 168 days after the refill, not before`, `back on the last day before a refill, the dead are dead, the chest is empty and the herb is gone` |
 | Some days have the game's fog, and the night its music | no | none |
 
 ### US-10: Look after the party

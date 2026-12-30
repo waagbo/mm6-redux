@@ -1166,15 +1166,16 @@ emptied chest, a picked apple, a herb taken from the ground, the sky and the wel
 it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
 day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
 goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a Town Portal
-and a ship within the map, the fall of the whole party, and Shift+G just as the party comes.
+and a ship within the map, the fall of the whole party, and Shift+G just as the party comes, after
+which the things on the ground still lie there too, on the ground that is shown.
 Thirteen creatures of all the maps carry an item, and no other does. Longfang's body, left
 unsearched for 671 days, gives nothing from 513 units away and its gold and the Dragon Claw from
 511, once; the refill brings him back with his claw; another Red Dragon's body gives gold alone.
-Twenty-one kinds leave no body. The Devil of Baa is gone once it has died, its plans lie there
+Seven kinds of creature leave no body. The Devil of Baa is gone once it has died, its plans lie there
 and the other devils leave nothing; the plans are still there on the last day before the refill,
 and are picked up from 511 units away and not from 513, once (`00_devil_plans.png`). After the
 refill the devil lives and has them again. A herb of New Sorpigal is picked up in the same way
-(`00_herb.png`), and a flower, which is no item, stays.
+(`00_herb.png`), but not through a creature that stands in front of it.
 It checks the light of the hour: the night's share, the sun and the arch at hours worked out
 from the game's rules, Shift+L at midnight, then in the world the sun's place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it

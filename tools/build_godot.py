@@ -778,8 +778,8 @@ class Build:
         return dict(carries=self.item(item)) if item else {}
 
     def bodiless(self, rec):
-        """Whether a kind of the monster list leaves no body: the game's files lack the picture of
-        a dead one that the list names (0x44c1ec)."""
+        """Whether the creatures of a row of the monster list leave no body: the game's files lack
+        the picture of a dead one that the row names (0x44c1ec)."""
         index = self.groups.get(rec["actDead"].lower())
         return index is None or self.source(self.sft[index]) is None
 

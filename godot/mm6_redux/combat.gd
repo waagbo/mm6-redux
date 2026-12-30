@@ -1,17 +1,20 @@
 extends Node
 ## Fighting, by MM6.exe's rules (docs/FORMATS.md, "Fighting"): the selected member's
 ## attack (Q, the game's A; or a click on a hostile creature), the blows and missiles of
-## the creatures that come for the party, searching the dead, and what happens when the
-## whole party is down.  Also the missiles of the party's spells, their bursts and what they
-## do to whoever they reach; casting them is spells.gd.  What the creatures do is
-## creatures.gd; who in the party can act, and their hit points, are party.gd.  This node
-## lives in the world's viewport, so it stands still with the world behind the menu and the
-## panels.
+## the creatures that come for the party, searching the dead, picking up things on the ground,
+## and what happens when the whole party is down.  Also the missiles of the party's spells,
+## their bursts and what they do to whoever they reach; casting them is spells.gd.  What the
+## creatures do is creatures.gd; who in the party can act, and their hit points, are party.gd.
+## This node lives in the world's viewport, so it stands still with the world behind the menu
+## and the panels.
 ##
-## Not the game's, in what a body gives (docs/FORMATS.md, "What a body gives"):
+## Not the game's, in what a body gives and in the things on the ground (docs/FORMATS.md, "What a
+## body gives", "Things on the ground"):
 ## - The item that the Treasure column gives by chance is not rolled.
 ## - The party can carry any number of things, so an item always has room.
 ## - Gold and an item found together sound once.  The game plays the sound for each.
+## - Only E and a click search a body and pick a thing up.  In the game Space does too; here it jumps.
+## - The party has an item or does not have it: a second one of the same number is not counted.
 
 const Sounds := preload("res://sounds.gd")
 const Party := preload("res://party.gd")

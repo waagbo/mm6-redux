@@ -5,6 +5,10 @@ extends Node3D
 ## switches whose texture is swapped, faces that start an event - are separate
 ## pieces, each with its own mesh and collision shape, so they can be moved,
 ## retextured and recognised when the player points at them.
+##
+## Not the game's, in the things on the ground (docs/FORMATS.md, "Things on the ground"):
+## - An item lies at once on what is under it.  In the game it falls there.
+## - It lies on water too.  In the game it is gone with a splash.
 
 const Terrain := preload("res://terrain_hd.gd")
 const Creatures := preload("res://creatures.gd")

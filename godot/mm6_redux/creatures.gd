@@ -36,6 +36,8 @@ extends Node3D
 ## - A model creature with a skeleton that is killed falls as a ragdoll (`_ragdoll`) instead of
 ##   playing its death clip, and lies as it fell.  The push of an explosion that throws it is the
 ##   game's (combat.gd, `_burst`); any other death topples it away from the party.
+## - A devil with a model falls like this too, and is gone once it has died.  The game's pictures
+##   show it burn up.
 
 const ANISO := BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 const L_WORLD := 1          # the level's layer of solid things

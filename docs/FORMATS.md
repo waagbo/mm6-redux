@@ -1065,14 +1065,14 @@ What a body gives (read from `MM6.exe`)
 - A kind without a picture of a dead one leaves no body. Its dying pictures run to their end. As it
   then becomes dead (0x401b8a, 0x405efd, 0x4065a9, 0x40739e) the picture is looked up (0x44c1ec); without
   one the creature is gone at once, its gold with it. Its item, from 0x58 or 0xA4, falls where it died
-  (0x44c204-0x44c381, "Things on the ground"). These kinds have no such picture, or one called `null`
-  that `SPRITES.LOD` does not have: 25-30 (the two kinds of devils), 49-51 and 55-60 (Air, Fire and Water
-  Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the thirteen only the Devil of Baa
-  is one of them.
+  (0x44c204-0x44c381, "Things on the ground"). Seven kinds have no such picture, or one called `null`
+  that `SPRITES.LOD` does not have. By their numbers in `monsters.txt` they are 25-27 and 28-30 (devils),
+  49-51, 55-57 and 58-60 (Air, Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea
+  Serpents). Of the thirteen only the Devil of Baa is one of them.
 - A creature that the party leaves while it is dying becomes dead by the same routine as the map is
   loaded again (0x455743, 0x46e91c). So one of these kinds is gone then too, and its item lies there.
-- The build looks for the picture of a dead one that `DMONLIST.BIN` names for each kind, and marks
-  those whose picture is not there (`bodiless` in `world.json`). The viewer treats them as the game
+- The build looks for the picture of a dead one that each row of `DMONLIST.BIN` names, and marks
+  the creatures whose picture is not there (`bodiless` in `world.json`). The viewer treats them as the game
   does. It does not roll the item of the Treasure column, and has no limit to what the party can
   carry.
 
@@ -1113,8 +1113,8 @@ Things on the ground (read from `MM6.exe`)
   flag 0x10 in the object list go, and so do those with bit 8 at + 0x1a, which the party itself has
   put down from the pointer (0x42094d; 0x409110). A refill brings what the map's own file has, and
   nothing else: what a creature has left is gone with it.
-- In the viewer an item lies at once on what is under it. E or a click picks it up from as near as a
-  body is searched; Space jumps there. The party's list has each kind of item once, so a second herb
+- In the viewer an item lies at once on what is under it, on water too. E or a click picks it up from
+  as near as a body is searched; Space jumps there. The party's list has each kind of item once, so a second herb
   of a kind goes from the ground and changes nothing. The box of the right button on an item,
   Telekinesis on one (0x427b98), and putting something down are not there.
 
