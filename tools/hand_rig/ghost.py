@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-from blob import Net, bell
+from blob import Net
 from posing import SIDES, X, Y, Z, Pose, Skeleton, curve, looped, rot, smooth, through
 
 PX = 1.8965 / 241               # a pixel of the sprite, whose first frame is 241 high
@@ -37,7 +37,9 @@ FIGURE = Skeleton(_joints, _bones)
 
 # ------------------------------------------------------------------ the skin
 
-STIFF = ["Head", *(s + b for s in SIDES for b in ("ForeArm", "Hand"))]
+# the stiff ones, and what of the armature each goes with. They are not called ForeArm and Hand: what is, the checks measure
+# along, and these have no length
+STIFF = {"Skull": "Head"} | {s + own: s + b for s in SIDES for own, b in (("Bones", "ForeArm"), ("Fingers", "Hand"))}
 JOINTS = {"Body": (0, 1.0, 0.24), "BodyEnd": (0, 1.05, 0.24)}
 BONES = [("Body", "Body", "BodyEnd", None), *((b, "Body", "BodyEnd", "Body") for b in STIFF)]
 HOOD = 1.66                     # from here up all goes with the head
@@ -58,17 +60,34 @@ def before(at):
     return smooth((z - low - (high - low) * smooth((y - 0.4) / 0.4)) / 0.06 + 0.5)
 
 
+def between(at, out):
+    """For places on a thin sheet, the places midway to its other side."""
+    to = at.copy()
+    for some in np.array_split(np.arange(len(at)), len(at) // 500 + 1):
+        far = np.linalg.norm(at[some, None] - at, axis=2) + 9 * (out[some] @ out.T > -0.3)
+        near = np.argsort(far, axis=1)[:, :6]
+        d = np.take_along_axis(far, near, 1)
+        w = np.where(d < 0.06, 1 / (d + 0.004) ** 2, 0)
+        some, w, near = some[w.sum(1) > 0], w[w.sum(1) > 0], near[w.sum(1) > 0]
+        to[some] = (w[:, :, None] * at[near]).sum(1) / w.sum(1, keepdims=True)
+    return (at + to) / 2
+
+
 class Shroud(Net):
     """The net over what is not stiff. A bone on the one sheet moves no skin of the other, and both layers of a sheet
-    alike, or its lining comes out through it."""
+    alike, or its lining comes out through it: they lie 0.014 apart."""
 
     def measure(self, at, out, root):
         self.soft = ~bare(at) & (at[:, 1] < HOOD + 0.02)
         super().measure(at[self.soft], out[self.soft], root)
 
     def shares(self):
-        out = np.zeros((len(self.soft), len(self.names)))
+        """Both layers by the places midway between them, so that they go together."""
+        out, at, places = np.zeros((len(self.soft), len(self.names))), self.at, self.places
+        self.at = between(at, self.out)
+        self.places = self.at[np.linalg.norm(at[:, None] - places, axis=2).argmin(0)]
         out[self.soft] = super().shares()
+        self.at, self.places = at, places
         return out
 
     @staticmethod
@@ -76,19 +95,55 @@ class Shroud(Net):
         apart = np.abs(before(at) - before(np.asarray(place)[None])) * smooth((1.45 - at[:, 1]) / 0.1)
         return np.linalg.norm(at - place, axis=1) + 0.3 * apart
 
+    def mould(self, pose, shape):
+        """Cloth gets no thinner as it swings, though the shapes below move both layers alike and so press them together."""
+        super().mould(pose, shape)
+        self.keys[-1][3][:, 2] = 1
+
 
 NET = Shroud("Shroud", 0.115, 0.115)
 
 
 def skin(s):
     y, stiff = s.at[:, 1], bare(s.at)
-    s.give((y >= HOOD - 0.03) & ~stiff, "Head", smooth((y - HOOD + 0.03) / 0.03))
+    s.give((y >= HOOD - 0.03) & ~stiff, "Skull", smooth((y - HOOD + 0.03) / 0.03))
     for side, sign in SIDES.items():
         own = stiff & (sign * s.at[:, 0] > 0)
-        s.give(own, side + "ForeArm")
+        s.give(own, side + "Bones")
         a, b = _joints[side + "ForeArm"], _joints[side + "Hand"]
-        s.give(own, side + "Hand", smooth(((s.at - a) @ (b - a) / ((b - a) @ (b - a)) - 0.97) / 0.10))
+        along = (s.at - a) @ (b - a) / ((b - a) @ (b - a))
+        s.give(own, side + "Fingers", smooth((along - 0.97) / 0.10))
+        # the sleeve's end, which the net is too wide for where the elbow bends
+        s.give(~stiff & (sign * s.at[:, 0] > 0.2), side + "Bones",
+               smooth(along / 0.35) * (1 - smooth((line(s.at, a, b) - 0.05) / 0.07)))
     print("RIG   stiff:", {b: int((s.weights[:, s.column[b]] > 0.5).sum()) for b in STIFF})
+
+
+def inwards(at, out):
+    """How far the skin faces what the cloth hangs round, -1 to 1: its lining does, and not its outside. Down where he is
+    two sheets that is what lies between them, at the shoulders the arm in the sleeve, and above them the neck."""
+    x, y, z = np.abs(at[:, 0]), at[:, 1], at[:, 2]
+    front, high = 2 * before(at) - 1, smooth((y - 1.10) / 0.12)
+    a, b, own = REST["Arm"], REST["ForeArm"], np.stack([x, y, z], 1)
+    arm = a + np.clip((own - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None] * (b - a)
+    sleeve = smooth((x - 0.15) / 0.06)[:, None]
+    neck = np.stack([0 * x, np.minimum(y, 1.75), 0.24 - 0.10 * front * (1 - smooth((y - 1.52) / 0.06))], 1)
+    round_it = neck * (1 - sleeve) + arm * sleeve
+    low = np.stack([0 * x, y, 0.05 - 0.5 * front], 1)
+    way = (own - round_it * high[:, None] - low * (1 - high[:, None])) * np.stack([np.sign(at[:, 0]), 1 + 0 * x, 1 + 0 * x], 1)
+    return -(way * out).sum(1) / np.maximum(np.linalg.norm(way, axis=1), 1e-6)
+
+
+DARK = (34, 34, 35)
+GREY = (96, 98, 96), (140, 142, 141), (200, 200, 200)
+
+
+def mend(s):
+    """What the generator painted wrong, for mend.py: it lined the shroud and the hood in the grey of the outside, where
+    the sprite has charcoal and round the skull hardly anything but dark."""
+    ahead = np.where((before(s.at) > 0.5) & (s.at[:, 1] < 1.5), 0.35 - s.out[:, 2], 1.0)        # its lining looks back
+    bones = line(np.abs(s.at * [1, 0, 0]) + s.at * [0, 1, 1], REST["ForeArm"], REST["Hand"]) - 0.05
+    return [(np.stack([inwards(s.at, s.out) - 0.1, ahead, np.where(bare(s.at), -1.0, bones)], 1), GREY, DARK, 0.35)]
 
 
 # ------------------------------------------------------------------ how the shroud goes with the armature
@@ -168,18 +223,26 @@ WIDE = [0.0, 0.22, 0.42, 0.46, 0.38, 0.14]      # how much wider the hem is than
 
 def ridge(at):
     """(Where along the tail's ridge places are, 0 under the jerkin to 4 at its tip, how near they are to it: 1 on it, 0 at
-    the cape's edges)."""
+    the cape's edges, and how far they are off it, in z and y)."""
     t = np.linspace(0, 4, 161)
     way = np.stack([np.interp(t, range(5), TAIL[0][:, k]) for k in (0, 1)], 1)
-    apart = np.hypot(at[:, 2, None] - way[:, 0], at[:, 1, None] - way[:, 1])
-    k = apart.argmin(1)
-    return t[k], 1 - smooth(apart[np.arange(len(at)), k] / 0.42) * (at[:, 1] < 0.8)
+    apart = (at[:, 2, None] - way[:, 0]) ** 2 + (at[:, 1, None] - way[:, 1]) ** 2
+    near = apart.min(1)
+    share = np.exp((near[:, None] - apart) / 0.05 ** 2)             # not the nearest place, or the cloth goes in jerks
+    along = share @ t / share.sum(1)
+    off = at[:, [2, 1]] - np.stack([np.interp(along, t, way[:, k]) for k in (0, 1)], 1)
+    return along, 1 - smooth(np.sqrt(near) / 0.42) * smooth((0.85 - at[:, 1]) / 0.1), off
+
+
+def heading(line):
+    """Which way a line of (z, y) goes at each of its places, in radians."""
+    return np.unwrap(np.arctan2(*np.gradient(line, axis=0).T[::-1]))
 
 
 def strewn(at, n, degrees, short=1.0, top=1.42):
     """How far places go when the strands they hang on swing up: n: the way each swings, degrees: how far, short: how
     much of a strand's length is left to be seen, top: the height that they hang from."""
-    d, a = np.maximum(top - at[:, 1], 0)[:, None], np.radians(degrees)[:, None]
+    d, a = np.clip(top - at[:, 1], 0, 1.1)[:, None], np.radians(degrees)[:, None]
     return d * (short * np.sin(a) * n + (1 - short * np.cos(a)) * Y)
 
 
@@ -195,12 +258,13 @@ def swayed(at, tail, swing, wide, aside=0.0):
     x, y, z = at.T
     front = before(at)
     down = np.clip((0.95 - y) / 0.90, 0, 1.05)
-    along, back = ridge(at)
+    along, back, off = ridge(at)
     go = np.stack([np.interp(along, range(5), tail[:, k]) for k in (0, 1)], 1)
-    share = (0.30 + 0.70 * back) * (1 - front)
+    a = np.interp(along, range(5), heading(TAIL[0] + tail) - heading(TAIL[0])) * back      # its folds turn with the ridge
+    turned = np.stack([np.cos(a) * off[:, 0] - np.sin(a) * off[:, 1], np.sin(a) * off[:, 0] + np.cos(a) * off[:, 1]], 1) - off
     out = np.zeros_like(at)
-    out[:, 2] = go[:, 0] * share + front * swing * down ** 2
-    out[:, 1] = go[:, 1] * (0.15 + 0.85 * back) * (1 - front) + front * 0.10 * abs(swing) * down ** 3
+    out[:, 2] = (go[:, 0] * (0.30 + 0.70 * back) + turned[:, 0]) * (1 - front) + front * swing * down ** 2
+    out[:, 1] = (go[:, 1] * (0.15 + 0.85 * back) + turned[:, 1]) * (1 - front) + front * 0.10 * abs(swing) * down ** 3
     out[:, 0] = x * wide * (1 - 0.45 * front) * smooth(down / 0.9) + np.dot(np.broadcast_to(aside, 2), [1 - front, front]) * down ** 1.5
     return out
 
@@ -212,8 +276,8 @@ def hanging(u, much=1.0):
 
 def dress(p, fig, change):
     """Pose the bones: the stiff ones as the armature's, the net's by where `change` sends the shroud."""
-    for b in STIFF:
-        p.local[b] = fig.world(b)
+    for own, b in STIFF.items():
+        p.local[own] = fig.world(b)
     NET.mould(p, change)
 
 
@@ -289,19 +353,19 @@ def attack(p, u):
                    "Left": [(0, 0, 0), (0.25, 10, -20), (0.42, 20, -30), (0.58, 0, 0), (0.75, -25, 0), (1, 0, 0)]})
     sway = loose(u, (0.083, 1, 0.05, 0.12, (0.06, 0.04)), (0.25, 2, 0.10, 0.40, (0.16, 0.02)), (0.42, 2, 0.10, 0.45, (0.14, 0.02)),
                  (0.58, 3, 0.10, 0.70, (0.04, 0.0)), (0.75, 4, 0.10, 0.45, (-0.12, -0.10)), (0.92, 4, 0.10, 0.45, (-0.02, 0.0)))
-    trail = float(curve(u, (0, 0), (0.60, 0), (0.75, 1), (0.92, 0.25), (1, 0)))
+    trail = float(curve(u, (0, 0), (0.60, 0), (0.75, 1), (0.84, 0.45), (0.92, 0.10), (1, 0)))
 
     def change(at):
         out = worn(fig, at) + swayed(at, *sway)
         side = smooth((-at[:, 0] + 0.02) / 0.34) * trail            # the right sleeve and the cape's right edge are left
-        return out + strewn(at, -X - 0.15 * Z, 68 * side, 1 - 0.25 * side[:, None], 1.30)       # behind as the hand goes across
+        return out + strewn(at, -X - 0.15 * Z, 74 * side, 1 - 0.38 * side[:, None], 1.30)       # behind as the hand goes across
     dress(p, fig, change)
 
 
 def struck(fig, u, table):
     """Both arms thrown up. table: [(share, right wrist, how far that hand is bent up, left wrist, the same)]. The hands
     point out to the sides."""
-    fig.wrists(u, {s: [(r[0], r[k], None if r[k] is None else (sign * 0.35, -1, -0.1)) for r in table]
+    fig.wrists(u, {s: [(r[0], r[k], None if r[k] is None else (sign * 0.1, -1, -0.1)) for r in table]
                    for s, sign, k in (("Right", -1, 1), ("Left", 1, 3))})
     hands(fig, u, {s: [(r[0], r[k], 0 if r[k - 1] is None else sign * 45) for r in table]
                    for s, sign, k in (("Right", -1, 2), ("Left", 1, 4))})
@@ -322,7 +386,7 @@ def flinch(p, u):
 
 
 # the heap he ends as: how high over the ground what was at a height is, and how far out from under his neck
-HEAP = [0.0, 0.3, 0.6, 0.9, 1.2, 1.45], [0.012, 0.03, 0.07, 0.14, 0.22, 0.28], [0.52, 0.48, 0.42, 0.35, 0.27, 0.18]
+HEAP = [0.0, 0.3, 0.6, 0.9, 1.2, 1.45], [0.012, 0.06, 0.13, 0.20, 0.27, 0.33], [0.52, 0.47, 0.41, 0.34, 0.27, 0.18]
 
 
 def heap(at, middle):
@@ -353,18 +417,18 @@ def death(p, u):
     tail = curve(u, (0, 0 * still), (0.10, TAIL[1] - still), (0.30, TAIL[2] - still), (1, TAIL[2] - still))
     swing, wide = (float(curve(u, *rows)) for rows in (
         ((0, 0), (0.30, 0.05), (0.50, 0.12), (0.70, 0.22), (1, 0.3)), ((0, 0), (0.10, 0.18), (0.30, 0.35), (0.50, 0.5), (0.70, 0.5), (0.90, 0.2), (1, 0.2))))
-    blown = float(curve(u, (0, 0), (0.30, 0), (0.50, 0.12), (0.70, 0.42), (0.90, 1), (1, 1)))
+    blown = float(curve(u, (0, 0), (0.30, 0), (0.50, 0.08), (0.70, 0.32), (0.90, 1), (1, 1)))
     lies = float(curve(u, (0, 0), (0.86, 0), (0.98, 1), (1, 1)))
     middle = moved(fig.world("Spine2"), REST["Neck"][None])[0]
 
     def change(at):
         flies = worn(fig, at) + swayed(at, tail, swing, wide)
         # he falls faster than the shroud: it opens all round him, widest to the sides, but for the tail that hangs down
-        along, back = ridge(at)
+        along, back, _ = ridge(at)
         n = (at - [0, 0, 0.24]) * [1, 0, 1]
         n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 0.05)
-        much = blown * (1 - 0.8 * back * smooth((along - 0.8) / 1.5) * (1 - before(at)) * (1 - smooth(np.abs(at[:, 0]) / 0.2)))
-        flies += strewn(at, n, much * (65 + 35 * n[:, 0] ** 2), 1 - 0.35 * much[:, None])
+        much = blown * (1 - 0.6 * back * smooth((along - 0.8) / 2.5) * (1 - before(at)) * (1 - smooth(np.abs(at[:, 0]) / 0.3)))
+        flies += strewn(at, n, much * (60 + 40 * n[:, 0] ** 2 - 15 * before(at)), 1 - 0.35 * much[:, None])
         on = lies * smooth((1.53 - at[:, 1]) / 0.12)
         for sd in SIDES:                                            # sleeves stay on the arms
             near = np.minimum(line(at, FIGURE.head[sd + "Arm"], FIGURE.head[sd + "ForeArm"]),
