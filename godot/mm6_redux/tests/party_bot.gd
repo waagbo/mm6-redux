@@ -355,9 +355,10 @@ func floors_with(event: int) -> Array:
 	return out
 
 
-## A spot on the mesh the party can walk to, from which the crosshair lands on face `key`;
-## Vector3.INF if there is none.
-func use_spot(key: String) -> Vector3:
+## The spot from which the crosshair lands on face `key`.  A spot is [the place on the mesh the
+## party can walk to, the point to look at from there]; this and the other functions that look
+## for one give null if there is none.
+func use_spot(key: String) -> Variant:
 	var c: Vector3 = g.level.face_centre(key)
 	var n: Vector3 = g.level.face_normal(key)
 	var event := int(g.level.faces[key].rec.event)
@@ -368,8 +369,8 @@ func use_spot(key: String) -> Vector3:
 			if eye.distance_to(c) > REACH or not _reaches(p):
 				continue
 			if g.level.pick(eye, eye + (c - eye).normalized() * g.REACH) == event:
-				return p
-	return Vector3.INF
+				return [p, c]
+	return null
 
 
 # ---- walking ---------------------------------------------------------------------------------
@@ -577,9 +578,9 @@ func _way_on(goal: Vector3, used: Dictionary) -> Array:
 			continue
 		var score: float = float(kind) * 10000.0 + g.level.face_centre(key).distance_to(goal)
 		if best.is_empty() or score < best[0]:
-			var spot := _floor_spot(key) if on_floor else use_spot(key)
-			if spot != Vector3.INF:
-				best = [score, key, ev, spot, "floor" if on_floor else "face"]
+			var spot: Variant = _floor_spot(key) if on_floor else use_spot(key)
+			if spot != null:
+				best = [score, key, ev, spot[0], "floor" if on_floor else "face"]
 	for cs in g.level.find_children("*", "CollisionShape3D", true, false):
 		var ev := int(cs.get_meta("event", 0))
 		if ev == 0 or cs.disabled or used.has(ev):
@@ -589,17 +590,17 @@ func _way_on(goal: Vector3, used: Dictionary) -> Array:
 			continue
 		var score: float = float(kind) * 10000.0 + cs.global_position.distance_to(goal)
 		if best.is_empty() or score < best[0]:
-			var at := _thing_spot(cs, ev)
-			if not at.is_empty():
-				best = [score, at[1], ev, at[0], "thing"]
+			var spot: Variant = _thing_spot(cs, ev)
+			if spot != null:
+				best = [score, spot[1], ev, spot[0], "thing"]
 	return best
 
 
-## A point of the mesh on floor face `key` that the party can walk to; Vector3.INF if none.
-func _floor_spot(key: String) -> Vector3:
+## The spot (use_spot()) on floor face `key`.
+func _floor_spot(key: String) -> Variant:
 	var c: Vector3 = g.level.face_centre(key)
 	var p := NavigationServer3D.map_get_closest_point(_nav, c)
-	return p if p.distance_to(c) < 0.6 and _reaches(p) else Vector3.INF
+	return [p, c] if p.distance_to(c) < 0.6 and _reaches(p) else null
 
 
 func _take_way(way: Array) -> bool:
@@ -622,17 +623,18 @@ func _take_way(way: Array) -> bool:
 	return true
 
 
-## Look for a place to do something with the thing at `goal`, opening doors on the way to it as
-## needed: `place` answers with the place once the mesh leads there, else with null.  Returns that
-## answer, or null (see `failure`).
-func _find_way(goal: Vector3, what: String, place: Callable) -> Variant:
+## Look for a spot for one of `things` near `goal`, opening doors on the way to it as needed.
+## `spot_for` gives a thing's spot (use_spot()) once the mesh leads there, else null.  Returns
+## [place, point to look at, thing], or null (see `failure`).
+func _find_spot(goal: Vector3, what: String, things: Array, spot_for: Callable) -> Variant:
 	var used := {}
 	var search := Search.new()
 	for round in 80:
 		await bake([goal], search.margin())
-		var found: Variant = place.call()
-		if found != null:
-			return found
+		for thing in things:
+			var spot: Variant = spot_for.call(thing)
+			if spot != null:
+				return spot + [thing]
 		if not g.level.inside:
 			var look := await _look_further(goal, what, search)
 			if look == Look.FAILED:
@@ -658,17 +660,12 @@ func reach_face(keys: Array, what: String) -> String:
 	if keys.is_empty():
 		fail("%s: no such thing in %s" % [what, g.level.map])
 		return ""
-	var found: Variant = await _find_way(g.level.face_centre(keys[0]), what, func() -> Variant:
-		for key in keys:
-			var spot := use_spot(key)
-			if spot != Vector3.INF:
-				return [spot, key]
-		return null)
+	var found: Variant = await _find_spot(g.level.face_centre(keys[0]), what, keys, use_spot)
 	if found == null or not await walk_to(found[0]):
 		return ""
-	look_at_point(g.level.face_centre(found[1]))
+	look_at_point(found[1])
 	await frames(3)
-	return found[1]
+	return found[2]
 
 
 ## Outdoors, where the mesh there is leads to no place `goal` can be reached from: what can
@@ -706,8 +703,8 @@ func use_face(key: String, what: String) -> bool:
 			return true
 		# The party comes to rest a little off the spot it was sent to, which can leave a
 		# small switch just out of reach: go to a spot again from here, once.
-		var spot := use_spot(key) if attempt == 0 else Vector3.INF
-		if spot == Vector3.INF or not await walk_to(spot):
+		var spot: Variant = use_spot(key) if attempt == 0 else null
+		if spot == null or not await walk_to(spot[0]):
 			break
 	return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
 
@@ -740,12 +737,7 @@ func use_thing(event: int, what: String) -> bool:
 	var things := things_with(event)
 	if things.is_empty():
 		return fail("%s: no such thing in %s" % [what, g.level.map])
-	var found: Variant = await _find_way(things[0].global_position, what, func() -> Variant:
-		for cs in things:
-			var at := _thing_spot(cs, event)
-			if not at.is_empty():
-				return at
-		return null)
+	var found: Variant = await _find_spot(things[0].global_position, what, things, _thing_spot.bind(event))
 	if found == null or not await walk_to(found[0]):
 		return false
 	look_at_point(found[1])
@@ -756,25 +748,32 @@ func use_thing(event: int, what: String) -> bool:
 	return true
 
 
-## A spot the party can walk to, and the point to look at from there, from which the
-## crosshair lands on decoration shape `cs`; [] if there is none.
-func _thing_spot(cs: CollisionShape3D, event: int) -> Array:
+## The spot (use_spot()) round decoration shape `cs`, which starts `event`.
+func _thing_spot(cs: CollisionShape3D, event: int) -> Variant:
 	var c: Vector3 = cs.global_position
 	var shape := cs.shape as CylinderShape3D
 	var r := shape.radius if shape != null else 0.5
 	var h := shape.height if shape != null else 1.0
-	for d in [0.8, 1.6, 2.4, 3.2]:
+	return _spot_round(c, [r + 0.8, r + 1.6, r + 2.4, r + 3.2], func(_p: Vector3, eye: Vector3) -> Variant:
+		var aim := Vector3(c.x, clampf(eye.y, c.y - h / 2.0 + 0.1, c.y + h / 2.0 - 0.1), c.z)
+		var edge := aim + (eye - aim).normalized() * r
+		var lands: bool = eye.distance_to(edge) <= REACH \
+			and g.level.pick(eye, eye + (aim - eye).normalized() * g.REACH) == event
+		return aim if lands else null)
+
+
+## The first spot (use_spot()) on rings round `middle`, `distances` metres from it.  `aim` gets the
+## party's place and its eye there, and answers with the point at which the crosshair lands on
+## the thing, or null.
+func _spot_round(middle: Vector3, distances: Array, aim: Callable) -> Variant:
+	for d in distances:
 		for k in 16:
 			var p := NavigationServer3D.map_get_closest_point(_nav,
-				c + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * (r + d))
-			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
-			var aim := Vector3(c.x, clampf(eye.y, c.y - h / 2.0 + 0.1, c.y + h / 2.0 - 0.1), c.z)
-			var edge := aim + (eye - aim).normalized() * r
-			if eye.distance_to(edge) > REACH or not _reaches(p):
-				continue
-			if g.level.pick(eye, eye + (aim - eye).normalized() * g.REACH) == event:
-				return [p, aim]
-	return []
+				middle + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * d)
+			var point: Variant = aim.call(p, p + Vector3(0, g.player.EYE, 0))
+			if point != null and _reaches(p):
+				return [p, point]
+	return null
 
 
 func _place(house: Control) -> String:
@@ -799,36 +798,21 @@ func step_on(event: int, what: String) -> bool:
 	var keys := floors_with(event)
 	if keys.is_empty():
 		return fail("%s: no floor with event %d in %s" % [what, event, g.level.map])
-	var found: Variant = await _find_way(g.level.face_centre(keys[0]), what, func() -> Variant:
-		for key in keys:
-			var spot := _floor_spot(key)
-			if spot != Vector3.INF:
-				return spot
-		return null)
+	var found: Variant = await _find_spot(g.level.face_centre(keys[0]), what, keys, _floor_spot)
 	if found == null:
 		return false
 	note("step onto %s" % what)
-	return await walk_to(found)
+	return await walk_to(found[0])
 
 
 # ---- creatures -----------------------------------------------------------------------------------
 
 ## The creature of this map that carries item `item`, alive or a body, or null.
 func carrier(item: int) -> Variant:
-	return _nearest_creature(g.player.global_position, func(c: RefCounted) -> bool:
-		return int(c.rec.get("carries", {}).get("id", 0)) == item)
-
-
-## The creature of this map nearest to `at`, alive or a body, or null.
-func creature_near(at: Vector3) -> Variant:
-	return _nearest_creature(at, func(_c: RefCounted) -> bool: return true)
-
-
-func _nearest_creature(at: Vector3, which: Callable) -> Variant:
-	var some: Array = g.level.herd.all.filter(which)
-	some.sort_custom(func(a: RefCounted, b: RefCounted) -> bool:
-		return a.place.distance_squared_to(at) < b.place.distance_squared_to(at))
-	return null if some.is_empty() else some[0]
+	for c in g.level.herd.all:
+		if int(c.rec.get("carries", {}).get("id", 0)) == item:
+			return c
+	return null
 
 
 ## Walk up to creature `c` and strike it with plain blows until it dies: Q each time the selected
@@ -868,32 +852,23 @@ func search_body(c: RefCounted) -> bool:
 ## opening the way to it as reach_face() does, and put it there.
 func _walk_up_to(c: RefCounted, reach: float) -> bool:
 	var what := "the %s" % c.rec.name
-	var spot: Variant = await _find_way(c.place, what, func() -> Variant: return _creature_spot(c, reach))
-	if spot == null or not await walk_to(spot):
+	var found: Variant = await _find_spot(c.place, what, [c], _creature_spot.bind(reach))
+	if found == null or not await walk_to(found[0]):
 		return false
-	look_at_point(_middle_of(c))
+	look_at_point(found[1])
 	await frames(3)
 	return g.creature() == c or fail("the crosshair is not on %s" % what)
 
 
-## A spot the party can walk to, `reach` metres at most from creature `c`, from which the crosshair
-## lands on it; null if there is none.
+## The spot (use_spot()) round creature `c`, `reach` metres from it at most.
 func _creature_spot(c: RefCounted, reach: float) -> Variant:
-	var at := _middle_of(c)
-	for d in [0.5, 0.3, 0.7, 0.9]:
-		for k in 16:
-			var p := NavigationServer3D.map_get_closest_point(_nav,
-				c.place + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 16.0) * reach * d)
-			var eye: Vector3 = p + Vector3(0, g.player.EYE, 0)
-			if p.distance_to(c.place) < reach * 0.95 and _reaches(p) \
-					and g.level.creature_at(eye, eye + (at - eye).normalized() * g.REACH) == c:
-				return p
-	return null
-
-
-## Where to look at creature `c`: the middle of a living one, just above the ground for a body.
-func _middle_of(c: RefCounted) -> Vector3:
-	return g.level.herd.middle(c) if g.level.herd.alive(c) else c.place + Vector3(0, BODY_HIGH, 0)
+	var herd: Node = g.level.herd
+	var at: Vector3 = herd.middle(c) if herd.alive(c) else c.place + Vector3(0, BODY_HIGH, 0)
+	var rings := [reach * 0.5, reach * 0.3, reach * 0.7, reach * 0.9]
+	return _spot_round(c.place, rings, func(p: Vector3, eye: Vector3) -> Variant:
+		var lands: bool = p.distance_to(c.place) < reach * 0.95 \
+			and g.level.creature_at(eye, eye + (at - eye).normalized() * g.REACH) == c
+		return at if lands else null)
 
 
 # ---- buildings, people, travel ------------------------------------------------------------------

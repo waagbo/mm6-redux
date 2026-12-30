@@ -102,9 +102,9 @@ It can:
   (`wait_for()`). Where a hostile creature keeps the Rest screen from opening at the door,
   it walks into the open, away from it, first;
 - kill a creature with plain blows (`slay(c)`: Q each time the selected member can act) and search
-  its body (`search_body(c)`: E). `carrier(item)` finds the creature that carries an item and
-  `creature_near(at)` the one at a place; `_take_from_carrier(item, name, unidentified)` in the
-  scenario does all of it. All creatures are calm here, so none strikes back;
+  its body (`search_body(c)`: E). `carrier(item)` finds the creature that carries an item;
+  `_take_from_carrier(item, name, unidentified)` in the scenario does all of it. All creatures
+  are calm here, so none strikes back;
 - rest where it stands (`rest()`), and wait for days of the year, a dawn at a time with a
   rest in between, as for the Circus (`wait_for_season(first, last)`, #95). For that it
   walks into open country first (`_to_open_country()`): near anything built an encounter breaks one rest
