@@ -1372,9 +1372,9 @@ class Build:
     def party_rules(self, members):
         """What MM6.exe works the members' numbers out from (docs/FORMATS.md, "The member
         record"), for party.gd and member.gd: the stats' bonuses; hit points and spell
-        points by class; the schools of magic (0 Fire ... 8 Dark) each class can learn, by class
-        / 3; the shares of a stat by age and by condition; the recovery and the sound of each
-        skill group; the items the members wear; and the names of the stats,
+        points by class; the skills each class can learn at all, by their place in the record, by
+        class / 3 (CLASS_SKILLS); the shares of a stat by age and by condition; the recovery and
+        the sound of each skill group; the items the members wear; and the names of the stats,
         resistances, skills, masteries and spells.  Items: their kind (EQUIP_TYPES), skill
         group (GROUPS), Mod1 as [count, sides] (the dice of a weapon, the armour of the rest)
         and Mod2."""
@@ -1395,7 +1395,7 @@ class Build:
             hp_per_level=list(at(HP_PER_LEVEL, 18)), hp_base=list(at(HP_BASE, 6)),
             sp_per_level=list(at(SP_PER_LEVEL, 18)), sp_base=list(at(SP_BASE, 6)),
             sp_stats=[[], [], []] + [SP_STATS[c] for c in at(SP_CASES, 15)],
-            schools=[[k - MAGIC_SKILLS[0] for k in MAGIC_SKILLS if at(CLASS_SKILLS + 31 * c, 31)[k]] for c in range(6)],
+            can_learn=[[k for k in range(31) if at(CLASS_SKILLS + 31 * c, 31)[k]] for c in range(6)],
             age_steps=list(struct.unpack("<4i", at(AGE_STEPS, 16))),
             age_shares=[list(at(AGE_SHARES + 4 * k, 4)) for k in range(7)],
             condition_shares=[list(at(CONDITION_SHARES + 18 * k, 18)) for k in range(7)],
