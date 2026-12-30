@@ -1409,10 +1409,10 @@ run them side by side. With a window instead of
 plays the first quests a new party meets, each from New Game, and fails if one cannot
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
-result as it comes; a full run takes about seven minutes for its 26 quests and the
-council's door (167), most of it
-walking and loading maps. Every process keeps its whole log in
-`godot/mm6_redux/.godot/quests/`; the log of a quest that fails is shown at the end.
+result as it comes; a full run of its 26 quests and the council's door (167) takes
+about 20 minutes in two processes (`JOBS=2`) and less in four, most of it walking and
+loading maps. Every process keeps its whole log in `godot/mm6_redux/.godot/quests/`;
+the log of a quest that fails is shown at the end.
 
 - `make quests QUESTS="83 126"` plays only those.
 - `make quests WHERE="d06 house:49"` plays the quests that go through those maps or

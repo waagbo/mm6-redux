@@ -22,11 +22,11 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
   time, see CLAUDE.md): `queue: waiting` means queued, not stuck. `make queue` shows who
   runs and who waits. A quest run takes one place, with its four processes, and waits
   for 40% of memory to be free.
-- `make quests` takes about seven minutes in four processes. For a first look, play only
-  some (`QUESTS="111 134"`) or those through the maps and buildings you changed
-  (`WHERE="t2 house:58"`, from `tests/quest_maps.json`), and judge a change by the full
-  run. Quest #139 played alone always gets stuck at the temple step: that is old, and
-  not caused by your change.
+- `make quests` takes about 20 minutes in two processes (`JOBS=2`), less in four. For a
+  first look, play only some (`QUESTS="111 134"`) or those through the maps and
+  buildings you changed (`WHERE="t2 house:58"`, from `tests/quest_maps.json`), and judge
+  a change by the full run. Quest #139 played alone always gets stuck at the temple
+  step: that is old, and not caused by your change.
 - The first line of the output gives the seed (`QUESTS seed=762473`). Add `seed=<n>` to
   play the same creatures again (`make quests QUESTS="84 seed=155223"`), in any process.
 - A new scenario: run it once with the others, so that `tests/quest_maps.json` gets its
