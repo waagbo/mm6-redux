@@ -1077,13 +1077,17 @@ class Build:
             routes = [dict(t, built=t["map"] in stems) for t in transport.get(num(r[0]), [])]
             # The room: its video, panel and keeper from the program's table, and where the
             # building leads on ("Other Exits": picture and map, read as numbers as the game does).
+            # `way_bit`, from the column Questbit: the bit without which the board leaves the way out;
+            # below 0 it is none, but the place the way leads to, 1 to 6 without the sign.
             room = rooms.get(num(r[4]), rooms[0])
             way = by_number.get(num(r[21]), "") if num(r[20]) else ""
+            way_bit = int(r[22]) if re.fullmatch(r"-?\d+", r[22].strip()) else 0
             # `hours`: the columns Open and Closed, 0 and 0 for a building without hours.
             houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes,
                                      hours=[num(r[18]), num(r[19])],
                                      video=room["video"], panel=room["panel"], keeper=room["keeper"], type=room["type"],
                                      voice=room["voice"], way_pic=num(r[20]) if way else 0, way=way,
+                                     way_bit=way_bit if way else 0,
                                      text=trans.get(int(r[0]), ""), shown=int(r[0]) in shown)
         jobs = {int(r[0]): r[1].strip() for r in rows(self.ex / "tables" / "npcprof.csv") if len(r) > 1}
         npcs = {}
