@@ -46,6 +46,11 @@ below; `make quests` checks that each stops exactly there.
 - Quest #134 (destroy the evil crystal in the Temple of the Fist, for Winston Schezar)
 - Quest #138 (rescue Sharry from the Shadow Guild Hideout)
 - Quest #139 (rescue Angela from the Abandoned Temple)
+- Quest #200 (a cure for Slicker Silvertongue, for Wilbur Humphrey, after #86: the Letter from
+  Zenofex from the Superior Temple of Baa in Kriegspire, in a chest that takes the keys of two
+  of its priests. The temple's doors ask for a Perception that no party can have yet, so the
+  test presses Shift+K there; see Features)
+- Quest #201 (the letter to the High Council in Free Haven, after #200)
 
 ### Every map built, not yet proven
 
@@ -83,12 +88,6 @@ coach or ship.
   stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
   lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
   does not solve that yet.
-- Quests #200 (a cure for Slicker Silvertongue) and #201 (the letter to the High Council,
-  after #200): the Letter from Zenofex is in chest 7 of `t7` Superior Temple of Baa (entrance
-  on `outb1` Kriegspire), which opens only for the High Cleric's Key (item 567) and the High
-  Sorcerer's Key (item 492), and takes them (event 40). Two Priests of Baa in the temple carry
-  the keys. The test of #200 walks to Free Haven as #86 does, goes by coach to Kriegspire and
-  into the temple, and stops there: the bot finds no way to the priests yet.
 
 ### Through maps built last, no test yet
 
@@ -155,6 +154,12 @@ nothing else stands in their way unless said. They have no test yet.
   ground"). Items there can be picked up. The party cannot put one down, count two of a kind,
   look at one with the right button or fetch it with Telekinesis. The items that the game rolls at
   a map's spawn points (0x455ed0) are not there. No quest needs any of this.
+- **A script's damage is only a line.** Where a script hurts the party (DamagePlayer: a trap, a
+  door that refuses it), the viewer says "You take 50 damage." and takes no hit points, on every
+  map. What a timer does every few seconds is skipped without a word. No quest needs it.
+- **Raising a skill.** No teacher and no trainer raises one, so a member keeps the skills it
+  starts with. The doors of the Superior Temple of Baa ask for Perception 4 and 8, which no
+  party can reach (#200). Shift+K, the viewer's own, gives it.
 - **SpeakNPC opens a conversation.** The viewer only says "X speaks to you." The game
   shows that person with their topics. Quests #118 and #119 are handed in this way
   (Loretta Fleise by telepathy, NPCs 305 and 306), #143 is given and handed in this way

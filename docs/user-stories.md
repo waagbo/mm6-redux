@@ -31,6 +31,7 @@ As a player, I want to walk about a map and use what I find, so that I can see t
 | A chest gives its named items, once | yes | Self-test: `chest 1 gives up its named item`, `the chest is empty the second time` |
 | The compass and the small map show where the party is and which way it faces | yes | Self-test: `the party starts facing north`, `indoors the small map has the map's wall lines` |
 | An item that lies on the ground can be picked up, and lies there again after the refill | yes | Self-test: `a herb that the map's file put on the ground is picked up from 511 units away`, `the dead are dead, the chest is empty and the herb is gone`, `its herb back on the ground` |
+| A door that asks for a skill opens when the selected member has it, and stays shut for anyone else | yes | Self-test: `for Serena with Perception, level and mastery`, `the selected member counts, not the best of the four`; Quest tests: `Find a cure for Slicker Silvertongue` |
 | Traps hurt the party | no | none |
 
 ### US-3: Travel between maps
@@ -212,7 +213,7 @@ As a player, I want to earn each lord's support and expose the traitor, so that 
 | Wilbur Humphrey (#86, Lord Kilburn's Shield), Erik Von Stromgard (#120, an end to winter), Anthony Stone (#98, the Prince of Thieves), Loretta Fleise (#116, the stable prices) and Osric Temper (#113, the Devil's Outpost) give their quest and take it back with its reward | yes | Quest tests: `Find Lord Kilburn's Shield`, `End winter for Lord Stromgard`, `Capture the Prince of Thieves`, `Fix the prices of the nine stables`, `Destroy the Devil's Outpost` |
 | The keepers of the nine stables agree to Loretta Fleise's prices one by one, and she pays more to a party that is back within 30 days | yes | Self-test: `a stable's keeper has the topic only while Lady Fleise's quest is open`, `eight keepers who agreed leave Lady Fleise's bit 117 unset and the ninth sets it`, `30 midnights after she gave the quest Lady Fleise pays 25000 gold`; Quest tests: `Fix the prices of the nine stables` |
 | Albert Newton does too: the Hourglass of Time | no | none |
-| The letter from the Superior Temple of Baa exposes the traitor | no | none |
+| The letter from the Superior Temple of Baa exposes the traitor. The temple's doors ask for more Perception than a party can have, so only Shift+K lets it through | yes | Self-test: `the letter's chest stays shut without the two keys`, `with both it gives the Letter from Zenofex`; Quest tests: `Find a cure for Slicker Silvertongue`, `Bring the letter of Silvertongue's treason to the High Council` |
 | The door to the Oracle shows once all eight quests are done, and leads in | no | none |
 
 ### US-16: Earn promotions

@@ -8,7 +8,7 @@ Bootleg Bay a scenario (PR #37). How the test and the bot work is in `godot/READ
 ## Where things stand
 
 The game has 52 quests (`quests.txt`, the quest bits with a text). 26 have a scenario:
-19 are solved, and 7 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
+21 are solved, and 5 are `BLOCKED`, each stopping where `TODO.md` says. Every map is
 built; the next ones, which need nothing the viewer lacks as far as the scripts show, are
 #107, #114, #122, #140 and #219, then those through the maps built last
 (`TODO.md`). Most go through Free
@@ -56,7 +56,12 @@ proves, over the edges of Castle Ironfist and Bootleg Bay.
 - **Real mechanics only** (walk, run, use, travel). A quest that builds on another starts
   from the earlier one taken as solved (`_assume(n)`). This works only for quests that
   the run proves, which are listed in `SOLVED`. A quest after a blocked one plays that
-  quest itself (`await _quest_86()`), and it stops where that quest stops.
+  quest itself (`await _quest_88()`), and it stops where that quest stops.
+  - **One exception: Shift+K in the Superior Temple of Baa (#200).** All ways on from the
+    entrance of `t7` are doors that ask the selected member for Perception 4 or 8. A new party
+    has 1 at best, and nothing in the viewer raises a skill. The scenario presses Shift+K once
+    at the temple (`bot.learn()`) and takes it back on leaving (`bot.forget()`), so the rest of
+    the quest is played by the party as it was. Do not press it anywhere else.
 - **Plan the trip from the timetable first.** In world.json, `houses[*].routes` gives
   each coach's or ship's routes, with `week` (the days it leaves) and `qbit`. The bot
   waits for a route's day on the Rest screen, a dawn at a time. `houses[*].hours` gives a
@@ -91,6 +96,9 @@ It can:
 - use teleport tiles (click faces that move the party within the map) and step on floor
   plates (touch faces that move doors);
 - step off ledges, and fetch keys in order;
+- open a door that asks for a skill, when the selected member has it (`may_open(event)`). It
+  counts that member alone, as the script does, and leaves the door alone otherwise: the
+  script would hurt the party;
 - go on from inside a building by the way its board shows beside its people (`go_on_from()`):
   the six houses over the Free Haven Sewer. The viewer puts the party down in one place
   whichever of them it takes; 290 is the one the game has there (`TODO.md`);

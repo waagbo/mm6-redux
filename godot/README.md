@@ -90,7 +90,7 @@ The viewer's own keys, which the game does not have, all go with Shift:
 | Shift+U | the game's screen frame on / off (off: the world fills the window) |
 | Shift+O | the game's original 4:3 screen in a wide window (bars beside it) / as wide as the window |
 | Shift+P | music on / off |
-| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 15 and Normal, with 2000 spell points and 50 of every statistic more; again for Expert, for Master, and for what they had before |
+| Shift+K | for trying spells: everyone knows every spell of the schools their class can learn, at skill 15 and Normal, and Perception, which the doors of the Superior Temple of Baa ask for, the same (every class can learn it), with 2000 spell points and 50 of every statistic more; again for Expert, for Master, and for what they had before |
 | Shift+T | the high resolution textures, rooms and spells / the game's own |
 | Shift+G | Outdoors: the high resolution ground / the game's own ground, on maps that have one |
 | Shift+B | relief on walls, floors and ground off / on (see "Relief") |
@@ -350,6 +350,10 @@ Spells
   can learn, at skill 15, 2000 more spell points, ten times what the dearest spell costs,
   and 50 more of each of the seven statistics, with the hit points that brings; each press
   goes on from Normal to Expert to Master and back to what they had, their quick spells too.
+  Perception comes with the schools, at the same skill and mastery, to those whose class can
+  learn it by the game's table (all six can): no trainer raises a skill in the viewer, and
+  the doors of the Superior Temple of Baa ask for Perception 4 and 8 where the party has 1
+  at best. The other scripts that ask for it, chests and people's topics, see it too.
   The 50 are not kept with the bonuses, so a rest leaves them and a script that asks for a
   bonus, such as a fountain's, does not see them.
 - A spell is cast at the creature in the crosshair, or else the nearest one in view that is not
@@ -818,7 +822,8 @@ Sound effects
 - Indoors the game keeps a group inside the spawn point's sector; the viewer has no
   sector lookup and asks for a clear line to the spawn point instead.
 - Script effects with nothing to show are skipped or reported as a line of text: traps,
-  damage, summoned objects, sounds, random items. The traps and the damage that a timer brings
+  damage, summoned objects, sounds, random items. A door of the Superior Temple of Baa that
+  refuses the party says "You take 50 damage." and takes no hit points. The traps and the damage that a timer brings
   every few seconds are skipped without a word.
 - Light radius is a guess from an undocumented field; walls do not block lamp light.
 - Nothing is saved between runs.
@@ -1168,8 +1173,8 @@ changing nothing, the second leaving everyone Weak from 3:00 (`00_rest_weak.png`
 eating a food, a rest starting the count again, without food the hit points falling to
 the game's numbers, a seeded fourth day killing one member and driving one Insane, and no
 day counted from the 28th to the 1st when Exit passes the wait at once. Scripts of its own
-then read and change the members' numbers, for one member, all, the selected one and one
-at random: hit points and spell points up to the full ones and down, a member knocked
+then read and change the members' numbers, and ask for a skill at a level and a mastery, for one
+member, all, the selected one and one at random: hit points and spell points up to the full ones and down, a member knocked
 down, statistics, resistances, level, armour class, age and skills, each with what follows
 from it in the full points, the blows and the party's list; New Sorpigal's fountain of
 Might helps the selected member once; what a script notes of one member it does not find
@@ -1208,7 +1213,11 @@ unsearched for 671 days, gives nothing from 513 units away and its gold and the 
 Seven kinds of creature leave no body. The Devil of Baa is gone once it has died, its plans lie there
 and the other devils leave nothing; the plans are still there on the last day before the refill,
 and are picked up from 511 units away and not from 513, once (`00_devil_plans.png`). After the
-refill the devil lives and has them again. A herb of New Sorpigal is picked up in the same way
+refill the devil lives and has them again. In the Superior Temple of Baa two doors that ask for
+Perception stay shut for the party as the game starts it, with the script's line of damage and no
+hit points taken; one opens for 8 and not for 7, the other for 4 and not for 3, and it is the
+selected member who counts. The chest with the letter stays shut without its two keys and with
+either alone, and with both gives the letter and takes them. A herb of New Sorpigal is picked up in the same way
 (`00_herb.png`), but not through a creature that stands in front of it.
 It checks the light of the hour: the night's share, the sun and the arch at hours worked out
 from the game's rules, Shift+L at midnight, then in the world the sun's place and colour, how dark the ground, the haze, the sky and the trees get and what the
@@ -1229,7 +1238,9 @@ the quick spell's name changes its colour (`00_spellbook_quick.png`,
 `00_spellbook_quick_selected.png`); the right button shows a spell's box at the game's
 place, with its texts where the game writes them (`00_spellbook_description.png`,
 `00_spellbook_description_low.png`). Three presses of Shift+K must then give each member the tabs of
-its class's schools and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
+its class's schools and Perception at the schools' skill and mastery, but no Perception to a class
+that the game's table says cannot learn it (none is such, so the check strikes the Cleric's from the
+table), and Zoltan a full page of Fire (`00_spellbook_full.png`), and leave the
 party's list on the picture in both shapes (`00_party_list_full.png`,
 `00_party_list_full_original.png`); a fourth must bring the starting records back. Outside those checks the creatures keep
 a truce (`Creatures.truce`). It then goes through the Escape menu and the Controls page, clicking
@@ -1396,12 +1407,12 @@ walking and loading maps. Every process keeps its whole log in
   one or a few. Changes to what every quest uses (the player, `level.gd`, the bot) want
   the full run.
 
-A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86)
+A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86, 201 after 200)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
 and take it back run as they do in play, with what it fetches in the party's hands in between
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
-proves are taken as solved: one that follows a blocked quest (89 after 88, 201 after 200)
+proves are taken as solved: one that follows a blocked quest (89 after 88)
 plays it. When that one was blocked in the same process, the later one
 stops at the same place: it is reported blocked without being played again (`AFTER`),
 and `tools/quests.py` puts the two in the same process.
@@ -1437,6 +1448,8 @@ only on the seed and the map (`Level.dice` in `level.gd`).
 | 98 Capture the Prince of Thieves | Anthony Stone in his castle in the Frozen Highlands | on foot to Free Haven as in 86, the coach to White Cap and back for the quest; a house in the south of Free Haven leads down into the sewer, where the Prince is in bed in the far west; with him by coach back to Stone |
 | 116 Fix the prices of the nine stables | Loretta Fleise in her castle in Silver Cove | on foot to Free Haven as in 86, the coach to Silver Cove; then her stable, Free Haven's two with Darkmoor, White Cap and Kriegspire between them, over the southern edge to Blackshire, Castle Ironfist and New Sorpigal, each by coach; and by ship back to her by way of Mist. It takes more than 30 days, so she pays 5,000 gold |
 | 113 Destroy the Devil's Outpost | Osric Temper in his castle in Free Haven | on foot to Free Haven as in 86, the coach to Kriegspire, the Devil of Baa in the outpost killed with plain blows and the plans picked up from the ground where it died; by coach back to Temper |
+| 200 Find a cure for Slicker Silvertongue | Wilbur Humphrey, after 86, when Slicker on the High Council has refused the party | on foot to Free Haven as in 86, to Slicker and by coach back to Wilbur; by coach to Kriegspire and into the Superior Temple of Baa, whose doors open for the Perception of one press of Shift+K; two of its priests killed with plain blows and searched for the keys, the Letter from Zenofex from the chest they open; by coach back to Wilbur |
+| 201 Bring the letter of his treason to the High Council | Wilbur, after 200 | on foot to Free Haven as in 86, the letter to Slicker, who flees |
 
 Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario, and
 so have some given further on. Those that cannot be solved yet are listed in `BLOCKED` in the
@@ -1448,7 +1461,6 @@ go and reports them as `BLOCKED`:
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
-| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: two of its priests carry the keys to the letter's chest, and the bot finds no way to the priests yet |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,
@@ -1461,8 +1473,9 @@ can fail for reasons outside your change).
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
-list. Apart from the earlier quests taken as solved, nothing is reached by flying,
-teleporting or running an event directly: the test plays through `tests/party_bot.gd`,
+list. Apart from the earlier quests taken as solved, and one press of Shift+K in the Superior
+Temple of Baa (200), taken back as the party leaves it, nothing is reached by flying,
+teleporting, running an event directly or a skill the party does not have: the test plays through `tests/party_bot.gd`,
 which
 
 - walks with the player's own movement (the same capsule, steps and slopes) along a path
@@ -1503,8 +1516,9 @@ which
   before tiles that move the party elsewhere in the map), uses a decoration that opens the
   way (a torch that is pulled), or steps on a floor that moves doors, and looks again,
   until it can get there or nothing is left to try. It leaves
-  alone a locked door it has no key for and one that hurts the party when it is used out of turn (the four
-  doors of the Temple of Baa); a quest that needs keys fetches them itself, in order;
+  alone a locked door it has no key for, one that hurts the party when it is used out of turn (the four
+  doors of the Temple of Baa), and one that asks for a skill the selected member does not have (the
+  Superior Temple of Baa); a quest that needs keys fetches them itself, in order;
 - indoors, steps off ledges where the way needs it, as a player may (one-way links from
   the edge of the mesh to the floor below, up to 8 m down, each counted as 20 m more of
   walking so it walks round where that is not much longer);
