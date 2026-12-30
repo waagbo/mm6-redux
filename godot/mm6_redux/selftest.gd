@@ -24,6 +24,8 @@ const NEXT_LAIR := "zddb02"     # an empty one
 const CLAW := 455       # the Dragon Claw he carries
 const CLAW_BIT := 185   # the quest bit that goes with it, "for the seer"
 
+const BODY_HIGH := 0.2      # metres above the ground at which a body is looked at
+
 const THURSDAY := 3.0 * 1440.0 + 9.0 * 60.0     # Thursday 4 January 1165, 9:00 am, as the clock has it
 
 var g: Node
@@ -964,6 +966,7 @@ func _screen_frame() -> void:
 	_several_with_the_party()
 	await _price_fixing()
 	await _refills()
+	await _carried_items()
 	await _sky_by_day(o)
 	await _light(o)
 	await _spellbook(o)
@@ -1067,7 +1070,12 @@ func _combat(o: Control) -> void:
 		return
 	goblins.sort_custom(func(a, b) -> bool: return a.place.distance_to(keep) < b.place.distance_to(keep))
 	var gob = goblins[0]
+	var alone := func() -> void:        # no other living creature within a blow of it, or in between
+		for c in herd.all:
+			if c != gob and herd.alive(c) and c.place.distance_to(gob.place) < 8.0:
+				c.place = g.level.floor_at(c.place.x + 16.0, c.place.z)
 	# A blow: two metres from it, facing it.
+	alone.call()
 	_face(gob, 2.0)
 	await _frames(3)
 	for m in t.members:
@@ -1096,13 +1104,13 @@ func _combat(o: Control) -> void:
 		t.choose(1)
 		cb.attack()
 		tries += 1
+	var killed: String = g.last_message
 	await _frames(90)
-	_check("at no hit points it dies, the line says so, and its body stays (%s)" % g.last_message,
-		not herd.alive(gob) and gob.state == herd.DEAD and herd.all.has(gob) and g.last_message.contains("killing"))
-	for c in herd.all:      # no living creature in between
-		if herd.alive(c) and c.place.distance_to(gob.place) < 8.0:
-			c.place = g.level.floor_at(c.place.x + 12.0, c.place.z)
-	await _search_body(gob)
+	_check("at no hit points it dies, the line says so, and its body stays (%s)" % killed,
+		not herd.alive(gob) and gob.state == herd.DEAD and herd.all.has(gob) and killed.contains("killing"))
+	alone.call()
+	await _aim_at_body(gob, gob.radius + 1.2)
+	g.use()
 	var found := int(g.party.get("Gold", 0)) - gold
 	_check("using the body searches it: the gold of its Treasure (4D4: %d) and the body is gone" % found,
 		found >= 4 and found <= 16 and not herd.all.has(gob) and not g.level.population.has(gob.entry))
@@ -1129,6 +1137,7 @@ func _combat(o: Control) -> void:
 	for m in t.members:
 		m.hp = m.full_hp
 	far.recovery = 0.0
+	far.hp = herd.full_hp(far)      # the arrow may have hit it, and a hurt Goblin runs away
 	_face(far, 2.5)
 	Creatures.truce = false
 	var waited := 0
@@ -1187,14 +1196,15 @@ func _combat(o: Control) -> void:
 	await _frames(12)
 
 
-## Search the body `c` with a click, looking down at the middle of it, once the eye has come to
-## rest after the party was put down.
-func _search_body(c) -> void:
-	_face(c, 1.2)
+## Stand the party `metres` from the middle of the body `c`, looking down at it, once the eye has
+## come to rest.
+func _aim_at_body(c, metres: float) -> void:
+	_face(c, metres - c.radius)
 	await _frames(30)
-	_turn(g.player.camera.global_position, c.place + Vector3(0.0, 0.2, 0.0))
-	await _frames(3)
-	g.use()
+	var off: Vector3 = g.player.global_position - c.place
+	var flat := Vector3(off.x, 0.0, off.z).normalized() * sqrt(metres * metres - off.y * off.y)
+	g.player.global_position = c.place + flat + Vector3(0.0, off.y, 0.0)
+	_turn(g.player.camera.global_position, c.place + Vector3(0.0, BODY_HIGH, 0.0))
 
 
 ## The box a right click on a creature shows (info.gd): where it opens, the creature's
@@ -3001,13 +3011,18 @@ func _refills() -> void:
 	await _who_goes_back(MARKED, BACK)
 	await _back_on_the_other_ground(BACK)
 	await _refill_indoors()
-	await _carried_items()
+	await _home_again(clock, gold, food, ["d01"])
+
+
+## After checks that let days pass: New Sorpigal as on a first visit, with the clock, the gold and
+## the food there were and a rested party, and the maps `been` forgotten.
+func _home_again(clock: float, gold: int, food: int, been: Array) -> void:
 	g.party.Gold = gold
 	g.party.Food = food
 	g.team.setup(g.world.get("party", []))
 	g.set_clock(clock)
 	_first_visit()
-	for map in ["d01", LAIR, NEXT_LAIR]:
+	for map in been:
 		g.saved.erase(map)
 	g.clear_message()
 	await _frames(20)
@@ -3099,6 +3114,9 @@ func _carried_items() -> void:
 	# The Dragon's Lair, where nobody lives but Longfang Witherhide with the Dragon Claw.  It refills
 	# 672 days after the first visit, and again 672 days after that.  Three times the clock moves on by
 	# days: a rested party stands that, the fourth time could kill it (party.gd day_passes).
+	var clock: float = g.time
+	var purse := int(g.party.Gold)
+	var food := int(g.party.get("Food", 0))
 	g.team.setup(g.world.get("party", []))
 	g.saved.erase(LAIR)
 	g.enter(LAIR, {})
@@ -3108,28 +3126,36 @@ func _carried_items() -> void:
 	await _fell(_carrier())
 	var first: int = g.day()
 	var seen := [await _carrier_on(first + 671)]
-	var found := await _found_on(_carrier())
-	_check("Longfang's body, left unsearched for 671 days, gives the gold of his Treasure (250D10) and the Dragon Claw, with the quest bit for the seer, and is gone (%s, %s)" % [seen, found],
+	await _aim_at_body(_carrier(), 5.13)
+	var found := _found()
+	_check("a body 513 units away is out of reach of the search (%s)" % [found],
+		g.creature(null, 10.0) == _carrier() and _carrier() != null and found == {gold = 0, line = ""} and not g.items.has(CLAW))
+	await _aim_at_body(_carrier(), 5.11)
+	found = _found()
+	_check("Longfang's body, left unsearched for 671 days, gives the gold of his Treasure (250D10) and the Dragon Claw, with the quest bit for the seer, from 511 units away, and is gone (%s, %s)" % [seen, found],
 		seen == ["dead"] and found.gold >= 250 and found.gold <= 2500 and g.items.get(CLAW, "") == "Dragon Claw"
 		and found.line == "You found %d gold and an item (Dragon Claw)!" % found.gold and g.qbits.has(CLAW_BIT) and _carrier() == null)
 	g.items.erase(CLAW)
-	found = await _found_at_the_crosshair()
+	found = _found()
 	_check("where the body lay there is nothing more to find (%s)" % [found], found == {gold = 0, line = ""} and not g.items.has(CLAW))
 	seen = [await _carrier_on(first + 671), await _carrier_on(first + 672)]
 	await _fell(_carrier())
 	seen.append(await _carrier_on(first + 1344))
 	_check("the refill brings Longfang and his claw back, his body searched or not, and nothing else does (%s)" % [seen],
 		seen == ["gone", "alive", "alive"])
-	var at: Vector3 = _carrier().place
-	g.level.herd.remove(_carrier())
-	g.level.spawn_group(at, 4, 0)
+	var longfang = _carrier()
+	g.level.herd.remove(longfang)
+	g.level.spawn_group(longfang.place, 4, 0)
 	var other = g.level.herd.all.back()
 	await _fell(other)
-	found = await _found_on(other)
-	_check("the body of another Red Dragon gives gold alone, and is gone (%s)" % [found],
-		found.gold >= 250 and found.gold <= 2500 and found.line == "You found %d gold!" % found.gold
+	await _aim_at_body(other, other.radius + 1.2)
+	found = _found()
+	_check("the body of another %s, Longfang's kind, gives gold alone, and is gone (%s)" % [other.kind.get("name", ""), found],
+		other.kind.get("name", "") == "Red Dragon" and longfang.kind == other.kind and not other.rec.has("carries")
+		and found.gold >= 250 and found.gold <= 2500 and found.line == "You found %d gold!" % found.gold
 		and not g.items.has(CLAW) and not g.level.herd.all.has(other))
 	g.qbits.erase(CLAW_BIT)
+	await _home_again(clock, purse, food, [LAIR, NEXT_LAIR])
 
 
 ## The creature on the map that carries an item, or its body, or null.
@@ -3156,15 +3182,8 @@ func _fell(c) -> void:
 		await _drawn(1)
 
 
-## What searching the body `c` gives: the gold, and the line.
-func _found_on(c) -> Dictionary:
-	var gold := int(g.party.Gold)
-	await _search_body(c)
-	return {gold = int(g.party.Gold) - gold, line = g.last_message}
-
-
-## The same for whatever the crosshair is on.
-func _found_at_the_crosshair() -> Dictionary:
+## What a click gives where the crosshair is: the gold, and the line.
+func _found() -> Dictionary:
 	var gold := int(g.party.Gold)
 	g.clear_message()
 	g.last_message = ""
