@@ -1034,7 +1034,12 @@ What a body gives (read from `MM6.exe`)
 - A creature made later, from a spawn point or by a script, carries nothing: its record is cleared
   first (0x44c10c in 0x44c060).
 - The search (0x421670) comes from a click (0x420b20) and from Space (0x45bc55), and only for a
-  creature in state 5, dead (0x420afc, 0x45bc45). It gives, in this order:
+  creature in state 5, dead (0x420afc, 0x45bc45). The click must be less than 512 away
+  (0x420b0e). A click on a creature that is still dying is like one on a living creature: when it
+  is hostile (0x3E is not 0) the party attacks (0x420b93). The attack leaves out the dying
+  (0x42a015) and is for the nearest other creature in view (0x42a430). Space passes over a
+  dying one (0x45bb2d).
+- The search gives, in this order:
   1. The gold: as many dice as 0x37 of the record says, with as many sides as 0x38 says.
   2. One item, the first there is of: the one at 0x58, which no map file has; the one at 0xA4
      (0x4217bd); and in as many cases of 100 as 0x36 says, one that is rolled by the level at 0x39 and
@@ -1065,9 +1070,10 @@ What a body gives (read from `MM6.exe`)
   called `null` that `SPRITES.LOD` does not have: 25-30 (the two kinds of devils), 49-51 and 55-60 (Air,
   Fire and Water Elementals), 148-150 (Patrol Units) and 151-153 (Sea Serpents). Of the thirteen only the
   Devil of Baa is one of them.
-- The viewer leaves a body for these kinds too, in their last dying picture, and gives the item when
-  it is searched. It has no loose objects that can be picked up. It does not roll the item of the
-  Treasure column, and has no limit to what the party can carry.
+- The viewer leaves a body for these kinds too, and gives the item when it is searched. The devils
+  28-30, the Devil of Baa among them, have a 3D model and fall as a ragdoll; the others lie in
+  their last dying picture. The viewer has no loose objects that can be picked up. It does not
+  roll the item of the Treasure column, and has no limit to what the party can carry.
 
 People with the party (read from `MM6.exe`)
 - The game keeps a record of 60 bytes for each person, at 0x6aef28 + 60 x number. Whoever is with

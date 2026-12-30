@@ -145,7 +145,8 @@ Fighting
   recover. Each has its own sounds for attacking, being hit and dying.
 - A creature that is hit turns hostile, and so does its kind around it; it staggers. Low
   on hit points the timid ones run. At none it dies and its body stays; click it (within
-  5 m) to search it for the gold of the game's treasure dice and the item it carried.
+  5.12 m) to search it for the gold of the game's treasure dice and the item it carried.
+  While it is still dying a click on it is an attack, on the nearest other creature in view.
   Thirteen creatures of the game carry one, such as the Queen Spider her heart; a body that
   is left unsearched keeps its item until the map refills.
 - Members who are hit lose hit points and are stunned for a moment; below 1 they are
@@ -717,7 +718,7 @@ Sound effects
   kill's experience is shared and kept, but not shown. Searching a body gives its gold and
   the item it carries; the random item of its Treasure is not rolled. Devils, elementals of
   Air, Fire and Water, Patrol Units and Sea Serpents leave a body too, where the game leaves
-  none and drops what they carry on the ground. The members' faces do not change when they are
+  none and what they carry falls to the ground. The members' faces do not change when they are
   hit or miss. Each member's random ring from the Quick Start is not rolled, and the
   Books of Learning it packs (each magic school's second spell) are left out: there are
   no packs. Enchanted items and hired people, which the game's routines
@@ -1092,7 +1093,8 @@ Shift+T, as the game's pictures (`00_spell_fireball_hd.png`, `00_spell_fireball_
 and so on): both are equally large on the screen, to a third. With the frame on it also fights a little (`00_combat_arrow.png`,
 `00_combat_down.png`): the party's numbers as worked out in play (hit points, spell
 points, armour class, recovery, the blow and the shot), a blow with Q and its recovery, a
-goblin killed and its body searched, an arrow from Alexis, a goblin striking back, members
+goblin killed, a click on it while it is dying, which does not search it, and its body searched,
+an arrow from Alexis, a goblin striking back, members
 falling Unconscious or Dead with the time of the blow, and the party waking in New
 Sorpigal without any condition. Then it holds the right button on a goblin
 (`00_creature_info.png`): where the box opens, its name, the bar's width and colours,
@@ -1151,15 +1153,15 @@ whichever is the last; the longest lists fit the board in both shapes of the scr
 (`00_stable_coaches.png`, `00_stable_no_coach.png`, `00_stable_agreed.png`, each also with
 `_original`); and she pays 25,000 gold after 30 midnights and 5,000 after 31, by dates and hours
 either side of each. Add and Subtract of a day counter, which no script uses, go by the game's
-rule. Thirteen creatures of all the maps carry an item, and no other does. Longfang's body gives
-its gold and the Dragon Claw, once, also when it was left unsearched for 671 days; the refill
-brings him back with his claw; another Red Dragon's body gives gold alone.
-New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
+rule. New Sorpigal refills: a dead creature, a hurt and angry one led away from its place, an
 emptied chest, a picked apple, the sky and the well of Luck are looked at on the last day before
 it is due, just after midnight on the day it is, 168 days after that, and with Shift+G on such a
 day, and a door of Goblinwatch on the last day before that refills and on the day itself. Who
 goes back is looked at after a whole rest, a wait of an hour and a rest cut short, a Town Portal
 and a ship within the map, the fall of the whole party, and Shift+G just as the party comes.
+Thirteen creatures of all the maps carry an item, and no other does. Longfang's body, left
+unsearched for 671 days, gives nothing from 513 units away and its gold and the Dragon Claw from
+511, once; the refill brings him back with his claw; another Red Dragon's body gives gold alone.
 It checks the light of the hour: the night's share, the sun and the arch at hours worked out
 from the game's rules, Shift+L at midnight, then in the world the sun's place and colour, how dark the ground, the haze, the sky and the trees get and what the
 party's own light does, and a wait until dawn on the Rest screen, which the light follows; it
@@ -1378,7 +1380,7 @@ go and reports them as `BLOCKED`:
 | 88 Rescue a damsel in distress, 89 Slay Longfang Witherhide (after 88) | the stairs to Melody Silver in the Silver Helm Outpost, whose steps come out of the wall as the party climbs: the bot does not climb them yet |
 | 110 Find the Hourglass of Time | Gharik's Forge, behind a puzzle of buttons that move pairs of doors: the bot does not solve it yet |
 | 96 Find the Third Eye | the Oracle beneath Free Haven's High Council: nothing on the map starts event 153, the way in (the party walks to Free Haven first, as #86 does) |
-| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: two of its priests carry the keys to the letter's chest, and the bot finds no way to it yet |
+| 200 Find a cure for Slicker Silvertongue (after 86), 201 the letter of his treason (after 200) | the Superior Temple of Baa beyond Kriegspire: two of its priests carry the keys to the letter's chest, and the bot finds no way to the priests yet |
 | 112 Retrieve the Crystal of Terrax | Corlagon's Estate, where the way to the chest crosses teleport pads that send the party back and forth: the bot does not walk round them yet |
 
 A blocked quest has to stop there: if it stops anywhere else, a step before has broken,

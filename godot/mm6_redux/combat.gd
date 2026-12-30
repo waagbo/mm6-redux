@@ -7,6 +7,11 @@ extends Node
 ## creatures.gd; who in the party can act, and their hit points, are party.gd.  This node
 ## lives in the world's viewport, so it stands still with the world behind the menu and the
 ## panels.
+##
+## Not the game's, in what a body gives (docs/FORMATS.md, "What a body gives"):
+## - The item that the Treasure column gives by chance is not rolled.
+## - The party can carry any number of things, so an item always has room.
+## - Gold and an item found together sound once.  The game plays the sound for each.
 
 const Sounds := preload("res://sounds.gd")
 const Party := preload("res://party.gd")

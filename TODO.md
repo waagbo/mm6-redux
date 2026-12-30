@@ -83,8 +83,6 @@ coach or ship.
   stops in `d18`: the levers are on a lower level, reached by the tile of event 43, which
   lies behind doors 41 to 53; buttons (events 33 to 40) move them in pairs, and the bot
   does not solve that yet.
-- Quest #125 (evidence against the Silver Helms for the Constable of Mist): the Enemies
-  List is in chest 3 of `d07`, and Charles D'Sorpigal is in the Town Hall in `oute2`.
 - Quests #200 (a cure for Slicker Silvertongue) and #201 (the letter to the High Council,
   after #200): the Letter from Zenofex is in chest 7 of `t7` Superior Temple of Baa (entrance
   on `outb1` Kriegspire), which opens only for the High Cleric's Key (item 567) and the High
