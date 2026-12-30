@@ -661,11 +661,16 @@ func reach_face(keys: Array, what: String) -> String:
 		fail("%s: no such thing in %s" % [what, g.level.map])
 		return ""
 	var found: Variant = await _find_spot(g.level.face_centre(keys[0]), what, keys, use_spot)
+	return found[2] if await _go_to_spot(found) else ""
+
+
+## Walk to a spot _find_spot() found and look at the thing from there.
+func _go_to_spot(found: Variant) -> bool:
 	if found == null or not await walk_to(found[0]):
-		return ""
+		return false
 	look_at_point(found[1])
 	await frames(3)
-	return found[2]
+	return true
 
 
 ## Outdoors, where the mesh there is leads to no place `goal` can be reached from: what can
@@ -737,11 +742,8 @@ func use_thing(event: int, what: String) -> bool:
 	var things := things_with(event)
 	if things.is_empty():
 		return fail("%s: no such thing in %s" % [what, g.level.map])
-	var found: Variant = await _find_spot(things[0].global_position, what, things, _thing_spot.bind(event))
-	if found == null or not await walk_to(found[0]):
+	if not await _go_to_spot(await _find_spot(things[0].global_position, what, things, _thing_spot.bind(event))):
 		return false
-	look_at_point(found[1])
-	await frames(3)
 	if g.target() != event:
 		return fail("the crosshair is on event %d, not on %s (event %d)" % [g.target(), what, event])
 	await _use(what)
@@ -816,7 +818,7 @@ func carrier(item: int) -> Variant:
 
 
 ## Walk up to creature `c` and strike it with plain blows until it dies: Q each time the selected
-## member can act, as a player does.  True once its body lies still.
+## member can act, as a player does.  True once its body lies still, or it is gone without one.
 func slay(c: RefCounted) -> bool:
 	if not await _walk_up_to(c, c.radius + BLOW_FROM):
 		return false
@@ -835,7 +837,7 @@ func slay(c: RefCounted) -> bool:
 			blows += 1
 		await tree.physics_frame
 	note("the %s falls after %d blows, in %d minutes" % [c.rec.name, blows, g.time - from])
-	while c.state != herd.DEAD or c.ragdoll != null:
+	while herd.all.has(c) and (c.state != herd.DEAD or c.ragdoll != null):
 		await tree.physics_frame
 	return true
 
@@ -848,15 +850,27 @@ func search_body(c: RefCounted) -> bool:
 	return not g.level.herd.all.has(c) or fail("the body of the %s is still there" % c.rec.name)
 
 
+## Walk up to item `item`, which lies on the ground of this map, and pick it up, with E.
+func pick_up(item: int) -> bool:
+	var there: Array = g.level.loose.filter(func(lies: Dictionary) -> bool: return int(lies.thing.id) == item)
+	if there.is_empty():
+		return fail("item %d does not lie on the ground of %s" % [item, g.level.map])
+	var what := "the %s on the ground" % there[0].thing.name
+	if not await _go_to_spot(await _find_spot(there[0].place, what, there, _loose_spot)):
+		return false
+	var lies: Dictionary = g.lying()
+	if not there.has(lies):
+		return fail("the crosshair is not on %s" % what)
+	await _use(what)
+	return not g.level.loose.has(lies) or fail("%s is still there" % what)
+
+
 ## Walk to where the crosshair can be put on creature `c` from within `reach` metres of its place,
 ## opening the way to it as reach_face() does, and put it there.
 func _walk_up_to(c: RefCounted, reach: float) -> bool:
 	var what := "the %s" % c.rec.name
-	var found: Variant = await _find_spot(c.place, what, [c], _creature_spot.bind(reach))
-	if found == null or not await walk_to(found[0]):
+	if not await _go_to_spot(await _find_spot(c.place, what, [c], _creature_spot.bind(reach))):
 		return false
-	look_at_point(found[1])
-	await frames(3)
 	return g.creature() == c or fail("the crosshair is not on %s" % what)
 
 
@@ -864,10 +878,22 @@ func _walk_up_to(c: RefCounted, reach: float) -> bool:
 func _creature_spot(c: RefCounted, reach: float) -> Variant:
 	var herd: Node = g.level.herd
 	var at: Vector3 = herd.middle(c) if herd.alive(c) else c.place + Vector3(0, BODY_HIGH, 0)
+	return _spot_within(c.place, reach, at, func(eye: Vector3, to: Vector3) -> bool:
+		return g.level.creature_at(eye, to) == c)
+
+
+## The spot (use_spot()) from which `lies`, one of the level's loose things, can be picked up.
+func _loose_spot(lies: Dictionary) -> Variant:
+	return _spot_within(lies.place, g.combat.SEARCH, lies.shape.global_position, func(eye: Vector3, to: Vector3) -> bool:
+		return g.level.lying(eye, to) == lies)
+
+
+## The spot (use_spot()) round `place`, `reach` metres from it at most, where a look at `at` meets
+## the thing: `meets` gets the look's two ends.
+func _spot_within(place: Vector3, reach: float, at: Vector3, meets: Callable) -> Variant:
 	var rings := [reach * 0.5, reach * 0.3, reach * 0.7, reach * 0.9]
-	return _spot_round(c.place, rings, func(p: Vector3, eye: Vector3) -> Variant:
-		var lands: bool = p.distance_to(c.place) < reach * 0.95 \
-			and g.level.creature_at(eye, eye + (at - eye).normalized() * g.REACH) == c
+	return _spot_round(place, rings, func(p: Vector3, eye: Vector3) -> Variant:
+		var lands: bool = p.distance_to(place) < reach * 0.95 and meets.call(eye, eye + (at - eye).normalized() * g.REACH)
 		return at if lands else null)
 
 

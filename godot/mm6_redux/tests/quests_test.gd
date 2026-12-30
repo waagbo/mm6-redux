@@ -354,14 +354,17 @@ func _open_chest_with(item: int, name: String) -> bool:
 	return _check("the party carries %s" % name, main.items.has(item))
 
 
-## Slay the creature of this map that carries `item`, and search its body: the game's line calls
-## the item `unidentified`, and names the gold the body gives if it gives any.
+## Slay the creature of this map that carries `item`, and search its body, or pick the item up from
+## where it fell if the creature leaves none: the game's line calls the item `unidentified`, and
+## names the gold the body gives if it gives any.
 func _take_from_carrier(item: int, name: String, unidentified: String) -> bool:
 	var who = bot.carrier(item)
 	if not _check("somebody in %s carries %s" % [main.level.info.title, name], who != null):
 		return false
 	var gold := int(main.party.Gold)
-	if not (await bot.slay(who) and await bot.search_body(who)):
+	if not await bot.slay(who):
+		return false
+	if not (await bot.search_body(who) if main.level.herd.all.has(who) else await bot.pick_up(item)):
 		return false
 	gold = int(main.party.Gold) - gold
 	var line := "You found an item (%s)!" % unidentified if gold == 0 \
@@ -1101,7 +1104,7 @@ func _fix_prices(house: int) -> bool:
 ## 113, "Destroy the Devil's Outpost and return to Lord Osric Temper at Castle Temper": one of the
 ## council quests.  By way of Free Haven, on foot as a party first gets there; Temper, in his castle
 ## there, sends the party to the devils' post in Kriegspire, a coach ride away.  One of the devils in
-## it carries their plans, and Temper asks for nothing else.
+## it carries their plans, which lie on the ground once it is dead; Temper asks for nothing else.
 func _quest_113() -> bool:
 	if not (await _coach("outd3") and await _walk_to_free_haven()):
 		return false
