@@ -18,18 +18,18 @@ extends SceneTree
 ##
 ## Every quest given in New Sorpigal, Castle Ironfist, Mist and Bootleg Bay has a scenario,
 ## and so have some given further on; `_table()` lists them all.
-## Those the viewer cannot solve yet are in BLOCKED: they are played as far as they go,
+## Those that cannot be solved yet are in BLOCKED: they are played as far as they go,
 ## and have to stop at the thing TODO.md says is missing.
 
 const Bot := preload("res://tests/party_bot.gd")
 const Level := preload("res://level.gd")
 
 ## Quests that cannot be solved yet, and what is in the way (TODO.md): a map or a feature
-## the viewer lacks, or a dungeon puzzle the bot cannot find its way through yet.  The
-## scenario has to stop there, with a failure that names it.  One that stops anywhere
-## else is not solved (a step before the missing thing has broken); one that gets through
-## fails the run too, so that it is taken off this list (and TODO.md moves it to the
-## proven quests).
+## the viewer lacks, a dungeon puzzle the bot cannot find its way through yet, or earlier
+## quests that have no scenario yet.  The scenario has to stop there, with a failure that
+## names it.  One that stops anywhere else is not solved (a step before the missing thing
+## has broken); one that gets through fails the run too, so that it is taken off this list
+## (and TODO.md moves it to the proven quests).
 const BLOCKED := {
 	88: "cannot be reached in d07",     # the bot: the outpost's stairs, whose steps come out as one climbs
 	89: "cannot be reached in d07",     # it starts with 88; then the Mire of the Damned (outc3) and Longfang's lair

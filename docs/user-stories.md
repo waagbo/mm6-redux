@@ -76,6 +76,7 @@ As a player, I want to go into a building and use what it offers, so that towns 
 | --------- | ----- | ----- |
 | Inside, the game's room plays and the people there can be talked to | yes | Self-test: `the room's video plays in the frame's opening`, `a click on the clerk's portrait turns to her, and her topics stand in the game's list` |
 | A building lets the party in only in its opening hours, and says what they are | yes | Self-test: `at 9:59 the town hall is shut, and no time passes at its door`, `the status bar gives its hours in the game's words` |
+| A building that leads on from inside shows the way beside its people. The High Council's and the Oracle's show only once their quest bit is set | yes | Self-test: `the High Council shows no way on, also when Slicker Silvertongue has left, until quest bit 167 is set`, `the Oracle shows the way to the Control Center only with quest bit 169`, `the six houses over the Free Haven Sewer show their way down without any quest bit`; Quest tests: `Go through the council's door to the Oracle` |
 | Shops buy, sell, identify and repair | no | none |
 | Temples heal, halls train, and taverns, banks and guilds give their service | no | none |
 

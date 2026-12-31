@@ -1039,6 +1039,10 @@ The screen inside a building (read from `MM6.exe`; positions on the 640x480 scre
   that rewards one of the council quests with an award sets it when it finds the other six awards
   there, whichever comes last (`Global.evt` 11, 33, 52, 62, 80, 89 and 380). The Oracle's room (170)
   has 169 for the way to the Control Center, which she sets herself (event 77).
+- The game makes the board's list when the building opens (0x43c6a0; the one other caller, 0x496947,
+  is not traced). After a scene it opens the High Council again (0x4a68e0 to 0x4a6926), and no other
+  building. The viewer works the list out anew all the time. So when the Oracle sets bit 169, the way to
+  the Control Center hangs beside her at once, and in the game only at the next visit.
 - The board has room for six pictures (the table at 0x4be7e0), and the way comes last. The six
   councillors would leave it none, but Slicker Silvertongue is gone before bit 167 can be set.
 - The way on (0x42f036) leads to the start of its map, unless the Questbit column is below 0. Such a

@@ -18,6 +18,8 @@ const COUNCIL := 165            # the High Council in Free Haven, whose way on l
 const ORACLE := 170             # and the Oracle's room, whose way on leads to the Control Center
 const SEWER_HOUSES := [286, 290, 316, 323, 331, 528]    # over the Free Haven Sewer, each with a ladder down
 const SLICKER := 304            # Slicker Silvertongue, the traitor on the council
+const SHIELD := 499         # Lord Kilburn's Shield,
+const HOURGLASS := 433      # and the Hourglass of Time, which two of the council quests ask for
 ## The topics that end the council quests: those of Wilbur Humphrey, Anthony Stone, Albert Newton, Osric Temper,
 ## Loretta Fleise and Erik Von Stromgard, and Slicker's own, once the party has the letter.
 const COUNCIL_REWARDS := [11, 33, 52, 62, 80, 89, 380]
@@ -3160,7 +3162,7 @@ func _council_quests_open() -> void:
 	g.qbits[117] = ""
 	g.npc_house.erase(SLICKER)
 	g.with_party[17] = "the Prince of Thieves"
-	for item in [499, 433, PLANS, LETTER]:
+	for item in [SHIELD, HOURGLASS, PLANS, LETTER]:
 		g.items[item] = ""
 
 

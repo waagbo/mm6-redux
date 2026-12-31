@@ -1410,7 +1410,7 @@ plays the first quests a new party meets, each from New Game, and fails if one c
 be solved. `tools/quests.py` shares them out among four Godot processes (`JOBS=6` for
 more), the longest first by how long each took here the last time, and shows each
 result as it comes; a full run of its 26 quests and the council's door (167) takes
-about 20 minutes in two processes (`JOBS=2`) and less in four, most of it walking and
+about 20 minutes in two processes (`JOBS=2`), most of it walking and
 loading maps. Every process keeps its whole log in `godot/mm6_redux/.godot/quests/`;
 the log of a quest that fails is shown at the end.
 
@@ -1426,7 +1426,8 @@ the log of a quest that fails is shown at the end.
 A quest that follows another (82 after 81, 84 after 83, 86 after 82, 95 after 90, 112 after 111, 200 after 86, 201 after 200,
 96 after all eight council quests)
 starts from a party that has solved the earlier one: the dialogue scripts that give it
-and take it back run as they do in play, with what it fetches in the party's hands in between
+and take it back run as they do in play, and in between the party gets what it fetches, whom it
+brings along or the quest bit it earns
 (`SOLVED` in `tests/quests_test.gd`). The earlier quest is played by its own row of the
 table; everything the later one needs is walked, used and travelled. Only quests the run
 proves are taken as solved: one that follows a blocked quest (89 after 88)
@@ -1491,7 +1492,8 @@ can fail for reasons outside your change).
 
 Each step is checked against what the game's scripts promise: the quest appears in the
 party's list, the item is carried, the gold and the award arrive, the quest leaves the
-list. Apart from the earlier quests taken as solved, and one press of Shift+K in the Superior
+list. Apart from the earlier quests taken as solved, the Devil Plans that the council's door (167)
+starts with, and one press of Shift+K in the Superior
 Temple of Baa (200), taken back as the party leaves it, nothing is reached by flying,
 teleporting, running an event directly or a skill the party does not have: the test plays through `tests/party_bot.gd`,
 which

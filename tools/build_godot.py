@@ -449,6 +449,12 @@ _IMA_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37
 _IMA_INDEX = [-1, -1, -1, -1, 2, 4, 6, 8] * 2
 
 
+def signed(cell):
+    """The whole number in a cell of a table, also one below 0; 0 for anything else."""
+    cell = cell.strip()
+    return int(cell) if re.fullmatch(r"-?\d+", cell) else 0
+
+
 def wav_to_pcm(src, dst):
     """Rewrite one of the game's sounds as 16-bit PCM, which Godot can read from a file.
 
@@ -1081,7 +1087,7 @@ class Build:
             # below 0 it is none, but the place the way leads to, 1 to 6 without the sign.
             room = rooms.get(num(r[4]), rooms[0])
             way = by_number.get(num(r[21]), "") if num(r[20]) else ""
-            way_bit = int(r[22]) if re.fullmatch(r"-?\d+", r[22].strip()) else 0
+            way_bit = signed(r[22])
             # `hours`: the columns Open and Closed, 0 and 0 for a building without hours.
             houses[int(r[0])] = dict(kind=r[2].strip(), name=r[5].strip(), owner=r[6].strip(), title=r[7].strip(), routes=routes,
                                      hours=[num(r[18]), num(r[19])],
@@ -1157,7 +1163,7 @@ class Build:
         Each attack has its Type, its dice as written ("1D6+1") and as [count, sides, add], and
         the object it shoots (0 for a blow).  `lower`: how many pixels further down than others
         its picture stands in the box of a right click (negative: higher)."""
-        num = lambda c: int(c.strip()) if c.strip().lstrip("-").isdigit() else 0
+        num = signed
 
         def attack(r, at, second):
             text = r[at + 1].strip().lower().replace(" ", "")
